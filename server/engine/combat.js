@@ -1,4 +1,5 @@
 import { world, getEnemyInstance, removeEnemyInstance, foeBeat, getLivePlayer, getZone, getZonePlayers, getZoneEnemies, getZoneNpcs, tryBattleCry, zoneTerrain } from './world.js';
+import { samePerson } from './same-person.js';
 import { getNpcCombatLine } from './npc-personality.js';
 import { effectiveSkill, awardSkillUse } from './skills.js';
 import { ensureTunables, getTunable } from './tunables.js';
@@ -2049,7 +2050,8 @@ export async function pvpSwing(attacker, defender) {
 
   if (!hit) {
     // Defender trains Dodge for evading — the closer the call, the better (abs margin).
-    await awardSkillUse(defender.id, 'dodge', margin);
+    // Not against another of their own characters: sparring with an alt pays nothing.
+    if (!samePerson(attacker.id, defender.id)) await awardSkillUse(defender.id, 'dodge', margin);
     return {
       hit: false,
       killed: false,

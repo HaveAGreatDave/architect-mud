@@ -33,6 +33,7 @@ import { loadCss } from '../../../shared/dom.js';
 
 const CSS = await loadCss(new URL('./fight-feel.css', import.meta.url));
 import { m2t } from '../../../shared/world-scale.js';
+import { planBlow, fx3dPush } from './fight-fx3d.js';   // what the blow throws into the street (docs/proposals/fight-fx-3d.md)
 
 const TELL_MS = 850;                 // how long before an enemy's swing its "!" shows
 const YOU = '#ffd23a', THEM = '#ff3b2f', INK = '#111', PAPER = '#f4ecd8';
@@ -195,8 +196,9 @@ export function fightFeelBeat(kind, o = {}) {
     const hit = o.dmg == null ? true : o.dmg > 0, lands = now + Math.max(0, o.contactMs || 0);
     wind = 0;
     // a critical gets the impact frame; a kill doesn't (2026-12-18: its comic panel got in the way): the word and the caption carry it
-    land = { at: lands, hit, hard: !!o.crit && !o.killed, ko: false, seed: n };
     const f = fightLockedFoe(), part = o.part || aimPart;
+    // what it throws into the street goes with it (frame: placed on the one it lands on, when it lands)
+    land = { at: lands, hit, hard: !!o.crit && !o.killed, ko: false, seed: n, crit: !!o.crit, killed: !!o.killed, part, guard: o.guard || null, foe: f ? lockT : null };
     const word = o.killed ? pick(WORDS.kill, n) : !hit ? pick(WORDS.miss, n) : o.counter ? WORDS.counter[0] : o.crit ? pick(WORDS.crit, n) : pick(WORDS.hit, n);
     // placed when it lands (frame), on the locked enemy or the middle of the picture
     bursts.push({ at: lands, word, own: true, part, miss: !hit, size: o.killed ? 1.5 : o.crit ? 1.3 : hit ? 1 : 0.6, seed: n, foe: f ? lockT : null, x: 0.5, y: 0.45 });
@@ -329,6 +331,7 @@ export function fightFeelFrame(c) {
     const at = c.where?.(f.t), x = (at ? at.x : f.b.px) - c.gx, y = (at ? at.y : f.b.py) - c.gy;
     f._bear = bear(v, x, y); f._side = bear(e, x, y);
     const foot = c.project(x, y, gz), head = c.project(x, y, gz + m2t(at?.top || 1.85));
+    f._abs = { x: x + c.gx, y: y + c.gy, top: at?.top || 1.85 };   // where it stands (absolute tiles), for what a blow throws
     f._scr = foot && head && head.x > 0 && head.x < 1 ? { x: head.x * w, y: head.y * h, h: Math.max(8, (foot.y - head.y) * h) } : null;
   }
   const lock = L.find((f) => f.t === lockT) || null;
@@ -372,6 +375,13 @@ export function fightFeelFrame(c) {
       const to = lock && lock._scr ? partPoint(lock._scr, aimPart) : { x: w * 0.5, y: h * 0.46 };
       const side = (seq & 1) ? 1 : -1;
       smears.push({ at: now, own: true, x0: w * (0.5 + side * 0.16), y0: h * 0.94, x1: land.hit ? to.x : to.x - side * w * 0.12, y1: land.hit ? to.y : to.y - h * 0.06, side, hard: land.hard });
+    }
+    // and in the street: the blood, the smack, the muzzle flash and the rest, on the one it landed on (fight-fx3d.js)
+    const hitF = (land.foe && L.find((q) => q.t === land.foe)) || lock;
+    if (hitF && hitF._abs) {
+      fx3dPush(planBlow({ t: (performance.timeOrigin || 0) + land.at, foe: [hitF._abs.x, hitF._abs.y], top: hitF._abs.top, ground: gz,
+        eye: { x: v.x + c.gx, y: v.y + c.gy, z: v.z, yaw: v.yaw }, guard: land.guard, part: land.part, hit: land.hit, crit: land.crit,
+        killed: land.killed, seed: land.seed, calm }));
     }
     if (land.hit) {
       const at = lock && lock._scr ? partPoint(lock._scr, aimPart) : { x: w * 0.5, y: h * 0.46 };

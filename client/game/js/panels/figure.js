@@ -719,6 +719,9 @@ export const FIGURE_BOTTOMS = {
   cutoffs: { legs: { hem: 0.7, ease: 0.008, hug: 0.4 } },
   bermudas: { legs: { hem: 0.5, ease: 0.014, hug: 0.2 } },
   capris: { legs: { hem: 0.3, ease: 0.006, hug: 0.5 } },
+  // track pants: full length and tapered close to the ankle; gl/figure-hd.js paints the piping down the outer seam (in the
+  // trim's colour) and the knee's panel seam, and leaves off the cargo pocket
+  trackpants: { legs: { hem: 0.078, ease: 0.005, hug: 0.72, drape: 0.32 } },
   // what's left under the trousers once they're off (client/shared/undress.js): briefs, and a man's trunks
   pants: { legs: { hem: 0.82, waist: 1.03, ease: 0.003, hug: 0.8 } },
   trunks: { legs: { hem: 0.74, waist: 1.04, ease: 0.005, hug: 0.6 } },
@@ -922,6 +925,16 @@ Object.assign(FIGURE_CUTS, {
     collar: { y0: 1.444, y1: 1.462, ease: 0.007, flare: 0.002, open: 0.03 },
     shoulder: 0.012,
     legs: { waist: 1.09, hem: 0.575, ease: 0.012, hug: 0.35, drape: 0.22, bell: 0.016, bellTop: 0.74, seatDrape: 1, seatFoot: 0.78 },
+  },
+  // a baseball tee: a crew-neck tee with three-quarter sleeves pushed up past the elbow, each sleeve one piece up to the
+  // collar, so the shoulder is the sleeve's colour above a seam running from the neckline down to the armpit. The body is
+  // the top's colour, the sleeves and the collar's band the shirt's (flags.figure.shirt); the seam is paint (gl/figure-hd.js,
+  // front 'raglan'). Nobody rolls it
+  raglan: {
+    top: { hem: 0.95, neck: 1.452, ease: 0.008, hug: 0.4, drape: 0.55, flare: 0.004 },
+    sleeve: { cuff: 1.05, ease: 0.012, drape: 0.32, open: 0.006, slot: 'shirt' },
+    collar: { y0: 1.445, y1: 1.46, ease: 0.0035, flare: 0, open: 0, slot: 'shirt' },
+    shoulder: 0.006, front: 'raglan',
   },
 });
 export const FIGURE_UNDER_CUTS = ['briefs', 'boyshorts', 'bodysuit', 'baselayer', 'strapwrap', 'boxers', 'bikini', 'longline', 'slip', 'cutout', 'hexsuit', 'stagelace', 'stagehex'];
@@ -2207,13 +2220,16 @@ function lowShoe(side, level, kind) {
   capFan(M, S[S.length - 1], mid(so[so.length - 1]), false);
   return M;
 }
-function sandalMesh(side, level, leg, heeled = true) {
+// A slide (`slide`, flat): the sole is a slab of foam in the pad's piece (painted as a trainer's white sole) a little
+// wider than the foot, and over the instep one broad moulded strap, three ridged bands side by side, open at the toe
+// and the heel.
+function sandalMesh(side, level, leg, heeled = true, slide = false) {
   // (every point carries the strap's piece code: in the shoes' slot the paint reads that as a dress shoe, with no
   // tread, sole line or scuffed toe)
-  const L = side > 0 ? 'L' : 'R', w = toeW(L), M = newPart('foot' + L, FIG_SLOT.shoes), TOP = FOOT_SOLE + 0.0012, BOT = 0.001, AX = FIG_PIECE.strap;
-  const rings = footRings(side, level.cols.foot, level.dy.foot, 0.003, () => 0, [0.003, 0.004]);
-  const R = rings.map(({ ring }) => ring.map((q, j) => addV(M, [q[0], Math.sin((j / ring.length) * TAU) >= 0 ? TOP : BOT, q[2]], w(q[2]), AX)));
-  const mid = (r) => { const c = r.ring.reduce((a, q) => [a[0] + q[0], a[1] + q[2]], [0, 0]).map((v) => v / r.ring.length); return addV(M, [c[0], (TOP + BOT) / 2, c[1]], w(c[1]), AX); };
+  const L = side > 0 ? 'L' : 'R', w = toeW(L), M = newPart('foot' + L, FIG_SLOT.shoes), TOP = FOOT_SOLE + 0.0012, BOT = 0.001, AX = FIG_PIECE.strap, SX = slide ? FIG_PIECE.pad : AX;
+  const rings = footRings(side, level.cols.foot, level.dy.foot, 0.003, () => 0, slide ? [0.006, 0.008] : [0.003, 0.004]);
+  const R = rings.map(({ ring }) => ring.map((q, j) => addV(M, [q[0], Math.sin((j / ring.length) * TAU) >= 0 ? TOP : BOT, q[2]], w(q[2]), SX)));
+  const mid = (r) => { const c = r.ring.reduce((a, q) => [a[0] + q[0], a[1] + q[2]], [0, 0]).map((v) => v / r.ring.length); return addV(M, [c[0], (TOP + BOT) / 2, c[1]], w(c[1]), SX); };
   capFan(M, R[0], mid(rings[0]), true);
   stitchRings(M, R);
   capFan(M, R[R.length - 1], mid(rings[rings.length - 1]), false);
@@ -2227,6 +2243,7 @@ function sandalMesh(side, level, leg, heeled = true) {
     }
     tubeAlong(M, path, radii, 6, w(z), [0, 0, 1], 0.3, AX);
   };
+  if (slide) { for (const z of [0.05, 0.072, 0.094]) band(z, 0.0125); return M; }
   band(0.112, heeled ? 0.0085 : 0.011);
   band(0.066, heeled ? 0.0042 : 0.0075);
   // down the back of the heel to the sole
@@ -2832,6 +2849,9 @@ export const HAIR_CUTS = {
   27: { name: 'pigtails', base: 3, paint: 1 }, 28: { name: 'beehive', base: 4, paint: 1 }, 29: { name: 'man bun', base: 1, paint: 1 },
   30: { name: 'half up', base: 3, paint: 1 }, 31: { name: 'long waves', base: 3, paint: 1 }, 32: { name: 'flat top', base: 0, paint: 0 },
   33: { name: 'hockey hair', base: 5, paint: 1 },
+  // bald on top with what's left round the sides and back cropped to stubble: the skullet's scalp (paint 5, its bald dome
+  // and horseshoe) with none of its locks
+  34: { name: 'bald', base: 5, paint: 5 },
 };
 // The cuts each street style can become on a rolled NPC's close-up, so the street and the close-up still agree
 // (the street draws a cut as its base): the street's six, by index, to what can stand in for them.
@@ -3034,12 +3054,14 @@ function cutLocks(M, style, r, hd, rows, cols, wt) {
         blade(sp, 0.029);
       }
       break;
+    case 34:  // bald: the scalp's paint is all of it
+      break;
   }
 }
 // How loose a cut is, for its swing (gl/figure-hd.js hairSway): 0 doesn't move, 1 swings freely. A beard
 // counts too, a long one most. The street's six by index, then the cuts.
 const HAIR_LOOSE = [0, 0.2, 0.35, 1, 0.3, 0.8, 0.6, 1, 0.2, 0.15, 0.15, 1, 0.05, 0.4, 0.2, 0.25, 1, 0.2, 0.9, 0.7, 0.2,
-  0.65, 0.08, 0.25, 0.55, 0.12, 0.85, 1, 0.1, 0.2, 1, 1, 0.04, 0.75];
+  0.65, 0.08, 0.25, 0.55, 0.12, 0.85, 1, 0.1, 0.2, 1, 1, 0.04, 0.75, 0];
 const BEARD_LOOSE = { short: 0, goatee: 0, full: 0.3, long: 0.6, handlebar: 0.1, walrus: 0.25, fumanchu: 0.9, forked: 0.6, braided: 0.7, bushy: 0.35 };
 export const hairLoose = (style, beard) => Math.max(HAIR_LOOSE[style | 0] ?? 0.3, BEARD_LOOSE[beard] ?? 0);
 function hairLocks(level, style, fs, spikes = 0, fan = 0) {
@@ -4830,8 +4852,8 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   const low = boots === 'dress' || boots === 'trainer';
   const over = (boots === 'steeltoe' || low) && !C.legs && !BT;
   // a dress sandal needs the bare foot's toes, which only the close-up levels have; the rest keep the shoe
-  // (`sandal_flat`: a man's flat sandal, the same straps with no heel)
-  const flat = boots === 'sandal_flat' && sculpt && !!Lv.fingers, sandal = (boots === 'sandal' && sculpt && !!Lv.fingers) || flat;
+  // (`sandal_flat`: a man's flat sandal, the same straps with no heel; `slide`: a slide, a foam sole and one broad strap)
+  const slide = boots === 'slide' && sculpt && !!Lv.fingers, flat = (boots === 'sandal_flat' || boots === 'slide') && sculpt && !!Lv.fingers, sandal = (boots === 'sandal' && sculpt && !!Lv.fingers) || flat;
   const TR = C.legs ? { ...TR0, ...C.legs } : BT ? { ...TR0, ...BT.legs } : TR0, legHem = over ? (low ? 0.072 : 0.085) : TR.hem, legWaist = TR.waist;
   // the street's levels have no sculpted head or paint, but they can take its body, for actor3d.js's body offsets
   const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null), BD = Lv.skin ? body || {} : {};
@@ -4875,7 +4897,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
     const bootTop = sculpt && !softFace(FS0) ? BOOT.top : BOOT.tall;
     for (const s of [1, -1]) {
       const L = s > 0 ? 'L' : 'R', P = PT['leg' + L];
-      if (sandal) { parts.push(sandalMesh(s, Lv, P, !flat)); continue; }
+      if (sandal) { parts.push(sandalMesh(s, Lv, P, !flat, slide)); continue; }
       if (low) { parts.push(lowShoe(s, Lv, boots)); cov('foot' + L, -1, 2); continue; }
       parts.push(over ? footMesh(s, Lv, FIG_SLOT.shoes, SHOE.ease + 0.007, (z) => shoeSole(z) + 0.008, [SHOE.heel + 0.007, SHOE.toe + 0.014]) : footMesh(s, Lv, FIG_SLOT.shoes, SHOE.ease, (z) => shoeSole(z) + 0.011 * gx(z - 0.014, 0.027), [SHOE.heel, SHOE.toe]));
       cov('foot' + L, -1, 2);

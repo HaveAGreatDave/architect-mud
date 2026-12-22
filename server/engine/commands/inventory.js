@@ -13,7 +13,7 @@ import { resolve as siftResolve, matchAll as siftMatchAll, createSelectionState,
 import { fireSpecializedAction } from '../specializedActions.js';
 import { itemVerbs, consumeVerb } from '../itemActions.js';
 import { computeSellUnitPrice } from '../vendor.js';
-import { resolveCorpseOrPlayer, buildLootView, lootReply } from './combat.js';
+import { resolveCorpseOrPlayer, buildLootView, lootReply, linkedLootRefusal } from './combat.js';
 import { takeInFight } from '../combat.js';
 import { titleCaseName } from '../text.js';
 import { getItem } from '../items-cache.js';
@@ -1746,6 +1746,8 @@ async function cmdStowById(argStr, player, broadcast) {
     // Fall back to corpse stow: move item from player inv onto a corpse
     const corpse = await resolveCorpseOrPlayer(containerRowId, player);
     if (!corpse || corpse.zoneId !== player.current_zone) return { type:'container_error', message:'Container not found.' };
+    const linkedNo = linkedLootRefusal(player, corpse);
+    if (linkedNo) return { type:'container_error', message: linkedNo.message };
     if (corpse.capacity != null) {
       const { rows: usedRows } = await query(`SELECT COALESCE(SUM(i.weight*pi.quantity),0) AS w FROM player_inventory pi JOIN items i ON i.id=pi.item_id WHERE pi.player_id=$1`, [corpse.id]);
       const used = Number(usedRows[0].w) || 0;

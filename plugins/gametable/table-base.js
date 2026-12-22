@@ -36,6 +36,7 @@ export function syncLiveCredits(playerId, credits) {
 import { moveEntity } from '../../server/engine/ai-behaviour.js';
 import { findPath } from '../../server/engine/pathfinding.js';
 import { isGuest, guestRefusal } from '../../server/engine/guest.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 
 // Somebody on their way to a table never lets themselves in. At a shut door they knock, KNOCK_TIMES times
 // KNOCK_EVERY_MS apart, and if nobody's opened it a KNOCK_EVERY_MS after the last knock they go home.
@@ -173,6 +174,11 @@ export class TableBase {
     if (buyIn > 0) {
       // Chips lost at a table are credits moved to another player.
       if (isGuest(player)) return { ok: false, error: guestRefusal('play for money').message };
+      // Nor at a table with another of your own characters: chips fed to an alt.
+      for (const seat of this.seats) {
+        const linkedNo = seat && linkedRefusal(player, seat.playerId, { handle: seat.handle, what: 'sit at one table for money' });
+        if (linkedNo) return { ok: false, error: linkedNo.message };
+      }
       if ((player.credits || 0) < buyIn) return { ok: false, error: `You need at least ₵ ${buyIn} to join.` };
 
       // Deduct credits, and keep the live balance in step (see syncLiveCredits).

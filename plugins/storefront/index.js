@@ -61,6 +61,7 @@ import { adjustCredits } from '../../server/engine/economy.js';
 import { getItem } from '../../server/engine/items-cache.js';
 import { resolveInventoryItem } from '../../server/engine/inventory.js';
 import { resolve as siftResolve, createSelectionState, formatSelectionPage } from '../../server/engine/sift.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 import { registerAction, dispatchAction } from '../../server/engine/actions.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { on, emit } from '../../server/engine/events.js';
@@ -486,6 +487,8 @@ async function cmdBuyWare(args, player) {
   const h = await here(player);
   if (h.error) return { type: 'error', message: h.error };
   if (!h.deed?.owner_id) return { type: 'error', message: 'Nothing here is for sale: the unit is vacant.' };
+  const linkedNo = linkedRefusal(player, h.deed.owner_id, { handle: h.deed.owner_handle, what: 'buy from each other' });
+  if (linkedNo) return linkedNo;
   const name = args.join(' ').trim();
 
   // Settle up for anything you've already lifted off the shelf before looking at
@@ -536,6 +539,8 @@ async function purchaseListing(listing, player) {
   const deed = getDeed(zone?.id);
   if (!deed?.owner_id) return { type: 'error', message: 'Nothing here is for sale.' };
   if (ownsShop(player, deed)) return { type: 'error', message: "It's your own stock. UNSTOCK it instead." };
+  const linkedNo = linkedRefusal(player, deed.owner_id, { handle: deed.owner_handle, what: 'buy from each other' });
+  if (linkedNo) return linkedNo;
 
   const price = listing.price || 0;
   // Debit, hand over the goods and pay the till as one unit — a failure between
@@ -704,6 +709,8 @@ async function cmdHackVault(args, raw, player, broadcast) {
   const deed = getDeed(zone?.id);
   if (!deed?.owner_id) return { type: 'output', message: `The ${vault.name} hangs open and empty. Nobody's trading out of here yet.` };
   if (ownsShop(player, deed)) return { type: 'error', message: `It's your own vault. Use <b>TILL</b>.` };
+  const linkedNo = linkedRefusal(player, deed.owner_id, { handle: deed.owner_handle, what: 'take from each other' });
+  if (linkedNo) return linkedNo;
 
   // A deck is required, as it is for the ATM, the hololock and the vendor safe. It
   // was missing here, which is doubly odd given the room-broadcast below announces
@@ -1173,6 +1180,8 @@ async function cmdPocket(args, player) {
   if (h.error) return { type: 'error', message: h.error };
   if (!h.deed?.owner_id) return { type: 'error', message: "The unit is vacant. There's nothing on the shelf." };
   if (ownsShop(player, h.deed)) return { type: 'error', message: "It's your own stock. UNSTOCK it." };
+  const linkedNo = linkedRefusal(player, h.deed.owner_id, { handle: h.deed.owner_handle, what: 'take from each other' });
+  if (linkedNo) return linkedNo;
 
   const name = args.join(' ').trim();
   const listings = await listingsFor(h.zone.id);
@@ -1501,6 +1510,8 @@ async function fillOrder(order, player) {
   const zone = getZone(player.current_zone);
   const deed = getDeed(zone?.id);
   if (!deed?.owner_id) return { type: 'error', message: 'Nobody runs this place.' };
+  const linkedNo = linkedRefusal(player, deed.owner_id, { handle: deed.owner_handle, what: 'sell to each other' });
+  if (linkedNo) return linkedNo;
 
   const row = await resolveInventoryItem(player, { name: order.name, topLevel: true, equipped: false });
   if (!row || row.item_id !== order.item_id) return { type: 'error', message: `You aren't carrying a ${order.name}.` };

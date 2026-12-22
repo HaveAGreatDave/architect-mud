@@ -99,6 +99,13 @@ function secret() {
 
 const mac = (payload) => createHmac('sha256', secret()).update(payload).digest('base64url');
 
+// A one-way key for a value the server must match but never keep, such as a login's
+// address (same-person.js). Keyed by the token secret, because an address has few
+// enough possible values that a plain hash of one is a lookup away from the address.
+export function keyedHash(domain, value) {
+  return mac(`${domain}:${value}`).slice(0, 32);
+}
+
 // ── "Remember me" tokens ──────────────────────────────────────────────────────
 // What the client keeps in localStorage instead of the player's password. Signed
 // under a separate domain ('remember:'), so one can never pass as an API token,

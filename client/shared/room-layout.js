@@ -35,6 +35,7 @@ import { RESURFACER } from './stadium.js';
 import { DEPOT_SHED } from './depot-shed.js';
 import { CLUB_STAGES, RAIL_STOOL, railStools, stageBoxes, stepTreads, stageReach, podSeats, podBoxes, podOf, POD } from './club-stage.js';
 import { FT_M } from './world-scale.js';
+import { furnitureModel } from './furniture-models.js';
 
 export const FT_PER_M = 3.2808;
 // forms that stand at the room's floor level wherever they are, a pit under them or not
@@ -274,6 +275,9 @@ export function dimsOf(arche, grams = 0, flags = {}, ctx = {}) {
   const A = ARCHETYPES[arche] || ARCHETYPES.prop;
   const own = flags.look?.dims;
   if (Array.isArray(own) && own.length === 3 && own.every((x) => Number.isFinite(x) && x > 0)) return own.slice();
+  // a model from Blender (`look.model`, client/shared/furniture-model.js) is its own size; `look.dims` over it stretches it
+  const model = furnitureModel(flags.look?.model);
+  if (model) return model.dims.slice();
   // a microwave is a hob's footprint at a third of its height, on the stand it's set down on
   if (arche === 'hob' && flags.microwave) return [0.5, 0.4, 0.86];
   const form = formOf(arche, flags, grams, ctx);
@@ -2311,6 +2315,9 @@ export function rowLook(f, item = null, { annex = false, finish = 'plain' } = {}
   if (typeof flags.look?.boot === 'string' && flags.look.boot.trim()) dress.boot = flags.look.boot.trim().slice(0, 24);
   // `look.tag` letters a piece's own plate (a vat's number), `look.state` a state it's drawn in (a vat 'drained')
   if (flags.look?.tone === 'black' || flags.look?.tone === 'metal') dress.tone = flags.look.tone;
+  // `look.model`: a piece modelled in Blender (content/furniture_models/, docs/proposals/blender-furniture.md), drawn in
+  // place of its form; an id that isn't baked is passed over, and the form draws as ever
+  if (furnitureModel(flags.look?.model)) dress.model = flags.look.model;
   // `look.fabric` and `look.wood` ('#rrggbb') are what it's upholstered in and made of, over the seed's pick
   for (const k of ['fabric', 'wood']) if (/^#[0-9a-f]{6}$/i.test(flags.look?.[k] || '')) dress[k] = flags.look[k];
   if (typeof flags.look?.tag === 'string') dress.tag = flags.look.tag.slice(0, 12);

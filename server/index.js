@@ -118,6 +118,7 @@ import { loadEmailVerificationSetting, isEmailVerificationEnabled } from "./engi
 import { loadRegistrationSettings, areRegistrationsOpen, registrationsClosedMessage } from "./engine/registrations.js";
 import { handleProblem, handleTaken, insertNewPlayer, localRole } from "./engine/new-player.js";
 import { GUEST_ROLE, isGuest, guestHomeZoneId } from "./engine/guest.js";
+import { loadPlayerLinks, noteLogin, deviceRivals, cleanDeviceId } from "./engine/same-person.js";
 import { verifyGoogleCredential, playerIdForGoogle, linkGoogle, googleUsername } from "./engine/google-auth.js";
 import { mailerConfigProblem, mailerSender } from "./mailer.js";
 
@@ -1046,6 +1047,12 @@ wss.on("connection", (ws, req) => {
 		// have their own (commandAllowed, with a player-facing notice) and
 		// instrument notes are rate-limited by their plugin.
 		if (!UNTHROTTLED_TYPES.has(msg.type) && !messageAllowed(session)) return;
+		// The browser's device id (same-person.js), sent before any auth. Taken once,
+		// and never after sign-in, so a session can't change device to slip a link.
+		if (msg.type === "device") {
+			if (!session.playerId && !session.device) session.device = cleanDeviceId(msg.id);
+			return;
+		}
 		if (msg.type === "auth") return handleAuth(ws, session, msg);
 		if (msg.type === "auth_token") return handleAuthToken(ws, session, msg);
 		if (msg.type === "auth_remember") return handleAuthRemember(ws, session, msg);
@@ -1086,6 +1093,13 @@ wss.on("connection", (ws, req) => {
 		if (msg.type === "instrument_note") {
 			if (session.playerId)
 				emit("instrument.note", { playerId: session.playerId, note: msg.note, velocity: msg.velocity, off: msg.off === true });
+			return;
+		}
+		// Proximity voice (plugins/voice): an offer or answer for one other player.
+		// The route only emits; the plugin relays it if the two are paired.
+		if (msg.type === "voice_signal") {
+			if (session.playerId)
+				emit("voice.signal", { playerId: session.playerId, to: msg.to, data: msg.data });
 			return;
 		}
 		// A report from the header's feedback button (plugins/feedback). Same shape
@@ -1934,6 +1948,17 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 		);
 		existingWs.close();
 	}
+
+	// One browser plays one character at a time (same-person.js): any other
+	// character signed in from this device is signed out first. Then this login's
+	// marks link the character, before anything it can do with them.
+	for (const rival of deviceRivals(player, session.device)) {
+		const rws = playerSockets.get(rival.id);
+		if (!rws || rws === ws) continue;
+		rws.send(JSON.stringify({ type: "kicked", message: `${player.handle} signed in on this device. One character at a time.` }));
+		rws.close(KICK_CLOSE_CODE, "kicked");   // 4001: the client must not redial
+	}
+	noteLogin(player, { device: session.device, addr: session.addrKey });
 
 	session.playerId = player.id;
 	session.handle = player.handle;
@@ -2907,6 +2932,7 @@ async function boot() {
 		loadMutations(),
 		loadBanterLibrary(),
 		loadScriptTriggers(),
+		loadPlayerLinks(),
 	]);
 	await loadPlugins();
 	try {

@@ -689,7 +689,8 @@ export async function spawnPlayerCorpse(victim, zoneId) {
     await query('UPDATE players SET credits=0 WHERE id=$1', [victim.id]).catch(() => {});
     victim.credits = 0;
   }
-  createCorpse({ id: corpseId, name: corpseName, zoneId, expiresAt, capacity });
+  // ownerId: whose body it was, for same-person.js (combat.js linkedLootRefusal).
+  createCorpse({ id: corpseId, name: corpseName, zoneId, expiresAt, capacity, ownerId: victim.id, ownerHandle: victim.handle });
   return { corpseId, corpseName };
 }
 

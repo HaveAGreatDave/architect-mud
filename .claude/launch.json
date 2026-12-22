@@ -880,6 +880,18 @@
         "5597"
       ],
       "port": 5597
+    },
+    {
+      "name": "game-voice",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server/index.js"
+      ],
+      "env": {
+        "PORT": "3210"
+      },
+      "port": 3210,
+      "autoPort": false
     }
   ]
 }

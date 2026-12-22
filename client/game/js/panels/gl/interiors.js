@@ -662,6 +662,8 @@ export function createInteriorLayer(gl, prebuilt = null) {
   }
   // key -> { parts: [{ vao, st, n, tint }], seen: frame }
   const held = new Map();
+  // a room (its `rid`) -> the key of its whole copy last drawn, kept drawn while a new copy goes up (sync)
+  const lastUp = new Map();
   let frame = 0;
   // the portals' own target, program and quad buffer, and each room's still on the GPU (made the first time needed)
   const stills = new Map();
@@ -1074,8 +1076,13 @@ export function createInteriorLayer(gl, prebuilt = null) {
         let h = held.get(r.key);
         if (!h && budget > 0) { budget--; h = build(r); }
         if (h) h.seen = frame;
-        if (h && !h.pend) { ready.push({ r, h }); continue; }
+        if (h && !h.pend) { ready.push({ r, h }); if (r.rid) lastUp.set(r.rid, r.key); continue; }
         if (h) now.push(h);
+        // ⚠ A ROOM BUILT AGAIN KEEPS ITS OLD COPY TILL THE NEW ONE IS UP (2026-12-22). A switched lamp, drawn drapes or a
+        // piece lifted out is a new key, and the new copy goes up in slices; inside your own building there's no box to
+        // stand in (interiors-near.js `asBox`), so the room you stood in went for a few frames and came back.
+        const was = r.rid ? lastUp.get(r.rid) : null, hw = was && was !== r.key ? held.get(was) : null;
+        if (hw && !hw.pend) { hw.seen = frame; ready.push({ r: { ...r, key: was }, h: hw }); continue; }
         // not up yet: its box meanwhile (interiors-near.js `asBox`), a few dozen vertices, outside the budget
         if (slices && r.asBox) {
           const b = r.asBox();

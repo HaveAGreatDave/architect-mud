@@ -1885,6 +1885,21 @@ export const SCHEMA_SQL = `
   );
   CREATE INDEX IF NOT EXISTS idx_player_count_log_time ON player_count_log(recorded_at DESC);
 
+  -- What links one person's characters (engine/same-person.js): a mark per
+  -- character, kind and key, counted up on each login. kind is device, email or
+  -- addr; key is a keyed hash, never the value. device and email link
+  -- characters; addr is kept for staff to read and links nothing.
+  CREATE TABLE IF NOT EXISTS player_links (
+    player_id  TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    first_seen BIGINT NOT NULL,
+    last_seen  BIGINT NOT NULL,
+    logins     INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (player_id, kind, key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_player_links_key ON player_links(kind, key);
+
   -- Neon free-tier usage history. Snapshotted ~daily (only while players are
   -- online, so logging never wakes a suspended compute) to give a trend line
   -- the Neon console won't retain on the free plan: total DB size over time,

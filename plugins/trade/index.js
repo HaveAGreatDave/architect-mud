@@ -17,6 +17,7 @@ import { adjustCredits } from '../../server/engine/economy.js';
 import { getZonePlayers, getLivePlayer } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 import { on, emit } from '../../server/engine/events.js';
 import { prefersLoggedPanelsOrDefault } from '../../server/engine/presentation.js';
 import { escapeHtml as esc } from '../../server/engine/html.js';
@@ -194,6 +195,8 @@ function acceptInvite(player, inv) {
   const a = getLivePlayer(inv.fromId);
   clearInvite(player.id);
   if (!a) return { type: 'error', message: 'They\'re no longer around.' };
+  const linkedNo = linkedRefusal(player, a, { what: 'trade with each other' });
+  if (linkedNo) return linkedNo;
   if (a.current_zone !== player.current_zone) return { type: 'error', message: `You need to be in the same room as ${a.handle} to trade.` };
   if (sessions.get(a.id)) return { type: 'error', message: `${a.handle} is already in a trade.` };
   openSession(a, player);
@@ -222,6 +225,8 @@ async function cmdTrade(args, raw, player, broadcast) {
   if (r.type === 'none') return { type: 'error', message: `There's no "${who}" here.` };
   if (r.type === 'ambiguous') return { type: 'error', message: `Who do you mean: ${r.candidates.map(c => c.handle).join(', ')}?` };
   const target = r.candidate;
+  const linkedNo = linkedRefusal(player, target, { what: 'trade with each other' });
+  if (linkedNo) return linkedNo;
 
   if (inv && inv.fromId === target.id) return acceptInvite(player, inv);   // they invited me → accept
   if (sessions.get(target.id)) return { type: 'error', message: `${target.handle} is already in a trade.` };

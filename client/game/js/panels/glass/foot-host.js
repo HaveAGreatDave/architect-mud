@@ -64,7 +64,11 @@ export function footWorkerWanted(st) {
   // Kept on the page until 2026-12-14, so third person never had the worker's split frames and ran at the page's rate.
   // The pack's view of you (st.packCam) is the same thing from the front, so it goes with it (2026-12-15): on the page it
   // was a cold start each time, seconds of street with no room and nobody in it.
-  if (st.photoCam || st.sceneNow || st.film || st.filmWant || st.fightShot || st.drainShot || st.sprayShot
+  // ⚠ THE FIRST WAY OUT'S FILM (freelook-view.js owFilmTick) too, with RENDER_TUNE.footWorkerFilm: its camera, your body
+  // walking out and its tune are plain data like the view from behind. On the page, the step out of the Clone Facility
+  // froze the page 8 s (20 s on an empty shader cache) while the page compiled GLASS's programs and built a second city
+  // beside the worker's, which had been painting the hall and the street all along (2026-12-21).
+  if (st.photoCam || st.sceneNow || ((st.film || st.filmWant) && !(RENDER_TUNE.footWorkerFilm > 0)) || st.fightShot || st.drainShot || st.sprayShot
     || ((st.extView || st.packCam) && !(RENDER_TUNE.footWorkerExt > 0)) || st.cineNow || st.owArrange || st.owMorph) return false;
   const h = HOSTS.get(st.id);
   if (!(h && h.failed)) return true;
@@ -140,6 +144,8 @@ function startHost(st) {
       // the worker's pacing, for the fps meter: [k, or 0 when not pacing, the refresh in Hz]
       if (m.pace) { window.__footPace = m.pace; window.__footPaceAt = performance.now(); }
       h.worldIn = m.ready !== false;
+      // since when it's been painting quick frames with its street in (footCalmFor)
+      if (h.worldIn && m.gl && m.ms < CALM_MS) { if (!h.calmAt) h.calmAt = performance.now(); } else h.calmAt = 0;
       if (h.warming) { if (h.worldIn && m.gl) warmDone(h); return; }   // warmInside's hidden frames
       if (h.priming) { primeFrame(h, m); return; }
       // what's laid over a room on the page (names, a panel's page, a TV's buttons) is placed by the matrix of the frame
@@ -593,6 +599,16 @@ export function disposeFoot(id) {
 export function footReady(id) {
   const h = HOSTS.get(id);
   return !h || !h.on || h.priming || h.worldIn !== false;
+}
+// How long, in ms, the street's worker has been painting with its street in and no frame of a build (CALM_MS or more):
+// what's waited for before a shot that mustn't stutter starts (freelook-view.js owFilmTick). Infinity when the worker
+// isn't painting. A build's frames are 0.3 to 2 s; CALM_MS is well over a slow machine's ordinary frame, so a weak
+// GPU at 15 fps is calm too.
+const CALM_MS = 150;
+export function footCalmFor(id) {
+  const h = HOSTS.get(id);
+  if (!h || !h.on || h.priming) return Infinity;
+  return h.calmAt ? performance.now() - h.calmAt : 0;
 }
 export function footWorkerStats(id) {
   const h = HOSTS.get(id);

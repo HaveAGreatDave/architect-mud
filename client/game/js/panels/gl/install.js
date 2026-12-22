@@ -275,6 +275,9 @@ export function installGL(hostFor) {
       glSnow: opts.glSnow, glSnow3d: opts.glSnow3d, snowWind: opts.snowWind,
       // The lightning's channels, laid out in windshield.js boltSink; dropped here no bolt is drawn in the world.
       bolts: opts.bolts,
+      // A fight's effects in the world (panels/fight-fx3d.js fx3dSink), and the tune's share of their particles.
+      // Allowlisted, per the note above, or no blow throws anything.
+      fightFx: opts.fightFx, glFightFx: opts.glFightFx,
       // ⚠ AND THIS ONE HAS TO BE HERE TOO — see the ⚠ on `glWet` above and `npm run gl:opts`. The
       // rain reaching the buildings is worth nothing if it is dropped one hop short of the shader.
       glWetWall: opts.glWetWall,
@@ -317,7 +320,7 @@ export function installGL(hostFor) {
       // the smear it has always used. So there is no missing picture to notice, only a feature that
       // appears to have been a no-op. `glLastFrame().mirror` reading 0 with the tune at 1 is the
       // tell, and it is reported for exactly this reason.
-      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorInside: opts.glMirrorInside, glMirrorSlack: opts.glMirrorSlack, glMirrorReproj: opts.glMirrorReproj, glMirrorReprojEvery: opts.glMirrorReprojEvery, glMirrorHandDefer: opts.glMirrorHandDefer, glMirrorCull: opts.glMirrorCull, glMirrorReach: opts.glMirrorReach, glMassStatic: opts.glMassStatic, glArenaPage: opts.glArenaPage, retainMs: opts.retainMs, retainReuse: opts.retainReuse, glMirrorSplit: opts.glMirrorSplit, glInteriorCut: opts.glInteriorCut,
+      glMirror: opts.glMirror, glMirrorRes: opts.glMirrorRes, glMirrorEvery: opts.glMirrorEvery, glMirrorInside: opts.glMirrorInside, glMirrorSlack: opts.glMirrorSlack, glMirrorReproj: opts.glMirrorReproj, glMirrorReprojEvery: opts.glMirrorReprojEvery, glMirrorGuard: opts.glMirrorGuard, glMirrorHandDefer: opts.glMirrorHandDefer, glMirrorCull: opts.glMirrorCull, glMirrorReach: opts.glMirrorReach, glMassStatic: opts.glMassStatic, glArenaPage: opts.glArenaPage, retainMs: opts.retainMs, retainReuse: opts.retainReuse, glMirrorSplit: opts.glMirrorSplit, glInteriorCut: opts.glInteriorCut,
       glMetalRefl: opts.glMetalRefl,
       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
@@ -391,7 +394,7 @@ export function installGL(hostFor) {
       // Dropped here it is this file's numbered failure again, and a quiet one: the collect pass
       // still runs, the cards still reach the GPU, the sky over your head is unchanged — and the
       // water goes on showing one constant colour, which is the bug the whole thing is for.
-      clouds: opts.clouds, cloudState: opts.cloudState, glMirrorSky: opts.glMirrorSky,
+      clouds: opts.clouds, cloudsLater: opts.cloudsLater, cloudState: opts.cloudState, glMirrorSky: opts.glMirrorSky,
       // ⚠ AND THE WET-ROAD DARKNESS. Dropped here the shader falls back to its own 0.45 and the
       // slider moves nothing — the numbered failure this file keeps a list of, in its quietest
       // form, because 0.45 IS the old picture and a dead knob looks exactly like a knob at rest.

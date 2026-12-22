@@ -386,6 +386,44 @@ Where it disagrees with the canon, the canon wins:
   precincts before it's built (civic buildings are numbered, Precinct 9).
 - **Exodus has no mech**, and the boarding views are only drawn for three of the five.
 
+### Faction poster
+
+[concept-art/faction-poster.webp](concept-art/faction-poster.webp) is a roster poster, "The
+Factions of the Basin": one figure per order in their own panel and their own colour, with the
+order's motto and creed from its org file. Both are quoted correctly. It's here as the key art for
+the five orders together, and as a mood reference for each. Nothing is built from it.
+
+It's the first sheet with every order in its right colour, the Wildblood green included. A roster
+is the one picture allowed all five colours at once.
+
+What to take from each panel:
+
+| panel | what to take |
+|---|---|
+| Ascendants | calm, groomed, expensive coat, chrome arm and temple plate worn as luxury goods |
+| Long Watch | lantern light, hand tools, paper on the shelves, an iron-sighted rifle kept immaculate |
+| Wildblood | the green flask (the blood), red rock, fire as the only light |
+| Exodus | the lattice masts behind her, which are Terminus's |
+| Null | overalls, an analog arm with its workings showing, hand tools, the dam and its gauges, the clock |
+
+Where it disagrees with the canon, the canon wins:
+
+- **The Ascendant city is too big.** The backdrop is a megalopolis of towers, an elevated rail and a
+  beam of light off the spire. Coldwater is about forty plots across, and every light has a source.
+- **The Wildblood figure carries no mutation.** He's an ordinary man in a horned skull mask. The order
+  wears its changes openly, and a skull mask is the horror set section 4 warns about. The cargo
+  trousers and webbing are city surplus again, as on the bestiary sheet, and the trucks are generic
+  4x4s rather than the column's rigs ([wildblood-column.md](../proposals/wildblood-column.md)).
+- **The Exodus panel is the mistake section 4 names.** A hooded violet robe, glowing eyes, lightning
+  and floating rocks. The order dresses plain and unaltered, violet appears once at a threshold, and
+  psionics never shows a mechanism below Seer
+  ([systems-psionics.md](../systems-psionics.md)). What it does show is the strain: a nosebleed, not
+  a light show.
+- **The Null are right.** Plain, precise and working on the machine. Only the servicing card on the
+  wrist is missing.
+- **The header is genre labelling.** The katakana and "CYBERPUNK · POST-APOCALYPSE · SURVIVAL" are
+  the poster's, not the game's. The house style is Borderlands, not anime.
+
 **The four gated orders** (Prometheans, Synthesis, Pioneers, Lucid) have no ground and no mechanics
 yet. Don't draw them until they do; a faction with art and nothing to play reads as abandoned.
 

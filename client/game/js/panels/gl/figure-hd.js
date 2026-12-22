@@ -18,10 +18,11 @@
 
 import { buildFigure, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
-import { drawsFloat, filterBound, texture2D } from './core/texture.js';
+import { drawsFloat, filterBound, pictureTexture, texture2D } from './core/texture.js';
 import { anisoTop } from './core/texture-array.js';
 import { FACE_GLSL, FACE_ATLAS } from '../actor-faces.js';
 import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
+import { PORTRAIT, portraitOk, portraitPath } from '../face-portrait.js';
 const NO_EYE = [0, 1, 1, 0];
 import { createFaceAtlasFeed } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
@@ -34,7 +35,7 @@ import { handsOfGrip, FINGER_GLSL, HAND_WRIST, handKOf } from './figure-hands.js
 
 export const FIG_BONE_ROWS = FIGURE_BONE_COUNT * 12;
 // how a cut's front is painted (FIGURE_CUTS front), as uCutF.x
-const FRONT_KIND = { buttons: 1, zip: 2, pocket: 3, vest: 4, tunic: 5, suit: 6, open: 7, sportcoat: 16, cassock: 8, shirt: 9, seam: 10, straps: 11, holo: 12, hex: 13, lace: 14, cutout: 15, patch: 17 };
+const FRONT_KIND = { buttons: 1, zip: 2, pocket: 3, vest: 4, tunic: 5, suit: 6, open: 7, sportcoat: 16, cassock: 8, shirt: 9, seam: 10, straps: 11, holo: 12, hex: 13, lace: 14, cutout: 15, patch: 17, raglan: 18 };
 const NB = FIGURE_BONE_COUNT * 3;
 const TAT_C = new Float32Array([0.004, 0.004, 0.006]);
 // A record's colours: its own, or, set `dim` (a fighter not acting while another does: gl/street-hd.js, house-style.js
@@ -100,7 +101,37 @@ function crestTexture(gl, c) {
   m.set(key, t);
   return t;
 }
+// A PORTRAIT FACE (face-portrait.js): its baked texture, fetched once per name and GL context. Null while it loads or
+// if it won't; the head is painted as ever meanwhile. Fetched and decoded as an ImageBitmap, so a worker (the street's
+// painter, glass/foot-worker.js) can have one as the page can; the bitmap is made flipped and unpremultiplied, since
+// WebGL ignores the pixel stores for one. sRGB storage, so the shader samples linear light. Unit 18 is clear of every
+// unit GLASS binds (gl/interiors.js lists them).
+export const PORTRAIT_UNIT = 18;
+const _portTex = new WeakMap();
+function portraitTexture(gl, name) {
+  if (!portraitOk(name)) return null;
+  let m = _portTex.get(gl);
+  if (!m) { m = new Map(); _portTex.set(gl, m); }
+  if (m.has(name)) return m.get(name);
+  m.set(name, null);
+  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') return null;
+  fetch(new URL('../../../' + portraitPath(name), import.meta.url).href)
+    .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('HTTP ' + res.status))))
+    .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+    .then((bm) => {
+      if (gl.isContextLost?.()) return;
+      // sRGB with mipmaps, clamped, filtered at a slant (the cheeks and jaw turn away from the front)
+      gl.activeTexture(gl.TEXTURE0 + PORTRAIT_UNIT);
+      const t = pictureTexture(gl, bm, { srgb: true, repeat: false, aniso: 8 });
+      gl.activeTexture(gl.TEXTURE0);
+      bm.close?.();
+      m.set(name, t);
+    })
+    .catch((e) => console.warn('[figure] portrait ' + name + ' would not load:', e?.message || e));
+  return null;
+}
 const NO_EXPR = new Float32Array(4);   // no mood: uExpr all zero
+const DEF_FACEV = [1, 1, 0.8, 0], NO_BEARD_A = new Float32Array(4), NO_BEARD_B = new Float32Array(3);
 const NO_WINK = new Float32Array(2);
 const f4 = (v) => v.toFixed(4);
 
@@ -589,6 +620,8 @@ uniform float uKitOn, uKitPatch;
 uniform float uKitForm;   // uKitOn: 1 his kit off the atlas, 0.3 clean but plain (an umpire, the crew), 0 a street figure
 uniform vec4 uKitCell, uKitPants, uKitSock, uKitSleeve;
 uniform vec4 uFace;          // layout, makeup, hair style, a seed
+uniform sampler2D uPortrait;
+uniform float uPortOn;
 uniform vec3 uLip;
 uniform vec3 uLipstick;
 uniform vec3 uIris;
@@ -604,6 +637,7 @@ uniform vec4 uSlit;          // a skirt's slit up one leg: top height, half-widt
 uniform vec4 uNeck;          // a low-cut top's neckline: depth, half-width, 0 a V or 1 a scoop, and the bust (0 to 1) for its cleavage (figure.js FIGURE_CUTS neckline)
 uniform vec4 uCutF;          // the cut's front (0 none, 1 buttons, 2 zip, 3 pocket, 4 vest, 5 tunic), rib, quilt, vent
 uniform float uMantleHem;    // a mantle's hem, or 0
+uniform float uTrack;
 uniform vec4 uWild;          // Wildblood: dressed so, which face marks, a thornhide right arm, a seed
 uniform vec3 uMark;          // their marks' pigment
 uniform vec3 uWrap;          // their wraps' linen
@@ -998,6 +1032,10 @@ float paintCloth(int s, int piece, vec3 r, inout vec3 base, inout float mat) {
       vec2 tp = h - vec2(0.036, 0.0); hand = min(hand, length(vec2(tp.x - tp.y * 0.6, max(0.0, abs(tp.y + 0.004) - 0.012))) - 0.006);
       float ah = max(fwidth(hand), 1e-4);
       base = mix(base, vec3(0.42, 0.41, 0.4) * (0.8 + 0.3 * vn3(r * 300.0)), front * 0.85 * (1.0 - smoothstep(0.0, ah * 1.5, hand)));
+    } else if (fk == 18) {  // raglan: the sleeves' colour up to the collar, past a seam to the armpit
+      float sd = (abs(r.x) - 0.058) / 0.112 - (1.44 - r.y) / 0.15;
+      base = mix(base, uCol[${FIG_SLOT.shirt}], step(0.0, sd));
+      ink = max(ink, 0.75 * inkL(sd * 0.1, W * 0.7));
     } else if (fk == 9) {
       // a shirt: the placket down the middle with its small buttons, and one breast pocket on the left
       float ax = abs(r.x - 0.004);
@@ -1103,8 +1141,12 @@ float paintCloth(int s, int piece, vec3 r, inout vec3 base, inout float mat) {
   } else if (s == ${FIG_SLOT.legs}) {
     float lx = abs(r.x) - 0.095;
     ink = max(ink, inkL(r.z - 0.004, W) * step(0.03, lx));
+    if (uTrack > 0.5) {  // track pants: piping down the side, a seam over the knee
+      base = mix(base, uTrim, step(0.03, lx) * step(0.36, r.y) * (1.0 - smoothstep(0.0018, 0.0026, abs(r.z - 0.004))));
+      ink = max(ink, 0.8 * front * inkL(r.y - 0.53 - 6.0 * lx * lx, W * 0.8) * step(lx, 0.03));
+    }
     // a cargo pocket on the thigh: not on a ballplayer's trousers (his kit, kitCloth)
-    if (lx > 0.035 && uKitOn < 0.25) {
+    if (lx > 0.035 && uKitOn < 0.25 && uTrack < 0.5) {
       ink = max(ink, inkBox(vec2(r.z, r.y), vec2(0.0, 0.655), vec2(0.056, 0.072), W));
       ink = max(ink, inkL(r.y - 0.692, W) * within(abs(r.z), 0.0, 0.056));
       if (abs(r.z) < 0.056 && r.y > 0.692 && r.y < 0.727) base *= 0.86;
@@ -2868,6 +2910,14 @@ void main() {
     }
 #endif
   }
+  // a portrait (face-portrait.js) where the head faces the front, and under the jaw
+  if (uPortOn > 0.5 && s != ${FIG_SLOT.eye} && s != ${FIG_SLOT.lid}) {
+    vec4 pc = texture(uPortrait, (vRest.xy - vec2(${f4(PORTRAIT.x0)}, ${f4(PORTRAIT.y0)})) * vec2(${f4(1 / (PORTRAIT.x1 - PORTRAIT.x0))}, ${f4(1 / (PORTRAIT.y1 - PORTRAIT.y0))}));
+    vec3 pn = normalize(toB * n);
+    float pw = smoothstep(0.28, 0.58, pn.z - 0.9 * min(pn.y, 0.0) * smoothstep(1.56, 1.535, vRest.y)) * step(0.0, vRest.z) * pc.a;
+    base = mix(base, pc.rgb, pw);
+    gFaint *= 1.0 - pw;
+  }
 #endif
   float ink = 0.0;
   // (a claw carries its finger's tag, so it folds with the finger: figure.js clawMesh)
@@ -4108,6 +4158,12 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         { const ta = r.tatArt && tattooTexture(gl); gl.uniform1i(LIT.u('uTatArt'), ta ? r.tatArt : 0); if (ta) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, ta); gl.uniform1i(LIT.u('uTatTex'), 5); } }
         gl.uniform3fv(LIT.u('uTatC'), r.tatCol || TAT_C);
         gl.uniform4fv(LIT.u('uFace'), r.face);
+        // a portrait face on its own unit, once it's loaded (face-portrait.js)
+        // (and the picture has the brows and the beard's shapes, so the paint's own are left off: where the picture fades
+        // out round the sides they showed as a brow's end on the temple and a band along the jaw. The stubble stays.)
+        const pt = r.portrait ? portraitTexture(gl, r.portrait) : null, portOn = !!pt;
+        { s1(LIT, 'uPortOn', portOn ? 1 : 0);
+          if (pt) { gl.activeTexture(gl.TEXTURE0 + PORTRAIT_UNIT); gl.bindTexture(gl.TEXTURE_2D, pt); gl.uniform1i(LIT.u('uPortrait'), PORTRAIT_UNIT); gl.activeTexture(gl.TEXTURE0); } }
         gl.uniform3fv(LIT.u('uLip'), r.lip);
         gl.uniform3fv(LIT.u('uLipstick'), r.lipstick);
         gl.uniform3fv(LIT.u('uIris'), r.iris);
@@ -4147,7 +4203,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         // an eye stalk's lenses and how far the figure has come to life (gl/room-people.js stalkBones)
         gl.uniform1f(LIT.u('uWake'), r.wake ?? 1);
         if (r.lens?.g) { gl.uniform1fv(LIT.u('uLensG'), r.lens.g); gl.uniform1fv(LIT.u('uLensP'), r.lens.p); }
-        gl.uniform4fv(LIT.u('uFaceV'), r.faceV || [1, 1, 0.8, 0]);
+        { const fv = r.faceV || DEF_FACEV; gl.uniform4f(LIT.u('uFaceV'), portOn ? 0 : fv[0], fv[1], fv[2], fv[3]); }
         gl.uniform1f(LIT.u('uAge'), r.age || 0);
         gl.uniform1f(LIT.u('uGrit'), r.grit || 0);
         gl.uniform1f(LIT.u('uSmile'), r.smile || 0);
@@ -4158,15 +4214,16 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform1f(LIT.u('uRealEye'), r.realEye ? 1 : 0);
         gl.uniform2fv(LIT.u('uGaze'), r.gaze || [0, 0]);
         gl.uniform4fv(LIT.u('uEyeA'), (r.key.sculpt && eyeAdjust(r.key.tune)) || NO_EYE);
-        gl.uniform4fv(LIT.u('uBeardA'), r.beardA || [0, 0, 0, 0]);
-        gl.uniform3fv(LIT.u('uBeardB'), r.beardB || [0, 0, 0]);
+        gl.uniform4fv(LIT.u('uBeardA'), (!portOn && r.beardA) || NO_BEARD_A);
+        gl.uniform3fv(LIT.u('uBeardB'), (!portOn && r.beardB) || NO_BEARD_B);
         const So = r.key.sculpt && r.key.weight !== null && r.key.weight !== undefined ? somaOf(r.key.weight) : null;
         gl.uniform1f(LIT.u('uDef'), r.key.sculpt && r.key.def != null ? r.key.def : 1);
         gl.uniform1f(LIT.u('uAnat'), fittedBody(r.key) ? 1 : 0);
         gl.uniform3f(LIT.u('uSoma'), So ? Math.max(0, Math.min(1, (So.muscle - 0.55) / 1.15)) : 0, So ? So.ribs : 0, So ? So.fat : 0);
         gl.uniform3fv(LIT.u('uTrim'), r.trim || [0.02, 0.02, 0.02]);
         gl.uniform3fv(LIT.u('uTie'), r.tie || [-1, -1, -1]);
-        gl.uniform1f(LIT.u('uShoe'), r.key.boots === 'dress' ? 2 : r.key.boots === 'trainer' ? 3 : 0);
+        gl.uniform1f(LIT.u('uShoe'), r.key.boots === 'dress' ? 2 : r.key.boots === 'trainer' || r.key.boots === 'slide' ? 3 : 0);
+        gl.uniform1f(LIT.u('uTrack'), r.key.bottoms === 'trackpants' ? 1 : 0);
         gl.bindVertexArray(m.vao);
         const [r0, rn] = m.runs[LIT.part];
         if (LIT.part === 3) {

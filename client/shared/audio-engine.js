@@ -40,7 +40,7 @@
   let _rendering = 0;   // > 0 while renderSfx or renderSong builds into an offline context
   let masterGain, musicGain, sfxGain, ambientGain, tvGain, uiGain;
   let _noiseBuffer = null;
-  let _settings = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, masterVolume: 0.40, musicVolume: 0.7, sfxVolume: 0.9, ambientVolume: 0.3, tvVolume: 0.6, muteWhenHidden: true };
+  let _settings = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, masterVolume: 0.40, musicVolume: 0.7, sfxVolume: 0.9, ambientVolume: 0.3, tvVolume: 0.6, voiceVolume: 0.8, muteWhenHidden: true };
   let _hiddenDucked = false;
   let _monoNode = null, _mono = false;
   let echoNodes = null; // global master-bus echo send (weed): { wet, delay, fb }
@@ -57,9 +57,10 @@
   // neither overwrites the other. A cue with its own `send` uses lazy dry/wet
   // copies of the chain whose gains follow the originals.
   // see docs/systems-procedural-audio.md#the-mix-limiter-ducks-noise-filters-sends-and-rooms
-  const BUS_NAMES = ['music', 'sfx', 'ambient', 'tv', 'ui'];
+  const BUS_NAMES = ['music', 'sfx', 'ambient', 'tv', 'ui', 'voice'];
   // Music and ui are dry: Read Aloud on ui has to be understood.
-  const BUS_SEND = { sfx: 1, ambient: 1, tv: 0.45 };
+  // voice: other players (proximity voice), a little of the room on them.
+  const BUS_SEND = { sfx: 1, ambient: 1, tv: 0.45, voice: 0.35 };
   const buses = {};   // name -> { slider: [GainNode], duck: [GainNode], paths: {} }
 
   // tv sub-gains (voice, fx) for setTvBalance. Category 'tv' goes straight to the bus.
@@ -226,6 +227,9 @@
     const tvSend = ctx.createGain();
     tvSend.gain.value = BUS_SEND.tv;
     buses.tv.duck[0].connect(tvSend).connect(reverbSend);
+    const voiceSend = ctx.createGain();
+    voiceSend.gain.value = BUS_SEND.voice;
+    buses.voice.duck[0].connect(voiceSend).connect(reverbSend);
     reverbSend.connect(reverbNode).connect(masterGain);
     _applySpace(_roomOverride || _zoneSpace || 'outdoor', { instant: true });
   }
@@ -545,6 +549,8 @@
       tv: _settings.tv ? _settings.tvVolume : 0,
       // Follows the sfx slider but never the sfx routing.
       ui: _settings.sfx ? _settings.sfxVolume : 0,
+      // Other players' voices (panels/voice.js). Shut on the login like the world.
+      voice: _worldHeld ? 0 : (_settings.voiceVolume ?? 0.8),
     };
     // Only the slider gains. The duck gains after them belong to duck().
     for (const name of BUS_NAMES) for (const g of buses[name].slider) g.gain.setTargetAtTime(level[name], t, 0.02);
@@ -576,7 +582,7 @@
   // The bus a category plays on, by name: tv_voice and tv_fx are the tv bus.
   function busName(category) {
     if (category === 'tv' || category === 'tv_voice' || category === 'tv_fx') return 'tv';
-    if (category === 'ambient' || category === 'music' || category === 'ui') return category;
+    if (category === 'ambient' || category === 'music' || category === 'ui' || category === 'voice') return category;
     return 'sfx';
   }
 
@@ -617,6 +623,7 @@
     // ⚠ The accessibility bus (Read Aloud) MUST stay dry. sfx volume, own node
     // so it bypasses the reverb send.
     if (category === 'ui') return uiGain;
+    if (category === 'voice') return buses.voice.slider[0];
     return sfxGain;
   }
 

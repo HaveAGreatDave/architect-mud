@@ -373,6 +373,22 @@ check('still one worker', WORKERS.length === 1);
   delete st.extView;
   check('back in first person, the worker takes it again', paint({ ...view, freeCam: camAt(-0.5), self: self(look2), interiorRooms: [room] }) === true);
 }
+// the first way out's film: the worker's with footWorkerFilm, the page's without (glass-120.md "The first way out on
+// the worker"); on the page, stepping out of the Clone Facility built a second city there, 8 to 20 s of frozen page
+{
+  const RT = W.RENDER_TUNE, was = RT.footWorkerFilm;
+  for (const [k, v] of [['filmWant', { name: 'first_out', ready: 1 }], ['film', { t0: 0 }]]) {
+    st[k] = v;
+    const b = w.posted.length;
+    check(`the film (${k}): the worker paints it`, paint({ ...view, freeCam: camAt(-0.5), self: { ...self(look2), fp: false } }) === true && !w.posted.slice(b).some((m) => m.type === 'stop'));
+    RT.footWorkerFilm = 0;
+    check(`the film (${k}), footWorkerFilm 0: the page paints`, paint({ ...view, freeCam: camAt(-0.5), self: { ...self(look2), fp: false } }) === false);
+    RT.footWorkerFilm = was;
+    delete st[k];
+  }
+  check('after the film, the worker takes it again', paint({ ...view, freeCam: camAt(-0.5), self: self(look2), interiorRooms: [room] }) === true);
+  check('footCalmFor: Infinity with the worker not painting, a number of ms with it', H.footCalmFor('no-such-view') === Infinity && Number.isFinite(H.footCalmFor(ID)));
+}
 
 // ── the page's scene outlasts a hand-over (glass-120.md phase 5 step 1) ─────────────────────────────────────────────
 // It used to be disposed as the worker took over, so every walk back into a room built the city again from nothing.

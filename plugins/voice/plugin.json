@@ -1,0 +1,21 @@
+{
+  "name": "voice",
+  "version": "1.0.0",
+  "description": "Proximity voice, phase 1: players with voice on hear the others in the same room. The audio goes between browsers (WebRTC); the server only pairs players by room, forwards connection messages between paired players (the `voice_signal` WS message) and hands out Cloudflare TURN credentials. Opt-in and block list in player_flags.",
+  "commands": ["voice"],
+  "events": {
+    "emits": [],
+    "consumes": ["voice.signal", "zone.entered", "player.login", "player.logout"]
+  },
+  "config": {
+    "ROOM_CAP": "9: a room's voice group; each member hears the other 8 and later arrivals wait",
+    "SIGNAL_BUCKET": "60 messages, refilled at 4 a second, per player",
+    "SIGNAL_MAX_BYTES": "16000 per relayed message",
+    "CF_TURN_KEY_ID": "env var; with CF_TURN_API_TOKEN, Cloudflare TURN credentials for 24 hours. Unset means STUN only",
+    "CF_TURN_API_TOKEN": "env var; the TURN key's secret. Never sent to a client"
+  },
+  "dataSchema": {
+    "tables": [],
+    "note": "player_flags keys voice.on ('1') and voice.blocks (JSON { playerId: handle }). Pairs, sessions and credentials are RAM only."
+  }
+}

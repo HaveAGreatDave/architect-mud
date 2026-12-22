@@ -5,6 +5,7 @@
  */
 import { emit } from './events.js';
 import * as inv from './inventory.js';
+import { linkedRefusal, droppedBy } from './same-person.js';
 import { tagValue } from './tags.js';
 
 // Body slots a garment can occupy, for the "on your ..." equip message. Weapon/
@@ -72,6 +73,9 @@ registerAction({
     if (cd.ownerId && cd.ownerId !== actor.id) {
       return { type: 'error', message: `The ${row.name} is cipher-locked to someone else; it won't come with you.` };
     }
+    // Dropped a moment ago by another of this player's characters (same-person.js).
+    const linkedNo = linkedRefusal(actor, droppedBy(row.id), { what: 'hand things to each other, through the floor or otherwise' });
+    if (linkedNo) return linkedNo;
     if (!(await inv.pickUp(row, actor))) return { type: 'error', message: `Someone got to the ${row.name} first.` };
     const displayName = row.name;
     const article = /^[aeiou]/i.test(displayName) ? 'an' : 'a';
@@ -87,7 +91,7 @@ registerAction({
   handler: async ({ actor, params, context, emit }) => {
     const { row } = params;
     const explicit = params.qty != null;
-    const dropQty = await inv.dropToGround(row, actor.current_zone, params.qty);
+    const dropQty = await inv.dropToGround(row, actor.current_zone, params.qty, actor.id);
     if (!dropQty) return { type: 'error', message: `You don't have that many ${row.name} any more.` };
     const qtyStr = (explicit && dropQty > 1) ? ` x${dropQty}` : '';
     context.broadcast?.(actor.current_zone, { type:'zone_event', message:`${actor.handle} drops ${row.name}${qtyStr}.`, refresh: true }, actor.id);
@@ -101,6 +105,8 @@ registerAction({
   type: 'GIVE',
   handler: async ({ actor, params, context, emit }) => {
     const { row, toPlayer } = params;
+    const linkedNo = linkedRefusal(actor, toPlayer);
+    if (linkedNo) return linkedNo;
     // The row must still be where it was read from: the giver's pack, or a
     // container they're passing out of (passid), whose rows aren't theirs.
     if (!(await inv.giveToPlayer(row, toPlayer, row.player_id || actor.id))) return { type: 'error', message: `You don't have the ${row.name} any more.` };

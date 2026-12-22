@@ -55,6 +55,7 @@ import { on } from '../../server/engine/events.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { sendToPlayer, teachVerb } from '../../server/engine/messaging.js';
 import { getLivePlayer, getAllLivePlayers, getZoneFurniture } from '../../server/engine/world.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 import { loggedPanelsSync } from '../../server/engine/presentation.js';
 import { hasTag } from '../../server/engine/tags.js';
 import { getPowerMap } from '../../server/engine/environment.js';
@@ -340,9 +341,15 @@ async function cmdRedeem(args, raw, player, broadcast) {
       out.push(`The board won't pay you for your own head. It does note, drily, that you tried.`);
       continue;
     }
+    // Nor for another of your own characters' (same-person.js): killing your alt
+    // for the price on its head is the money laundered through the board.
+    const linkedNo = linkedRefusal(player, victimId, { handle: cd.victim_handle || null, what: 'collect on each other' });
+    if (linkedNo) { out.push(linkedNo.message); continue; }
     // Only contracts posted before the kill: a head can't pay paper put up after it.
+    // A contract one of your own characters backed stays up: it would only hand
+    // your money back to you, less the fee, through someone else's head.
     const takenAt = Number(cd.taken_at) || Infinity;
-    const contracts = bountiesOn(victimId).filter(c => Number(c.posted_at) < takenAt);
+    const contracts = bountiesOn(victimId).filter(c => Number(c.posted_at) < takenAt && !linkedRefusal(player, c.backer_id));
     if (!contracts.length) {
       out.push(`<span class="text-dim">Nothing outstanding on ${escHtml(cd.victim_handle || 'them')} any more: the sheet came down. You're holding a head nobody is buying.</span>`);
       continue;

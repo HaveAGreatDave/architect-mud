@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Architect architecture map</title>
+<meta name="claude:search" content="An architecture map of the Architect MUD and the THOMAS platform it runs on. One large diagram shows the browser client and its engines, the WebSocket, the Node server's dispatch and game loop, 173 plugins in nine families, and where data lives. Below it: one command traced end to end, a table of the named parts, the plugin seams and the read tiers. A system diagram and engineering datasheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0c12,#e6eaff);--mute:light-dark(#4a5170,#a3abc9);
+--zone:light-dark(#eef2ff,#121a33);--panel:light-dark(#ffffff,#0e1428);--line:light-dark(#1240e0,#7590ff);
+--cob:light-dark(#1240e0,#2b4fe0);--acc:light-dark(#d93a14,#ff7350);--accz:light-dark(#fff0ea,#2a1610);--rule:light-dark(#d6ddf5,#26304f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:18px}
+p{margin:0 0 12px;max-width:70ch}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+a{color:var(--line)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+header{background:var(--cob);color:#fff}
+header p{font-size:18px;max-width:64ch;color:#eef2ff;margin-top:16px}
+header code{color:#fff}
+nav{display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:22px}
+nav a{color:#fff;font-weight:600;font-size:15px;text-decoration:none;border-bottom:2px solid rgba(255,255,255,.45);padding:6px 0}
+nav a:hover,nav a:focus-visible{border-color:#fff;outline:none}
+.fig{padding-top:28px}
+figure{margin:0}
+.scroll{overflow-x:auto}
+.scroll svg{display:block;width:100%;min-width:860px;height:auto}
+figcaption{color:var(--mute);font-size:15px;margin-top:10px;max-width:80ch}
+.alt{background:var(--zone)}
+/* diagram */
+svg text{font-family:Inter,system-ui,sans-serif}
+.bt{font:600 20px 'Space Grotesk',sans-serif;fill:var(--ink)}
+.h{font:600 15px 'Space Grotesk',sans-serif;fill:var(--ink)}
+.hw{font:600 16px 'Space Grotesk',sans-serif;fill:#fff}
+.sw{font-size:12.5px;fill:#e8edff}
+.s{font-size:13px;fill:var(--ink)}
+.f{font-size:12px;fill:var(--mute)}
+.n{font:600 28px 'Space Grotesk',sans-serif;fill:var(--line)}
+.ah{font:600 15px 'Space Grotesk',sans-serif;fill:var(--acc)}
+.z{fill:var(--zone)}
+.p{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.o{fill:var(--panel);stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 4}
+.c{fill:var(--cob)}
+.a{fill:var(--accz);stroke:var(--acc);stroke-width:2}
+.ch{fill:var(--zone)}
+.w{stroke:var(--line);stroke-width:2;fill:none}
+.wa{stroke:var(--acc);stroke-width:2;fill:none}
+.mk{fill:var(--line)}.mka{fill:var(--acc)}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:0;margin-top:20px;border-top:3px solid var(--cob)}
+.step{padding:14px 16px 14px 0;border-right:1px solid var(--rule);margin-right:16px}
+.step:last-child{border-right:0}
+.step b{display:block;font-family:'Space Grotesk',sans-serif;font-size:19px;color:var(--line);margin-bottom:6px}
+.step span{font-size:15px}
+.note{color:var(--mute);font-size:15px;margin-top:16px}
+/* table */
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--rule)}
+th{font:600 14px 'Space Grotesk',sans-serif;color:var(--mute);border-bottom:2px solid var(--ink)}
+td:first-child{font:600 16px 'Space Grotesk',sans-serif;white-space:nowrap}
+td:last-child code{font-size:13px}
+/* two column */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px 48px}
+.seam{display:grid;grid-template-columns:11em minmax(0,1fr);gap:4px 16px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.seam b{font-family:'Space Grotesk',sans-serif;font-size:16px}
+.seam small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+@media(max-width:600px){.seam{grid-template-columns:1fr}}
+/* bars */
+.fam{padding:12px 0;border-bottom:1px solid var(--rule)}
+.fam .row{display:grid;grid-template-columns:13em minmax(0,1fr) 2.5em;gap:12px;align-items:center}
+.fam .lbl{font:600 16px 'Space Grotesk',sans-serif}
+.fam .bar{height:14px;background:var(--cob);border-radius:2px}
+.fam .num{font:600 18px 'Space Grotesk',sans-serif;color:var(--line);text-align:right}
+.fam p{font-size:14px;color:var(--mute);margin:6px 0 0;max-width:none}
+@media(max-width:600px){.fam .row{grid-template-columns:minmax(0,1fr) 2.5em}.fam .track{grid-column:1/-1;order:3}}
+/* tiers */
+.tier{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:12px 0 12px 16px;border-left:6px solid var(--cob);margin-bottom:8px;background:var(--panel)}
+.tier b{font-family:'Space Grotesk',sans-serif;font-size:17px}
+.tier span{font-size:15px}
+.tier small{color:var(--mute);font-size:14px}
+ul.rules{padding-left:20px;margin:0}
+ul.rules li{margin-bottom:10px;max-width:70ch}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute);font:13px Inter,sans-serif}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="in">
+<h1>Architect architecture</h1>
+<p>THOMAS is the platform: a browser client and one Node server, joined by a single WebSocket. 173 plugins hold most of the game's systems and plug into the engine through a few fixed seams. Architect, the game itself, is data: one JSON file per row under <code>content/</code>, loaded into Postgres by a push to <code>main</code>.</p>
+<nav class="scroll" aria-label="Sections">
+<a href="#map">The map</a><a href="#command">One command</a><a href="#names">Named parts</a><a href="#seams">Plugin seams</a><a href="#families">Plugin families</a><a href="#data">Where data lives</a><a href="#rules">Rules</a>
+</nav>
+</div>
+</header>
+
+<section class="band fig" id="map">
+<div class="in">
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1100 1350" role="img" aria-label="Layered map of Architect: the THOMAS client with GLASS, ROOM, SIREN, ORACLE and OSIRIS talks over one WebSocket to the THOMAS engine on a Node server, whose dispatcher, game loop and plugin loader drive 173 plugins; live state sits in RAM over Postgres, and the Architect game is content files deployed from git.">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+<marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mka" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+
+<!-- Band A: client -->
+<rect class="z" x="20" y="20" width="720" height="324" rx="10"/>
+<text class="bt" x="36" y="50">THOMAS client</text>
+<text class="f" x="36" y="71">client/game · one page, vanilla JS, no build step</text>
+<rect class="p" x="36" y="86" width="688" height="58" rx="6"/>
+<text class="h" x="52" y="110">The page and its wiring</text>
+<text class="s" x="52" y="131">main.js · net.js · dispatch.js · render.js → text pane, sidebar, smartbar, minimap</text>
+
+<rect class="c" x="36" y="158" width="128" height="92" rx="6"/>
+<text class="hw" x="100" y="184" text-anchor="middle">GLASS</text>
+<text class="sw" x="100" y="206" text-anchor="middle">3D city &amp; streets</text>
+<text class="sw" x="100" y="228" text-anchor="middle">windshield.js, gl/</text>
+<rect class="c" x="176" y="158" width="128" height="92" rx="6"/>
+<text class="hw" x="240" y="184" text-anchor="middle">ROOM</text>
+<text class="sw" x="240" y="206" text-anchor="middle">rooms you walk</text>
+<text class="sw" x="240" y="228" text-anchor="middle">room-*.js</text>
+<rect class="c" x="316" y="158" width="128" height="92" rx="6"/>
+<text class="hw" x="380" y="184" text-anchor="middle">SIREN</text>
+<text class="sw" x="380" y="206" text-anchor="middle">sound synth</text>
+<text class="sw" x="380" y="228" text-anchor="middle">audio-engine.js</text>
+<rect class="c" x="456" y="158" width="128" height="92" rx="6"/>
+<text class="hw" x="520" y="184" text-anchor="middle">ORACLE</text>
+<text class="sw" x="520" y="206" text-anchor="middle">speech synth</text>
+<text class="sw" x="520" y="228" text-anchor="middle">oracle-worklet.js</text>
+<rect class="c" x="596" y="158" width="128" height="92" rx="6"/>
+<text class="hw" x="660" y="184" text-anchor="middle">OSIRIS</text>
+<text class="sw" x="660" y="206" text-anchor="middle">cockpit skin</text>
+<text class="sw" x="660" y="228" text-anchor="middle">osiris.js, .css</text>
+
+<rect class="p" x="36" y="264" width="688" height="64" rx="6"/>
+<text class="h" x="52" y="288">About 400 panels, each loaded the first time it opens</text>
+<text class="s" x="52" y="310">tablet apps · cockpits and seats · minigames · kitchen and chem stages · TV · fight tape</text>
+
+<!-- Band A right: tools and dev panel -->
+<rect class="o" x="760" y="20" width="320" height="158" rx="10"/>
+<text class="bt" x="776" y="50">Local tools</text>
+<text class="f" x="776" y="71">tools/ · run on a dev machine</text>
+<text class="s" x="776" y="96">Studio: the map editor</text>
+<text class="s" x="776" y="118">Modelshop: GLASS models, Room Lab</text>
+<text class="s" x="776" y="140">Broadcast Studio: shows and sets</text>
+<text class="s" x="776" y="162">Push gates and regress</text>
+
+<rect class="p" x="760" y="192" width="320" height="152" rx="10"/>
+<text class="bt" x="776" y="222">Dev panel</text>
+<text class="f" x="776" y="243">client/devpanel · the world editor</text>
+<text class="s" x="776" y="270">zones, NPCs, items, doors, spawns</text>
+<text class="s" x="776" y="292">VINE graphs, audio rack, voice lab</text>
+<text class="s" x="776" y="314">backups, feedback inbox, ghost mode</text>
+
+<!-- Wire -->
+<line class="w" x1="200" y1="348" x2="200" y2="528" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text class="h" x="214" y="398">One WebSocket</text>
+<text class="s" x="214" y="420">up: command, dialogue,</text>
+<text class="s" x="214" y="440">panel_watch</text>
+<text class="s" x="214" y="464">down: room_view, messages,</text>
+<text class="s" x="214" y="484">player_update, fight_beat</text>
+
+<rect class="o" x="470" y="366" width="400" height="144" rx="8"/>
+<line class="w" x1="670" y1="364" x2="670" y2="348" marker-end="url(#ar)"/>
+<line class="w" x1="670" y1="512" x2="670" y2="528" marker-end="url(#ar)"/>
+<text class="h" x="486" y="392">client/shared</text>
+<text class="f" x="486" y="412">about 260 modules, imported by both sides</text>
+<text class="s" x="486" y="438">pure functions of an id and the clock:</text>
+<text class="s" x="486" y="458">sky traffic, birds, a cat's day, the fight</text>
+<text class="s" x="486" y="478">order, room layout</text>
+<text class="s" x="486" y="500">Both sides agree without sending a message.</text>
+
+<line class="w" x1="920" y1="348" x2="920" y2="528" marker-end="url(#ar)"/>
+<text class="h" x="934" y="398">HTTPS REST</text>
+<text class="s" x="934" y="420">/api routes,</text>
+<text class="s" x="934" y="440">plugin routes first</text>
+
+<!-- Band B: server -->
+<rect class="z" x="20" y="532" width="1060" height="372" rx="10"/>
+<text class="bt" x="36" y="562">THOMAS engine</text>
+<text class="f" x="36" y="583">server/ · one Node process owns the sockets, the game loop, the world in RAM and every database write</text>
+
+<rect class="p" x="36" y="600" width="300" height="76" rx="6"/>
+<text class="h" x="52" y="624">server/index.js</text>
+<text class="s" x="52" y="646">sockets, login, broadcast()</text>
+<text class="s" x="52" y="666">heartbeat sweeps dead sessions</text>
+
+<rect class="p" x="36" y="688" width="300" height="200" rx="6"/>
+<text class="h" x="52" y="712">Game loop · scheduler.js</text>
+<text class="s" x="52" y="736">1 s: enemy AI, attacks, statuses</text>
+<text class="s" x="52" y="758">5 s: lightning · 10 s: spawns</text>
+<text class="s" x="52" y="780">15 s: NPCs walk their graphs</text>
+<text class="s" x="52" y="802">45 s: ambient lines</text>
+<text class="s" x="52" y="824">1 m: hunger, drugs, tick.minute</text>
+<text class="s" x="52" y="846">1 m: batched database flush</text>
+<text class="f" x="52" y="872">idle when nobody is online</text>
+
+<line class="w" x1="336" y1="638" x2="350" y2="638" marker-end="url(#ar)"/>
+<rect class="p" x="352" y="600" width="340" height="200" rx="6"/>
+<text class="h" x="368" y="624">handleCommand · commands/index.js</text>
+<text class="f" x="368" y="644">tried top to bottom; the first taker wins</text>
+<rect class="ch" x="368" y="654" width="308" height="24" rx="4"/><text class="s" x="380" y="671">aliases: go → move, n → north</text>
+<rect class="ch" x="368" y="683" width="308" height="24" rx="4"/><text class="s" x="380" y="700">input matchers: multi-word verbs</text>
+<rect class="ch" x="368" y="712" width="308" height="24" rx="4"/><text class="s" x="380" y="729">plugin commands: win over builtins</text>
+<rect class="ch" x="368" y="741" width="308" height="24" rx="4"/><text class="s" x="380" y="758">specialized actions: doors, food, guns</text>
+<rect class="ch" x="368" y="770" width="308" height="24" rx="4"/><text class="s" x="380" y="787">engine builtins</text>
+
+<rect class="p" x="352" y="812" width="340" height="76" rx="6"/>
+<text class="h" x="368" y="836">Mutation path · scripting.md</text>
+<rect class="ch" x="368" y="848" width="66" height="28" rx="4"/><text class="s" x="401" y="867" text-anchor="middle">Actions</text>
+<line class="w" x1="436" y1="862" x2="446" y2="862" marker-end="url(#ar)"/>
+<rect class="ch" x="448" y="848" width="66" height="28" rx="4"/><text class="s" x="481" y="867" text-anchor="middle">Events</text>
+<line class="w" x1="516" y1="862" x2="526" y2="862" marker-end="url(#ar)"/>
+<rect class="ch" x="528" y="848" width="66" height="28" rx="4"/><text class="s" x="561" y="867" text-anchor="middle">Flags</text>
+<line class="w" x1="596" y1="862" x2="606" y2="862" marker-end="url(#ar)"/>
+<rect class="ch" x="608" y="848" width="66" height="28" rx="4"/><text class="s" x="641" y="867" text-anchor="middle">Graphs</text>
+
+<rect class="p" x="708" y="600" width="356" height="64" rx="6"/>
+<text class="h" x="724" y="624">server/api/routes.js</text>
+<text class="s" x="724" y="646">dev panel REST; plugin routes go first</text>
+
+<line class="w" x1="692" y1="740" x2="706" y2="740" marker-end="url(#ar)"/>
+<rect class="p" x="708" y="676" width="356" height="140" rx="6"/>
+<text class="h" x="724" y="700">Substrates and laws</text>
+<text class="f" x="724" y="720">server/engine · about 130 modules</text>
+<text class="s" x="724" y="744">world.js (live Maps)</text>
+<text class="s" x="724" y="764">combat.js</text>
+<text class="s" x="724" y="784">movement-gates.js</text>
+<text class="s" x="724" y="804">environment.js</text>
+<text class="s" x="900" y="744">economy.js</text>
+<text class="s" x="900" y="764">condition.js</text>
+<text class="s" x="900" y="784">posture.js</text>
+<text class="s" x="900" y="804">sift.js (targets)</text>
+
+<rect class="p" x="708" y="828" width="356" height="60" rx="6"/>
+<text class="h" x="724" y="852">Plugin loader · engine/plugins.js</text>
+<text class="s" x="724" y="874">wires commands, hooks, routes, registries</text>
+
+<line class="w" x1="886" y1="890" x2="886" y2="954" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text class="s" x="874" y="926" text-anchor="end">hooks · registries · commands · routes</text>
+
+<!-- Band C: plugins -->
+<rect class="z" x="20" y="940" width="1060" height="192" rx="10"/>
+<text class="bt" x="36" y="970">173 plugins</text>
+<text class="f" x="36" y="991">plugins/&lt;name&gt;/ · a plugin.json and an index.js; each owns its own verbs</text>
+<g id="famboxes">
+<rect class="p" x="36" y="1006" width="108" height="112" rx="6"/><text class="n" x="48" y="1040">31</text><text class="s" x="48" y="1062">World &amp;</text><text class="s" x="48" y="1080">objects</text><text class="f" x="48" y="1104">doors, elevator</text>
+<rect class="p" x="151" y="1006" width="108" height="112" rx="6"/><text class="n" x="163" y="1040">23</text><text class="s" x="163" y="1062">Body, drugs</text><text class="s" x="163" y="1080">&amp; survival</text><text class="f" x="163" y="1104">drugs, bodily</text>
+<rect class="p" x="266" y="1006" width="108" height="112" rx="6"/><text class="n" x="278" y="1040">18</text><text class="s" x="278" y="1062">Fights, crime</text><text class="s" x="278" y="1080">&amp; law</text><text class="f" x="278" y="1104">weapon, jail</text>
+<rect class="p" x="381" y="1006" width="108" height="112" rx="6"/><text class="n" x="393" y="1040">26</text><text class="s" x="393" y="1062">Money, work</text><text class="s" x="393" y="1080">&amp; trade</text><text class="f" x="393" y="1104">commerce, corps</text>
+<rect class="p" x="496" y="1006" width="108" height="112" rx="6"/><text class="n" x="508" y="1040">23</text><text class="s" x="508" y="1062">People &amp;</text><text class="s" x="508" y="1080">street life</text><text class="f" x="508" y="1104">parley, pets</text>
+<rect class="p" x="611" y="1006" width="108" height="112" rx="6"/><text class="n" x="623" y="1040">15</text><text class="s" x="623" y="1062">Vehicles</text><text class="s" x="623" y="1080">&amp; travel</text><text class="f" x="623" y="1104">flight, trucking</text>
+<rect class="p" x="726" y="1006" width="108" height="112" rx="6"/><text class="n" x="738" y="1040">17</text><text class="s" x="738" y="1062">Media, games</text><text class="s" x="738" y="1080">&amp; devices</text><text class="f" x="738" y="1104">broadcast, slots</text>
+<rect class="p" x="841" y="1006" width="108" height="112" rx="6"/><text class="n" x="853" y="1040">8</text><text class="s" x="853" y="1062">Orders &amp;</text><text class="s" x="853" y="1080">disciplines</text><text class="f" x="853" y="1104">mastery, unrest</text>
+<rect class="p" x="956" y="1006" width="108" height="112" rx="6"/><text class="n" x="968" y="1040">12</text><text class="s" x="968" y="1062">Platform</text><text class="s" x="968" y="1080">&amp; staff</text><text class="f" x="968" y="1104">admin, prologue</text>
+</g>
+
+<!-- Band D: data -->
+<rect class="p" x="20" y="1156" width="310" height="150" rx="10"/>
+<text class="h" x="36" y="1182">Live state in RAM</text>
+<text class="s" x="36" y="1206">world.js Maps: zones, players,</text>
+<text class="s" x="36" y="1226">NPCs, furniture, doors</text>
+<text class="s" x="36" y="1250">write-through caches</text>
+<text class="s" x="36" y="1274">hot paths read only from here</text>
+
+<rect class="p" x="395" y="1156" width="310" height="150" rx="10"/>
+<text class="h" x="411" y="1182">PostgreSQL on Neon</text>
+<text class="s" x="411" y="1206">every read and write goes</text>
+<text class="s" x="411" y="1226">through query() in db.js</text>
+<text class="s" x="411" y="1250">schema: SCHEMA_SQL in schema.js</text>
+<text class="s" x="411" y="1274">never changed on boot</text>
+
+<rect class="a" x="770" y="1156" width="310" height="150" rx="10"/>
+<text class="ah" x="786" y="1182">Architect: content/</text>
+<text class="s" x="786" y="1206">one JSON file per row,</text>
+<text class="s" x="786" y="1226">75 tables: zones, NPCs, items,</text>
+<text class="s" x="786" y="1250">quests, songs, scripts</text>
+<text class="s" x="786" y="1274">git is the only writer</text>
+
+<line class="w" x1="393" y1="1204" x2="334" y2="1204" marker-end="url(#ar)"/>
+<text class="f" x="362" y="1196" text-anchor="middle">boot</text>
+<line class="w" x1="332" y1="1258" x2="391" y2="1258" marker-end="url(#ar)"/>
+<text class="f" x="362" y="1250" text-anchor="middle">flush</text>
+<line class="wa" x1="768" y1="1230" x2="709" y2="1230" marker-end="url(#ara)"/>
+<text class="f" x="738" y="1222" text-anchor="middle">deploy</text>
+<text class="f" x="20" y="1334">A push to main is the deploy: CI backs prod up, applies SCHEMA_SQL, imports content/ and must pass regress. The engine and every plugin read the RAM Maps.</text>
+</svg>
+</div>
+<figcaption>Blue is THOMAS, the platform; the orange box is Architect, the game. Arrows point the way data moves. The client never touches the database: every change goes up the WebSocket as a typed command, even a button press.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band alt" id="command">
+<div class="in">
+<h2>One command, end to end</h2>
+<p>What happens when a player types <code>attack mutant</code>. Every button in the client sends the same kind of typed verb, so this path is the path for nearly everything.</p>
+<div class="steps">
+<div class="step"><b>Typed</b><span>The smartbar sends <code>{type:"command"}</code> up the socket from <code>net.js</code>.</span></div>
+<div class="step"><b>Routed</b><span><code>server/index.js</code> finds the live player in RAM and calls <code>handleCommand</code>.</span></div>
+<div class="step"><b>Dispatched</b><span>Aliases, matchers, plugin commands, then specialized actions. The weapon plugin takes it.</span></div>
+<div class="step"><b>Targeted</b><span><code>sift.js</code> picks the mutant. In a fight that's FATE: always one answer, never a menu.</span></div>
+<div class="step"><b>Resolved</b><span><code>combat.js</code> rolls to-hit and soak; plugins adjust the swing; <code>enemy.killed</code> reaches quests.</span></div>
+<div class="step"><b>Shown</b><span>The result and <code>player_update</code> come back; the text prints, vitals move, GLASS plays the blow.</span></div>
+</div>
+<p class="note">The mutant swings back on the next 1-second tick, on its own timer. Standing still beside something hostile is never safe.</p>
+</div>
+</section>
+
+<section class="band" id="names">
+<div class="in">
+<h2>The named parts</h2>
+<p>None of these names is a code identifier, so a grep for them misleads. Search by the files instead.</p>
+<table class="stack">
+<thead><tr><th>Name</th><th>What it is</th><th>Where it lives</th></tr></thead>
+<tbody id="names-body"></tbody>
+</table>
+</div>
+</section>
+
+<section class="band alt" id="seams">
+<div class="in">
+<div class="two">
+<div>
+<h2>How a plugin plugs in</h2>
+<p>A plugin is a folder with a <code>plugin.json</code> and an <code>index.js</code>. The loader reads every manifest at boot; a verb not listed in its manifest never registers. These are the only ways in.</p>
+<p class="note">Hot-path seams are synchronous by contract: a contributor that awaits or queries has its work dropped, because one swing or one move can't wait on a database round trip.</p>
+</div>
+<div id="seam-list"></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="families">
+<div class="in">
+<h2>173 plugins in nine families</h2>
+<p>The families are a reading aid, not folders: every plugin sits flat under <code>plugins/</code>. <code>docs/plugins.md</code> is the catalogue of which plugin owns which verb.</p>
+<div id="fam-list"></div>
+</div>
+</section>
+
+<section class="band alt" id="data">
+<div class="in">
+<div class="two">
+<div>
+<h2>Where data lives</h2>
+<p>Postgres is remote, so the cost is the number of round trips, not the query. Before a feature reads anything, it picks a tier. Fastest at the top.</p>
+<div id="tiers"></div>
+</div>
+<div>
+<h2>How content reaches the game</h2>
+<div class="tier" style="border-color:var(--acc)"><b>Edit</b><span>In the dev panel, the Studio or by hand, then <code>npm run content:export</code> writes one JSON file per row.</span></div>
+<div class="tier" style="border-color:var(--acc)"><b>Push to main</b><span>The pre-push hook runs the gates and regress; CI backs prod up, applies <code>SCHEMA_SQL</code>, imports <code>content/</code>.</span><small>The import upserts every column, so a key removed from a file is removed in prod.</small></div>
+<div class="tier" style="border-color:var(--acc)"><b>Boot</b><span>The server loads zones, NPCs, doors, furniture and items into the RAM Maps, packed through the boot pack.</span></div>
+<div class="tier" style="border-color:var(--acc)"><b>Play</b><span>Hot paths read RAM. Writes go through funnels (<code>updateNpc</code>, <code>insertFurniture</code>) that keep RAM and the database together, and frequent ones are flushed in a batch each minute.</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="rules">
+<div class="in">
+<h2>Rules the shape depends on</h2>
+<ul class="rules">
+<li><b>Engine and content stay apart.</b> A Coldwater detail hardcoded into an engine or client file is something a second game on THOMAS would have to undo.</li>
+<li><b>Plugins win dispatch.</b> A plugin verb shadows an engine builtin of the same name, so check <code>docs/plugins.md</code> before editing a verb.</li>
+<li><b>No ORM.</b> Every query goes through <code>query()</code> in <code>server/models/db.js</code>.</li>
+<li><b>No awaited query on a hot path.</b> Per move, swing or tick, read the live player, the world Maps or a cache.</li>
+<li><b>Schema and content never change on boot.</b> A push to <code>main</code> is the deploy.</li>
+<li><b>No new sparse columns on players or npcs.</b> Per-player state goes in <code>player_flags</code> or its own table.</li>
+</ul>
+</div>
+</section>
+
+<footer class="band alt">
+<div class="in">
+<p>Counts taken from the repository on 21 December 2026. <code>docs/architecture.md</code> still says 97 plugins; there are 173. The fuller written reference is <code>docs/architecture.md</code> and <code>docs/server.md</code>; <code>docs/architecture-overview.html</code> is the September overview this map replaces as the picture.</p>
+</div>
+</footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAMES=[
+['THOMAS','The platform: client, engine, dev panel, plugin loader and the CODEX pipeline. Another MUD could run on it.','client/, server/engine/'],
+['Architect','The game: Coldwater, the Basin, the orders, the prose.','content/ and Postgres'],
+['GLASS','The 3D renderer: the city, streets, buildings and aircraft. One arm per building type.','panels/windshield.js, panels/gl/, panels/glass/models/'],
+['GLASS Lite','GLASS drawing buildings from a bake instead of their arms. Automatic picks it on every device.','gl/lite.js, npm run lite:bake'],
+['ROOM','The rooms you walk through, drawn inside GLASS since December.','shared/room-layout.js, room-*.js, plugins/roomstage/'],
+['SIREN','The sound synth: oscillators, FM, noise, ADSR, 32 voices, the tracker, reverb.','shared/audio-engine.js (buildLayer)'],
+['ORACLE','The formant speech synth: a 28k-word lexicon, RP and GA accents. Voices broadcasts and Read Aloud.','shared/audio-engine.js, oracle-worklet.js'],
+['OSIRIS','The cockpit skin over the client. Players see it as Settings, Cockpit.','osiris.css, js/osiris.js'],
+['CODEX','The content pipeline: export, lint, import, deploy on push.','scripts/content/, content/'],
+['SIFT and FATE','Target resolution: fuzzy matching with a menu, or one answer at once in a fight.','server/engine/sift.js'],
+['VINE','The graph editor for NPC behaviour and dialogue, run by the shared graph engine.','devpanel vine/, engine/graph.js']];
+document.getElementById('names-body').innerHTML=NAMES.map(([n,w,f])=>`<tr><td>${esc(n)}</td><td>${esc(w)}</td><td><code>${esc(f)}</code></td></tr>`).join('');
+
+const SEAMS=[
+['Commands','Verbs listed in plugin.json. A plugin verb beats an engine builtin.','quests: quests, quest, ql'],
+['Specialized actions','Verbs that share a word and split by tag: open a door, open a box.','doors, container, food'],
+['Input matchers','A regex over the raw line, for verbs of more than one word.','mis'],
+['Hooks','fireHook takes the last answer; gatherHook keeps every answer; gatherHookSync can’t await.','zone.describeRoom, tick.minute'],
+['Sync registries','Plain functions on hot paths. No await, no query, no send.','registerSwingContributor, registerStatContributor'],
+['Actions and events','dispatchAction is how content changes state; on(...) reacts to what happened.','quests consumes enemy.killed'],
+['Route handlers','REST under a routePrefix, tried before the built-in routes.','feedback at /feedback'],
+['Scheduled ticks','Named cadences through scheduler.js, idle when nobody is online.','weather, bodily']];
+document.getElementById('seam-list').innerHTML=SEAMS.map(([n,w,e])=>`<div class="seam"><b>${esc(n)}</b><div>${esc(w)}<small>${esc(e)}</small></div></div>`).join('');
+
+const FAM=[
+['World & objects','container doors food water lighting interactions consume fillable passage elevator knock search furnishing posters appliances flashlight vending cleaning laundry wardrobe envcontrol generator warmth fuelstation residency checkpoint gatewarn lore pacing climbing preservation'],
+['Money, work & trade','commerce economy-ledger atm pay trade vendor-safe storefront corps jobboard work quests crafting scavenging mining fishing butchering smuggle dealer dealing streetcred insurance bookie sportsbet deaddrop cosmetic-machine amp'],
+['Body, drugs & survival','bodily frostbite clothing-wetness swimming intoxication cannabis smoking pipes rolling drugs npc-drugs trip sanity injury clinic topical cooking drinks synthesis weightbench wear pinch mis'],
+['People & street life','ambient-life approach bartender consort outings patrons parley smalltalk gossip party pets strays scenes drama accolades birthday strippers district-ambience drugwar beach tv-reactions sports-banter wildsign'],
+['Fights, crime & law','weapon ring ally escort demolition sneak shove thievery burglary shopalarm surveillance patrol jail bounty emergency streetfoes deaths aa-sites'],
+['Media, games & devices','broadcast sportsleague stands videostore library citynet tablet instrument audio fireworks bulletin graffiti hackrig concealment slots gametable cards'],
+['Vehicles & travel','flight trucking powerboat submersible podracer yacht callup voidwalking column skyriders streets streettraffic gps aerialmap worldmap'],
+['Platform & staff','admin dev-tools debug feedback botwatch guest prologue roomstage freelook weather workspace idle-logoff'],
+['Orders & disciplines','ideologies unrest ascendant mutations augments mastery nullcraft psionics']];
+const max=Math.max(...FAM.map(f=>f[1].split(' ').length));
+document.getElementById('fam-list').innerHTML=FAM.map(([n,s])=>{const l=s.split(' ');return `<div class="fam"><div class="row"><span class="lbl">${esc(n)}</span><div class="track"><div class="bar" style="width:${(l.length/max*100).toFixed(1)}%"></div></div><span class="num">${l.length}</span></div><p>${l.map(esc).join(', ')}</p></div>`}).join('');
+
+const TIERS=[
+['World Maps, loaded at boot','Zones, players, NPCs, doors, furniture. Every writer goes through a funnel that updates the Map and the row together.','world.js'],
+['Write-through module cache','Small global tables owned by one module, which is also their only writer.','world flags, skill IP, item templates'],
+['Event-busted cache with a TTL','Per-player values cleared by an event, with a short TTL for the writers that send none.','carried weight, equipped weapon: 30 s'],
+['Content cache with a TTL','Authored rows that don’t change in play; the dev panel clears them.','quest definitions, scavenging tables'],
+['Query fresh','Anything gameplay-critical with writers nobody coordinates. The database is the only truth.','wanted and heat, generators, power zones']];
+document.getElementById('tiers').innerHTML=TIERS.map(([n,w,e])=>`<div class="tier"><b>${esc(n)}</b><span>${esc(w)}</span><small>${esc(e)}</small></div>`).join('');
+}
+</script>
+</body>
+</html>

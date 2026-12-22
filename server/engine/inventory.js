@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import { query } from '../models/db.js';
 import { isStackable } from './tags.js';
 import { on } from './events.js';
+import { noteGroundDrop } from './same-person.js';
 
 const groundOwner = zoneId => `_ground_${zoneId}`;
 
@@ -344,16 +345,21 @@ export async function takeRowQuantity(rowId, ownerId = null) {
 
 // Move a player's inventory row to the ground. With a partial qty, splits the
 // stack and leaves the remainder carried. Returns the quantity dropped.
-export async function dropToGround(row, zoneId, qty) {
+// `droppedBy` is remembered against the ground row for a while (same-person.js),
+// so one player's characters can't pass things through the floor.
+export async function dropToGround(row, zoneId, qty, droppedBy = null) {
   const dropQty = (qty && qty > 0 && qty < row.quantity) ? qty : row.quantity;
   if (dropQty < row.quantity) {
     // Only if the stack still holds more than this: two drops racing on one
     // stack could otherwise take it below zero and mint the difference.
     const { rowCount } = await query('UPDATE player_inventory SET quantity=quantity-$1 WHERE id=$2 AND quantity > $1', [dropQty, row.id]);
     if (!rowCount) return 0;
-    await query('INSERT INTO player_inventory (id,player_id,item_id,quantity,is_equipped) VALUES ($1,$2,$3,$4,0)', [randomUUID(), groundOwner(zoneId), row.item_id, dropQty]);
+    const groundId = randomUUID();
+    await query('INSERT INTO player_inventory (id,player_id,item_id,quantity,is_equipped) VALUES ($1,$2,$3,$4,0)', [groundId, groundOwner(zoneId), row.item_id, dropQty]);
+    noteGroundDrop(groundId, droppedBy);
   } else {
     await moveRowWithContents(row.id, groundOwner(zoneId), null, ', is_equipped=0, slot=NULL, layer=NULL, container_id=NULL');
+    noteGroundDrop(row.id, droppedBy);
   }
   return dropQty;
 }

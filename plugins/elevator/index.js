@@ -251,7 +251,9 @@ function board(player, floor) {
   emit('elevator.boarded', { player, car: carZone, zone: floor.zone, n: floor.n });
   // the Room Stage rides it (client room-stage.js roomRide): the read-out counts the floors, the car sways as it
   // starts and stops and the shaft hums, for as long as the ride takes. A text client ignores it.
-  sendToPlayer(player.id, { type: 'elevator_ride', car: carZone, from: fromN, to: floor.n, ms: dur });
+  // (`zone` is the landing it stops at: the street view on foot builds the car's copy there and its landing during the
+  // ride, freelook-view.js freelookRide, so the doors don't open onto rooms still loading)
+  sendToPlayer(player.id, { type: 'elevator_ride', car: carZone, from: fromN, to: floor.n, zone: floor.zone, ms: dur });
   return {
     type: 'output',
     message: sys(`The doors glide shut. The car ${rising ? 'rises' : 'descends'} toward <b>Floor ${floor.n}</b>${floor.label ? `: ${floor.label}` : ''}…`),

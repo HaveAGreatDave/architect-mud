@@ -3188,6 +3188,74 @@ check('gear returns a gear payload', r?.type === 'gear' && Array.isArray(r.items
   }
 }
 
+// Same person (engine/same-person.js): characters joined by a device or email
+// mark, directly or through another character, can't move value to each other.
+// The law is checked on the RAM graph, then through real commands against a
+// second live character in a scratch room.
+{
+  const sp = await import('../server/engine/same-person.js');
+  const { dispatchAction } = await import('../server/engine/actions.js');
+  const me = getPlayer();
+  const savedZone = me.current_zone;
+  const SZ = 'zone_same_person_regress';
+  const MATE = 'test_samemate_' + process.pid, STRANGER = 'test_stranger_' + process.pid, THIRD = 'test_samethird_' + process.pid;
+  const GROUND = 'pi_same_person_ground';
+  try {
+    sp._test.reset();
+    const dev = sp.deviceMark('regress-device-0123456789');
+    check('same person: a device id the client never makes is refused', sp.cleanDeviceId('x y') === null && sp.deviceMark('short') === null);
+    sp._test.link(me.id, dev);
+    sp._test.link(MATE, dev);
+    sp._test.link(MATE, 'email:regress-mail');
+    sp._test.link(THIRD, 'email:regress-mail');
+    check('same person: a shared device links two characters', sp.samePerson(me.id, MATE));
+    check('same person: …and the link carries through a third character', sp.samePerson(me.id, THIRD));
+    check('same person: a character with no shared mark is a stranger', !sp.samePerson(me.id, STRANGER));
+    check('same person: staff are exempt on either side',
+      sp.linkedRefusal({ id: me.id, role: 'admin' }, { id: MATE, role: 'player' }) === null
+      && sp.linkedRefusal({ id: me.id, role: 'player' }, { id: MATE, role: 'builder' }) === null);
+    check('same person: a guest counts as a character', !!sp.linkedRefusal({ id: me.id, role: 'player' }, { id: MATE, role: 'guest', handle: 'G' }));
+    check('same person: staff have no online rivals', sp.deviceRivals({ id: me.id, role: 'admin' }, 'regress-device-0123456789').length === 0);
+
+    registerTransientZone({ id: SZ, name: 'same person probe room', description: 'A room.' });
+    me.current_zone = SZ;
+    addPlayerToZone(me.id, SZ);
+    setLivePlayer(MATE, { id: MATE, handle: 'Linkmate', role: 'player', posture: 'standing', current_zone: SZ });
+    addPlayerToZone(MATE, SZ);
+    check('same person: a linked character is one online rival on the device',
+      sp.deviceRivals({ id: me.id, role: 'player' }, 'regress-device-0123456789').map(p => p.id).join() === MATE);
+
+    const credits = me.credits;
+    me.credits = 50;
+    let v = await run('pay Linkmate 5');
+    check('same person: pay to a linked character is refused', v?.type === 'error' && /same device or email/.test(v.message || ''), v?.message);
+    v = await run('trade Linkmate');
+    check('same person: trade with a linked character is refused', v?.type === 'error' && /same device or email/.test(v.message || ''), v?.message);
+    me.credits = credits;
+
+    const { rows: anyItem } = await query(`SELECT id FROM items WHERE NOT jsonb_exists(tags,'quest_item') AND NOT jsonb_exists(tags,'stackable') ORDER BY id LIMIT 1`);
+    if (anyItem.length) {
+      await query('INSERT INTO player_inventory (id,player_id,item_id,quantity,is_equipped) VALUES ($1,$2,$3,1,0) ON CONFLICT (id) DO NOTHING', [GROUND, `_ground_${SZ}`, anyItem[0].id]);
+      sp.noteGroundDrop(GROUND, MATE);
+      check('same person: the floor remembers who dropped a row', sp.droppedBy(GROUND) === MATE);
+      v = await dispatchAction({ type: 'TAKE', actor: me, params: { row: { id: GROUND, player_id: `_ground_${SZ}`, item_id: anyItem[0].id, quantity: 1, name: 'probe' } }, context: {} });
+      const still = (await query('SELECT player_id FROM player_inventory WHERE id=$1', [GROUND])).rows[0]?.player_id;
+      check('same person: what a linked character dropped stays on the floor', v?.type === 'error' && still === `_ground_${SZ}`, `${v?.message} / ${still}`);
+      sp.noteGroundDrop(GROUND, STRANGER);
+      v = await dispatchAction({ type: 'TAKE', actor: me, params: { row: { id: GROUND, player_id: `_ground_${SZ}`, item_id: anyItem[0].id, quantity: 1, name: 'probe' } }, context: {} });
+      check('same person: what a stranger dropped can be picked up', v?.type === 'take', v?.message);
+    }
+  } finally {
+    removePlayerFromZone(me.id, SZ);
+    removePlayerFromZone(MATE, SZ);
+    removeLivePlayer(MATE);
+    removeTransientZone(SZ);
+    await query('DELETE FROM player_inventory WHERE id=$1', [GROUND]).catch(() => {});
+    sp._test.reset();
+    me.current_zone = savedZone;
+  }
+}
+
 // Compartments (engine law in buildContainerView + describe's subBoxIds): one
 // piece of furniture that stores things in more than one place. Each shelf is a
 // whole container row, so what's under test is that they present as ONE piece —

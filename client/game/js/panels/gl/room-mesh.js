@@ -34,6 +34,7 @@ import { paintDesktop, paintOvenClock } from './room-screens.js';
 import { paintBoothTexture } from './booth-mesh.js';
 import { drawEnvPanel } from './room-envctl.js';
 import { CAT_GRAIN, paintCatGrain } from './cat-statue.js';
+import { drawModelPiece } from './room-furniture.js';
 export { FITTED_FORMS };
 
 // How many metres one repeat of each painted material covers (paintRoomTexture). A rug is mapped
@@ -2611,6 +2612,8 @@ function drawPiece(K, p) {
   const own = (c, x) => c || x;
   const fab = { t: 'roomWeave', c: own(p.fabric, pick(r, fine ? FABRIC_FINE : FABRIC)) }, wood = { t: fine ? 'roomOak' : 'roomWood', c: own(p.wood, pick(r, fine ? WOOD_FINE : WOOD)) }, enamel = pick(r, fine ? ENAMEL_FINE : ENAMEL), plastic = pick(r, PLASTIC);
   const steel = { t: 'roomSteel', c: '#c8ccd0' };
+  // a piece modelled in Blender (`look.model`, gl/room-furniture.js) is drawn from its mesh, in its seed's colours
+  if (p.model && drawModelPiece(K, F, p, { fab, wood, enamel, plastic, steel, tired, pick: (list) => pick(r, list), T: ROOM_TEXTURES, LAMP })) return;
   const lat = (x, z, prof, mat, k = 1, n = 14, surf = E()) => { const [u, v] = P(x, 0, z); K.lathe(u, v, prof, mat, k, n, surf); };
   const R = (...a) => K.rounded(...a);
   // a stain or a patch on a worn piece: a darker square on a face, a little proud of it

@@ -160,10 +160,49 @@ for (const { heading, cam } of cams) {
   }
 }
 
+// ── 6. THE GUARD BAND (RENDER_TUNE.glMirrorGuard) ───────────────────────────
+//
+// A kept mirror is drawn wider than the screen (gl/world.js mirrorGuard) so a turning eye stays inside it. That camera
+// must be the screen's own, seen 1 + g times wider about the same middle: every point's clip x and y are the plain
+// camera's times 1 / (1 + g) and its w is the same, mirrored or not. If the middle or the w moved, the homography that
+// reads it back would still be exact, but the band would be lopsided and a turn would leave it on one side early.
+// The plane's homography from the guarded frame back to the screen must then put every point of the plane at s·ndc.
+{
+  const { mirrorGuard } = await import('../../client/game/js/panels/gl/world.js');
+  const { planeHomography } = await import('../../client/game/js/panels/gl/mirror.js');
+  for (const g of [0.05, 0.1, 0.25]) {
+    const s = 1 / (1 + g);
+    for (const { heading, eyeH, cam } of cams) {
+      for (const h of [null, ...PLANES]) {
+        const plain = h == null ? cam : { ...cam, mirrorZ: h };
+        const G = viewProjMatrix(h == null ? mirrorGuard(cam, H, g) : { ...mirrorGuard(cam, H, g), mirrorZ: h }, H), M = viewProjMatrix(plain, H);
+        for (const [x, y, z] of PTS) {
+          const c = (m) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[3] * x + m[7] * y + m[11] * z + m[15]];
+          const a = c(G), b = c(M);
+          checks++;
+          const e = Math.max(Math.abs(a[0] - s * b[0]), Math.abs(a[1] - s * b[1]), Math.abs(a[2] - b[2])) / Math.max(1, Math.abs(b[2]));
+          if (!(e < 1e-9)) fail(`guard ${g}: not the screen's camera widened about its middle at hdg ${heading} eye ${eyeH} plane ${h} pt (${x},${y},${z}): ${e.toExponential(2)}`);
+        }
+      }
+      const Hm = planeHomography(viewProjMatrix(mirrorGuard(cam, H, g), H), viewProjMatrix(cam, H), Infinity);
+      for (const [x, y] of PTS) {
+        const m = viewProjMatrix(cam, H), cw = m[3] * x + m[7] * y + m[15];
+        if (!(cw > 0.05)) continue;
+        const nx = (m[0] * x + m[4] * y + m[12]) / cw, ny = (m[1] * x + m[5] * y + m[13]) / cw;
+        if (Math.abs(nx) > 1.5 || Math.abs(ny) > 1.5) continue;   // on the screen or near it: beside the eye the ndc is a ratio of two noughts
+        const qx = Hm[0] * nx + Hm[3] * ny + Hm[6], qy = Hm[1] * nx + Hm[4] * ny + Hm[7], qw = Hm[2] * nx + Hm[5] * ny + Hm[8];
+        checks++;
+        const e = Math.max(Math.abs(qx / qw - s * nx), Math.abs(qy / qw - s * ny));
+        if (!(e < 1e-6)) fail(`guard ${g}: the read-back doesn't land at s·ndc at hdg ${heading} eye ${eyeH} pt (${x},${y}): ${e.toExponential(2)}`);
+      }
+    }
+  }
+}
+
 if (bad) {
   console.log(`\nglmirror FAILED — ${bad} of ${checks} checks.`);
   process.exit(1);
 }
 console.log(`✓ glmirror: ${checks} checks over ${cams.length} cameras × ${PLANES.length} water planes — `
   + `the mirrored camera is a reflection about its plane (worst ${worst.px.toExponential(1)} px), `
-  + `the plane itself does not move, the unmirrored matrix is untouched, and the winding flips.`);
+  + `the plane itself does not move, the unmirrored matrix is untouched, the winding flips, and the guard band is the screen widened about its middle.`);

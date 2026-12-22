@@ -14,6 +14,7 @@ import { withTransaction, query } from '../../server/models/db.js';
 import { getZonePlayers, getLivePlayer } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 import { on, emit } from '../../server/engine/events.js';
 import { randomUUID } from 'crypto';
 
@@ -60,6 +61,8 @@ async function cmdPeddle(args, raw, player) {
   if (r.type === 'none') return { type: 'error', message: `There's no "${who}" here.` };
   if (r.type === 'ambiguous') return { type: 'error', message: `Who do you mean: ${r.candidates.map(c => c.handle).join(', ')}?` };
   const buyer = r.candidate;
+  const linkedNo = linkedRefusal(player, buyer, { what: 'deal to each other' });
+  if (linkedNo) return linkedNo;
 
   const { rows } = await query(
     `SELECT pi.id AS inv_id, pi.quantity, pi.custom_data, i.id AS item_id, i.name, i.value
@@ -99,6 +102,8 @@ async function cmdAcceptDeal(args, raw, player) {
   if (!offer) return { type: 'error', message: "Nobody's dealing you anything." };
   const seller = getLivePlayer(offer.sellerId);
   if (!seller) { clearOffer(player.id); return { type: 'error', message: "Whoever offered that's gone." }; }
+  const linkedNo = linkedRefusal(player, seller, { what: 'deal to each other' });
+  if (linkedNo) { clearOffer(player.id); return linkedNo; }
   if ((player.credits || 0) < offer.price) return { type: 'error', message: `You can't cover ₵${offer.price}.` };
   clearOffer(player.id);
 

@@ -2,7 +2,10 @@
 //
 //   node scripts/perf/movecost.mjs [place] [seat] [--resend N] [--recentre] [--intern] [--frames N]
 //     [--turn deg] [--speed tiles] [--prof] [--why] [--rows] [--tune k=v,...] [--gl] [--heading deg] [--alloc]
-//     [--glhash] [--set name=value,...]
+//     [--glhash] [--set name=value,...] [--steady-cpu file.cpuprofile]
+//
+// `--steady-cpu <file>` writes a CPU profile of the settled frames only (from frame 30): the first frames carry seconds of
+// cold model capture and bird perches that drown a steady cost. Read it in Chrome's DevTools (Performance, load profile).
 //
 // `--glhash` (with --gl) prints one hash of every buffer write the fake GL took, by buffer and with the bytes sent,
 // so two runs that must make the same GL writes can be compared (one walk's are: scripts/perf/hand-check.mjs). `--set` sets
@@ -76,6 +79,10 @@ function fakeView() {
 
 const clock = globalThis.performance;   // the real one: openScene freezes it
 let ALLOC = null;
+// `--steady-cpu <file>`: a CPU profile of the settled frames only (the first 30 carry seconds of cold model capture)
+const STEADY = args.includes('--steady-cpu') ? args[args.indexOf('--steady-cpu') + 1] : null;
+let CPUS = null;
+if (STEADY) { const inspector = await import('node:inspector/promises'); CPUS = new inspector.Session(); CPUS.connect(); await CPUS.post('Profiler.enable'); await CPUS.post('Profiler.setSamplingInterval', { interval: 200 }); }
 if (args.includes('--alloc')) {
   const inspector = await import('node:inspector/promises');
   ALLOC = new inspector.Session(); ALLOC.connect(); await ALLOC.post('HeapProfiler.enable');
@@ -259,6 +266,7 @@ for (let i = 0; i < FRAMES; i++) {
   const s0 = snap(), w0 = clock.now();
   // On foot the walker moves the free camera across the window, not the window's offset.
   const fc = v0.freeCam ? { freeCam: { ...v0.freeCam, yaw: H0 + i * TURN, ...(seat === 'foot' ? { y } : null) } } : null;
+  if (i === 30 && CPUS) await CPUS.post('Profiler.start');
   if (i === 30 && ALLOC) await ALLOC.post('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   if (i === 30 && globalThis.__solidsTally) globalThis.__solidsTally = { sig: {}, dist: {} };   // count settled frames only
   scene.ws.paintWindshield('__perf', { ...v0, map, mapCenter: { x: X0, y: Y0 - k }, heading: H0 + i * TURN, mapOffset: seat === 'foot' ? { x: 0, y: 0 } : { x: 0.3, y }, ...fc });
@@ -287,6 +295,7 @@ for (let i = 0; i < FRAMES; i++) {
   rows.push({ i, paintMs, glMs, ...g, ...d, ...ph, nSp: o.sprites.length, nSt: o.strokes.length, nDe: o.decals.length, grp: (o.sprites.groups || []).length + (o.decals.groups || []).length + (o.strokes.groups || []).length });
 }
 globalThis.performance = clock;
+if (CPUS) { const { profile } = await CPUS.post('Profiler.stop'); (await import('node:fs')).writeFileSync(STEADY, JSON.stringify(profile)); }
 scene.close();
 const settled = rows.slice(30);
 if (ALLOC) {

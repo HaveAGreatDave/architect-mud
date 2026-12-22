@@ -65,6 +65,7 @@ import { initWho, openWhoModal } from "./panels/who.js";
 import { initPlayersPanel } from "./panels/players.js";
 import { showAmountDialog, showDangerDialog, showConfirmDialog, makeDraggable } from "./panels/confirm.js";
 import { openFeedback, installErrorRing } from "./feedback-telemetry.js";
+import { initVoiceButton } from "./panels/voice.js";
 import { initSidebarOrder } from "./panels/sidebar-order.js";
 import { mountCustomPanels } from "./panels/custom/manager.js";
 import { initCustomPanelButton } from "./panels/custom/builder.js";
@@ -963,6 +964,7 @@ document.addEventListener("contextmenu", (e) => {
 	if (e.target instanceof HTMLCanvasElement) e.preventDefault();
 });
 document.getElementById("feedback-btn").addEventListener("click", () => openFeedback());
+initVoiceButton();
 document.getElementById("signout-btn").addEventListener("click", () => {
 	// A guest has no password: signing out forgets the only key back to the
 	// character, so this outranks the safe-at-home shortcut.

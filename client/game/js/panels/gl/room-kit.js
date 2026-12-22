@@ -57,6 +57,17 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
       for (const k of [0, 1, 2, 0, 2, 3]) vtx(b, q[k].p, q[k].n, q[k].uv, q[k].col, mat);
     }
   };
+  // a triangle as it is, for a mesh that's already fine enough to carry the light (a model from Blender,
+  // gl/room-furniture.js): each corner lit by bake on its own normal, and the face never cut into cells. `ps` are
+  // three room points (u, v, y), `ns` three world normals, `col` one colour or three; winding as quad's
+  const tri = (b, ps, ns, col, mat = E, uvs = null, raw = false) => {
+    if (raw && mat === E) mat = glow;
+    const per = Array.isArray(col[0]);
+    for (let i = 0; i < 3; i++) {
+      const m = ns[i], nl = [m[0] * L.r[0] + m[2] * L.r[2], m[1], -(m[0] * L.f[0] + m[2] * L.f[2])], c = per ? col[i] : col;
+      vtx(b, L.world(ps[i][0], ps[i][1], ps[i][2] + raised), m, uvs ? uvs[i] : UV, raw ? c : bake(ps[i], nl, c), mat);
+    }
+  };
   // a box from its corners in the room's frame. 'tex' puts it on a material, mapped flat onto each
   // face by the room's units; the texture is then the colour, and 'hex' is unused
   const box = (u0, u1, v0, v1, y0, y1, hex, k = 1, tex = null, surf = E) => {
@@ -159,5 +170,5 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
   };
   // a point in the room's frame, in the world, raised as what's drawn now is (gl/room-vat.js places a vat's fluid by it)
   const at = (u, v, y) => L.world(u, v, y + raised);
-  return { solid, screen, glass, textured, TB, E, C, nrmOf, lift, quad, box, drop, rounded, onU, onV, leanV, lathe, ball, frame, at };
+  return { solid, screen, glass, textured, TB, E, C, nrmOf, lift, quad, tri, box, drop, rounded, onU, onV, leanV, lathe, ball, frame, at };
 }

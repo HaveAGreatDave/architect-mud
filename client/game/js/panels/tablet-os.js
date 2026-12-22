@@ -2501,6 +2501,7 @@ const TOS_VOL_SLIDERS = [
   { key: 'sfxVolume', label: 'SFX', g: '💥' },
   { key: 'ambientVolume', label: 'Ambient', g: '🌫️' },
   { key: 'tvVolume', label: 'TV', g: '📺' },
+  { key: 'voiceVolume', label: 'Players', g: '🎙️' },
 ];
 
 // data-density "compact" gates the mobile-only D-Pad row. data-smart-ui is unrelated.

@@ -274,7 +274,7 @@
 :root[data-skin="osiris"] #header .conn-status { padding: 0 4px; }
 
 /* ── Keycaps: every small button on the deck ──────────────────────────────────────────── */
-:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .loc-dpad .dpad-freelook-btn, .loc-dpad .dpad-resize-btn, .mm-icon-btn, .qcmd, .smart-btn, #prompt + #cmd-input ~ button) {
+:root[data-skin="osiris"] :is(#voice-btn, #feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .loc-dpad .dpad-freelook-btn, .loc-dpad .dpad-resize-btn, .mm-icon-btn, .qcmd, .smart-btn, #prompt + #cmd-input ~ button) {
 	position: relative;
 	background: linear-gradient(var(--osx-cap-hi), var(--osx-cap-lo)) !important;
 	border: 1px solid var(--osx-cap-edge) !important;
@@ -287,8 +287,8 @@
 		0 5px 9px rgba(0, 0, 0, 0.55) !important;
 	transition: none;
 }
-:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .qcmd, .smart-btn):hover { color: var(--osx-ac) !important; }
-:root[data-skin="osiris"] :is(#feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .mm-icon-btn, .qcmd, .smart-btn):active {
+:root[data-skin="osiris"] :is(#voice-btn, #feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .qcmd, .smart-btn):hover { color: var(--osx-ac) !important; }
+:root[data-skin="osiris"] :is(#voice-btn, #feedback-btn, #cine-side-btn, #osx-big-btn, #settings-btn, #signout-btn, #dev-panel-btn, .loc-dpad .dpad-btn, .loc-dpad .dpad-center, .loc-dpad .dpad-room-btn, .loc-dpad .dpad-home-btn, .mm-icon-btn, .qcmd, .smart-btn):active {
 	transform: translateY(2px);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 0 color-mix(in srgb, var(--osx-cap-edge) 80%, #000), 0 2px 3px rgba(0, 0, 0, 0.5) !important;
 }

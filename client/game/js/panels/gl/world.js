@@ -11,7 +11,7 @@ import { setHostSource } from './core/host.js';
 import { groundHeightAt } from './ground-height.js';   // the scatter's lift, the JS twin of the floor's height
 import { createGLView, MAX_LIGHTS } from './context.js';
 import { makePackGL, glLimits, handClone, handPlain, handBack } from './stream-tape.js';
-import { planeHomography } from './mirror.js';
+import { planeHomography, MIRROR_SCALE } from './mirror.js';
 import { buildAtlas, atlasJob, growAtlas, faceUVs } from './atlas.js';
 import { buildLayers, addLayers } from './atlas-array.js';
 import { lightMatrix, eyePos, nearFor, viewProjMatrix, setJitter, projectThrough } from './camera.js';
@@ -1205,6 +1205,20 @@ export const handStats = { takes: 0, ms: 0, builds: 0, cloned: 0, uncloned: 0, w
 // worker would have them, so whatever it still reads of a build draws nothing and shows in a picture.
 const HAND_LISTS = ['sprites', 'strokes', 'decals', 'curtain', 'scatter', 'ground', 'bay', 'ship', 'fauna'];
 const bare = (opts) => { const o = { ...opts }; for (const k of HAND_LISTS) if (o[k]) o[k] = []; return o; };
+// The mirror's cloud cards, built as the mirror is drawn (windshield.js CARDS_LATER, RENDER_TUNE.cardsLazy), once a frame.
+// A throw leaves the sink as it stands: a puddle without its clouds for a frame, not a frame without a puddle.
+// A camera that sees `g` more of the screen's width and height on each side, about the same middle: its clip x and y are
+// those of `cam` times 1 / (1 + g), focal lengths and principal point alike (camera.js projMatrix). For the mirror's guard band.
+export function mirrorGuard(cam, H, g) {
+  const s = 1 / (1 + g);
+  return { ...cam, FL: cam.FL * s, depth: cam.depth * s, horizonY: H * 0.5 * (1 - s * (1 - 2 * cam.horizonY / H)) };
+}
+function mirrorCards(opts) {
+  const f = opts.cloudsLater;
+  if (typeof f !== 'function') return;
+  opts.cloudsLater = null;
+  try { f(); } catch (e) { console.error('[glass] the mirror\'s cloud cards threw', e); }
+}
 export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   const D = scenes.get(id);
   // 4, the build worker's (glass/foot-build-worker.js): the build on a packing GL only, made into a hand to post, drawn nowhere
@@ -1824,6 +1838,10 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // homography doesn't need the mirror drawn where the scene was built, and those are the frames already late.
   const reproj = mirrorWants && opts.glMirrorReproj > 0;
   const mirrorVP = mirrorWants && (mEvery > 1 || reproj) ? viewProjMatrix(camAt, cssH) : null;
+  // RENDER_TUNE.glMirrorGuard: the mirror drawn wider than the screen, so a kept one still covers it a few frames into a
+  // turn. Read through the homography always, the frame it's drawn in too; never under the test's plain read (reproj 2).
+  const guard = reproj && opts.glMirrorReproj === 1 && opts.glMirrorGuard > 0 ? opts.glMirrorGuard : 0;
+  const drawnVP = guard && mirrorVP ? viewProjMatrix(mirrorGuard(camAt, cssH, guard), cssH) : mirrorVP;
   const mk = g.mirrorKeep, mOrg = WC[0] + ',' + WC[1];
   let reflH = null;
   // With RENDER_TUNE.splitFrame a frame that builds draws the mirror and the redraws reuse it (see mapReuse).
@@ -1845,13 +1863,16 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     if (opts.glMirrorReproj === 2) reflH = null;   // a test's control: kept the same, read without the homography
   }
   const reflTex = !mirrorWants ? null : mirrorStill ? (mk.n++, mk.tex)
-    : g.view.drawMirror(cam, { sprites: opts.sprites, decals: opts.decals, cssH, scale: opts.glMirrorRes,
+    : g.view.drawMirror(guard ? mirrorGuard(cam, cssH, guard) : cam, { sprites: opts.sprites, decals: opts.decals, cssH, scale: guard ? (opts.glMirrorRes || MIRROR_SCALE) * (1 + guard) : opts.glMirrorRes,
         // The sky in the puddle: clouds composite over ground.js's flat fallback.
-        clouds: (opts.glMirrorSky === 0) ? null : opts.clouds, cloudState: opts.cloudState,
-        massCam: camAt, mass: opts.glMirrorMass == null ? 1 : opts.glMirrorMass, massOpts: drawOpts, split: opts.glMirrorSplit === 0 ? 0 : 1, cull: opts.glMirrorCull, reach: opts.glMirrorReach,
+        // the cards are built now, as the mirror is drawn (windshield.js CARDS_LATER, RENDER_TUNE.cardsLazy)
+        clouds: (opts.glMirrorSky === 0) ? null : (mirrorCards(opts), opts.clouds), cloudState: opts.cloudState,
+        massCam: guard ? mirrorGuard(camAt, cssH, guard) : camAt, mass: opts.glMirrorMass == null ? 1 : opts.glMirrorMass, massOpts: drawOpts, split: opts.glMirrorSplit === 0 ? 0 : 1, cull: opts.glMirrorCull, reach: opts.glMirrorReach,
         // ⚠ The band (`opts.fogBand`), never massOpts' `fog`, which is a colour array and threw.
         fog: opts.fogBand });
-  if (!mirrorStill) g.mirrorKeep = mirrorVP && reflTex ? { vp: mirrorVP, tex: reflTex, n: 0, w: g.canvas.width, h: g.canvas.height, org: mOrg, frozen: reproj ? globalThis.__mirrorFreeze : null } : null;
+  // drawn this frame with a guard band: read through the band's own map, the screen in the middle of it
+  if (!mirrorStill && guard && reflTex && drawnVP) reflH = planeHomography(drawnVP, mirrorVP, Infinity);
+  if (!mirrorStill) g.mirrorKeep = mirrorVP && reflTex ? { vp: drawnVP, tex: reflTex, n: 0, w: g.canvas.width, h: g.canvas.height, org: mOrg, frozen: reproj ? globalThis.__mirrorFreeze : null } : null;
   // `globalThis.__mirrorWhy = {}` counts, by frame kind, whether the mirror was kept or drawn and why it was drawn
   const MW = globalThis.__mirrorWhy;
   if (MW && mirrorWants) {
@@ -2109,6 +2130,11 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // The lightning (gl/bolts.js): the channels in the world, so a building in front of a strike hides it. None under
   // a roof; windshield.js boltSink already leaves them out there.
   const bolts = opts.bolts && opts.bolts.length && g.view.drawBolts && !SUB && !PLACE ? g.view.drawBolts(cam, cssH, opts.bolts) : 0;
+  // A fight's blood, smoke, sparks and flashes (gl/fight-fx3d.js, docs/proposals/fight-fx-3d.md): in the world, so a
+  // car in front hides them. Matter is darkened by the night as the street is; light isn't.
+  if (opts.fightFx && opts.fightFx.length && g.view.drawFightFx && !SUB && !PLACE) {
+    g.view.drawFightFx(cam, cssH, opts.fightFx, { lin: LIN.out > 0, amb: 1 - 0.78 * nightK, gain: opts.glFightFx > 0 ? opts.glFightFx : 1 });
+  }
   // The fog in the air (gl/fog-vol.js, RENDER_TUNE.glVolFog): as thick as the weather makes it (fogDensity), in the
   // horizon's own colour and brighter toward the sun. At night the horizon is near black, so the old city glow is the
   // least it goes to, and the lamps and the neon carry it. Over everything drawn so far; the cabin comes after.

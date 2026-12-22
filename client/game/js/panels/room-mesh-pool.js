@@ -26,10 +26,12 @@ function off(e) {
   setTimeout(() => { if (worker === false) worker = null; }, 60000);
   for (const w of waits.values()) w.done({ error: 'worker' });
   waits.clear();
+  for (const j of [...queue.now, ...queue.later]) { j.queued = false; j.done({ error: 'worker' }); }
+  queue.now.length = 0; queue.later.length = 0;
 }
 function add() {
   const x = { w: new Worker(new URL('./room-mesh-worker.js', import.meta.url), { type: 'module' }), n: 0, at: performance.now() };
-  x.w.onmessage = ({ data }) => { const w = waits.get(data.id); if (w) { waits.delete(data.id); w.x.n--; w.x.at = performance.now(); w.done(data); idle(); } };
+  x.w.onmessage = ({ data }) => { const w = waits.get(data.id); if (w) { waits.delete(data.id); w.x.n--; w.x.at = performance.now(); w.done(data); idle(); } pump(); };
   x.w.onerror = off;
   worker.push(x);
   return x;
@@ -54,18 +56,42 @@ export function meshWorkerUp() {
     return true;
   } catch { worker = false; return false; }
 }
-// `msg` is what room-mesh-worker.js takes ({ spec, pieces, opts, fields } or { texture, seed }); resolves to its
-// answer: { mesh } or { bitmap }, or { error }. Call meshWorkerUp() first.
-export function askMeshWorker(msg) {
-  return new Promise((done) => {
-    if (!Array.isArray(worker)) { done({ error: 'worker' }); return; }
-    let x = worker[0];
-    for (const y of worker) if (y.n < x.n) x = y;
+// ⚠ THE ROOM YOU'RE AT GOES FIRST (2026-12-22). Every job went straight to a worker, which builds in the order it's
+// sent, so the rooms built ahead of you (interiors-near.js warmAhead: the Solenne's flats, from 2.6 tiles off) were
+// a queue of seconds in front of the lobby you then walked into. Now a worker holds at most IN_FLIGHT jobs and the
+// rest wait here, the ones wanted now (`later` false) before the ones asked ahead; `hurry()` on the promise moves one
+// asked ahead to the front when it's wanted after all.
+const IN_FLIGHT = 1;
+const queue = { now: [], later: [] };
+function pump() {
+  if (!Array.isArray(worker)) return;
+  while (queue.now.length || queue.later.length) {
+    let x = null;
+    for (const y of worker) if (y.n < IN_FLIGHT && (!x || y.n < x.n)) x = y;
     // everybody's busy: another, while the pool has room
-    if (x.n && worker.length < POOL) { try { x = add(); } catch { /* the ones there are take it */ } }
-    const id = ++asked;
+    if (!x && worker.length < POOL) { try { x = add(); } catch { /* the ones there are take it */ } }
+    if (!x) return;
+    const job = queue.now.shift() || queue.later.shift();
+    job.queued = false;
     x.n++;
-    waits.set(id, { done, x });
-    x.w.postMessage({ id, ...msg });
+    waits.set(job.id, { done: job.done, x });
+    x.w.postMessage({ id: job.id, ...job.msg });
+  }
+}
+// `msg` is what room-mesh-worker.js takes ({ spec, pieces, opts, fields } or { texture, seed }); resolves to its
+// answer: { mesh } or { bitmap }, or { error }. Call meshWorkerUp() first. `later`: asked ahead, not needed yet.
+export function askMeshWorker(msg, { later = false } = {}) {
+  let job = null;
+  const p = new Promise((done) => {
+    if (!Array.isArray(worker)) { done({ error: 'worker' }); return; }
+    job = { id: ++asked, msg, done, queued: true };
+    (later ? queue.later : queue.now).push(job);
+    pump();
   });
+  p.hurry = () => {
+    if (!job?.queued) return;
+    const i = queue.later.indexOf(job);
+    if (i >= 0) { queue.later.splice(i, 1); queue.now.push(job); pump(); }
+  };
+  return p;
 }

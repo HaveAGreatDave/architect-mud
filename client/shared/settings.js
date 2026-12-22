@@ -1,5 +1,5 @@
 const SETTINGS_KEY = 'architect_settings';
-export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, muteWhenHidden: true };
+export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, voiceVolume: 0.8, muteWhenHidden: true };
 // `iron` is the out-of-the-box theme — the one a player who never opens Settings
 // plays the whole game in, and therefore the one the cold open, the wireframe city
 // and every accent-coloured surface are composed against. Changing it changes the
@@ -708,7 +708,7 @@ export function applySettings(settings) {
       btn.classList.toggle('selected', btn.dataset.value === String(audio[toggle]));
     });
   }
-  for (const slider of ['masterVolume', 'musicVolume', 'sfxVolume', 'ambientVolume', 'tvVolume']) {
+  for (const slider of ['masterVolume', 'musicVolume', 'sfxVolume', 'ambientVolume', 'tvVolume', 'voiceVolume']) {
     const el = document.getElementById(`opt-${slider}`);
     const label = document.getElementById(`${slider}-label`);
     if (el && el.value !== String(audio[slider])) el.value = audio[slider];

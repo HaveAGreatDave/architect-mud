@@ -205,6 +205,8 @@ overlay at the blow's contact frame, each a pure function of its record and the 
   swing, red with a gold number for a critical, black and gold for a kill, red for a blow on you; its tab says where
   it landed, from the `part` the swing's `combat` message now carries.
 
+What the blow throws into the street itself (blood, smoke, sparks, a muzzle flash) is [fight-fx-3d.md](fight-fx-3d.md).
+
 Reduced motion keeps the shapes and drops the flash, the ink filter, the shake and the movement. Checked on a page with
 the clock frozen over a stand-in street: an ordinary hit, a power hit, a critical, a kill, a miss, a blow on you and a
 critical on you. Not yet seen in a live fight.

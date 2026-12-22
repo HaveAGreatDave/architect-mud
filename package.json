@@ -98,6 +98,8 @@
     "gl:meshes": "node scripts/shapes/meshes.mjs",
     "fauna:bake": "node scripts/shapes/bake-fauna.mjs",
     "items:bake": "node scripts/shapes/bake-item-models.mjs",
+    "furniture:import": "node scripts/furniture/import.mjs",
+    "furniture:bake": "node scripts/furniture/bake.mjs",
     "clips:bake": "node scripts/shapes/bake-clips.mjs",
     "models:diff": "node scripts/shapes/modeldiff.mjs",
     "models:survey": "node scripts/shapes/autoport.mjs --survey",

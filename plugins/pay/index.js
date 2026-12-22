@@ -13,6 +13,7 @@ import { getZonePlayers, getLivePlayer } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
 import { on } from '../../server/engine/events.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 
 const OFFER_TTL_MS = 60000;
 const pendingPay = new Map();   // recipientId -> { fromId, fromHandle, amount, timer }
@@ -43,6 +44,8 @@ async function cmdPay(args, raw, player, broadcast) {
   if (r.type === 'none') return { type: 'error', message: `There's no "${who}" here.` };
   if (r.type === 'ambiguous') return { type: 'error', message: `Who do you mean: ${r.candidates.map(c => c.handle).join(', ')}?` };
   const target = r.candidate;
+  const linkedNo = linkedRefusal(player, target);
+  if (linkedNo) return linkedNo;
   if ((player.credits || 0) < amount) return { type: 'error', message: `You don't have ₵${amount} on hand.` };
 
   clearOffer(target.id);
@@ -65,6 +68,8 @@ async function cmdAcceptPay(args, raw, player) {
   const payer = getLivePlayer(offer.fromId);
   if (!payer) { clearOffer(player.id); return { type: 'error', message: "Whoever offered that's gone." }; }
   clearOffer(player.id);
+  const linkedNo = linkedRefusal(player, payer);
+  if (linkedNo) return linkedNo;
 
   let failed = null;
   try {

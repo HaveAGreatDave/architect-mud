@@ -1,0 +1,246 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "n_start",
+    "nodes": {
+      "n_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "n_loop",
+        "type": "action"
+      },
+      "n_loop": {
+        "next": "n_start",
+        "type": "loop"
+      },
+      "n_start": {
+        "next": "n_life",
+        "type": "start"
+      }
+    }
+  },
+  "chitchat": [
+    "Marwan spots someone across the room, shouts their name and waves them over.",
+    "\"Hey! Look at you. Come here, come here.\"",
+    "He tells a story with both hands and is laughing before he gets to the end of it.",
+    "\"Friday, Voltage, eleven o'clock. I'll put your name down.\"",
+    "He checks the room, counts heads under his breath, and smiles at whoever catches his eye."
+  ],
+  "description": "A bald man near fifty with a black moustache over a grey goatee and a small mole high on his forehead. He talks with both hands and starts laughing before he gets to the end of a story.",
+  "dialogue_tree": {
+    "root": {
+      "_vine": {
+        "x": 60,
+        "y": 300
+      },
+      "actions": [],
+      "options": [
+        {
+          "label": "What do you do?",
+          "next": "n_job"
+        },
+        {
+          "label": "Can you get me upstairs at Voltage?",
+          "next": "n_vip"
+        },
+        {
+          "label": "Where do you live?",
+          "next": "n_home"
+        },
+        {
+          "label": "What's on this week?",
+          "next": "n_week"
+        }
+      ],
+      "text": "\"Hey, hey! There you are.\" He grabs your hand and shakes it. \"How are you doing?\"",
+      "text_by_relation": {
+        "first": "\"Hey! New face. I'm Marwan.\" He shakes your hand with both of his. \"I do the nights at Voltage. You've been, right? No? We're fixing that.\"",
+        "known": "\"My friend! Come here.\" He pulls you into a quick half hug. \"You look good. What do you need?\"",
+        "familiar": "\"There they are!\" He says it loud enough for the whole room. \"Sit down, tell me everything.\""
+      }
+    },
+    "n_job": {
+      "_vine": {
+        "x": 420,
+        "y": 120
+      },
+      "actions": [],
+      "options": [
+        {
+          "label": "Sounds fun.",
+          "next": "root"
+        }
+      ],
+      "text": "\"I'm the host at Voltage. I meet people at the door, find them a table, keep the floor full.\" He grins. \"Basically I get paid to talk. Best job in the city.\""
+    },
+    "n_vip": {
+      "_vine": {
+        "x": 420,
+        "y": 260
+      },
+      "actions": [],
+      "options": [
+        {
+          "label": "Worth a try.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Upstairs is Bishop's rope, and Bishop sells the bands. I can't give them away.\" He leans in. \"But tell him Marwan sent you. He won't say yes, but he'll be nicer about saying no.\""
+    },
+    "n_home": {
+      "_vine": {
+        "x": 420,
+        "y": 400
+      },
+      "actions": [],
+      "options": [
+        {
+          "label": "Nice.",
+          "next": "root"
+        }
+      ],
+      "text": "\"The Solenne, eighth floor. Great view, I never see it. I sleep all day and I'm out all night.\""
+    },
+    "n_week": {
+      "_vine": {
+        "x": 420,
+        "y": 540
+      },
+      "actions": [],
+      "options": [
+        {
+          "label": "I'll be there.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Wednesday to Sunday I'm on. Friday's the one, come before eleven or the queue goes round the block.\" He points at you. \"Say my name at the door.\""
+    },
+    "bye": {
+      "_vine": {
+        "x": 780,
+        "y": 300
+      },
+      "actions": [
+        {
+          "action": "END_CONVERSATION"
+        }
+      ],
+      "options": [],
+      "text": "\"Go on, go on. Friday! Don't forget.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a black baseball tee with red three-quarter sleeves pushed up past the elbow",
+      "black track pants with a thin white stripe down each side",
+      "black rubber slides",
+      "grey boxer briefs"
+    ],
+    "figure": {
+      "age": 0.5,
+      "beard": 0.9,
+      "boots": "slide",
+      "bottoms": "trackpants",
+      "brow": 1.15,
+      "build": "average",
+      "cut": "raglan",
+      "fabric_legs": "plain",
+      "fabric_shoes": "rubber",
+      "fabric_top": "plain",
+      "facial": "goatee",
+      "gear": false,
+      "grit": 0,
+      "hair": [58, 52, 54],
+      "hair_style": 34,
+      "hat": false,
+      "head": 6,
+      "height": 1.73,
+      "iris": [62, 40, 30],
+      "legs": [22, 23, 27],
+      "mouth": 0.95,
+      "muscle": 0.1,
+      "portrait": "marwan-el-nashar",
+      "scarf": false,
+      "shirt": [212, 46, 68],
+      "shoes": [26, 26, 30],
+      "skin": [192, 144, 128],
+      "smile": 0,
+      "top": [22, 20, 26],
+      "trim": [214, 214, 218],
+      "weight": 0.5
+    },
+    "figure_work": {
+      "boots": "dress",
+      "bottoms": false,
+      "cut": "blazer",
+      "fabric_legs": "plain",
+      "legs": [18, 18, 22],
+      "shirt": [140, 22, 38],
+      "shoes": [14, 12, 12],
+      "top": [18, 18, 22],
+      "trim": [70, 14, 26]
+    },
+    "personality": "chatty",
+    "smalltalk": "open",
+    "trade": "server",
+    "work_layers": [
+      "a slim black blazer with dark red piping on the lapels",
+      "a deep red shirt and a darker red tie",
+      "black trousers and polished black shoes",
+      "grey boxer briefs"
+    ]
+  },
+  "home_activities": [
+    "is on the phone with someone, laughing loud enough to hear from the landing",
+    "irons a black shirt on the kitchen counter, music on far too loud",
+    "is asleep on the low sofa with his slides still on",
+    "eats cereal standing at the window, watching the city"
+  ],
+  "home_zone": "zone_solenne_apt_l",
+  "hp": 20,
+  "hp_max": 20,
+  "id": "npc_marwan_el_nashar",
+  "name": "Marwan El-Nashar",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "wed": [
+      {
+        "from": 21,
+        "to": 4
+      }
+    ],
+    "thu": [
+      {
+        "from": 21,
+        "to": 4
+      }
+    ],
+    "fri": [
+      {
+        "from": 21,
+        "to": 5
+      }
+    ],
+    "sat": [
+      {
+        "from": 21,
+        "to": 5
+      }
+    ],
+    "sun": [
+      {
+        "from": 21,
+        "to": 4
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_voltage_floor"
+}

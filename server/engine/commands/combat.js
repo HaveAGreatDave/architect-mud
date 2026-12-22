@@ -11,6 +11,16 @@ import { loggedPanelsSync } from "../presentation.js";
 import { randomUUID } from "crypto";
 import { pick } from '../util.js';
 import { resolveCorpse } from '../world.js';
+import { linkedRefusal } from '../same-person.js';
+
+// Looting, or stowing onto, a body that belongs to another of this player's
+// characters: their corpse (ownerId) or their sleeping body (its id is theirs).
+// A monster's corpse has no owner. Null when it's allowed (same-person.js).
+export function linkedLootRefusal(player, body) {
+	if (!body) return null;
+	const ownerId = body.ownerId || (getCorpse(body.id) ? null : body.id);
+	return linkedRefusal(player, ownerId, { handle: body.ownerHandle || null, what: "loot each other or stow things on each other" });
+}
 
 async function corpseLootRows(corpseId) {
 	const { rows } = await query(
@@ -131,6 +141,8 @@ async function cmdLootCorpse(targetStr, player, broadcast) {
 		const [, itemStr, corpseStr] = fromMatch;
 		const corpse = resolveCorpse(corpseStr.trim(), player);
 		if (!corpse) return { type: "error", message: "No corpse to loot here." };
+		const linkedNo = linkedLootRefusal(player, corpse);
+		if (linkedNo) return linkedNo;
 		const items = await corpseLootRows(corpse.id);
 		const match = items.find((r) =>
 			r.name.toLowerCase().includes(itemStr.trim().toLowerCase()),
@@ -143,6 +155,8 @@ async function cmdLootCorpse(targetStr, player, broadcast) {
 	}
 	const corpse = resolveCorpse(targetStr, player);
 	if (corpse) {
+		const linkedNo = linkedLootRefusal(player, corpse);
+		if (linkedNo) return linkedNo;
 		const items = await corpseLootRows(corpse.id);
 		if (!items.length && (corpse.butcher_table || []).length) {
 			// Empty-but-butcherable: start the carve. Coupling to the butchering
@@ -170,6 +184,8 @@ async function cmdLootCorpse(targetStr, player, broadcast) {
 		if (rows.length) targetPlayer = rows[0];
 	}
 	if (!targetPlayer) return { type: "error", message: "No corpse to loot here." };
+	const linkedNo = linkedRefusal(player, targetPlayer.id, { handle: targetPlayer.handle, what: "loot each other" });
+	if (linkedNo) return linkedNo;
 	if (getZoneProtection(player.current_zone)) {
 		return { type: "error", message: `A quantum forcefield crackles between you and ${targetPlayer.handle}. You can't touch them.` };
 	}
@@ -265,6 +281,8 @@ async function cmdLootAll(args, player) {
 		const label = args.slice(1).join(' ') || 'That corpse';
 		return { type: "error", message: `${label} is gone.` };
 	}
+	const linkedNo = linkedLootRefusal(player, corpse);
+	if (linkedNo) return linkedNo;
 	const items = await corpseLootRows(corpse.id);
 	if (!items.length) {
 		const view = await buildLootView(corpse, player);
@@ -296,6 +314,8 @@ async function cmdLootId(args, player) {
 		const label = nameParts.join(' ') || 'That corpse';
 		return { type: "error", message: `${label} is gone.` };
 	}
+	const linkedNo = linkedLootRefusal(player, corpse);
+	if (linkedNo) return linkedNo;
 	const { rows } = await query(
 		`SELECT pi.id,pi.item_id,pi.quantity,i.name,i.tags FROM player_inventory pi JOIN items i ON i.id=pi.item_id WHERE pi.id=$1 AND pi.player_id=$2`,
 		[invId, corpseId],

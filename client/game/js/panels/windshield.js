@@ -131,7 +131,7 @@ import { drawBerthMarks } from './glass/berth-marks.js';   // a boat seat's fuel
 import { drawStreetDoors, streetDoorCuts, doorRooms } from './glass/street-doors.js';
 import { WALK_MS, GAIT_V, GAIT_ACC, GAIT_ON, GAIT_OFF, streetGaitFollow, gaitMoving, standClip, legMs } from './glass/street-gait.js';   // a pavement figure's pace, and whether they're stepping
 import { NPC_DOOR, npcDoorFor, npcDoorUse, npcDoorStep, npcDoorInside, drawNpcDoors, npcDoorsOnto } from './glass/npc-doors.js';
-import { pickInteriors, interiorsFrame, interiorTuneFor } from './glass/interiors-near.js';   // rooms drawn in the world, near the eye
+import { pickInteriors, interiorsFrame, interiorTuneFor, entryJoined } from './glass/interiors-near.js';   // rooms drawn in the world, near the eye
 // `v.interiorRooms` (the rooms of buildings with a Stage, placed by room-view.js roomToGlass) as this frame's list
 // ⚠ ONCE A FRAME, FOR TWO CALLERS: the street doors are drawn (drawWorldObjects) before the GL pass is packed, and
 // each door has to know whether its portal will be there, or it draws a backing over the room. Same camera, same list.
@@ -168,7 +168,9 @@ function interiorUploadNow(v, cam) {
   const back = cam.back || 0, eye = [ox + (cam.fx || 0) - back * cam.sinh, oy + (cam.fy || 0) + back * cam.cosh, cam.EH];
   // the doorways you can see a room through: the room each opens into is wanted whole, as the rooms round you indoors are
   const seen = !v.interiorInside && v.streetDoors ? doorRooms(cam, v, (t) => rooms.some((r) => r.gx + ',' + r.gy === t)) : null;
-  const here = seen ? new Set(rooms.filter((r) => seen.has(r.gx + ',' + r.gy) && (r.L?.spec?.openings || []).some((o) => o.kind === 'front')).map((r) => r.key)) : v.interiorHere || null;
+  const entries = seen ? rooms.filter((r) => seen.has(r.gx + ',' + r.gy) && (r.L?.spec?.openings || []).some((o) => o.kind === 'front')) : null;
+  // and near enough to walk in, the rooms its doorways open into (entryJoined), so they're built before you're in
+  const here = entries ? new Set([...entries.map((r) => r.key), ...(entryJoined(entries, rooms, eye) || [])]) : v.interiorHere || null;
   const list = interiorsFrame(pickInteriors(rooms, eye, interiorTuneFor(GOV_Q, GL_TIER === 'phone', v.interiorHome || null, here)), ox, oy, { inside: !!v.interiorInside, floorZ: Number.isFinite(v.interiorFloorZ) ? v.interiorFloorZ : null });
   // the street doors of these buildings, as windows onto their rooms (gl/interiors.js drawPortals): the opening
   // glass/street-doors.js stands its leaves in, at the back of its reveal, about the same centre as the rooms
@@ -243,6 +245,7 @@ const PORTAL_IN = 0.004, PORTAL_CLIP = 0.03;   // the sliding doors of a buildin
 import { drawRodRig, drawBoatCrews } from './glass/rod-rig.js';   // a boat seat's rod mode: the angler, the rod, the line, the lure and the ring; and who drives an open boat
 import { BOAT_ROWS } from '../../../shared/vehicle-models.js';
 import { stepWeatherCells, stepFloorCells, floorSheet } from '../../../shared/wx-cells.js';   // the weather cells drifted between server snapshots, shared with the ballpark's sky
+import { fx3dSink } from './fight-fx3d.js';   // a fight's effects in the camera's frame, for the world pass (gl/fight-fx3d.js)
 
 let _frameDpr = 1;              // this frame's device-pixel ratio — see where it is set in paintWindshield
 // …and the frame's size IN CSS PIXELS, which is the space every screen coordinate in this file is
@@ -1372,6 +1375,13 @@ export const RENDER_TUNE = {
   // At 1 the cloud deck goes into the buffer too, so the water shows the sky it is actually looking
   // at. 0 is the buffer that shipped — the city and no sky — and the flat fallback with it.
   glMirrorSky: 1,
+  // 1 = the cloud cards the mirror reflects are built only when the mirror is drawn (drawVolumetricClouds `cardsLater`),
+  // which with the kept mirror (glMirrorReproj) is one frame in three at most; 0 builds them every frame, as before 2026-12-22
+  cardsLazy: 1,
+  // 1 = a frame's own tune (a view's overrides, the governor's rings) is made on RENDER_TUNE as its prototype, holding only
+  // the keys it changes (resolveTune, governedTune); 0 copies all of RENDER_TUNE's ~525 keys, which in Chrome was ~0.17 ms
+  // a copy, once or twice a frame, before 2026-12-22
+  tuneProto: 1,
   // ── AND THE WATER MOVES ───────────────────────────────────────────────────
   //
   // How far standing water bends what it reflects, in PIXELS of the canvas. A puddle in a road is
@@ -1467,6 +1477,9 @@ export const RENDER_TUNE = {
   // third person (the view from behind, V) on the street's worker too (glass/foot-host.js footWorkerWanted); 0 keeps it
   // on the page, as before 2026-12-14
   footWorkerExt: 1,
+  // the first way out's film (freelook-view.js owFilmTick) on the street's worker too; 0 paints it on the page, which
+  // compiled GLASS and built a city of its own as you stepped out of the Clone Facility (8 to 20 s frozen, 2026-12-21)
+  footWorkerFilm: 1,
   // the rooms' people (view.roomPeople) to the street's worker, so it draws the people seen through a door; 0 sends none
   footRoomPeople: 1,
   // the close-up people of the room you're in (view.roomFigs) posed and drawn by the street's worker (foot-worker.js roomFigs)
@@ -1480,6 +1493,9 @@ export const RENDER_TUNE = {
   footPaceFloor: 55,
   footPaceMax: 4,
   glBolts: 1,         // lightning drawn in the world (gl/bolts.js), hidden behind buildings; 0 paints it on the canvas
+  // A fight's blood, smoke, sparks and flashes in the world (gl/fight-fx3d.js, docs/proposals/fight-fx-3d.md): 1 every
+  // particle, a share of them below that, 0 none
+  glFightFx: 1,
   glSnow3d: 1,        // the flakes falling in the air in front of you (gl/snow.js); 0 leaves only the 2-D overlay
   // ── FOG IN THE AIR, LIT BY THE STREET ──────────────────────────────────────────────────────────────
   //
@@ -1547,6 +1563,10 @@ export const RENDER_TUNE = {
   // frame or two behind, and the street in it isn't.
   glMirrorReproj: 1,
   glMirrorReprojEvery: 3,
+  // A guard band round the kept mirror (gl/world.js mirrorGuard): it's drawn this much wider than the screen on each side,
+  // at as much more resolution, so a turning eye stays inside it for its glMirrorReprojEvery frames. Without one, half the
+  // frames of a turn on foot redrew it because the screen's edge had left it (rp-out, 2026-12-22). 0 draws it screen-sized.
+  glMirrorGuard: 0.1,
   // A frame that takes a build's hand holds a mirror that's only due by age for one more frame (gl/world.js mAge), so the
   // hand's uploads and a mirror never land on one frame. 0 draws it on time.
   glMirrorHandDefer: 1,
@@ -4614,7 +4634,7 @@ function paintWindshieldFrame(id, view) {
   GL_HOST = cv; GL_ID = id;
   GL_DREW = false;   // per frame: set only when a GL canvas is actually blitted (see the cloud deck)
   OWN_ON_GL = false;   // …and only when the own ship's hull was collected into that canvas
-  CLOUD_SINK = null; CLOUD_STATE = null; CLOUD_VOL = null;   // …and the deck is collected fresh, before the world pass
+  CLOUD_SINK = null; CLOUD_STATE = null; CLOUD_VOL = null; CARDS_LATER = null;   // …and the deck is collected fresh, before the world pass
   const st = sceneFor(id, cw, ch);
   // ⚠ THE ONE DOOR THE FREE CAMERA COMES THROUGH — see freeCam above. Every seat hands its view
   // to this function, so overriding it here reaches all six call sites and none of them know.
@@ -6749,7 +6769,7 @@ function paintWindshieldFrame(id, view) {
             RENDER_TUNE.glClouds = 0;
           }
         }
-        finally { CLOUD_SINK = null; CLOUD_STATE = null; CLOUD_VOL = null; }
+        finally { CLOUD_SINK = null; CLOUD_STATE = null; CLOUD_VOL = null; CARDS_LATER = null; }
         pEnd();
       }
       // a world still held (no deck this frame, or the deck's pass drew nothing) is pasted here, unless it's the whole frame
@@ -12007,6 +12027,11 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
   // in-view deck is several times denser (and can afford smaller, finer puffs) for the same draw cost.
   const camBack = cam.fwdOff || 0;
   const cards = [];
+  // ⚠ WITH THE GL DECK THE CARDS ARE ONLY THE MIRROR'S (CARDS_WANTED above), and a kept mirror is drawn one frame in three at
+  // most, so building them every frame was about 1.4 ms of the street worker's redraw thrown away twice in three under cloud
+  // by the sea (profiled 2026-12-22). With `cardsLazy` the swarm is a closure the world pass calls as it draws the mirror
+  // (CARDS_LATER, gl/world.js); the reach eases over the time since the last build. Same cards on the frames that use them.
+  const swarm = (dtR) => {
   for (const { c } of nearCells) {
     if (seen.length >= budget * 2) break;
     const stormy = c.type === 'storm' || c.type === 'precip';
@@ -12074,20 +12099,16 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
   if (budget > 0) {
     let target = RANGE;
     if (seen.length > budget) { seen.sort((a, b) => a - b); target = seen[budget - 1]; }
-    st.cloudReach = st.cloudReach == null ? target : reach + (target - reach) * clamp(dt * 1.2, 0, 1);
+    st.cloudReach = st.cloudReach == null ? target : reach + (target - reach) * clamp(dtR * 1.2, 0, 1);
   }
-  // (immersion + cardScale computed above, before the swarm build — inside a front you see uniform
-  // fog, not lumps, so the deck fades toward the whiteout and the build is skipped once it's covered.)
-  if (cards.length && cardScale > 0.02) {
-    cards.sort((a, b) => b.f - a.f);                   // far first (painter's)
-    const noiseTex = cloudNoiseTex();
-    // ⚠ THE SORT STILL HAPPENS, AND THE DEPTH BUFFER IS NOT A SUBSTITUTE FOR IT. A card is a
-    // translucent gradient composited over what is behind it, so the order it is drawn in changes
-    // the colour; the depth test decides what the deck is BEHIND, never what a cloud is in front of
-    // another cloud. Both, or the deck reads as flat cut-outs.
-    if (CLOUD_SINK) {
+  };
+  // ⚠ THE SORT STILL HAPPENS, AND THE DEPTH BUFFER IS NOT A SUBSTITUTE FOR IT. A card is a
+  // translucent gradient composited over what is behind it, so the order it is drawn in changes
+  // the colour; the depth test decides what the deck is BEHIND, never what a cloud is in front of
+  // another cloud. Both, or the deck reads as flat cut-outs.
+  const sinkFill = (SINK) => {
       for (const c of cards) {
-        const i = CLOUD_SINK.length, q = SINK_POOL[i] || (SINK_POOL[i] = { x: 0.5, y: 0.5, z: 0.5, s: 0.5, ys: 0.5, a: 0.5, lit: 0.5, kind: 0, cap: 0 });
+        const i = SINK.length, q = SINK_POOL[i] || (SINK_POOL[i] = { x: 0.5, y: 0.5, z: 0.5, s: 0.5, ys: 0.5, a: 0.5, lit: 0.5, kind: 0, cap: 0 });
         q.x = c.wx; q.y = c.wy; q.z = c.wz;
         // Device pixels, exactly as a light's radius is: the quad is expanded in the vertex
         // shader against a device-pixel viewport, and the size is HANDED OVER rather than
@@ -12099,10 +12120,30 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
         q.kind = c.stormy ? 1 : 0;
         // A thermal cap: still drawn as cards when the volume has taken over the weather's deck.
         q.cap = c.cap ? 1 : 0;
-        CLOUD_SINK.push(q);
+        SINK.push(q);
       }
       cards.length = 0;
-    }
+  };
+  if (build && CLOUD_SINK && budget > 0 && phase === 'collect' && RENDER_TUNE.cardsLazy > 0) {
+    st.cardDt = (st.cardDt || 0) + (dt || 0);
+    const SINK = CLOUD_SINK;
+    CARDS_LATER = () => {
+      CARDS_LATER = null;
+      const d = st.cardDt; st.cardDt = 0;
+      swarm(d);
+      if (cards.length && cardScale > 0.02) { cards.sort((a, b) => b.f - a.f); sinkFill(SINK); }
+      cards.length = 0;
+    };
+  } else {
+    if (build) st.cardDt = 0;
+    swarm(dt);
+  }
+  // (immersion + cardScale computed above, before the swarm build — inside a front you see uniform
+  // fog, not lumps, so the deck fades toward the whiteout and the build is skipped once it's covered.)
+  if (cards.length && cardScale > 0.02) {
+    cards.sort((a, b) => b.f - a.f);                   // far first (painter's)
+    const noiseTex = cloudNoiseTex();
+    if (CLOUD_SINK) sinkFill(CLOUD_SINK);
     const litOK = lightStr > 0.05 && lightX != null;
     // Per-frame baked-sprite cache. base/lit are constant across the frame, so bake each lit-bucket
     // (× normal/stormy) ONCE and reuse it for every small card. Invalidated when the frame's tint
@@ -19404,6 +19445,18 @@ const GROUND_TILE = new WeakMap();
 // and the roadpaint gate caught a cached tile ignoring one. So every RENDER_TUNE value goes into one
 // number, worked out once a frame, and that number is part of every tile's key.
 function tuneSig(T = RENDER_TUNE) {
+  // A frame's own tune on RENDER_TUNE (resolveTune, RENDER_TUNE.tuneProto): its own keys and then its prototype's number.
+  // A for...in would walk the chain too, on V8's slow path, and the prototype's keys are its number already.
+  const P = Object.getPrototypeOf(T);
+  if (P && P !== Object.prototype) {
+    let h = tuneSig(P);
+    for (const k of Object.keys(T)) {
+      const v = T[k];
+      const n = typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'string' ? v.length * 7 + (v.charCodeAt(0) || 0) : 0;
+      h = (h * 31 + n * 1009 + k.length) % 2147483647;
+    }
+    return h;
+  }
   let h = 0;
   for (const k in T) {
     const v = T[k];
@@ -21422,7 +21475,7 @@ let PERF_DS = 0;   // adaptive Mode-7 downscale bump (0..4), set per-frame in pa
 // The three texq keys qualify on the rule above for the same reason `pixel` and `texRes` do: they
 // decide how much work a mapping is allowed to spend on itself and decide nothing about where any
 // geometry is. A face occupies the same four screen corners at every setting.
-const VIEW_TUNABLE = new Set(['farMax', 'massFar', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
+const VIEW_TUNABLE = new Set(['farMax', 'massFar', 'highDressFar', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
 // The resolved tune for the frame in progress. Defaults to RENDER_TUNE itself -- so with no caller
 // override this is the same object it always was, and the sliders keep working because the merge is
 // rebuilt from RENDER_TUNE every frame rather than snapshotted once.
@@ -21491,6 +21544,11 @@ function governScene(st, raw, now) {
 // lodNear of 0 (LOD disabled) stays 0.
 function governedTune(t, q) {
   const k = 0.4 + 0.6 * q;
+  if (RENDER_TUNE.tuneProto > 0) {
+    const out = Object.create(t);
+    out.lodNear = t.lodNear * k; out.lodFar = t.lodFar * k; out.decoFar = t.decoFar * k; out.glowFar = t.glowFar * k; out.shadowFar = t.shadowFar * k;
+    return out;
+  }
   return { ...t, lodNear: t.lodNear * k, lodFar: t.lodFar * k, decoFar: t.decoFar * k, glowFar: t.glowFar * k, shadowFar: t.shadowFar * k };
 }
 // The draw distance at the current level. Down to 55%, never under 8 tiles, and never further than
@@ -21528,7 +21586,9 @@ function governedFar(far) {
 }
 function resolveTune(t) {
   if (!t) return RENDER_TUNE;
-  const out = { ...RENDER_TUNE };
+  // ⚠ ON RENDER_TUNE AS ITS PROTOTYPE (tuneProto), so nothing may read it with Object.keys, a spread or JSON, or post it
+  // to a worker: those see only the overrides. Every reader takes it a key at a time, and tuneSig walks the chain itself.
+  const out = RENDER_TUNE.tuneProto > 0 ? Object.create(RENDER_TUNE) : { ...RENDER_TUNE };
   for (const k in t) {
     if (VIEW_TUNABLE.has(k)) out[k] = t[k];
     else if (!resolveTune._warned) { resolveTune._warned = true; console.error(`[windshield] view tune key '${k}' isn't view-tunable and was ignored -- see VIEW_TUNABLE`); }
@@ -22136,6 +22196,8 @@ let OWN_ON_GL = false;
 // pass and the deck hook after it. It is the deck's palette resolved once, for the same reason
 // FOG_STATE and LIGHT_STATE are: a shader that carried its own copy would drift.
 let GL_CLOUD_HOOK = null, CLOUD_SINK = null, CLOUD_STATE = null, CARDS_WANTED = true;
+// the mirror's cloud cards, built when the world pass draws the mirror (RENDER_TUNE.cardsLazy); null between frames
+let CARDS_LATER = null;
 let CLOUD_UNDER = false;   // this frame's 2-D deck was painted before the world pass
 
 // ── THE PAINTED SKY, DOWNSCALED, FOR THE WATER TO REFLECT ──────────────────────────────────────
@@ -56523,7 +56585,9 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // window are drawn as mass only. Signs, lights and arms still stop at FAR, which is the low detail.
   // A view that wasn't sent them (a cockpit) keeps FAR, or its window's edge would be a hard line.
   const BLOCKS_ON = RENDER_TUNE.farBlocks !== 0 && glOn && hasFarBlocks(v.skyline) && cam.EH >= BLOCKS_EYE_STOREYS * FLOOR_Z;
-  const HIGH_DRESS = RENDER_TUNE.highDressFar > 0 && cam.EH >= (RENDER_TUNE.highDressEye || 0) * FLOOR_Z ? RENDER_TUNE.highDressFar : 0;
+  // TUNE, not RENDER_TUNE: a frame may set its own (VIEW_TUNABLE). The first way out's film sets 0, or a park the
+  // camera flies toward was undressed till it was 9 tiles off and its fountains and trees came in on screen.
+  const HIGH_DRESS = TUNE.highDressFar > 0 && cam.EH >= (TUNE.highDressEye || 0) * FLOOR_Z ? TUNE.highDressFar : 0;
   const glKey = glOn ? { map, wcx, wcy, foot: RENDER_TUNE.bldgFoot, legacy: RENDER_TUNE.legacyArms, sky: SKYLINE_GEN, blocks: BLOCKS_ON } : null;
   const glPrev = glOn ? GL_CELL_CACHE.get(GL_ID) : null;
   const glHit = !!glPrev && glPrev.map === map && glPrev.wcx === wcx && glPrev.wcy === wcy
@@ -58313,11 +58377,11 @@ function splitRedraw(ctx, cam, v, now, sun) {
 function glWorldOpts(cam, v, night, B, sun, now, split) {
   const { FAR, MASS_FAR, HAZE_BAND, SKY_BAND, SNOW_COL, LITE_ANY, LITE_R, LITE_CX, LITE_CY } = B;
   const WORLD_BLEND = v.worldBlend == null ? 1 : clamp(v.worldBlend, 0, 1);
-  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.
-        clouds: CLOUD_SINK, cloudState: CLOUD_STATE, skyStrip: SKY_STRIP, skyStripGL: UNDER.held && UNDER.held.sky ? SKY_STRIP_GL : null,
+        clouds: CLOUD_SINK, cloudsLater: CARDS_LATER, cloudState: CLOUD_STATE, skyStrip: SKY_STRIP, skyStripGL: UNDER.held && UNDER.held.sky ? SKY_STRIP_GL : null,
         // the layers under the world (gl/under.js), when this frame recorded any
         under: UNDER.on && UNDER.n ? UNDER : null,
         // keep the picture in the canvas for the layers over it (RENDER_TUNE.overGL); a banked seat's overscan isn't

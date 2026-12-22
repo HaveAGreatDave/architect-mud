@@ -364,6 +364,7 @@ html[data-density="compact"] #header .weapon-display { display: none; }
 @media (max-width: 720px) {
 	#header .weapon-display { display: none; }
 }
+html[data-density="compact"] #voice-btn,
 html[data-density="compact"] #feedback-btn,
 html[data-density="compact"] #settings-btn,
 html[data-density="compact"] #signout-btn {
@@ -3111,7 +3112,7 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 
 /* Feedback button: the settings button's box, without the spin. The cockpit's full-screen
    button (osiris.js) takes the same box. */
-#feedback-btn, #cine-side-btn,
+#voice-btn, #feedback-btn, #cine-side-btn,
 #osx-big-btn {
 	background: transparent;
 	border: 1px solid var(--border);
@@ -3124,11 +3125,15 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 	transition: all 0.15s;
 	line-height: 1;
 }
-#feedback-btn:hover, #cine-side-btn:hover,
+#voice-btn:hover, #feedback-btn:hover, #cine-side-btn:hover,
 #osx-big-btn:hover {
 	border-color: var(--accent);
 	color: var(--accent);
 }
+/* Voice (panels/voice.js): dim while off, the accent while on, red while you are heard. */
+#voice-btn { filter: grayscale(1); opacity: 0.6; }
+#voice-btn.voice-on { filter: none; opacity: 1; border-color: var(--accent); }
+#voice-btn.voice-live { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), 0 0 8px var(--red); }
 .feedback-window { width: min(440px, calc(100vw - 32px)); }
 .feedback-window .confirm-input { margin-bottom: 10px; }
 .feedback-window textarea.confirm-input { min-height: 120px; resize: vertical; }
@@ -6493,6 +6498,7 @@ html[data-density="compact"] .qty-dialog-ok,
 html[data-density="compact"] .qty-dialog-cancel,
 html[data-density="compact"] .qty-dialog-pick { padding: 11px 0; font-size: 0.9375rem; }
 html[data-density="compact"] .dialogue-opt { padding: 9px 12px; }
+html[data-density="compact"] #voice-btn,
 html[data-density="compact"] #feedback-btn,
 html[data-density="compact"] #settings-btn,
 html[data-density="compact"] #signout-btn,
@@ -6501,6 +6507,7 @@ html[data-density="compact"] #workspace-close,
 html[data-density="compact"] .confirm-x { position: relative; }
 /* The header pair sit 6px apart, so they grow up and down more than sideways
    and never into each other. */
+html[data-density="compact"] #voice-btn::after,
 html[data-density="compact"] #feedback-btn::after,
 html[data-density="compact"] #settings-btn::after,
 html[data-density="compact"] #signout-btn::after { content: ""; position: absolute; inset: -8px -3px; }

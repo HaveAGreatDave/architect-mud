@@ -107,6 +107,33 @@ export function interiorTuneFor(q = 1, phone = false, home = null, here = null) 
     homeOnly: !!home && t < 1, here: here?.size ? here : null };
 }
 
+// The rooms a room opens into by a doorway or a flight, by key (freelook-view.js interiorHere, windshield.js). A lift
+// car comes once for each landing it stops at (plugins/roomstage, keyed car@landing), so a landing's lift door is the
+// copy parked at it: keyed by the car's zone alone it matched no room, and the car outside a landing was never built ahead.
+export function joinedKeys(room) {
+  const out = [];
+  for (const o of room?.L?.spec?.openings || []) {
+    if (!o.to || (o.kind !== 'stair' && o.kind !== 'door')) continue;
+    out.push(o.lift && room.zone ? o.to + '@' + room.zone : o.to);
+  }
+  return out;
+}
+// WALKING UP TO A STREET DOOR (2026-12-22): the entry room behind a door in view is wanted whole (windshield.js), and
+// within `ENTRY_JOIN` tiles of it so are the rooms it opens into. Wanted only once you were in, the Solenne's gym, its
+// lift car and its stairs came in a room a frame after you'd stepped into the lobby, seen through its doorways.
+export const ENTRY_JOIN = 0.6;
+export function entryJoined(entries, rooms, eye, reach = ENTRY_JOIN) {
+  let out = null;
+  for (const r of entries) {
+    const b = r.box;
+    if (!b) continue;
+    const d = Math.hypot(Math.max(b[0] - eye[0], 0, eye[0] - b[2]), Math.max(b[1] - eye[1], 0, eye[1] - b[3]));
+    if (d > reach) continue;
+    for (const k of joinedKeys(r)) if (rooms.some((x) => x.key === k && x.gx === r.gx && x.gy === r.gy)) (out ||= []).push(k);
+  }
+  return out;
+}
+
 // `rooms`: [{ key, gx, gy, M, box: [x0, y0, x1, y1, z0, z1] (its bounds in absolute tiles), parts(lod) }].
 // `eye`: [x, y, z] in absolute tiles. Returns [{ room, lod, dist }], nearest first.
 export function pickInteriors(rooms, eye, tune = INTERIOR_TUNE) {
@@ -183,7 +210,7 @@ function warmAhead(picks) {
   for (const p of picks) {
     if (n >= INTERIOR_TUNE.warmMax) break;
     if (p.lod !== 1 || !(p.dist <= INTERIOR_TUNE.warm) || !p.room.meshReady || !roomShown(p.room)) continue;
-    if (!p.room.meshReady()) n++;
+    if (!p.room.meshReady(true)) n++;
   }
 }
 export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } = {}) {
@@ -198,7 +225,8 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
     const M = room.M.slice(); M[12] += room.gx - ox; M[13] += room.gy - oy;
     // `tile` ties a room to its building's street door (gl/interiors.js drawPortals); `still` is the picture its
     // walls are painted with seen through that door (lobby-still.js), once there is one
-    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
+    // (`rid`: the room itself, whatever its mesh, for gl/interiors.js to keep its last whole copy drawn while a new one goes up)
+    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), rid: lod ? null : room.key, M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
       tile: room.gx + ',' + room.gy, still: room.still ? room.still() : null,
       // its bounds about the window's centre, so the layer can skip a room wholly out of view (gl/interiors.js boxOut)
       box: room.box ? [room.box[0] - ox, room.box[1] - oy, room.box[2] - ox, room.box[3] - oy, room.box[4], room.box[5]] : null,
@@ -242,7 +270,7 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
     const lod = want === 0 && room.meshReady && !room.meshReady() ? 1 : want;
     const e = entryOf(room, lod);
     if (!lod && !(inside && mine)) e.asBox = () => entryOf(room, 1);
-    if (lod && dist <= INTERIOR_TUNE.warm && ahead < INTERIOR_TUNE.warmMax && room.meshReady && room.meshReady()) {
+    if (lod && dist <= INTERIOR_TUNE.warm && ahead < INTERIOR_TUNE.warmMax && room.meshReady && room.meshReady(true)) {
       ahead++;
       e.ahead = { key: room.key + (room.meshTag ? room.meshTag() : '') + '#mesh', parts: () => room.parts(0) };   // what the layer's build reads
     }

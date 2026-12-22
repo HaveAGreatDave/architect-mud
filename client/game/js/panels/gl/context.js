@@ -13,6 +13,7 @@ import { createCurtainLayer } from './curtain.js';
 import { createRainLayer } from './rain.js';
 import { createSnowLayer } from './snow.js';
 import { createBoltLayer } from './bolts.js';
+import { createFightFxLayer } from './fight-fx3d.js';
 import { createFogVolLayer, FOG_LEAST } from './fog-vol.js';
 import { createRoomHazeLayer } from './room-haze.js';   // a club's air, its hazers' fog lit by its rig
 import { CLUB_DARK, clubHouseLevel, showClock } from './club-show.js';
@@ -3068,6 +3069,18 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     return (boltL || (boltL = unhanded(() => createBoltLayer(gl)))).draw(cam, cssH || VH(), list);
   }
 
+  // A fight's blood, smoke, sparks and flashes (gl/fight-fx3d.js), on the same depth buffer, so what's in front hides them.
+  // Made once: a layer that fails to build stays off, or every frame of a fight would compile it again.
+  let fightFxL = null, fightFxTried = false;
+  function drawFightFx(cam, cssH, list, o) {
+    if (!list || !list.length) return 0;
+    if (!fightFxL && !fightFxTried) {
+      fightFxTried = true;
+      try { fightFxL = unhanded(() => createFightFxLayer(gl)); } catch (e) { fightFxL = null; console.warn('fight fx off:', e && e.message); }
+    }
+    return fightFxL ? fightFxL.draw(cam, cssH || VH(), list, o) : 0;
+  }
+
   // The fog in the air, lit by the street (gl/fog-vol.js, RENDER_TUNE.glVolFog): marched against the scene's depth, with
   // the matrix the SSAO prepass kept, so it needs that pass to have run. Lazy, and never made while it's off.
   let fogVol = null, fogTried = false;
@@ -3856,7 +3869,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3889,7 +3902,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawBolts', 'bolts'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

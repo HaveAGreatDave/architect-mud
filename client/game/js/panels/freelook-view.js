@@ -32,6 +32,7 @@ import { showGain, clubHouseLevel, CLUB_DARK, showClock } from './gl/club-show.j
 import { seatAudioFrame } from './seat-audio.js';   // the street's traffic, heard (below the paint)
 import { streetComicWant, streetComicGrab, streetComicFrames, stop as streetComicStop } from './street-comic.js';   // a fight's freeze frames
 import { fightFeelFoes, fightFeelBeat, fightFeelFrame, fightWindAt, fightLockToken, fightAimPart, fightLockRing, fightFeelPick } from './fight-feel.js';   // the lock, the wind-up, whose blow it was
+import { fx3dFrame } from './fight-fx3d.js';   // a fight's effects in the world (docs/proposals/fight-fx-3d.md)
 import { windedMult, WINDUP_MS } from '../../../shared/fight-beat.js';   // a winded swing comes later
 import { seatEyeOff } from './seat-eye.js';   // where your eyes are on a seat, in front of your own neck
 import { strikeOf, strikeLoad, contactPh, strikeStepM, fightClipMs, windHold } from './fight-strike.js';   // your blow landing on what it's thrown at
@@ -46,7 +47,7 @@ import { endCineIntro } from './cine-intro.js';import { claimSeatKeyboard, endSe
 import { setSprayStage, clearSprayStage } from './spray-aim.js';
 import { footDockHTML, bindFootDock } from './foot-dock.js';
 import { floorZAt } from './seabed-scene.js';
-import { paintFoot, disposeFoot, footLastFrame, footWorkerStats, footReady, footWorkerWanted, footFoeSpots } from './glass/foot-host.js';   // the street painted on its own thread (RENDER_TUNE.footWorker, glass-worker.md)
+import { paintFoot, disposeFoot, footLastFrame, footWorkerStats, footReady, footWorkerWanted, footFoeSpots, footCalmFor } from './glass/foot-host.js';   // the street painted on its own thread (RENDER_TUNE.footWorker, glass-worker.md)
 import { interiorRoomsOf, placeOnVessel, doorOpen } from './room-interiors.js';
 import { setVesselCut } from './gl/solids.js';
 import { setGlassFocus } from './gl/glass-dof.js';   // the lens held on the X-90 while it's the subject (owHeldPodium)   // her storey cut out of her hull while you stand in it (owVesselTick)
@@ -62,7 +63,7 @@ import { createUndressing, RELEASE } from '../../../shared/undress.js';   // a d
 import { createFootsteps, surfaceOf, floorSurface, wetWeather } from '../../../shared/footstep-sfx.js';   // your own steps on the street (footSteps)
 import { loadSettings, saveSettings, sfxDetail, speechBubblesOn } from '../../../shared/settings.js';
 import { measureDoorway } from './glass/doorway-measure.js';   // a street door's opening, read off its building's mass
-import { oneWorldTakes, sameStorey, RINK_IN_GLASS } from './glass/interiors-near.js';   // which rooms leave the Stage, and which share a storey
+import { oneWorldTakes, sameStorey, RINK_IN_GLASS, joinedKeys } from './glass/interiors-near.js';   // which rooms leave the Stage, and which share a storey
 import { createOneWorldCard, facedPiece, seatFor, sitCmd, facedLock, glassActs, GET_UP } from './oneworld-card.js';
 import { lockActs, lockLetsThrough, doorName } from '../../../shared/room-locks.js';
 import { createBatch } from './gl/ballpark-mesh.js';
@@ -303,6 +304,11 @@ const MOUNTS = {
 // fit by dropping the whole city to flat palette colours with one warning. A vantage that traded a
 // crisper wall for a city with no texture on it at all would be the opposite of this feature.
 const STAND_TUNE = { lodNear: 32, decoFar: 26, glowFar: 20, shadowFar: 26 };
+// THE FIRST WAY OUT'S FILM (owFilmTick): STAND_TUNE, which it had, and the ground dressed across the whole draw
+// distance. From two storeys up a bare tile's dressing (park fountains, parterres, trees, scrub) stopped at
+// RENDER_TUNE.highDressFar, 9 tiles, a balcony's saving: the film flies at 25 m and more, so Hughson Gardens and the
+// plaza in front of the Coliseum came in on screen as it flew at them. 0 dresses them from the warm-up beat on.
+const FILM_TUNE = { ...STAND_TUNE, highDressFar: 0 };
 
 // On foot, the rings are FOOT_TUNE (foot-tune.js, shared with the Modelshop's on-foot bench route).
 
@@ -645,7 +651,7 @@ export function freelookCombatBeat(kind, o = {}) {
   // (2026-12-18), and a crit only bursts on the overlay (fight-feel.js).
   if (st.foot) {
     if (kind === 'die') streetComicWant('death', o.text);
-    fightFeelBeat(kind, { ...o, contactMs });   // whose blow it was, the burst and the hitstop when it lands (fight-feel.js)
+    fightFeelBeat(kind, { ...o, contactMs, guard: st.youGuard || null });   // whose blow it was, the burst and the hitstop when it lands, and what it throws (fight-feel.js)
   }
   F.beat = kind; F.at = now; F.n++; F.crit = !!o.crit;
   if (kind === 'die') F.dead = true;
@@ -1307,7 +1313,7 @@ export function openFreelook(ctx = {}) {
         walker: st.foot && !st.inside && !st.film && freeCam.standing ? ((fv) => fv && { x: st.gx + fv.x, y: st.gy + fv.y })(freeCam.view()) : null,
         // a film flies the whole city, so it draws it all, from the moment it's about to start: on FOOT_TUNE it came
         // in 14 tiles ahead of the camera (owFilmTick)
-        tune: st.foot && !(st.film || st.filmWant?.ready) ? FOOT_TUNE : (st.stand || freeCam.standing) ? STAND_TUNE : undefined,   // see STAND_TUNE — a seat that cannot move can afford to draw more
+        tune: st.foot && (st.film || st.filmWant?.ready) ? FILM_TUNE : st.foot ? FOOT_TUNE : (st.stand || freeCam.standing) ? STAND_TUNE : undefined,   // see STAND_TUNE — a seat that cannot move can afford to draw more
         // the Pack open: the camera stands back round you, and you're drawn (packViewNow, packSelf)
         freeCam: st.drawnCam = (st.photoCam && st.photoCam.view()) || st.vatView || (st.sceneNow && st.sceneView) || (st.film && st.filmView) || (st.drainShot && drainViewNow(st, now)) || (st.sprayShot?.third && sprayViewNow(st, now)) || (st.packCam && packViewNow(st, now)) || (st.extView && (owChessView(st, now) || extViewNow(st, now))) || (st.cineNow && !st.owMorph?.ui && (st.cineNow.back > 0 || st.cineNow.up || (st.cineNow.lens ?? 1) !== 1) && cineViewNow(st)) || archCam(st, tvCamView(owLensView(st) || lungeView(st, freeCam.view(), fightLunge(st, now)), now)),
         self: st.vatView ? (st.selfOut = null) : (st.selfOut = (st.sceneNow && sceneSelf(st)) || (st.film && filmSelf(st, now)) || (st.drainShot && drainSelf(st, now)) || (st.sprayShot?.third && spraySelf(st, now)) || (st.packCam ? packSelf(st) : st.extView ? extSelf(st, now) : null) || (st.owArrange && arrangeSelf(st))) || fpSelf(st, now),   // selfOut: you, seen from outside (your own line goes over your head: oneworld-speech.js)
@@ -1319,6 +1325,7 @@ export function openFreelook(ctx = {}) {
         fightLink: st.foot ? fightLinkOf(st, now) : null,   // your last swing, for the enemy it lands on (drawStreetFoes)
         fighters: st.foot ? st.fighters || null : null,
         pvpInk: st.foot && !st.inside ? pvpInkOf(st) : null,   // the player you're fighting, for their figure's turn ink
+        fightFx: st.foot ? fx3dFrame() : null,   // what your blows throw into the street, drawn in it (fight-fx3d.js, gl/fight-fx3d.js)
         // ⚠ THE OWN SHIP IS THE WINDOW CENTRE, hidden, so a contact's offset is from there; the camera
         // flying away from it is the renderer's business (freeCam), exactly as for the helm.
         // The ambient sky traffic rides along, worked out here off the clock (sky-feed.js).
@@ -1348,7 +1355,7 @@ export function openFreelook(ctx = {}) {
         // which building that is, so a weak PC spends its interiors on it (interiors-near.js interiorTuneFor)
         interiorHome: st.inside ? st.inside.gx + ',' + st.inside.gy : null,
         // and the room you're in with every room a doorway or a flight joins to it, always drawn whole (interiorTuneFor)
-        interiorHere: st.inPic ? interiorHere(st.inside.room, st.interiors) : null,
+        interiorHere: st.inPic ? owHereNow(st) : null,
         // and the storey you're on is cut out of its building's model, which otherwise stays (insideCut)
         roomCut: st.inPic ? insideCut(st) : null,
         // and a sunken floor's hole in the street's ground, or the ground lies over the pit (insidePitHole)
@@ -4761,6 +4768,8 @@ function filmNote(s, r, x0, y0) {
   s.filmWant = { name, x: s.gx + x0, y: s.gy + y0, yaw: v.yaw, at: performance.now() };
 }
 let filmCss = null;
+// ms of quick frames on the street's worker before the film starts, and the most it waits for them after its beat (owFilmTick)
+const FILM_CALM_MS = 600, FILM_CALM_CAP = 6000;
 function owFilmTick(s, now) {
   const W = s.filmWant;
   if (W && !s.film) {
@@ -4772,13 +4781,20 @@ function owFilmTick(s, now) {
     // then the city along the flight: the Lite bake's chunks under every key fetched (gl/lite.js liteReady, given up
     // after 6 s) and the view drawing the whole window (the tune above) for a beat and a half, so nothing it flies to
     // is built as it gets there
+    // ⚠ ON THE STREET'S WORKER (RENDER_TUNE.footWorkerFilm) THE BAKE AND THE BUILD ARE ITS OWN, not the page's: a fetch
+    // here filled the page with chunks nothing on it drew, and the film opened before the worker had built the city
+    // for its draw distance, on a Clone Facility with no building round its door for its first 6 s (2026-12-21). So it
+    // waits till the worker has painted with its street in and no build's frame for FILM_CALM_MS (glass/foot-host.js
+    // footCalmFor), and after FILM_CALM_CAP goes anyway.
     if (!W.lite) {
       W.lite = 'asked';
       const R = (s.regions || [])[0];
-      import('./gl/lite.js').then((m) => m.liteReady(filmPreload(W.name, W.x, W.y, R?.gx, R?.gy), 6000)).catch(() => {}).then(() => { W.lite = 'done'; });
+      if (s.offThread) W.lite = 'done';
+      else import('./gl/lite.js').then((m) => m.liteReady(filmPreload(W.name, W.x, W.y, R?.gx, R?.gy), 6000)).catch(() => {}).then(() => { W.lite = 'done'; });
     }
     if (!W.ready) { W.ready = now; return; }
     if (now - W.ready < 1500 || W.lite !== 'done') return;
+    if (s.offThread && footCalmFor(s.id) < FILM_CALM_MS && now - W.ready < FILM_CALM_CAP) return;
     const v = s.freeCam.view();
     if (!v) return;
     s.filmWant = null;
@@ -6176,7 +6192,10 @@ function owLiftDoorTick(s, now) {
 export function freelookRide(msg) {
   const s = st;
   if (!s?.inside || !isCarRoom(s.inside.room)) return false;
-  (s.owLD ||= { k: new Map(), hold: new Map(), t: performance.now(), src: null, rooms: [], ride: null }).ride = { until: performance.now() + (Number(msg?.ms) || 4000) + LIFT_RIDE_MS, shutS: Math.max(0.3, Math.min(1.1, 0.4 * (Number(msg?.ms) || 4000) / 1000)) };
+  // `to`: the car's copy at the landing it stops at (plugins/roomstage keys each copy car@landing), whose rooms are
+  // built during the ride (owHereNow), or the doors opened on a car and a landing that came in a room a frame
+  (s.owLD ||= { k: new Map(), hold: new Map(), t: performance.now(), src: null, rooms: [], ride: null }).ride = { until: performance.now() + (Number(msg?.ms) || 4000) + LIFT_RIDE_MS, shutS: Math.max(0.3, Math.min(1.1, 0.4 * (Number(msg?.ms) || 4000) / 1000)),
+    to: msg?.car && msg?.zone ? msg.car + '@' + msg.zone : null };
   return true;
 }
 // A VENDING MACHINE (phase B): room-vendor.js's own, as on the Stage. The room's baked mesh leaves the machine out
@@ -8158,12 +8177,24 @@ function interiorHere(room, rooms = []) {
   // TWO STEPS OUT: the rooms joined to yours, and the rooms joined to them. So by the top of the stair the landing's
   // doors and the next flight are built too, and nothing on that floor is left to load once you're up.
   if (room._here && room._hereOf === rooms) return room._here;
-  const joins = (r) => (r?.L?.spec?.openings || []).filter((o) => o.to && (o.kind === 'stair' || o.kind === 'door')).map((o) => o.to);
+  const joins = (r) => joinedKeys(r);
   const byKey = new Map((rooms || []).map((r) => [r.key, r]));
   const one = new Set([room.key, ...joins(room)]), out = new Set(one);
   for (const k of one) for (const t of joins(byKey.get(k))) out.add(t);
   room._here = out; room._hereOf = rooms;
   return out;
+}
+// The same, and during a lift ride the rooms at the landing it stops at too (freelookRide `to`): the car's copy there,
+// its landing and the rooms off it, built and on the graphics card before the doors open. Without it they came in a
+// room a frame after you arrived, the car you stood in first (Solenne floor 6, 2026-12-22). One Set while it holds, so
+// the street's worker isn't sent a new one every frame.
+function owHereNow(s) {
+  const base = interiorHere(s.inside.room, s.interiors), R = s.owLD?.ride;
+  if (!base || !R?.to || !(performance.now() < R.until) || base.has(R.to)) return base;
+  const to = (s.interiors || []).find((r) => r.key === R.to);
+  if (!to) return base;
+  if (R.hereOf !== base || R.hereTo !== to) { R.hereOf = base; R.hereTo = to; R.here = new Set([...base, ...interiorHere(to, s.interiors)]); }
+  return R.here;
 }
 // Whether the street view is up on foot with this room's building in it, so a room_view for it can be taken (dispatch.js
 // waits on it for the room button's `world`).

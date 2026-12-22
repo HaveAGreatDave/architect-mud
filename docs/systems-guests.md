@@ -28,6 +28,8 @@ Guests can't move value to another player or leave public text that outlives the
 - `rent`
 - graffiti, rumours, minting cards and broadcast piracy
 
+A guest can still be handed things, so a guest played from the same browser as a full account is linked to it like any other character: see [systems-alts.md](systems-alts.md).
+
 Poker's money buy-in is refused in `joinTable` (`plugins/gametable/table-base.js`), because `join` is shared with free tables.
 
 A guest is shown as "(guest)" in `who` and is left off the bulletin leaderboard. Signing out as a guest warns that the character can't be recovered.

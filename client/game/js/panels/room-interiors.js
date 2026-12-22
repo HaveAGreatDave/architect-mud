@@ -90,7 +90,8 @@ const built = new Map();      // zone|lamp|seed -> mesh, or null once the worker
 const BUILT_KEEP = 32;
 // the one mesh worker, shared with the Room Stage (room-mesh-pool.js)
 const workerUp = meshWorkerUp;
-const ask = (msg) => askMeshWorker(msg).then(({ mesh, bitmap, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return null; } return mesh || bitmap; });
+const ask = (msg, o) => askMeshWorker(msg, o);
+const answer = (p) => p.then(({ mesh, bitmap, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return null; } return mesh || bitmap; });
 // a material's picture and its mean colour, both from the worker (room-mesh-worker.js meanOf), so the page never reads
 // a picture back: { bitmap, mean }, either null when the worker couldn't
 const askTex = (msg) => askMeshWorker(msg).then(({ bitmap, mean, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return { bitmap: null, mean: null }; } return { bitmap: bitmap || null, mean: mean || null }; });
@@ -167,7 +168,7 @@ export async function prepaintMaterials() {
   for (const k of keys) { if (typeof k === 'string') { await idle(); await ahead(k, 1); } }
   return keys.length;
 }
-const waiting = new Set();
+const waiting = new Map();   // key -> the worker's promise for it, whose hurry() moves one asked ahead to the front
 // ⚠ HELD BY BYTES AS WELL AS BY COUNT. 32 hallways are nothing and 32 furnished lobbies weren't: a room's mesh is
 // whatever its pieces make it. Past BUILT_BYTES of typed arrays the oldest go, but never the newest BUILT_MIN, so the
 // rooms round you always stand (2026-11-25).
@@ -241,11 +242,13 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     const opts = { seed, lampOn: on, joined: all, doorsIn: true, ...(dr ? { drawn: true } : {}) }, vatRoom = (L.placed || []).some((p) => p.form === 'vat');
     const fields = vatRoom ? VAT_FIELDS : r.spec?.void ? VOID_FIELDS : MESH_FIELDS;
     // a mesh asked of the worker once: `k` its key in the cache, `ps` the pieces it's built from
-    const want = (k, ps, o = opts) => {
-      if (built.has(k) || !workerUp() || waiting.has(k)) return;
-      waiting.add(k);
-      ask({ spec: r.spec, pieces: ps, opts: o, fields, chunk: ROOM_CHUNK.on && ROOM_CHUNK.worker ? [ROOM_CHUNK.min, ROOM_CHUNK.cells] : null, measure: ROOM_CHUNK.worker && INTERIOR_LIGHT.measureKeep !== 0 })
-        .then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); keep(k, m || null); })
+    // `later`: asked ahead (interiors-near.js warmAhead), behind every room wanted now (room-mesh-pool.js)
+    const want = (k, ps, o = opts, later = false) => {
+      if (built.has(k) || !workerUp()) return;
+      if (waiting.has(k)) { if (!later) waiting.get(k).hurry?.(); return; }
+      const job = ask({ spec: r.spec, pieces: ps, opts: o, fields, chunk: ROOM_CHUNK.on && ROOM_CHUNK.worker ? [ROOM_CHUNK.min, ROOM_CHUNK.cells] : null, measure: ROOM_CHUNK.worker && INTERIOR_LIGHT.measureKeep !== 0 }, { later });
+      waiting.set(k, job);
+      answer(job).then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); keep(k, m || null); })
         .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); keep(k, null); })
         .finally(() => waiting.delete(k));
     };
@@ -273,16 +276,17 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       lampLevel: on && !r.spec?.unlit ? Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) : 0,
       lamp: on && !r.spec?.unlit ? LAMP_RGB.map((c) => c * Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) * (Number(r.spec?.dim) || 1)) : null,
       // whether its whole mesh can be had this frame; if not, it's asked for and the room stays a box meanwhile
-      meshReady() {
+      // (`later`: asked ahead of need, interiors-near.js warmAhead, so it waits behind the rooms wanted now)
+      meshReady(later = false) {
         if (over) return true;
         asked.set(bk, performance.now());
         if (cur() !== bk) asked.set(cur(), performance.now());
         if (hid) want(hid.bk, hid.pieces, hid.opts);
         // a mesh still drawn goes to the back of the line, so the cache lets go of the ones nobody's asked for (keep)
         if (built.has(bk)) { const m = built.get(bk); built.delete(bk); built.set(bk, m); }
-        if (built.has(bk) || (cur() !== bk && built.has(cur()))) { if (!built.has(bk)) want(bk, pieces); return true; }
+        if (built.has(bk) || (cur() !== bk && built.has(cur()))) { if (!built.has(bk)) want(bk, pieces, opts, later); return true; }
         if (!workerUp()) return true;
-        want(bk, pieces);
+        want(bk, pieces, opts, later);
         return false;
       },
       seed,

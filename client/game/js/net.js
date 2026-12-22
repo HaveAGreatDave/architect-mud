@@ -13,6 +13,24 @@ const WS_URL = `${WS_PROTOCOL}//${location.host}`;
 
 let _connection = null;
 let _messageHandler = null;
+
+// This browser's device id: random, made once and kept. The server links the
+// characters played from one browser so they can't pass value to each other, and
+// lets it play one of them at a time (server/engine/same-person.js). Storage that
+// throws (a locked-down private window) gives a fresh id per page, which links nothing.
+const DEVICE_KEY = 'architect-device';
+function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(id || '')) {
+      id = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
 let _whoModalHandler = null;
 
 // A harness with no server (the Modelshop's Room Lab) hands in its own: { isOpen(), send(msg) }, and every command a
@@ -31,6 +49,9 @@ export function initNet(messageHandler) {
       // opens before the boot module has loaded and subscribed.
       window.__architectSocketOpen = true;
       window.dispatchEvent(new Event('game-connected'));
+      // Before any sign-in on this socket: the server takes it only pre-auth.
+      const device = deviceId();
+      if (device) _connection.send({ type: 'device', id: device });
       const signedOut = sessionGet('signed-out');
       if (signedOut) {
         // Show auth screen — don't auto-login; flag cleared on auth_success

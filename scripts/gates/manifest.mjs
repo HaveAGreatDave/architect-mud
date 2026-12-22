@@ -68,6 +68,7 @@ export const GROUPS = [
       'scripts/client/bootscreen-smoke.mjs',
       'scripts/client/freelook-smoke.mjs',
       'scripts/client/foot-worker-smoke.mjs',   // the street on foot's worker: what the host posts, when the page takes it back
+      'scripts/client/fight-fx3d-smoke.mjs',   // what a blow throws into the street: each weapon's effects, postable to the worker (fight-fx-3d.md)
       'scripts/client/helm-smoke.mjs',   // the helm seat mounts, paints the chase pose, steers and comes down
       'scripts/client/bigscreen-smoke.mjs',
       'scripts/client/seatkeys-smoke.mjs',
@@ -182,6 +183,7 @@ export const GROUPS = [
       'scripts/cats/cat-smoke.mjs',  // the cat kit: every Cattery cat carved in every pose, on the floor, skinned without tearing
       'scripts/shapes/actor-faces.mjs',   // without --write it only reads files
       'scripts/shapes/face-art.mjs',      // the drawn faces' masks are the drawing's, each fitted to the head's eyes and mouth
+      'scripts/shapes/portrait.mjs',      // a portrait face's texture is its traced picture's bake (face-portrait.js)
       'scripts/shapes/cloth.mjs',
       'scripts/shapes/slumpaint.mjs',
       'scripts/shapes/tagspace.mjs',
@@ -255,6 +257,7 @@ export const GROUPS = [
       'scripts/shapes/faunabudget.mjs',
       'scripts/shapes/faunabake.mjs',
       'scripts/shapes/itembake.mjs',     // every item recipe is valid, baked and draws
+      'scripts/shapes/furniture.mjs',    // every Blender furniture model is valid, baked, imported the right way round and drawn in a room
       'scripts/shapes/murmurgpu.mjs',
       'scripts/shapes/birdseason.mjs',
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish

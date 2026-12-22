@@ -388,6 +388,23 @@ Still to do:
 - the growth bones' bases on the chest (extra arms, wings, stalks), not yet looked at on the fitted body;
 - deleting the old station path.
 
+## Portrait faces
+
+**Built 2026-12-21.** A close-up face is painted from a few numbers, so it can look like a type but not like one real person. A portrait is a traced picture of someone laid over the head as a colour texture ([face-portrait.js](../../client/game/js/panels/face-portrait.js)). The first is Marwan El-Nashar (`npc_marwan_el_nashar`), from an SVG traced off a photograph.
+
+- **The source** is an image tracer's SVG in `tools/modelshop/face-art/portraits/<name>.svg`, its layers named for the body (Head, Neck, Beard, Mouth, Eyes, Eyebrows; Torso only cuts the collar away), and an optional `<name>.json` of overrides (`chin`, `delight`, `delightMM`, `even`, `evenMM`, `marks`). Only straight-line paths are read ([scripts/shapes/svg-raster.mjs](../../scripts/shapes/svg-raster.mjs), M, L and Z, filled and stroked), which is what a tracer writes; a curve throws rather than draw wrong.
+- **The bake** (`node scripts/shapes/portrait.mjs --write`, into `client/game/assets/portraits/<name>.png`) finds the pupils, brows, nostrils, the mouth's line and the crown in the layers, turns the picture so the pupils are level and scales it so they land on `FACE.irisX`, then moves each landmark's height onto the head's own, piecewise between them. A photograph taken from a little below has a short nose and a long upper lip; Marwan's needed his nose stretched 1.6 times and his forehead 1.5. Paths are moved point by point and drawn after, so lines stay sharp. The picture's light is divided out over a 16 mm blur of the skin layers alone (`delight`), and each side is evened toward its mirror over 30 mm (`even`), since a cheek in shadow is broader than the first blur. Alpha is the head's layers drawn in 1.3 mm from their edge (the tracer's outline stays out), less the collar, less each eye's opening (its whites and lash line grown 0.5 mm), where the real eye shows. `--report` prints what it found, `--preview <dir>` the bake over grey with the landmarks drawn, and without `--write` it's a gate.
+- **The texture** is a front projection of `PORTRAIT`'s box in bind space (x -0.11 to 0.11, y 1.445 to 1.775), 1024 by 1536, about 0.21 mm a texel, uploaded as sRGB with mipmaps on unit 18, which nothing in GLASS binds.
+- **In the shader** (gl/figure-hd.js, the face and feature programs only) the face, ears, neck and the scalp's shell take the picture where they face the front, fading out between about 55 and 75 degrees; under the mouth the jaw's underside counts as front, so a beard carries on under the chin. Past that the paint carries on in the look's own skin and hair, so a look with a portrait sets `skin` to the bake's (the report prints it). The paint's own brows and beard shapes are left off while a portrait is on (the stubble stays), or their ends showed round the sides.
+- Until the texture has loaded, and on the street's crowd, the person has their painted face.
+
+**What came with Marwan.** His look needed four generic pieces, each usable by anyone:
+
+- `raglan` (FIGURE_CUTS, front `raglan`): a baseball tee with three-quarter sleeves pushed past the elbow, the sleeves and the collar's band in the shirt's colour and running up to the collar, so the shoulder is red above a painted seam from the neckline to the armpit;
+- `trackpants` (FIGURE_BOTTOMS): full length and tapered to the ankle, a piped stripe in the trim's colour down the outer seam, a panel seam over the knee, no cargo pocket (`uTrack`);
+- `boots: 'slide'`: a slide on the bare foot, a foam sole a little wider than the foot painted as a trainer's white sole, and a broad strap of three ridged bands over the instep;
+- hair cut 34, `bald` (HAIR_CUTS): the skullet's scalp, bald on top with the horseshoe round the sides and back cropped to stubble, and none of its long locks.
+
 ## Open questions
 
 - **The street's own close-ups.** Answered by [street-people-ladder.md](street-people-ladder.md): the nearest few people on the street are drawn with this figure (gl/street-hd.js), posed on the CPU by `figurePeople` for now, and the crowd is dressed from the same look.

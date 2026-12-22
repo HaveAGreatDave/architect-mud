@@ -17,6 +17,10 @@ THOMAS is a **platform**, not this game's front end: with modification — throu
 
 ⚠ The name appears nowhere in the codebase except the dev panel's boot splash, so a grep suggests it names the dev panel. It names the platform the splash is booting.
 
+THOMAS has named parts of its own: GLASS (the 3D renderer), ROOM (the rooms you walk), SIREN (the sound synth), ORACLE (the speech synth) and OSIRIS (the cockpit skin). CLAUDE.md says where each one lives.
+
+**For the picture, see [architecture-map.html](architecture-map.html):** one diagram of the client, the WebSocket, the server's dispatch and game loop, the plugins by family and where data lives, with a command traced end to end. This doc is the written reference behind it.
+
 ---
 
 ## Stack Overview (As Built)
@@ -58,7 +62,7 @@ The server **does not** touch the schema or world content on boot. The two are m
 │   │   ├── gameLoop.js       # Tick system: combat tick, minute tick, ambient tick, spawn tick
 │   │   ├── combat.js         # Combat resolution, cooldowns, enemy attack timers
 │   │   ├── commands/         # Command dispatcher — index.js + per-domain builtin files
-│   │   │   ├── index.js      #   Dispatch pipeline: SIFT → input matchers → plugin commands → specialized actions → builtins
+│   │   │   ├── index.js      #   Dispatch pipeline: SIFT → aliases → sleep → input matchers → plugin commands → specialized actions → builtins
 │   │   │   ├── combat.js     #   Loot corpses/sleepers (steal lives in the thievery plugin)
 │   │   │   ├── describe.js   #   Room description renderer, look/examine
 │   │   │   ├── movement.js   #   Move/go + the engine move-gate laws (door lock, encumbrance)
@@ -98,26 +102,31 @@ The server **does not** touch the schema or world content on boot. The two are m
 │   │   ├── appearance.js     # Character appearance generation + description helpers
 │   │   ├── ip.js             # IP/XP: awardIp roll, raiseStat (spends Net XP), statCost, grantXp
 │   │   ├── mis.js            # Consent substrate: isMisActive/isAttractedTo (the MIS system lives in plugins/mis)
-│   │   └── plugins.js        # Plugin loader: hooks, commands, routes, specialized actions, input matchers
+│   │   ├── plugins.js        # Plugin loader: hooks, commands, routes, specialized actions, input matchers
+│   │   └── …                 # About 130 modules in all; the ones above are the seams and laws most code touches
 │   ├── models/
 │   │   ├── db.js             # pg.Pool connection, single query() export
 │   │   ├── schema.js         # SCHEMA_SQL — the single source of schema truth; `npm run db:schema`
+│   │   ├── content-registry.js  # Classifies every table: content (git owns it), player or runtime
+│   │   ├── content-column.js # Reads a purely authored column off the checkout instead of Neon
+│   │   ├── boot-pack.js      # The big boot reads, compressed while the rows still match
 │   │   ├── restore.js        # Apply an exported .sql dump; `npm run db:restore -- dump.sql`
-│   │   └── temp/             # One-off utility scripts — safe to delete once used
-│   │       ├── rename-admin.js   # Renames admin handle to "The Architect" on pre-existing DBs
-│   │       └── reset-chars.js    # Resets character stats for combat-rework rollout
+│   │   └── temp/             # One-off utility scripts (seeds, backfills); safe to delete once used
 │   └── api/
 │       ├── routes.js              # REST endpoints for the dev panel (zones/enemies/items/npcs/apartments/world state)
 │       ├── backup.routes.js       # GET /admin/export-dump — full schema+content SQL dump (admin only)
 │       ├── environment.routes.js  # REST endpoints for time/weather/power dev tools, mounted from routes.js
 ├── client/
 │   ├── game/                 # Player client — index.html + styles.css + js/ modules, no framework, no build step
+│   │   └── js/panels/        #   About 400 lazy panels: GLASS (windshield.js, gl/, glass/), ROOM (room-*.js), cockpits, minigames
 │   ├── devpanel/             # Dev panel — same approach; see docs/devpanel-js.md for the js/ file reference
-│   └── shared/
+│   └── shared/               # About 260 modules imported by both the browser and the server
 │       ├── tagCatalog.js     # Single source of truth for item AND zone tag definitions — read by both client and server
-│       └── tagSupertags.js   # Supertag registry (TAG_SUPERTAGS) — dual-mode file like tagCatalog.js
-├── plugins/                   # One folder per plugin (97 as of 2026-07) — see docs/plugins.md
+│       ├── audio-engine.js   # SIREN and ORACLE
+│       └── …                 # Pure functions of an id and the clock (sky-traffic.js, cat-life.js, fight-beat.js), room-layout.js, ws.js
+├── plugins/                   # One folder per plugin (173 as of 2026-12) — see docs/plugins.md
 │                              # for the authoritative catalogue; don't duplicate it here.
+├── tools/                     # Local tools: studio (map editor), modelshop (GLASS models), broadcast-studio
 ├── content/                   # World content as one JSON file per entity — the CODEX pipeline
 │                              # (git is source of truth for prod content); see docs/content-pipeline.md
 ├── tests/regress.js           # Pre-deploy regression gate (`npm run test:regress`) — see CLAUDE.md
@@ -131,9 +140,11 @@ World content is edited through the dev panel and versioned in git under `conten
 ## Two Frontends
 
 ### 1. Player Client (`/client/game/index.html`)
-Single-file HTML/CSS/JS, no build step, no framework. Panels:
+One page (`index.html` + `styles.css`) and its `js/` modules, no build step, no framework. Panels:
 - **Output pane** — scrolling game text (room descriptions, combat, dialogue), with exits/NPCs/enemies/corpses/items rendered as clickable underlined spans
-- **Sidebar** — ASCII minimap (top), vitals, location info, hostiles list
+- **3D view**: GLASS draws the city and the street on foot, and ROOM the rooms you walk, inside the same scene. On the `visual` rung of the display ladder only ([systems-display-mode.md](systems-display-mode.md))
+- **Lazy panels**: about 400 files under `js/panels/` (tablet apps, cockpits, minigames, stages), each loaded the first time it opens
+- **Sidebar** — minimap (top), vitals, location info, hostiles list
 - **Input bar** — command entry, single-letter direction shortcuts (n/s/e/w/u/d)
 - **Settings modal** — theme (dark/light/high-contrast), font size, display density; persisted to `localStorage`
 
@@ -656,7 +667,7 @@ These are real bugs hit during deployment, kept here so they don't get relearned
 
 ## Plugin System
 
-The loader itself (`plugins.js`) is a file-drop manifest + `index.js` exporting `hooks`, `commands`, and optionally `routeHandler`/`specializedActions`. Plugins can also register Actions, input matchers, and Event subscriptions imperatively in their `index.js`. **97 plugins exist — the authoritative catalogue is [plugins.md](plugins.md); it is deliberately not duplicated here.**
+The loader itself (`plugins.js`) is a file-drop manifest + `index.js` exporting `hooks`, `commands`, and optionally `routeHandler`/`specializedActions`. Plugins can also register Actions, input matchers, and Event subscriptions imperatively in their `index.js`. **173 plugins exist (December 2026). The authoritative catalogue is [plugins.md](plugins.md); it is deliberately not duplicated here.** [architecture-map.html](architecture-map.html#families) sorts them into nine families as a reading aid.
 
 ```javascript
 // plugin.json (quests as example of richer manifest)

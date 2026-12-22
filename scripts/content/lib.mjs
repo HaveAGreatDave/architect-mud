@@ -358,13 +358,17 @@ export function isRuntimeResidueId(table, id) {
 // Forge, baked by scripts/shapes/bake-item-models.mjs into client/shared/item-recipes.js and gated by
 // shapes/itembake.mjs.
 //
+// `furniture_models` is furniture modelled in Blender (docs/proposals/blender-furniture.md), written by
+// scripts/furniture/import.mjs from a GLB, baked by scripts/furniture/bake.mjs into client/shared/furniture-models.js
+// and furniture-meshes.js and gated by shapes/furniture.mjs.
+//
 // `liveries` is the same shape without the suffix: whole paint sets per vehicle model, baked by
 // scripts/shapes/bake-liveries.mjs into client/shared/liveries.js and gated by shapes/liveries.mjs.
 //
 // `animation_clips` is Deadball's clip library, one keyed motion a file, baked by
 // scripts/shapes/bake-clips.mjs into client/game/js/panels/diamond/clips.js and gated by
 // shapes/anim-smoke.mjs.
-export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'item_models', 'liveries', 'animation_clips', 'sky_lanes', 'street_lanes']);
+export const NON_TABLE_DIRS = new Set(['map', 'building_models', 'vehicle_models', 'fauna_models', 'item_models', 'furniture_models', 'liveries', 'animation_clips', 'sky_lanes', 'street_lanes']);
 
 // ── Asset refs ──────────────────────────────────────────────────────────────
 //

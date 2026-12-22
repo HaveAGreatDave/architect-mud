@@ -101,6 +101,7 @@ import { onPanelData, onPanelFeed, onPanelCatalog, syncPanels, refreshCustomPane
 import { loadSettings, sfxDetail } from '/shared/settings.js';
 import { noteBirdStrikes } from './panels/bird-strikes.js';
 import { onFeedbackOk, onFeedbackErr, rememberClientError } from './feedback-telemetry.js';
+import { voiceOn, voiceOff, voicePeers, voiceSignal, voiceMute } from './panels/voice.js';
 import { primeStage } from './panels/tv-stage.js';
 import { setFestive } from '../../shared/festive.js';
 import { setPhotoCard } from './photo-mode.js';
@@ -1707,6 +1708,12 @@ const handlers = {
   // The answer to the header's ⚑ report (plugins/feedback).
   feedback_ok: (msg) => { onFeedbackOk(msg); },
   feedback_err: (msg) => { onFeedbackErr(msg); },
+  // Proximity voice (plugins/voice, panels/voice.js): who you hear, and the connection messages.
+  voice_on: (msg) => { voiceOn(msg); },
+  voice_off: () => { voiceOff(); },
+  voice_peers: (msg) => { voicePeers(msg); },
+  voice_signal: (msg) => { voiceSignal(msg); },
+  voice_mute: (msg) => { voiceMute(msg); },
   // An AUTHORED instrument's synth config, sent once per sit and per room entry
   // rather than per note — which is what keeps the note relay at ~40 bytes.
   instrument_voice: (msg) => { onVoiceConfig(msg); },

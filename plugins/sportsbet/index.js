@@ -23,6 +23,7 @@ import { adjustCredits } from '../../server/engine/economy.js';
 import { getZonePlayers, getLivePlayer } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { resolve as siftResolve } from '../../server/engine/sift.js';
+import { linkedRefusal } from '../../server/engine/same-person.js';
 import { on } from '../../server/engine/events.js';
 import { schedule } from '../../server/engine/scheduler.js';
 
@@ -114,6 +115,8 @@ async function cmdWager(args, raw, player, broadcast) {
   if (r.type === 'none') return { type: 'error', message: `There's no "${who}" here.` };
   if (r.type === 'ambiguous') return { type: 'error', message: `Who do you mean: ${r.candidates.map(c => c.handle).join(', ')}?` };
   const target = r.candidate;
+  const linkedNo = linkedRefusal(player, target, { what: 'bet against each other' });
+  if (linkedNo) return linkedNo;
   if ((player.credits || 0) < amount) return { type: 'error', message: `You don't have ₵${amount} to stake.` };
 
   const otherTeam = myTeam === game.away ? game.home : game.away;
@@ -143,6 +146,8 @@ async function cmdTakeWager(args, raw, player, broadcast) {
   const proposer = getLivePlayer(offer.fromId);
   if (!proposer) { clearOffer(player.id); return { type: 'error', message: "Whoever offered that's gone." }; }
   clearOffer(player.id);
+  const linkedNo = linkedRefusal(player, proposer, { what: 'bet against each other' });
+  if (linkedNo) return linkedNo;
 
   const g = offer.game;
   const myTeam = offer.team === g.away ? g.home : g.away;   // acceptor takes the other side
