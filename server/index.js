@@ -3,6 +3,7 @@ import { existsSync } from "fs";
 import { readFile, stat } from "fs/promises";
 import { brotliCompress, brotliDecompress, gzip, constants } from "zlib";
 import { promisify } from "util";
+import { getHeapStatistics } from "v8";
 import { monitorEventLoopDelay } from "perf_hooks";
 import { join, extname, dirname, relative, isAbsolute } from "path";
 import { fileURLToPath } from "url";
@@ -73,7 +74,8 @@ import { getRegisteredSpecializedActions } from "./engine/specializedActions.js"
 import { takePendingSelection } from "./engine/sift.js";
 import { startGameLoop } from "./engine/gameLoop.js";
 import { zoneAudience } from "./engine/delivery.js";
-import { modulePreloadTags, staticModuleGraph } from "./modulegraph.js";
+import { staticModuleGraph } from "./modulegraph.js";
+import { buildAsset, COMPRESSIBLE, minifyAsset, prebuiltCount, readPrebuilt } from "./static-assets.js";
 import { handleDevRecord } from "./dev-record.js";
 import { handleDevChat } from "./dev-chat.js";
 import { loadPlugins, fireHook, getRegisteredCommands, getPluginDevPanels } from "./engine/plugins.js";
@@ -335,14 +337,6 @@ const MIME = {
 // the devpanel and a bare `npm start` do not). Compression is CPU work we do
 // exactly once per file version, not per request.
 //
-// Only text types are compressed — .png/.ico are already compressed formats and
-// running deflate over them burns CPU to make them marginally bigger.
-// .bin is GLASS Lite's chunks: quantised vertices, which brotli takes to about an eighth.
-const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".txt", ".xml", ".bin"]);
-// Below ~1 KB the framing overhead and the CPU round trip cost more than the
-// handful of bytes saved.
-const COMPRESS_MIN_BYTES = 1024;
-
 // filePath -> { mtimeMs, checkedAt, lastMod, etag, type, raw, br, gzip }
 const assetCache = new Map();
 // filePath -> the fill in flight, so ten requests for a file nobody has asked for yet
@@ -413,81 +407,6 @@ const API_COMPRESS_MIN = 1024;
 // matter under load.
 const STAT_TTL_MS = 1000;
 
-// See server/modulegraph.js for why these hints exist and why they are generated
-// rather than written by hand. Computed lazily on first use and memoised for the
-// process — the import graph is source, and source doesn't change under a running
-// server (a dev restart re-walks it; `node --watch` restarts on every edit).
-const MODULEPRELOAD_MARKER = "<!--MODULEPRELOAD-->";
-let _preloadBlock = null;
-function modulePreloadBlock() {
-	if (_preloadBlock !== null) return _preloadBlock;
-	const gameRoot = join(__dirname, "../client/game");
-	try {
-		_preloadBlock = modulePreloadTags(join(gameRoot, "js/main.js"), gameRoot);
-		const n = (_preloadBlock.match(/rel="modulepreload"/g) || []).length;
-		console.log(`  ⇢ ${n} modulepreload hint(s) generated for the game client`);
-	} catch (err) {
-		// A broken graph walk must never take the page down — worst case we serve
-		// the shell without hints and the browser discovers modules the slow way.
-		console.error(`[modulepreload] graph walk failed, serving without hints: ${err.message}`);
-		_preloadBlock = "";
-	}
-	return _preloadBlock;
-}
-
-// ── JS and CSS minified on serve ──────────────────────────────────────────────
-// The client source is heavily commented (windshield.js is 4.4 MB), and brotli only
-// claws back part of that while the phone still parses every byte. esbuild's transform
-// runs in its own process, so it costs the loop nothing, and it runs once per file
-// version, inside the cache fill, like the compression.
-//
-// CSS goes through the same transform with the css loader. styles.css was a third of
-// the boot download (171 KB of 530 KB brotli'd) and is 78 KB minified. Nothing reads a
-// sheet's text back except to inject it (loadCss), so the rewrite is safe.
-//
-// Every file gets an external source map, served at "<file>.map" from the same cache
-// entry, so DevTools shows the real source. Browsers fetch it only with DevTools open.
-// Same behaviour locally and in prod, for the reason STAT_TTL_MS gives.
-//
-// Top-level names in a classic (non-module) script are globals, and esbuild leaves
-// those alone without a format set. A file esbuild can't parse goes out as written.
-let _esbuild = null;
-async function minifyAsset(raw, filePath, ext) {
-	try {
-		_esbuild ??= await import("esbuild");
-		const name = filePath.split(/[\\/]/).pop();
-		const css = ext === ".css";
-		const out = await _esbuild.transform(raw.toString("utf8"), {
-			...(css ? { loader: "css" } : {}),
-			minify: true,
-			charset: "utf8",      // keep ₵ ⚙ ☢ as themselves, not \u escapes
-			legalComments: "none",
-			sourcemap: "external",
-			sourcefile: name,
-			logLevel: "silent",
-		});
-		const ref = `sourceMappingURL=${encodeURIComponent(name)}.map`;
-		const code = css ? `${out.code}/*# ${ref} */\n` : `${out.code}//# ${ref}\n`;
-		return { raw: Buffer.from(code, "utf8"), map: Buffer.from(out.map, "utf8") };
-	} catch (err) {
-		console.error(`[minify] serving ${filePath} unminified: ${String(err.message).split("\n")[0]}`);
-		return { raw, map: null };
-	}
-}
-
-// ── HTML comments stripped on serve ───────────────────────────────────────────
-// The game shell is 102 KB, and 20 KB of that is comments written for whoever edits it.
-// Only the comments go: whitespace stays, because some elements are white-space: pre and
-// the indentation inside them would show. The bodies of <script>, <style>, <textarea>
-// and <title> are raw text, where "<!--" isn't a comment, so they're passed over whole.
-// Runs after the modulepreload marker is replaced, so the marker is never the one lost.
-const HTML_RAW_TEXT = /(<(script|style|textarea|title)\b[^>]*>[\s\S]*?<\/\2\s*>)|<!--[\s\S]*?-->/gi;
-function stripHtmlComments(raw) {
-	const src = raw.toString("utf8");
-	const out = src.replace(HTML_RAW_TEXT, (m, rawText) => rawText ?? "");
-	return out.length === src.length ? raw : Buffer.from(out, "utf8");
-}
-
 async function getAsset(filePath) {
 	const hit = assetCache.get(filePath);
 	const now = Date.now();
@@ -501,59 +420,21 @@ async function getAsset(filePath) {
 }
 
 async function fillAsset(filePath, hit, now) {
-	const { mtimeMs } = await stat(filePath);
+	const { mtimeMs, size } = await stat(filePath);
 	if (hit && hit.mtimeMs === mtimeMs) { hit.checkedAt = now; return hit; }
 
-	const ext = extname(filePath);
-	let raw = await readFile(filePath);
-
-	// Inject the modulepreload hints into the game shell. Done here, inside the
-	// cache fill, so the graph is walked once per mtime rather than per request —
-	// and so the compressed buffers below are built from the final bytes.
-	if (ext === ".html" && raw.includes(MODULEPRELOAD_MARKER)) {
-		raw = Buffer.from(
-			raw.toString("utf8").replace(MODULEPRELOAD_MARKER, modulePreloadBlock()),
-			"utf8",
-		);
-	}
-
-	// Minify JS and CSS as they're served, so the repo keeps its no-build rule while the
-	// wire and the browser's parser get a fraction of the bytes. See minifyAsset.
-	if (ext === ".js" || ext === ".css") ({ raw } = await minifyAsset(raw, filePath, ext));
-	else if (ext === ".html") raw = stripHtmlComments(raw);
-
-	const compress = COMPRESSIBLE.has(ext) && raw.length >= COMPRESS_MIN_BYTES;
-	// Quality 5 (not the default 11): 11 is for build-time asset pipelines and can
-	// take seconds on a large file, which would tie up a threadpool thread the fs
-	// calls also need. 5 lands within a few percent of 11 on JS for a fraction of the
-	// time, and it only ever runs once per file version.
-	const [br, digest] = await Promise.all([
-		compress ? brotliAsync(raw, {
-			params: {
-				[constants.BROTLI_PARAM_QUALITY]: 5,
-				[constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
-			},
-		}).catch(() => null) : null,   // fall through to raw
-		globalThis.crypto.subtle.digest("SHA-1", raw),
-	]);
+	const { raw, br, etag } = (await readPrebuilt(filePath, size)) ?? (await buildAsset(filePath));
 	const entry = {
 		mtimeMs,
 		checkedAt: now,
 		lastMod: new Date(mtimeMs).toUTCString(),
-		// ⚠ FROM THE BYTES SERVED, NOT THE MTIME. Two reasons. The shell's bytes aren't the
-		// file's: the modulepreload block is generated from the import graph, so a JS edit
-		// changes index.html's body without touching its mtime, and Last-Modified alone kept
-		// answering 304 with a preload list for a graph that no longer existed. And a deploy
-		// rewrites every mtime, so a date validator turns every unchanged file into a full
-		// download; a content hash still answers 304. Weak (W/), because the br and gzip
-		// bodies differ byte for byte and share it.
-		etag: `W/"${Buffer.from(digest).toString("base64url")}"`,
-		type: MIME[ext] || "text/plain",
+		etag,
+		type: MIME[extname(filePath)] || "text/plain",
 		filePath,
 		// One body: the brotli if there is one; else the bytes themselves for a text file
 		// (minified, or with the preload hints, or too small to compress); else nothing,
 		// and the file is read from disk when served.
-		raw: br ? null : (COMPRESSIBLE.has(ext) ? raw : null),
+		raw,
 		br,
 	};
 	entry.bytes = (entry.br?.length ?? 0) + (entry.raw?.length ?? 0) + 256;
@@ -565,7 +446,11 @@ async function fillAsset(filePath, hit, now) {
 // stylesheet, the classic scripts and the static module graph), in the background once
 // the port is open, so the first visitor after a deploy doesn't wait on a compress.
 // Lazy modules still fill on their first request.
+// With a build made by scripts/client/prebuild-assets.mjs there's nothing to compress, so
+// there's nothing to warm: a first request is one small read.
 async function warmBootAssets() {
+	if (await prebuiltCount()) { console.log(`  ⇢ client build: ${await prebuiltCount()} asset(s) compressed ahead of time`); return; }
+	if (process.env.RENDER) console.error("⚠ [assets] no client build for this commit, so files are compressed while the game runs. On a 512 MB instance that has run out of memory: check the build log for [client-build].");
 	const gameRoot = join(__dirname, "../client/game");
 	const sharedRoot = join(__dirname, "../client/shared");
 	const toFile = (p) => p.startsWith("/shared/") ? join(sharedRoot, p.slice("/shared/".length)) : join(gameRoot, p);
@@ -2864,6 +2749,8 @@ async function boot() {
 	// setting nobody can see from the repo would take prod down on the next deploy.
 	if (process.env.RENDER) {
 		if (!process.env.CONTENT_READONLY) console.error("⚠ [boot] CONTENT_READONLY is not set on Render: content writes over HTTP are OPEN on prod.");
+		const heapMb = Math.round(getHeapStatistics().heap_size_limit / 1048576);
+		if (heapMb > 400) console.error(`⚠ [boot] the V8 heap may grow to ${heapMb} MB, more than a 512 MB instance has. The service's start command should be \`npm start\`, which caps it.`);
 		if (!process.env.AUTH_SECRET) console.error("⚠ [boot] AUTH_SECRET is not set on Render: the token-signing key is read from server_settings.");
 	}
 	if (!areRegistrationsOpen()) console.log("[boot] Registrations are LOCKED — existing accounts can still log in.");

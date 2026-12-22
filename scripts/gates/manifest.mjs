@@ -63,6 +63,7 @@ export const GROUPS = [
     // machines behave headless.
     gates: [
       'scripts/client/parse-smoke.mjs',
+      'scripts/client/prebuild-smoke.mjs',
       'scripts/client/bake-lazy-view.mjs --check',   // with --check it only reads files
       'scripts/client/automation-smoke.mjs',
       'scripts/client/bootscreen-smoke.mjs',

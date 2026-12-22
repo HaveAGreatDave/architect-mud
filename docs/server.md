@@ -230,6 +230,7 @@ once, and held in memory keyed by mtime:
   zlib's async forms (the libuv threadpool), and the ETag's SHA-1 is WebCrypto's async digest. The
   sync brotli took 741 ms on `windshield.js`, once per file per deploy, with the world frozen behind
   it. Concurrent requests for a file being filled share the one fill.
+- **On Render the files are compressed in the build step**, not by the running server. `postinstall` runs `scripts/client/prebuild-assets.mjs`, which writes every body to `vendor/client-build/`; `readPrebuilt` (`server/static-assets.js`) uses it only when its commit is the running `RENDER_GIT_COMMIT`. Compressing at boot with players reconnecting ran the 512 MB instance out of memory. A failed build fails the deploy, so the last good one keeps running. `npm start` also caps the V8 heap at 288 MB; the service has to be started with it. With a build there is no warm-up, and everything below about filling applies to local servers.
 - **The boot set is warmed after `listen`** (`warmBootAssets`): the shell, its script and link tags
   and the static module graph, four at a time, so the first visitor after a deploy doesn't wait.
 - **JS and CSS are minified as they're served** (`minifyAsset`, esbuild's `transform`, which runs
