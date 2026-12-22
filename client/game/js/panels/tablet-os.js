@@ -8,7 +8,7 @@ import { toggleAutoWalk, isAutoWalking, isRunning, onRunStateChange, setGpsRoute
 import { paintAerialRoofs } from './minimap-canvas.js';
 import { state } from '../state.js';
 import { maybeTabletTour } from './tour.js';
-import { loadSettings, saveSettings, applySettings, openThemeEditor, probeBuiltinThemeColors, DARK_THEMES, LIGHT_THEMES, DEFAULT_AUDIO_SETTINGS, A11Y_OPTIONS, effectiveOptionValue, formatGrams } from '/shared/settings.js';
+import { loadSettings, saveSettings, applySettings, openThemeEditor, probeBuiltinThemeColors, DARK_THEMES, LIGHT_THEMES, DEFAULT_AUDIO_SETTINGS, A11Y_OPTIONS, effectiveOptionValue, formatGrams, GFX_PRESETS, gfxPresetSet } from '/shared/settings.js';
 import { getChatTabs, getChatMessages, sendChatMessage, markChatRead, onChatUpdate, getOnlinePlayers, refreshOnlinePlayers, ensureChatConversation, leaveChatConversation, removeCorpChannels, getClosedChatTabs, reopenChatTab, getMotdHtml } from './whisper.js';
 import { showPromptDialog, showConfirmDialog, showSelectDialog } from './confirm.js';
 import { parseMarkup } from '../markup.js';
@@ -2447,21 +2447,9 @@ const TOS_GFX_GROUPS = [
   { key: 'gfxGovern', label: 'Adaptive Detail', why: 'Pulls the draw distance in when frames run slow', opts: [
     { v: 'auto', t: 'Automatic: on', g: 'Auto' }, { v: 'on', t: 'On', g: 'On' }, { v: 'off', t: 'Off: fixed distances, for measuring', g: 'Off' } ] },
 ];
-// Settings → Graphics → Quality: one press sets every row a preset names. Nothing is stored for the preset
-// itself: the row lights whichever one the settings match, so changing a row below reads as Custom.
-// Cel shading and the shadow style aren't in here: they're the look, not the quality.
-// Medium is the defaults, so it also undoes the other two.
-const TOS_GFX_PRESETS = [
-  { v: 'low', g: 'Low', t: 'Low: highest frame rate', set: { glass: 'lite', roomDof: 'off', weatherFx: 'off', frameCap: 'vsync', gfxAa: 'taau', gfxRes: '50',
-    gfxRefl: 'off', gfxSunShadow: 'off', gfxAo: 'off', gfxBloom: 'off', gfxClouds: 'off', gfxGovern: 'on' },
-    phone: { gfxAa: 'off' } },     // the upscaling needs the float target, which a phone doesn't have
-  { v: 'medium', g: 'Medium', t: 'Medium: balanced, what this device gets by default', set: { glass: 'auto', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto',
-    gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto' } },
-  { v: 'high', g: 'High', t: 'High: best picture, needs a strong graphics card', set: { glass: 'full', roomDof: 'on', weatherFx: 'on', frameCap: 'vsync', gfxAa: 'msaa', gfxRes: 'full',
-    gfxRefl: 'full', gfxSunShadow: 'on', gfxAo: 'on', gfxBloom: 'on', gfxClouds: 'on', gfxGovern: 'off' },
-    phone: { gfxRes: 'auto' } },   // every pixel of a phone's screen is about four times what it draws now
-];
-const tosPresetSet = (p) => ({ ...p.set, ...(tosIsMobile() ? p.phone : null) });
+// Settings → Graphics → Quality: the presets are shared/settings.js GFX_PRESETS (a phone's first visit starts on Low).
+const TOS_GFX_PRESETS = GFX_PRESETS;
+const tosPresetSet = (p) => gfxPresetSet(p, tosIsMobile());
 function tosPresetRow(s) {
   const medium = TOS_GFX_PRESETS[1].set;   // a key never stored reads as its default
   const now = TOS_GFX_PRESETS.find(p => Object.entries(tosPresetSet(p)).every(([k, v]) => String(s[k] ?? medium[k]) === v));

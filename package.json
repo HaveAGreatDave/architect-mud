@@ -6,8 +6,8 @@
   "scripts": {
     "predev": "node scripts/kill-orphans.js && node scripts/content/check-stale.mjs --import",
     "dev": "node scripts/dev.mjs",
-    "start": "node server/index.js",
-    "postinstall": "node scripts/chess/fetch-stockfish.mjs",
+    "start": "node --max-old-space-size=288 --max-semi-space-size=8 server/index.js",
+    "postinstall": "node scripts/chess/fetch-stockfish.mjs && node scripts/client/prebuild-assets.mjs",
     "chess:engine": "node scripts/chess/fetch-stockfish.mjs",
     "kill:orphans": "node scripts/kill-orphans.js",
     "pretest:regress": "node scripts/gates/run.mjs",
@@ -179,7 +179,7 @@
     "dotenv": "^16.4.5",
     "esbuild": "^0.28.2",
     "pg": "^8.11.3",
-    "ws": "^8.16.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@breezystack/lamejs": "^1.2.7",

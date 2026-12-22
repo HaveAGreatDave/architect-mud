@@ -55,3 +55,4 @@ recordings/
 
 # Stockfish for the chess tables (scripts/chess/fetch-stockfish.mjs): GPL-3.0, fetched, never committed
 vendor/stockfish/
+vendor/client-build/
