@@ -423,8 +423,9 @@ function draw(now) {
   const mode = figMode();
   $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'ab' ? 'old body | fitted body' : mode === 'fitted' ? 'fitted body' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
 }
-// draw(now) renders one frame on demand: a hidden Browser pane runs no animation frames
-window.__fig = { R, cam, bodies, draw };
+// draw(now) renders one frame on demand: a hidden Browser pane runs no animation frames. `L` is the room's layout, which
+// a console can furnish (`L.placed`, `L.spec`) to try what people do with furniture (gl/room-touch.js)
+window.__fig = { R, cam, bodies, draw, L };
 function loop(now) { requestAnimationFrame(loop); if (document.body.dataset.renderer === 'room') draw(now); }
 requestAnimationFrame(loop);
 </script>

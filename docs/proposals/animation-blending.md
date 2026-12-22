@@ -1,6 +1,6 @@
 # Animation blending: inertialized switches, a layer stack, follow-through and stride warping
 
-**Status: steps 1 to 4 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only).**
+**Status: steps 1 to 5 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only, step 5 the blow taken).**
 
 The goal is movement that blends without seams and reads as a person (or a cat) with weight and a mood, without authoring more clips. Every step below works on the clips we already have, and every future clip inherits it.
 
@@ -127,6 +127,29 @@ Today, phase follows distance over a **fixed** stride, so a speed below the clip
 
 **Gate:** `actor-feet` gains a speed sweep. Every walk clip plays at 0.6, 0.8, 1, 1.2 and 1.4 of its natural speed and still has to meet `SLIDE` and `FLOAT`.
 
+## 5. A blow taken ✅
+
+*Built 2026-12-22.* The spring impulse on the spine this proposal once left for later, as a layer: `react` in `actor-layers.js` (`LAYERS.react`, `REACT`, `reactAt`), run in the stack after breath and before the arms' follow-through, so the arms' own springs lag the knock as well.
+
+- **What it reads.** A body's `impact`, in fight-strike.js's shape: `dir`, the blow's line in their own frame; `part`, where it landed; `k`, how hard; `tau`, seconds since. Nothing else, so it's a pure function of the blow and the clock and every screen draws the same knock.
+- **How it moves.** For each kind of blow (head, torso, arm, leg) a short chain of `SecondOrder` springs is kicked once and run ahead to 1.6 s at 480 Hz, and the run is kept as a table (`reactTable`, 120 rows a second): the trunk, the chest after the trunk, the head and the arms after the chest. At `tau` the table is read and laid along the blow's line, so the spine, chest, neck and head give and come back and the arms swing after the chest. No joint goes past 0.8 rad, and the last 0.35 s fades to nothing.
+  - A blow to the head snaps the neck and head back and turns the face away with it.
+  - A gut punch folds the chest forward over the spine and throws the arms forward, then recovers.
+  - A blow to an arm twists the chest and swings that arm back.
+  - A blow to a leg drops the trunk toward it.
+  - Sat down, everything is a little over half as big.
+- **A heavy blow takes a step.** `hitStep` (actor3d.js, 1.5 s, played once) puts the back foot back to catch the weight, dips the pelvis and steps back up into the guard. Its feet are `plant`ed, and `actor-feet` lists it with the clips that lift a foot on purpose.
+- **Where the blows come from.**
+  - The server now sends `part` and `by` on `combat_incoming` (gameLoop.js, ai-behaviour.js). `freelookCombatBeat` keeps it on `s.fight.hit`, with how hard it was: the damage over your health, more for a crit or a heavy, less when it staggered you. Your own figure (`selfHitDir`) takes it for 1.6 s, and a heavy one plays `hitStep` on your close-up figure (`hdClip`) while your crowd body keeps `hitHard`. It comes from in front of you, since the server doesn't say where they stand, and an arm hit comes from that arm's side.
+  - Your blow in a room fight (`owHits`) knocks the foe you hit along the line from your eye to them, `k` 1.5 for a crit and 1.3 for a power blow. A crit or power blow on somebody standing plays `hitStep`.
+  - With the layer stack off, a body still gets the old knock after the look (`impactBones`), as the street does.
+
+Measured in the Figure Lab at `k` 1: a blow to the face takes the neck and head back about 0.4 rad together at 0.08 s; a gut punch pitches the chest 0.33 rad forward and the spine 0.16 back, the arms reaching 0.29 rad at 0.33 s; a blow to the left arm twists the chest 0.2 rad and swings the arm 0.39. `hitStep` takes the right foot 0.24 m back and 5 cm up, the pelvis down about 6 cm, and its planted foot slides 3.5 cm/s.
+
+Gate: the `react` section of `scripts/shapes/actor-layers.mjs`: for every part, the pelvis, the legs and the root are untouched, nothing is NaN or past twice `REACT.most`, the same blow gives the same pose; the face blow takes the head back, the gut punch folds, the arms follow within 0.8 s, a blow from the side rolls the head away from it, an arm hit twists the chest, it's over at `REACT.s`, and `react` 0 is off.
+
+Not built: squash and stretch on the hit; a step to the side for a blow from the side (`hitStep` always steps back); blows between NPCs, who have no tape; the street's people, who keep `impactBones`.
+
 ## Order and cost
 
 | Step | Touches | CPU per figure | Depends on |
@@ -141,7 +164,7 @@ Steps 1 and 4 are independent of 2 and 3, and can land in either order.
 ## Not in this proposal
 
 - **Motion matching** (Clavet, GDC 2016; Holden et al., "Learned Motion Matching", SIGGRAPH 2020). It needs a motion database we don't have. 100STYLE (CC BY 4.0) is the candidate source. It comes after this, and only if street walking still looks canned.
-- **Physics hit reactions.** A spring impulse on the spine from layer 2's machinery can come later, as a layer.
+- **Ragdoll hit reactions.** A blow is a spring layer (step 5), not a physics body. Somebody knocked flying is street-ragdoll.js, which brings its own bones.
 
 ## Rules
 

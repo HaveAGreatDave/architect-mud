@@ -176,6 +176,7 @@ export const GROUPS = [
       'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
+      'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
       'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour

@@ -9,13 +9,15 @@
 //   - the drift is a drift: never more than 0.03 rad on a joint, and no NaN anywhere;
 //   - the arms follow through: on a held pose they're the clip's, and when the clip swings an arm the upper arm gets
 //     there before the forearm and the forearm before the hand (overlap), the hand swings past and comes back
-//     (follow-through), it's all settled in a second, and no joint is ever more than FOLLOW.most off the clip.
+//     (follow-through), it's all settled in a second, and no joint is ever more than FOLLOW.most off the clip;
+//   - a blow taken reads (reactAt): the face snaps back, the gut folds, the head goes the blow's way, an arm turns the
+//     shoulders, the arms swing on, it's gone by REACT.s without a pop, and the legs and root are never touched.
 //
 //   node scripts/shapes/actor-layers.mjs
 //
 // No DOM, no GL: poses through actorSkinAt's `post` hook, before skinning.
 import { actorSkinAt, ACTOR_ROOM_CLIPS } from '../../client/game/js/panels/actor3d.js';
-import { LAYERS, FOLLOW, layerState, stepLayers, applyLayers } from '../../client/game/js/panels/actor-layers.js';
+import { LAYERS, FOLLOW, REACT, layerState, stepLayers, applyLayers } from '../../client/game/js/panels/actor-layers.js';
 import { FIGURE_BONES } from '../../client/game/js/panels/figure.js';
 
 const fail = [];
@@ -111,6 +113,46 @@ const busy = () => {
   if (!(arrive.uarmR < arrive.farmR && arrive.farmR < arrive.handR)) fail.push(`follow: no overlap (arrived at frames uarm ${arrive.uarmR}, farm ${arrive.farmR}, hand ${arrive.handR})`);
   if (!(over.handR > 0.01)) fail.push(`follow: the hand doesn't swing past (${(over.handR || 0).toFixed(3)})`);
   if (most > FOLLOW.most + 1e-9) fail.push(`follow: ${most.toFixed(3)} off the clip, over ${FOLLOW.most}`);
+}
+
+// a blow taken (reactAt): the legs and the root are the clip's, it's the same for the same blow and time, a blow to the
+// face from in front snaps the head back, one to the gut folds the chest forward over the middle pushed back, one from
+// their right tips them to their left, the arms swing on past the chest, one to the left arm turns the left shoulder
+// back, nothing goes past REACT.most or NaN, react 0 is off, and REACT.s on it's gone
+{
+  const st = layerState(0.5), t = 3;
+  const hitOn = (part, dir, tau, k = 1) => raw('idle', 0.3, (P) => applyLayers(P, st, t, { still: true, follow: false, hit: { part, dir, tau, k } }));
+  const base = raw('idle', 0.3, (P) => applyLayers(P, st, t, { still: true, follow: false }));
+  const d = (x, b, ax) => x.r[BI[b] + ax] - base.r[BI[b] + ax];
+  const back = [0, 0, -1];
+  for (const part of ['head', 'torso', 'left_arm', 'right_arm', 'left_leg', 'feet', 'tail']) for (let tau = 0; tau < REACT.s; tau += 0.05) {
+    const x = hitOn(part, [0.6, 0, -0.8], tau, 1.8);
+    if (x.r.some((v) => !Number.isFinite(v))) { fail.push(`react ${part} @${tau.toFixed(2)}: NaN`); continue; }
+    for (const L of LEGS) for (let k = 0; k < 3; k++) if (x.r[BI[L] + k] !== base.r[BI[L] + k]) fail.push(`react ${part}: ${L} moved`);
+    if (x.root.some((v, i) => v !== base.root[i])) fail.push(`react ${part}: the root moved`);
+    for (let i = 0; i < x.r.length; i++) if (Math.abs(x.r[i] - base.r[i]) > REACT.most * 2 + 1e-9) fail.push(`react ${part}: a joint ${Math.abs(x.r[i] - base.r[i]).toFixed(3)} off`);
+  }
+  const a = hitOn('head', back, 0.08), b = hitOn('head', back, 0.08);
+  if (a.r.some((v, i) => v !== b.r[i])) fail.push('react: the same blow at the same time posed two ways');
+  if (!(d(a, 'neck', 0) + d(a, 'head', 0) < -0.25)) fail.push(`react: a blow to the face tips the head back only ${(d(a, 'neck', 0) + d(a, 'head', 0)).toFixed(3)}`);
+  const g = hitOn('torso', back, 0.1);
+  if (!(d(g, 'spine', 0) < -0.08 && d(g, 'chest', 0) > 0.15)) fail.push(`react: a gut punch doesn't fold them (spine ${d(g, 'spine', 0).toFixed(3)}, chest ${d(g, 'chest', 0).toFixed(3)})`);
+  let swing = 0;
+  for (let tau = 0; tau < 0.8; tau += 0.02) swing = Math.max(swing, Math.abs(d(hitOn('torso', back, tau), 'uarmL', 0)));
+  if (!(swing > 0.1)) fail.push(`react: the arms don't follow through (${swing.toFixed(3)})`);
+  const s = hitOn('head', [1, 0, 0], 0.08);
+  if (!(d(s, 'neck', 2) + d(s, 'head', 2) < -0.2)) fail.push(`react: a blow toward their left doesn't tip the head that way (${(d(s, 'neck', 2) + d(s, 'head', 2)).toFixed(3)})`);
+  const arm = hitOn('left_arm', back, 0.1);
+  if (!(d(arm, 'chest', 1) > 0.05)) fail.push(`react: a blow on the left arm doesn't turn the left shoulder back (${d(arm, 'chest', 1).toFixed(3)})`);
+  const done = hitOn('torso', back, REACT.s);
+  if (done.r.some((v, i) => v !== base.r[i])) fail.push('react: still moving at REACT.s');
+  let late = 0;
+  for (const U of UP) for (let k = 0; k < 3; k++) late = Math.max(late, Math.abs(d(hitOn('torso', back, REACT.s - 0.02, 1.8), U, k)));
+  if (late > 0.01) fail.push(`react: ${late.toFixed(3)} rad left a moment before it ends (a pop)`);
+  LAYERS.react = 0;
+  const off = hitOn('head', back, 0.08);
+  if (off.r.some((v, i) => v !== base.r[i])) fail.push('react 0: the pose changed');
+  LAYERS.react = 1;
 }
 
 if (fail.length) { console.error(`actor-layers: ${fail.length} failed\n  ` + [...new Set(fail)].slice(0, 30).join('\n  ')); process.exit(1); }

@@ -1847,6 +1847,7 @@ export async function enemyAttackPlayer(enemy, player) {
     critical,
     heavy,
     staggered,
+    part,   // where it landed (the body that takes it reacts there: client actor-layers.js reactAt)
     message: critical
       ? `${cry}${heavyTag}<span class="crit-tag-in">CRITICAL!</span> ${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${braceTag}${radTag}${statusTag}${selfHp}`
       : `${cry}${heavyTag}${enemy.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${braceTag}${radTag}${statusTag}${selfHp}${swingLines(swing)}`,
@@ -2395,7 +2396,7 @@ export async function npcAttackPlayer(npc, player) {
   const heavyTag = heavy ? HEAVY_TAG : '', braceTag = staggered ? STAGGER_TAG : braced ? BRACED_TAG : '';
 
   return {
-    hit: true, damage, critical, heavy, staggered,
+    hit: true, damage, critical, heavy, staggered, part,
     message: critical
       ? `${heavyTag}<span class="crit-tag-in">CRITICAL!</span> ${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>!${dodged ? DODGE_BROKEN : ''}${braceTag}${selfHpTag(player.hp - damage, player.hp_max)}`
       : `${heavyTag}${npc.name} hits your <span class="hit-part">${partLabel}</span> for <span class="dmg-taken">${damage}</span> <span class="dmg-type">${damageTypes}</span>.${dodged ? DODGE_BROKEN : ''}${braceTag}${selfHpTag(player.hp - damage, player.hp_max)}`,

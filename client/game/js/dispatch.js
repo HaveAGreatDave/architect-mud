@@ -855,7 +855,7 @@ const handlers = {
 
   combat_incoming: (msg) => {
     appendHtml(msg.message, 'combat-incoming');
-    if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit, dmg: msg.dmg ?? null, heavy: !!msg.heavy, staggered: !!msg.staggered });
+    if (isFreelookActive()) freelookCombatBeat('hit', { crit: !!msg.crit, dmg: msg.dmg ?? null, heavy: !!msg.heavy, staggered: !!msg.staggered, part: msg.part || null, by: msg.by ?? null });
     _footCombat?.then((m) => m.footCombatHurt(msg)).catch(() => {});
     if (state.player && msg.player_update) { Object.assign(state.player, msg.player_update); updateVitals(state.player); }
   },

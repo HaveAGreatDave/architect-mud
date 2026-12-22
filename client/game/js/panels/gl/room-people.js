@@ -48,6 +48,7 @@ import { finishArms, phoneDraw, keepArms, impactBones } from './figure-reach.js'
 import { MOTION_STYLE, motionOn, stepOf, deadPhase } from '../motion-style.js';
 import { INERTIA, Inertializer } from '../../../../shared/inertia.js';
 import { LAYERS, layerState, stepLayers, applyLayers } from '../actor-layers.js';
+import { touchOf, touchWeight, TOUCH_LEAN } from './room-touch.js';
 import { SecondOrder } from '../../../../shared/second-order.js';
 import { expressionOf, easeExpression } from '../../../../shared/expressions.js';
 import { faceEffort } from '../../../../shared/delivery.js';
@@ -1021,13 +1022,13 @@ const IDLE_SLOT = 10, IDLE_BLEND = 1.2;
 // their slots go to the cold or the heat, a third of them just past the edge and most of them at its worst.
 // A dancer at her pole keeps dancing, and nobody asleep notices.
 const TEMP_IDLES = { '-2': 'cold', '-1': 'cool', 1: 'warm', 2: 'hot' }, TEMP_SIT = { '-2': 'sitCold', '-1': 'sitCool', 1: 'sitWarm', 2: 'sitHot' };
-const NO_TEMP = new Set(['lie', 'lieHome', 'sleep', 'out', 'sitSleep', 'sitOut', 'pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter', 'machine']);
+const NO_TEMP = new Set(['lie', 'lieHome', 'sleep', 'out', 'sitSleep', 'sitOut', 'pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter', 'machine', 'wall']);
 const TEMP_SHARE = [0.3, 0.85];
 // `pair` (pairsOf) puts somebody on a shared clock with whoever's sat beside them: both slots start together, and
 // a slot the pair spends together is theirs (pairClip), the rest each their own.
 // `day` (client/shared/npc-day.js npcDay) makes some slots a moment (actor-moments.js): a yawn, the watch, a stretch,
 // as often and as big as where they are in their day says. Without it the slots are as they always were.
-const MOMENT_KINDS = { stand: false, sit: true, sitTable: true, sitHome: true, bar: false, shop: false, guard: false, rough: false, punter: false, sitPunter: true };
+const MOMENT_KINDS = { stand: false, sit: true, sitTable: true, sitHome: true, bar: false, shop: false, guard: false, rough: false, punter: false, sitPunter: true, atBar: false };
 function idlePlan(id, kind, t, feel = 0, pair = null, day = null) {
   const p0 = idlePlanOwn(id, kind, t, feel, pair);
   if (!day || !(kind in MOMENT_KINDS)) return p0;
@@ -1128,6 +1129,49 @@ function atTable(L, body) {
   });
 }
 const homeSeat = (body) => HOME_SEAT.test(String(body.seat?.kind || ''));
+// What somebody's in contact with (gl/room-touch.js touchOf), their facing and their left taken into the layout's frame
+function touchOfBody(L, body, kind) {
+  if (!L?.r || !L?.f || !body.at) return null;
+  const { AX, AZ } = placeOf(L, body), inL = (a) => [a[0] * L.r[0] + a[2] * L.r[2], -(a[0] * L.f[0] + a[2] * L.f[2])];
+  return touchOf(L, body, kind, inL(AZ), inL(AX));
+}
+// The hands of a contact into the body's bind space for finishArms (each { p, f, w }), `w` how much of the idle plan
+// leaves its hands free (room-touch.js touchWeight). The world is placed as figurePeople places it (O + AX x + AY (y - drop) + AZ z,
+// scaled `hk` about `piv`), the drop and the pivot found as it finds them, from the soles and the pelvis; a hand out of
+// the shoulder's reach is brought in toward the edge, or left to the clip if even that's too far. (The shoulder's
+// joint to the middle of the palm is about 0.62 m with the arm straight: a little under it, the elbow keeps a bend.)
+const TOUCH_REACH = [0.2, 0.57];
+function handsInBind(touch, w, S, key, seated, cf, hk, O, AX, AY, AZ) {
+  let drop = Infinity;
+  if (!seated) for (const v of solesOf(key)) {
+    let y = 0;
+    for (let k = 0; k < 4; k++) { if (!v.w[k]) continue; const m = S[v.b[k]]; y += v.w[k] * (m[1] * v.p[0] + m[5] * v.p[1] + m[9] * v.p[2] + m[13]); }
+    if (y < drop) drop = y;
+  }
+  if (!Number.isFinite(drop)) drop = 0;
+  if (cf?.air) drop -= cf.air;
+  const piv = seated ? [S[0][12], S[0][13], S[0][14]] : [0, drop, 0], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const out = {};
+  for (const [L, sd] of [['L', 1], ['R', -1]]) {
+    const c = touch.hands[L];
+    if (!c) continue;
+    const bind = (q) => { const d = [q[0] - O[0], q[1] - O[1], q[2] - O[2]], l = [dot(d, AX), dot(d, AY) + drop, dot(d, AZ)]; return l.map((x, j) => piv[j] + (x - piv[j]) / hk); };
+    const sh = at(S[BN['uarm' + L]], JOINT['uarm' + L]), far = (q) => Math.hypot(q[0] - sh[0], q[1] - sh[1], q[2] - sh[2]);
+    let p = bind(c.p);
+    // out of reach: brought in toward the edge (`e`) as far as it takes, never past it
+    if (far(p) > TOUCH_REACH[1] && c.e) {
+      const e = bind(c.e);
+      if (far(e) > TOUCH_REACH[1]) continue;
+      let a = 0, b = 1;
+      for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (far(p.map((x, j) => x + (e[j] - x) * m)) > TOUCH_REACH[1]) a = m; else b = m; }
+      p = p.map((x, j) => x + (e[j] - x) * b);
+    }
+    const r = far(p);
+    if (r < TOUCH_REACH[0] || r > TOUCH_REACH[1] + 1e-6) continue;
+    out[L] = { p, f: [dot(c.f, AX), 0, dot(c.f, AZ)], w };
+  }
+  return out.L || out.R ? out : null;
+}
 // Who is sat beside whom: seated, awake, idle people within PAIR_REACH metres of each other facing the same way,
 // each the other's nearest, so three on a sofa make one pair and one on their own. `side` is where the other one
 // is, on their left ('L', the body's +x) or right ('R').
@@ -1242,8 +1286,13 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // with nothing to do, what they're doing comes off their id and the clock: from what suits how they are, asleep
     // or out cold, or at the work they're at (`manner`, plugins/roomstage)
     const home = homeSeat(body);
-    const kind = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : atTable(L, body) ? 'sitTable' : 'sit') : body.manner || body.figure?.manner || 'stand';
+    const kind0 = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : atTable(L, body) ? 'sitTable' : 'sit') : body.manner || body.figure?.manner || 'stand';
     const idle = !body.clip && body.phase === undefined && (body.pose === 'sit' || body.pose === 'stand' || lying);
+    // CONTACT WITH THE FURNITURE (gl/room-touch.js): idling at a bar, a table, an armrest or with their back to a wall,
+    // the hands go on it (finishArms `touch`, below) and a wall is leant on (its own idle list, and stood off it as far
+    // as the lean wants)
+    const touch = idle && !lying && !body.onAir && !body.impact && !body.strike && !body.asleep && !body.out ? touchOfBody(L, body, kind0) : null;
+    const kind = touch?.kind === 'wall' ? 'wall' : touch?.kind === 'bar' ? 'atBar' : kind0;
     // on air (a TV set's people, sequence-player.js) nobody takes a moment: no phone, no watch, no look away
     const day = idle && !body.onAir && hour != null && now != null && body.id != null && !body.rest ? npcDay(String(body.id), now, hour, body.manner || '') : null;
     // on air they hold the plain upright sit: the idle plan's slouches and lean-backs dipped them in the chair
@@ -1342,7 +1391,13 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
       for (let i = 0; i < n; i++) P.r[i] = y[i];
       P.root = [y[n], y[n + 1], y[n + 2]];
     } : null;
-    const post = post0 || lay ? (P) => { post0?.(P); if (lay) applyLayers(P, lay.st, t, { seated, still, follow: !atPoleNow && !body.arms && !(body.reach?.k > 0) }); } : null;
+    // a blow just taken (`impact`, fight-strike.js), in their own frame: the layer stack's reaction (actor-layers.js
+    // reactAt) when it's on, else the old knock of the bones after the look (impactBones, below). (`lay` is never a
+    // body that brings its own bones or lies down.)
+    const hitL = body.impact && lay && LAYERS.react ? (() => { const pl = placeOf(L, body); return impactOf(body.impact, pl.AX, pl.AY, pl.AZ); })() : null;
+    // hands on a table or a bar (gl/room-touch.js): leant onto it, as much as the idle's hands are on it
+    const touchW = touchWeight(touch, plan), touchLean = touchW * (TOUCH_LEAN[touch?.kind] || 0);
+    const post = post0 || lay ? (P) => { post0?.(P); if (lay) applyLayers(P, lay.st, t, { seated, still, follow: !atPoleNow && !body.arms && !(body.reach?.k > 0), hit: hitL, lean: touchLean }); } : null;
     const withToon = (o) => { const w = withToon0(o); return post ? { ...(w || {}), post } : w; };
     // `skin`: a body that brings its own bones (street-ragdoll.js, somebody knocked flying), in the frame placeOf
     // puts them in. Nothing plants their feet, turns their head or stands them in their build.
@@ -1366,6 +1421,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const hunch = +(body.figure?.hunch || 0) + (+body.lean || 0);
     if (hunch && !seated && !ragged) { S0 = S0.slice(); hunchOf(S0, hunch); }   // (a copy: a clip's frame may be shared)
     const { O, AX, AY, AZ } = placeOf(L, body);
+    if (touch?.back) for (let r = 0; r < 3; r++) O[r] += AZ[r] * touch.back;
     if (lay) turnOf(lay, AZ, t);
     // caressed (room-stage.js `caressed`): they lean into the hand where it is, on top of whatever they're doing
     const cz = caressOf(body, t, O, AX);
@@ -1385,7 +1441,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const gazeM = X ? [gaze[0] + 0.5 * (X.gazeX || 0), gaze[1] + 0.3 * (X.gazeY || 0)] : gaze, att = X ? [0.3 * (X.headP || 0), 0.3 * (X.headY || 0), 0.3 * (X.headR || 0)] : null;
     const { S: S1l, eyes } = lying || ragged ? { S: S0, eyes: gazeM } : lookAround(S0, body, kind, O, AX, AY, AZ, eye, gazeM, t, att);
     // a blow just taken (`impact`, fight-strike.js): the part hit knocked along the blow's line, over the clip and the look
-    const S1a = body.impact && !lying && !ragged ? impactBones(S1l, impactOf(body.impact, AX, AY, AZ)) : S1l;
+    const S1a = body.impact && !hitL && !lying && !ragged ? impactBones(S1l, impactOf(body.impact, AX, AY, AZ)) : S1l;
     // the collarbones, from where the arms point (every close-up body is weighted to them)
     const S1 = shoulderGirdle(S1a);
     // the grown bones, off the posed ones (only a mutated body has anything on them)
@@ -1397,7 +1453,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const playing = mx ? (mx.k > 0.5 ? mx.b : mx.a) : cur ? cur.c : clip;
     // a phone comes out of a pocket and goes back in one (phoneDraw), unless the hands are wanted for something now
     const draw = phoneDraw(fid, playing, cur ? cur.p : 0, t, { busy: ragged || atPoleNow || !!(body.strike || body.aim || body.reach?.k > 0 || body.holds?.L || body.holds?.R), props: propsOf(o.key.prop || '') }) || false;
-    const arms = finishArms(S2, { draw, clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), strike: strikeOfBody(body, O, AX, AY, AZ, statureK(o.key, body)), aim: body.aim?.local ? { side: body.aim.side, goal: body.aim.local, k: body.aim.k, out: body.aim.out } : null, mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt, phase: cur ? Math.min(0.999, Math.max(0, cur.p)) : 0, stature: poleHk });
+    const arms = finishArms(S2, { draw, clip: playing, key: o.key, grip: holding(body.fingers ? flexGrip(body.fingers, t, R0(68)) : GRIP_LIVE[playing] ? GRIP_LIVE[playing](t, +body.phase || 0) : gripOf(playing), o.key.prop), props: propsOf(o.key.prop || ''), holds: body.holds || {}, meal: body.meal || false, t, id: body.id, lift: body.lift || 0, table: Array.isArray(body.meal?.at) && L.world ? L.world(0, 0, body.meal.at[2])[1] - L.world(0, 0, 0)[1] : null, reach: reachOf(body, O, AX, AY, AZ), strike: strikeOfBody(body, O, AX, AY, AZ, statureK(o.key, body)), aim: body.aim?.local ? { side: body.aim.side, goal: body.aim.local, k: body.aim.k, out: body.aim.out } : null, mood: body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out ? null : body.mood || null, pole: poleAt, phase: cur ? Math.min(0.999, Math.max(0, cur.p)) : 0, stature: poleHk, touch: touch?.hands && touchW > 0.001 ? handsInBind(touch, touchW, S2, o.key, seated, cf, statureK(o.key, body), O, AX, AY, AZ) : null });
     const S = arms.S;
     keepArms(fid, S);
     { const lk = +(body.limb || body.figure?.limb || 1); if (lk > 1.001 && lk < 1.3) longLimbs(S, lk); }
