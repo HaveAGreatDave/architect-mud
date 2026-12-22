@@ -1,6 +1,6 @@
 # NPC moods and facial expressions
 
-**Status: built (2026-11-08).** Faces move on the close-up sculpted figure only; the lite figure, the crowd body and the map sprites don't show a mood yet.
+**Status: built (2026-11-08); lips built 2026-12-22.** Faces move on the close-up sculpted figure only; the lite figure, the crowd body and the map sprites don't show a mood yet. Mouths move with what people say, voiced or not, and a speaker and the one spoken to look at each other ([Lips](#lips)).
 
 An NPC can be in a mood: happy, sad, angry and so on. The server decides which, and the face and the text both show it, so a player in a room in GLASS and a player reading the log see the same thing.
 
@@ -89,6 +89,56 @@ Asleep or out cold, the face lets go whatever the mood. Only a sculpted figure m
 ## The text
 
 `look <npc>` adds a line from `MOOD_TELL`, the mild one below 0.6 intensity and the strong one above: "Marta looks down." / "Marta looks like they have been crying." A neutral NPC gets no line.
+
+## Lips
+
+**Built 2026-12-22.** A person's mouth moves with what they say, in rooms walked in GLASS, cutscenes, the Broadcast Studio and the Figure Lab. It's [client/shared/lip-sync.js](../client/shared/lip-sync.js), gated by `scripts/shapes/visemes.mjs`.
+
+### Shapes
+
+A mouth shape (a viseme) is six numbers from 0 to 1: `open`, `wide`, `round`, `press`, `teeth` and `tongue`. The first five are the face's own `jaw`, `wide`, `round`, `press` and `teeth` channels (`MOUTH_CHANNEL`), so a word's mouth and a mood's are the same kind of thing. There are fifteen shapes (`MOUTHS`), after the animator's mouth chart: `rest`, `mbp` (lips shut), `fv` (lip to the teeth), `th`, `ss`, `sh`, `ee`, `ih`, `ah`, `aa`, `oh`, `oo`, `er`, `ll` and `kg`. Every ORACLE phoneme maps to one, and a diphthong to two, split at 55%. A pause at a comma or a full stop is `rest`. The gap between two words is `gap`: the same shape with almost no pull, so connected speech doesn't shut its mouth between words.
+
+### The timeline
+
+A line's timeline is a list of shapes with the time each starts, from the line's text and the moment it starts. Nothing new goes over the wire, and every client draws the same mouth.
+
+- **Voiced**, it's the voice's own: `speak()` fills `opt.trace` with each phoneme and its start, and `mouthTrack` turns it into shapes 40 ms ahead of the sound, as a real mouth moves before the sound comes.
+- **Not voiced** (the sound off, or people too far to hear), `textTrack(text, perLetter, { seed, accent })` asks ORACLE's `AudioEngine.phonemize` for the phonemes that voice would use, in its accent, then stretches them to the time the line takes to read (72 ms a letter, half that for a space, three letters for a stop). The phonemes are the voice's own; the gate holds them equal to `speak()`'s trace.
+- With no ORACLE on the page, it falls back to reading the letters, as it always did.
+
+ORACLE doesn't know about the game. `phonemize` is a neutral export ([systems-procedural-audio.md](systems-procedural-audio.md)); lip-sync.js reads it off `globalThis.AudioEngine` or an `opt.phonemize` passed in.
+
+### Coarticulation
+
+`mouthAt(track, t)` reads the timeline at a moment, after Cohen and Massaro's dominance model. Each sound pulls each of the six numbers toward its shape by how much it cares about that number (`DOM`), and the pull falls off with distance in time: ahead of the sound (`AHEAD`) and after it (`AFTER`). The mouth is the weighted mean of every pull in reach. So:
+
+- M, B and P shut the lips hard for their own few tens of milliseconds, and the vowels either side still open the jaw;
+- S, T, D, N, L, K and G care about the tongue, not the lips, so their lips are the vowel's: the S of "soup" is rounded and the S of "seep" is spread;
+- rounding reaches furthest ahead (140 ms), as it does in people.
+
+The result is read through a 35 ms triangle (`BLUR`), so the mouth never moves faster than lips can. A full shut-to-open takes about 40 ms at the least, and no frame at 60 fps moves any number by more than 0.3. The mouth eases in over the 200 ms before the first sound and out over the 200 ms after the last; `on` says how far, from 0 to 1. `LIP_TUNE.coart` 0 puts back the old ease from one shape to the next, and `LIP_TUNE.phones` 0 puts back reading the letters.
+
+### The mood under the words
+
+`mouthUnder(M, X, cf)` mixes the speech's mouth over the mood's ([gl/room-people.js](../client/game/js/panels/gl/room-people.js) draws it). Speech has the mouth while it's on, but the mood shows under it: a grin keeps half its stretch, a grimace talks through its teeth, and an angry man presses his lips between words. A mood's dropped jaw is added on top. Closed lips hide the teeth, so an M under a grimace is still an M. As a line starts and ends, `on` blends one into the other without a jump.
+
+### Where lines come from
+
+A line reaches the client as a `.speech-line` (`Rusty says to Marta, "..."`, server/engine/npc-speech.js). [npc-bubbles.js](../client/game/js/panels/npc-bubbles.js) `heard()` voices it and sends `npc:voice` with the trace (or none), the speaker's accent and who it's said to (`to`: a name, or `you`). A conversation's own lines (`voiceLine`) are said to `you`. [oneworld-speech.js](../client/game/js/panels/oneworld-speech.js) builds the timeline for the speaker if they're in your room; `mouthOf` reads it each frame.
+
+### Eye contact
+
+While a line is said to somebody, from 400 ms before the words to a second after them, the speaker looks at them and they look back ([freelook-view.js](../client/game/js/panels/freelook-view.js), `toOf` and `speakerTo` in oneworld-speech.js). A line said to `you` looks at your eye. It's the head-and-eyes look of actor-layers.js, through the body's `watch`, held for the line. A dancer playing to you still wins.
+
+### In the Figure Lab
+
+Type a line in **say** and press Enter. It's voiced if the sound is on, and read at reading pace if it isn't. In a pane that runs no frames, `__fig.say(text)` starts a line, `__fig.hold` holds the mouth at that many seconds into it, and `__fig.draw(t)` draws one frame with the body's clock at `t` ms, so only the mouth changes between shots.
+
+### Not built yet
+
+- Eye contact only in the crowd of a room walked in GLASS. The close-up figures that look at you anyway (the attendant) don't take `to`, and nothing on the street does.
+- A line said to nobody in particular doesn't pick a listener to look at.
+- Before ORACLE's 28k-word lexicon has loaded, `phonemize` uses its letter-to-sound rules, so two clients could differ on a rare word for the first few seconds after the page loads.
 
 ## Not built
 

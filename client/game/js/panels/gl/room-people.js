@@ -52,6 +52,7 @@ import { LAYERS, layerState, stepLayers, applyLayers } from '../actor-layers.js'
 import { SecondOrder } from '../../../../shared/second-order.js';
 import { expressionOf, easeExpression } from '../../../../shared/expressions.js';
 import { faceEffort } from '../../../../shared/delivery.js';
+import { mouthUnder } from '../../../../shared/lip-sync.js';
 import { feelBand, wearFor } from '../../../../shared/comfort.js';
 import { undressKey } from '../../../../shared/undress.js';
 import { doorwaysOf, pieceBoxes, pieceHangs, HUNG_AT, facing } from '../../../../shared/room-layout.js';
@@ -1519,7 +1520,8 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const poleRec = atPoleNow ? [O[0] + AZ[0] * POLE.z, O[2] + AZ[2] * POLE.z, POLE.r, O[1] - 0.02, O[1] + POLE.top] : null;
     out.push({ ...(poleRec ? { pole: poleRec } : {}), ...(lens ? { lens } : {}), ...(body.wake != null ? { wake: Math.max(0, Math.min(1, body.wake)) } : {}), ...(body.figure?.chrome ? { chrome: { t } } : {}), key: o.key, rows, sway, coat, jiggle, seatJ, groinJ, squeeze: cf?.squeeze || 0, hairJ, hairJ2, hairJ3, hairJ4, nip, flex: flexOf(SP), floor: O[1], print: o.print, badge: o.badge || 0, badgeClub: o.badgeClub, hatF: o.hatF, hatU: o.hatU, scarfC: o.scarfC, hands: blendHands(body.id, playing, arms.hands, t), hold: arms.hold, on: arms.on, ...(crateRec ? { crates: crateRec } : {}), plate: arms.plate ? toWorld(arms.plate.o) : null, knifeDown: arms.knifeDown, clip: playing, col: o.col, surf: o.surf, fab: o.fab, mut: o.mut || 0, mutCol: o.mutCol, tat: o.tat || 0, tatArt: o.tatArt || 0, tatCol: o.tatCol, ...(Array.isArray(body.tatWork) ? { tatWork: new Float32Array(body.tatWork) } : {}), blink2: o.key.body?.head2 ? blinkOf(t + 1.7, R0) : 0, grit: o.grit || 0, face: o.face, lip: o.lip, lipstick: o.lipstick, iris: o.iris, faceV: o.faceV, age: o.age, smile: X ? Math.min(1, Math.max(o.smile, X.smile)) : o.smile, trim: o.trim, tie: o.tie,
       expr: X ? [X.browIn, X.browUp, X.lid, X.frown] : null, sneer: X?.sneer || 0, expr2: X ? [X.browL || 0, X.browR || 0, X.squint || 0, X.smirk || 0] : null, wink: X ? [X.winkL || 0, X.winkR || 0] : null, beardA: o.beardA, beardB: o.beardB,
-      mouthA: [Math.min(1, (M?.open ?? cf?.open ?? 0) + (X?.jaw || 0)), M?.wide ?? X?.wide ?? 0, M?.round ?? cf?.round ?? X?.round ?? 0], mouthB: [M?.press ?? X?.press ?? 0, M?.teeth ?? X?.teeth ?? 0, M?.tongue ?? 0], ...(X ? faceRigOf(X) : {}), blink: o.key.sculpt ? Math.max(blink, Math.min(0.32, Math.max(0, -eyes[1]) * 1.3)) : 0, faceUp: faceUpOf(o.key), chinLong: chinLongOf(o.key), realEye: o.key.sculpt && o.key.level === 'hd', portrait: o.portrait, gaze: eyes, gloves: o.gloves, glove: o.glove, neck: o.neck, slit: o.slit, wild: o.wild, mark: o.mark, markCol: o.markCol, wrapCol: o.wrapCol });
+      // the words' mouth over the mood's, the mood easing back in as a line ends (lip-sync.js mouthUnder)
+      ...((u) => ({ mouthA: [u.open, u.wide, u.round], mouthB: [u.press, u.teeth, u.tongue] }))(mouthUnder(M, X, cf)), ...(X ? faceRigOf(X) : {}), blink: o.key.sculpt ? Math.max(blink, Math.min(0.32, Math.max(0, -eyes[1]) * 1.3)) : 0, faceUp: faceUpOf(o.key), chinLong: chinLongOf(o.key), realEye: o.key.sculpt && o.key.level === 'hd', portrait: o.portrait, gaze: eyes, gloves: o.gloves, glove: o.glove, neck: o.neck, slit: o.slit, wild: o.wild, mark: o.mark, markCol: o.markCol, wrapCol: o.wrapCol });
   }
   return out;
 }

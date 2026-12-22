@@ -105,13 +105,15 @@ const knowSex = (name, sex) => {
 };
 // `effort`: -1 a whisper to 2 a yell (client/shared/delivery.js), from the verb and the line.
 // `mood`: the one the server said the line in ({ m, i }, server/engine/npc-speech.js); without it, the face's.
-const say = (name, text, queue, effort = 0, mood = null) => {
+// `to`: who it's said to, 'you' or a name ("Rusty says to Marta, ..."), so the room can have them look at each other.
+// (`accent` goes out with the line too: unvoiced, the mouth reads the phonemes that accent would say, lip-sync.js)
+const say = (name, text, queue, effort = 0, mood = null, to = null) => {
   const ask = { name, place: null, sex: null, mood: null, accent: null };
   window.dispatchEvent(new CustomEvent('npc:place', { detail: ask }));
   knowSex(name, ask.sex);
-  const sex = SEX.get(name);
-  const trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: name, queue, trace, accent: ask.accent || (hashOf(name) % 3 === 0 ? 'rp' : undefined), ...(sex ? { sex } : {}), ...(ask.place || {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort, mood: (mood || ask.mood)?.m, i: (mood || ask.mood)?.i ?? 0.8 })) });
-  window.dispatchEvent(new CustomEvent('npc:voice', { detail: { name, text, trace: res ? trace : null, effort, delay: res ? res.delay : 0, duration: res ? res.duration : 0, voice: res?.move ? res : null } }));
+  const sex = SEX.get(name), accent = ask.accent || (hashOf(name) % 3 === 0 ? 'rp' : undefined);
+  const trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: name, queue, trace, accent, ...(sex ? { sex } : {}), ...(ask.place || {}), ...((dv) => dv ? { delivery: dv } : {})(voiceDelivery({ effort, mood: (mood || ask.mood)?.m, i: (mood || ask.mood)?.i ?? 0.8 })) });
+  window.dispatchEvent(new CustomEvent('npc:voice', { detail: { name, text, trace: res ? trace : null, effort, ...(to ? { to } : {}), ...(accent ? { accent } : {}), delay: res ? res.delay : 0, duration: res ? res.duration : 0, voice: res?.move ? res : null } }));
   return res;
 };
 
@@ -142,14 +144,15 @@ export function heard(html, rung) {
   // a yell carries from next door, and may be a player's
   if (line.matches('.yell, .distant')) return;
   // ("X says to you, ...": the ' to whoever' is skipped, or the name read as "X says to" and no named voice matched it)
-  const said = /^(.+?) (\w+)(?: to [^,"]+)?, "([\s\S]*)"$/.exec(line.textContent.trim());
-  const m = said ? [said[0], said[1], said[3]] : /^([^:"]+): ([\s\S]+)$/.exec(line.textContent.trim());
+  // (kept as `to`, who it's said to, so the speaker looks at them)
+  const said = /^(.+?) (\w+)(?: to ([^,"]+))?, "([\s\S]*)"$/.exec(line.textContent.trim());
+  const m = said ? [said[0], said[1], said[4]] : /^([^:"]+): ([\s\S]+)$/.exec(line.textContent.trim()), to = said?.[3]?.trim() || null;
   if (!m || /^you$/i.test(m[1])) return;
   const [, name, text] = m, verb = said ? said[2] : '';
   const kind = /^(yell|shout|scream|bellow|roar)s$/i.test(verb) ? 'yell' : /^whispers$/i.test(verb) ? 'whisper' : /^(mutter|murmur)s$/i.test(verb) ? 'quiet' : null;
   // the line's own mood and effort, when the server sent them (npc-speech.js); the verb still wins
   const dm = /^([a-z]+):([\d.]+)$/.exec(line.dataset.mood || ''), de = line.dataset.effort;
-  const res = say(name, text, true, de != null && !kind ? +de : effortFromLine(text, kind), dm ? { m: dm[1], i: +dm[2] } : null);
+  const res = say(name, text, true, de != null && !kind ? +de : effortFromLine(text, kind), dm ? { m: dm[1], i: +dm[2] } : null, to);
   const seconds = Math.max(MIN_S, text.length * PER_CHAR_S, res ? res.delay + res.duration + 0.6 : 0);
   // the Stage sets `over` when it's showing the line over the speaker's head
   const wait = res ? res.delay : 0;
@@ -191,7 +194,7 @@ export function voiceLine(name, text, rung, sex) {
   knowSex(name, sex);
   const t = String(text || '').trim();
   if (rung === 'log' || !name || !t) return;
-  const res = say(name, t, false);
+  const res = say(name, t, false, 0, null, 'you');
   const seconds = Math.max(MIN_S, t.length * PER_CHAR_S, res ? res.delay + res.duration + 0.6 : 0);
   speakingTill(name, (res ? res.delay + res.duration : t.length * PER_CHAR_S) * 1000);
   const wait = res ? res.delay : 0;

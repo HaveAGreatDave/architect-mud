@@ -37,6 +37,7 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
   const talking = new Map();   // name -> { until, text }
   const voiced = new Map();    // a live line's handle -> its speaker's name
   const lips = new Map();      // name -> { track, t0, effort }: the line being voiced, its mouth shapes and when it starts
+  const addressed = new Map(); // name -> { to, from, until }: who their line is said to, and while they look at them
   let inView = new Set(), layer = null, html = '';
   const memo = new Map();
 
@@ -75,7 +76,11 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
     const d = e.detail, s = roomOf();
     if (!d || !s || !personOf(s.inside, d.name)) return;
     if (d.voice?.move) voiced.set(d.voice, d.name);
-    lips.set(d.name, { track: d.trace?.length ? mouthTrack(d.trace) : textTrack(d.text || ''), t0: performance.now() + (+d.delay || 0) * 1000, effort: +d.effort || 0 });
+    // (unvoiced, the phonemes the voice would have said, in its accent, at reading pace: lip-sync.js textTrack)
+    lips.set(d.name, { track: d.trace?.length ? mouthTrack(d.trace) : textTrack(d.text || '', undefined, { seed: d.name, accent: d.accent }), t0: performance.now() + (+d.delay || 0) * 1000, effort: +d.effort || 0 });
+    const l = lips.get(d.name), end = l.track.length ? l.track[l.track.length - 1].t : 0;
+    if (d.to) addressed.set(d.name, { to: d.to, from: l.t0 - 400, until: l.t0 + end * 1000 + 1200 });
+    else addressed.delete(d.name);
   };
   // your own line (npc-bubbles.js selfSaid): over your head when you're drawn from outside, else it stays a subtitle
   const onSelf = (e) => {
@@ -147,6 +152,26 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
   return {
     // the mouth's shape this moment for somebody whose line is being voiced (lip-sync.js mouthAt), as room-stage.js
     // mouthOf has it, its effort riding along for a yell; undefined between lines
+    // who somebody is saying their line to ('you' or the name the server gave), from a moment before the words to a
+    // second after them, or null: they look at them (freelook-view.js). `name` is the speaker's.
+    toOf(name, now = performance.now()) {
+      const a = addressed.get(name);
+      if (!a) return null;
+      if (now > a.until) { addressed.delete(name); return null; }
+      return now >= a.from ? a.to : null;
+    },
+    // whoever is saying a line to `name` this moment (their whole name, or their first as a line might give it), or
+    // null: the one spoken to looks back at them.
+    speakerTo(name, now = performance.now()) {
+      const want = String(name || '').toLowerCase(), first = want.split(/\s+/)[0];
+      if (!want) return null;
+      for (const [who, a] of addressed) {
+        if (now > a.until || now < a.from) continue;
+        const to = String(a.to).toLowerCase();
+        if (to === want || to === first || to.split(/\s+/)[0] === first) return who;
+      }
+      return null;
+    },
     mouthOf(name) {
       const l = lips.get(name);
       if (!l) return undefined;
@@ -178,6 +203,6 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
         if (at) v.move(at);
       }
     },
-    clear() { mine = null; talking.clear(); voiced.clear(); lips.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
+    clear() { mine = null; talking.clear(); voiced.clear(); lips.clear(); addressed.clear(); inView = new Set(); if (layer) { layer.remove(); layer = null; html = ''; } },
   };
 }

@@ -186,6 +186,7 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 |---|---|---|
 | t3ssel8r, "Giving Personality to Procedural Animations using Math" (2022) | Second-order dynamics set by frequency, damping and response: how a cat's head, heading, speed, ears and lean follow what they're after, with the numbers set from its nature. | [second-order.js](../../client/shared/second-order.js), [room-beasts.js](../../client/game/js/panels/gl/room-beasts.js) |
 | Miller and Allen, "GraspIt!" (IEEE Robotics & Automation Magazine, 2004) | The grasp closed on contact: every joint of a finger folds together, and as each link meets the object the joints behind it stop while the ones past it go on. How a figure's fingers close round a bottle, a phone or a deck. | [figure-grips.js](../../client/game/js/panels/gl/figure-grips.js), [hd-figure.md](../proposals/hd-figure.md#holding-things) |
+| Cohen and Massaro, "Modeling Coarticulation in Synthetic Visual Speech" (Models and Techniques in Computer Animation, 1993) | The dominance model: each sound pulls each part of the mouth toward its shape by how much it cares, falling off with time either side, and the mouth is the weighted mean. Why an M shuts the lips and an S takes the next vowel's rounding. | [lip-sync.js](../../client/shared/lip-sync.js), [systems-expressions.md](../systems-expressions.md#lips) |
 
 ### Hands
 

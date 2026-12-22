@@ -5727,7 +5727,9 @@ return out;
 
     // Total duration (s) of a run. ⚠ Only sums segmentDuration/stopTiming; never
     // reimplement a rule here. `dl` is deliveryFor's result.
-    function estimateDuration(phon, speed, shout, dl) {
+    // `out`, if given, takes each phoneme's start as the line would lay it down ({ p, at }, seconds), the
+    // shape of speak()'s `opt.trace`, so phonemize() can give a timeline without sounding anything.
+    function estimateDuration(phon, speed, shout, dl, out) {
       let t = 0.08, stress = 0, sec = false, prevCode = null, held = false, long = 0;
       let wordSyl = sylFrom(phon, 0), wordScale = sylScale(wordSyl), wordCon = strongFrom(phon, 0);
       const fins = rhymeBreaks(phon), sfins = stressBreaks(phon, fins), gaps = pauseShape(phon), quick = quickShape(phon), feet = footSizes(phon), clips = sonorantClips(phon), shape = phraseShape(phon);
@@ -5745,6 +5747,7 @@ return out;
         if (p.t === 'P') { wordSyl = sylFrom(phon, i + 1); wordScale = sylScale(wordSyl); wordCon = strongFrom(phon, i + 1); }
         const ctx = { rel: rels[i], nxtCode, nxt, nxtStress: phon.slice(i + 1, j).some(c => c === '*' || c === '!'), prevCode, stress, sec, shout, wordScale, wordSyl, speed, held, hold: dl && dl.hold, pause: dl && dl.pause, durs: dl && dl.durs, final: dl && dl.final, finalU: dl && dl.finalU, polyStress: dl && dl.polyStress, wordCon, wordClass: dl && dl.wordClass, finalCoda: dl && dl.finalCoda, stressLen: dl && dl.stressLen, long, longK: dl && dl.longK, nat: dl && dl.nat, fin: fins[i], sfin: sfins[i], gap: gaps[i], quick: quick[i], foot: feet[i], sonClip: clips[i], pos: shape.pos[i], aside: shape.aside[i], tempo: tempo ? tempo[i] : 1, vary: vary ? vary[i] : 1 };
         const dur = segmentDuration(p, code, ctx);
+        if (out) out.push({ p: code, at: t });
         long = 0;
         if (p.t === 'V') { stress = 0; sec = false; held = false; }
         if (p.t === 'F' && p.stopFirst) t += AFFRICATE_CLOSURE;
@@ -7644,7 +7647,25 @@ return out;
         return opt.marks ? ph : ph.filter(p => p !== '+');
       } finally { _lex = null; _yod = false; }
     };
-    return { speak, cancel, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
+    // TEXT TO PHONEMES, for anyone: the phonemes a line is said with and when each starts, at the pace a voice off
+    // `opt.seed` (or the plain one) would say it, as [{ p, at }, ..., { p: 'END', at }], seconds from the line's start:
+    // the same shape speak()'s `opt.trace` takes. It sounds nothing, needs no audio context, and gives the same
+    // answer for the same text and options on every machine. `opt.accent` as speak() takes it.
+    // (Nothing here knows who's listening: a face that moves its mouth to a line it isn't voicing reads this.)
+    const phonemize = (text, opt = {}) => {
+      const ph = phonemesFor(String(text || ''), opt), out = [];
+      if (!ph.length) return [{ p: 'END', at: 0 }];
+      const V = opt.seed ? voiceFromName(opt.seed, opt.sex) : null, D = deliveryFor(0);
+      D.durs = (V && V.durs) || ROLL_DURS; D.finalCoda = 1.3; D.finalU = 2;
+      const speed = (V && V.speed || 1) * TUNING.rate * (D.rate || 1) * (+opt.speed || 1);
+      const end = estimateDuration(ph, speed, undefined, D, out);
+      // (an estimate's line starts 80 ms in, as a voiced one starts on its first sound)
+      const t0 = out.length ? out[0].at : 0;
+      for (const o of out) o.at = Math.max(0, o.at - t0);
+      out.push({ p: 'END', at: Math.max(0, end - 0.08 - t0) });
+      return out;
+    };
+    return { speak, cancel, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
       wk: WK, loadWorklet: loadOracleWorklet, setWorkletUrl: (u) => { _wkUrl = u || ''; },
       setFormantNet: (d) => { _formantNet = d || null; }, setFormantUrl: (u) => { _fnUrl = u || ''; }, formantLogs,
       setSourceNet: (d) => { _sourceNet = d || null; }, sourceLogs: (doc, codes, at, acc) => { const xs = headRun(doc, codes, at, acc);
@@ -7701,6 +7722,7 @@ return out;
     voiceWorkletTuning: Speech.wk,
     _setVoiceWorkletUrl: (url) => Speech.setWorkletUrl(url),
     _phonemesFor: (text, opt) => Speech.phonemesFor(text, opt),
+    phonemize: (text, opt) => Speech.phonemize(text, opt),
     _expandNumbers: (t) => Speech.expandNumbers(t),
     _g2p: (w) => Speech.g2p(w),
     _phTable: () => Speech.phTable(),
