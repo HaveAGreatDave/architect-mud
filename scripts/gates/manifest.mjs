@@ -175,6 +175,7 @@ export const GROUPS = [
       'scripts/shapes/fan-vat.mjs',  // the stands' fans: both levels baked sound, on the ground, the face on the head, the mouth opening, no claws
       { run: 'scripts/shapes/figure.mjs', budget: 90, why: 'The close-up figure: every cut and hair style sound, the crowd\'s coat its coat. 57 s wall locally and 60.9 s of CPU alone on CI (2026-11-25), over by a hair since the figure gained cuts and hair styles. Make it cheaper by building each body once and sharing it across the hair and cut checks' },
       'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
+      'scripts/shapes/figure-proportion.mjs', // each person's leg and torso length: every row a turn, a scale and a stretch, the joints met, the feet where the clip put them
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN

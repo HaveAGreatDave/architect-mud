@@ -87,6 +87,7 @@
       <label title="One person twice under the same light: current on the left, sculpted on the right"><input type="radio" name="fig" value="both"><span>before / after</span></label>
       <label title="What the game draws: the sculpted figure on the fitted body, its torso, arms and legs measured off the reference mesh (docs/proposals/hd-figure.md, the fitted body)"><input type="radio" name="fig" value="fitted" checked><span>fitted</span></label>
       <label title="One person twice: the sculpted figure's old body on the left, the fitted body on the right"><input type="radio" name="fig" value="ab"><span>old / fitted</span></label>
+      <label title="One person twice on the fitted body: the proportions from before 2026-12-22 on the left, and on the right their own leg and torso length (figure-proportion.js)"><input type="radio" name="fig" value="prop"><span>old / new proportions</span></label>
     </span>
     <span class="k">who</span>
     <select id="npc" title="Lab people roll off a seed; an NPC with a settled look (flags.figure) is drawn as their content file has them"><option value="">lab people</option></select>
@@ -116,6 +117,8 @@
       <label title="muscle definition: how sharply the muscles are drawn"><span><input type="checkbox" id="useM"> tone</span> <input type="range" id="muscle" min="0" max="1" step="0.1" value="1"></label>
       <label title="how much muscle: the arms, deltoids, thighs, chest and trapezius; 0.5 is the weight's own"><span><input type="checkbox" id="useK"> muscle</span> <input type="range" id="mass" min="0" max="1" step="0.1" value="0.5"></label>
       <label><span><input type="checkbox" id="useT"> butt</span> <input type="range" id="butt" min="0" max="1" step="0.1" value="0.5"></label>
+      <label title="leg length: each thigh and shin this much longer than the base figure's, the feet where the clip put them (figure-proportion.js); 1.1 is the middle of the roll"><span><input type="checkbox" id="useLL"> legs</span> <input type="range" id="legLen" min="0.85" max="1.25" step="0.01" value="1.1"></label>
+      <label title="torso length: the spine and chest this much longer than the base figure's; 0.97 is the middle of the roll"><span><input type="checkbox" id="useTL"> torso</span> <input type="range" id="torsoLen" min="0.85" max="1.15" step="0.01" value="0.97"></label>
       <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="claws">claws</option><option value="spindly">spindly hands</option><option value="none">none</option></select></label>
     </fieldset>
     <fieldset><legend>Head</legend>
@@ -366,10 +369,12 @@ function bodies() {
   // lying, a row of them on the floor, heads to the right
   const lie = $('pose').value === 'lie', doing = $('doing').value, once = onceOf(doing), m = who ? 1 : n;
   const act = { ...(doing ? { clip: doing } : {}), ...(doing && once ? { phase: Math.min(0.999, ((performance.now() / 1000) % (once + 1.5)) / once) } : {}), ...($('rest').value ? { rest: $('rest').value } : {}), ...($('manner').value ? { manner: $('manner').value } : {}) };
-  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...($('useLL').checked ? { legLen: +$('legLen').value } : {}), ...($('useTL').checked ? { torsoLen: +$('torsoLen').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
   // ?slung=club (a figure.js FIGURE_SLUNG kind): the weapon they've got out, strapped on, as paper-doll.js figureWorn gives it
   // old / fitted: the one person twice, the old body on the left and the fitted one on the right
   if (mode === 'ab') { const b = out[0]; out.length = 0; out.push({ ...b, at: [-0.45, 0], ab: 0 }, { ...b, at: [0.45, 0], ab: 1 }); }
+  // old / new proportions: the one person twice, on the left at the base figure's leg and torso length
+  if (mode === 'prop') { const b = out[0]; out.length = 0; out.push({ ...b, at: [-0.45, 0], legLen: 1, torsoLen: 1 }, { ...b, at: [0.45, 0] }); }
   const slung = new URLSearchParams(globalThis.__labQ || location.search).get('slung');
   if (slung) for (const b of out) b.figure = { text: true, ...(b.figure || {}), slung, gear: { ...(b.figure?.gear || {}), strap: !['knife', 'pistol'].includes(slung) } };
   return out;
@@ -388,7 +393,7 @@ function draw(now) {
     const key = { ...r.key, gear, body, faceHd: $('faceHd').checked && r.key.level === 'hd', ...(cut ? { cut: cut === 'each' ? EACH[(i + (+$('seed').value || 0)) % EACH.length] : cut } : {}), ...(hair !== '' ? { style: +hair } : {}), ...(wear ? { wear } : {}) };
     if (g) r = { ...r, gloves: g === 'all' };
     // which body: the fitted one in 'fitted', the right-hand one in 'old / fitted', the old one otherwise
-    key.anat = figMode() === 'ab' ? (B[i]?.ab ?? 0) : figMode() === 'fitted' ? 1 : 0;
+    key.anat = figMode() === 'ab' ? (B[i]?.ab ?? 0) : figMode() === 'fitted' || figMode() === 'prop' ? 1 : 0;
     const face = r.face.slice(); face[2] = key.style;
     // (the nipple's place follows the body the lab picked, which figurePeople didn't know)
     const nip = r.nip && !(key.bust > 0.05) ? [...bustApex(key.bust ?? 0, key.weight ?? null, fittedBody(key)), ...r.nip.slice(2)] : r.nip;
@@ -421,7 +426,7 @@ function draw(now) {
     win: { p: [-3.2, 1.5, 1.0], n: [1, 0, 0], a: [0, 0, 1.6], b: [0, 1.3, 0] },
   });
   const mode = figMode();
-  $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'ab' ? 'old body | fitted body' : mode === 'fitted' ? 'fitted body' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
+  $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'ab' ? 'old body | fitted body' : mode === 'prop' ? 'old | new proportions' : mode === 'fitted' ? 'fitted body' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
 }
 // draw(now) renders one frame on demand: a hidden Browser pane runs no animation frames
 window.__fig = { R, cam, bodies, draw };

@@ -1,6 +1,6 @@
 # The close-up figure
 
-**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer.
+**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)).
 
 ## Why
 
@@ -302,7 +302,7 @@ Started 2026-11-21 against [the NPC model target sheet](../reference/concept-art
 
 - **Folds that move.** Cloth bunches round an elbow, round the back of a knee and across the lap as the joint bends (`clothFolds` in gl/figure-hd.js, from the vertex shader's `uFlex`), and is smooth when the limb is straight. A top pulls from each armpit across the chest. They're tone, a soft dark stroke with a lit edge, not ink.
 
-Not there yet: the sheet's people are about half a head taller in proportion (a smaller head on longer legs), which the shared skeleton and the face paint's fixed coordinates make a larger job; and a raised arm still creases where it meets the chest. Two fixes for the crease were tried and dropped on 2026-12-01: sharing the arm's inner face with the chest, and a helper bone turned halfway about the shoulder joint. Both swung the arm's underside out as a fin. A helper bone needs its pivot at the base of the armpit, not the shoulder joint.
+Not there yet: a raised arm still creases where it meets the chest. Two fixes for the crease were tried and dropped on 2026-12-01: sharing the arm's inner face with the chest, and a helper bone turned halfway about the shoulder joint. Both swung the arm's underside out as a fin. A helper bone needs its pivot at the base of the armpit, not the shoulder joint.
 
 ## The fitted body
 
@@ -404,6 +404,43 @@ Still to do:
 - `trackpants` (FIGURE_BOTTOMS): full length and tapered to the ankle, a piped stripe in the trim's colour down the outer seam, a panel seam over the knee, no cargo pocket (`uTrack`);
 - `boots: 'slide'`: a slide on the bare foot, a foam sole a little wider than the foot painted as a trainer's white sole, and a broad strap of three ridged bands over the instep;
 - hair cut 34, `bald` (HAIR_CUTS): the skullet's scalp, bald on top with the horseshoe round the sides and back cropped to stubble, and none of its long locks.
+
+## Proportions
+
+**Status: built 2026-12-22, and on (`PROPORTION.on` in [figure-proportion.js](../../client/game/js/panels/figure-proportion.js); 0 is the old figure).**
+
+The target sheet's people stand about half a head taller in proportion than the figure did: a smaller head on longer legs. Standing in a T-pose, the man (the Figure Lab's seed 11) was 8.15 heads from the crown to the soles, with his crotch at 0.45 of his height. The sheet's man is 8.6 heads with it at 0.53, and a real man has it at about 0.48.
+
+Each person now has a leg length and a torso length: multiples of the base figure's, rolled off the id on rand slots 131 to 134 (two rolls averaged, so most people are near the middle), scaled by a build's `legLen` and `torsoLen` in `SCULPT_BUILDS` (the stocky build's legs are 0.95), and set outright by `flags.figure.leg_length` and `torso_length`. The middle is 1.1 for the legs and 0.97 for the torso, with 0.04 and 0.03 either way. Both are in the figure's key (`lookOf`); `figureKey` leaves them out, since the mesh doesn't change.
+
+They aren't built into the mesh. The skeleton, its bind space and everything laid out in it stay as they were: the face's and the clothes' paint, the fitted body's tables, the hands, and the crowd's bake, which pairs every build vertex for vertex. So the head's paint didn't need moving. The lengths go on the posed bones in `stance`, as the head's size does (`HEAD_K`): each thigh and shin is stretched along its own length, the waist (the spine bone) along its own, and whatever hangs off them is carried along. Paint stretched with the skin under it can't slide off it.
+
+- **The feet stay where the clip put them.** Standing, the hips go up by the extra length over the planted foot, and each knee is solved again on the longer bones between the hip and the ankle, so a stride, a planted foot (`plant`) and the gates on them hold. Sitting, the hips stay on the seat and the knees come up. Lying, the hips go up the bed and the body is moved back down it by as much, so the head stays on the pillow.
+- **The crotch.** The parts round it (the torso's skin, a trouser's seat) are weighted to the pelvis down to 0.80 m, and a leg wholly to its thigh, so a thigh stretched about the hip pulls the top of the leg off the seat. The thigh takes 30% of the extra length and the shin 70%, and the thigh stretches about 0.85 m, the middle of that band.
+- **The torso's change is all in the waist.** Stretching the chest as well moved a vest's shoulders off the arms under them: at 0.92 the deltoids stood through the straps.
+- **The skinning.** gl/figure-hd.js skins with dual quaternions, and each bone carried one uniform scale, read off its first row. A stretch along one axis came out as a bent turn and a slide: the belt stood 20 cm tall and the trousers parted at the crotch. `boneDQ` now reads the scale off the first column and the stretch along bind Y off the second, blended alone as the scale is and applied before the turn. It's a few lines of the vertex shader. Timed cold in a Chrome of its own (scripts/gl/compile-time.mjs), the lit program took 21 to 46 s to link after it and 20 to 50 s before, on a machine busy with other sessions, so no difference showed through the noise.
+- **The hangs.** A long skirt's sides fall from the hips, and an open front from the chest, a set length in bind space (`drape`), while the cloth held on the thigh follows the skin. So each hang reads the stretch of the bones under it (`stretchOf`) and falls as far as the skin does, or the skirt parted at the knee.
+- Normals aren't corrected for the stretch. On a thigh a tenth longer they're out by a few degrees, which doesn't show.
+
+What it measures, standing in a T-pose, the man at legs 1.1 and torso 0.97, the woman (seed 12) at her roll:
+
+| | heads | crotch | crown |
+|---|---|---|---|
+| the man before | 8.15 | 0.45 | 1.71 m |
+| the man now | 8.47 | 0.48 | 1.78 m |
+| the woman before | 8.34 | | 1.60 m |
+| the woman now | 8.67 | | 1.67 m |
+| the sheet's man | 8.6 | 0.53 | |
+
+The heads count from the crown, hair and all, and the figure carries more above the eyes than the sheet does. Counted from the eyes to the chin, the man stands 17.6 of them to the sheet's 17.4, where he stood 17.1. Longer legs would match the crown count (1.14 gives 8.63) and pass the sheet by the other. Also, people now stand at the height asked of them: the figure is scaled by its height over `FIGURE_CROWN` (1.776 m), but the posed crown stood 4% under it, at 1.71 m. It's at 1.774 m now.
+
+[scripts/shapes/figure-proportion.mjs](../../scripts/shapes/figure-proportion.mjs) holds it: every bone row a turn, a scale and a stretch along Y; the knees and ankles met; the feet where they were at 1 and 1, standing and walking; the hips on the seat; the head on the pillow; and the roll, a build and the flags reaching the key. In the Figure Lab, "old / new proportions" stands the old figure beside the new, and the Body sliders set the legs and the torso.
+
+Not done:
+
+- Deadball's figures (diamond/figure-rig.js) and the street's crowd bake keep the old proportions. The street's close-ups (gl/street-hd.js) take the new ones through `figurePeople`.
+- The talk camera (freelook-view.js `TALK_EYE_M`, 1.62 m) was set for the old height. A man's eyes now stand at 1.67 m.
+- The women's sheet figure is longer in the leg than ours, by the eyes-to-chin count, 19.8 to 19.1. A `legLen` on the woman's build would close it, and make her taller.
 
 ## Open questions
 

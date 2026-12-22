@@ -313,7 +313,9 @@ Lay a new render beside those to see how far it has come.
 Where the sheet and the renders differ:
 
 - **Proportions.** The sheet's people are tall and long-legged, with broad shoulders and a narrow
-  waist. Ours are stockier, with shorter legs and a bigger head.
+  waist. Ours were stockier, with shorter legs and a bigger head. Since 2026-12-22 each person has a
+  leg and torso length of their own, and the man stands 8.5 heads to the sheet's 8.6, where he stood 8.15
+  ([hd-figure.md](../proposals/hd-figure.md#proportions)).
 - **Faces.** The sheet inks the features: brow, nose, jaw and lids, with hatching for shadow. Ours
   are painted and soft.
 - **Interior lines.** The sheet inks the seams, folds, pockets and straps. Ours has only the outer
