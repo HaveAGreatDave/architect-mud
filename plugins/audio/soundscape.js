@@ -148,11 +148,16 @@ const CITY_LAYERS = [
   tone('sawtooth', 50, 0.012, { type: 'lowpass', freq: 200, q: 0.7 }),
   tone('sine', 238, 0.004),
 ];
-// The recordings over the synth: a city a few streets off, a quiet street close by and, by day,
-// people on it. At night the people go home and the far city and the elevated line take over.
-const CITY_DAY = [rec('city_day', -27), rec('street_quiet', -29), rec('street_people', -33)];
+// The recordings over the synth, one set for each part of the day. The morning is the dawn chorus
+// over the first cars and a market putting its stalls up; the day is a busy street and people on
+// it; at night the people go home and the far city and the elevated line take over.
+const CITY_MORNING = [rec('city_dawn', -28), rec('city_morning', -30), rec('city_day', -32), rec('market_setup', -34)];
+const CITY_DAY = [rec('city_busy', -27), rec('street_busy', -30), rec('street_people', -33)];
 const CITY_NIGHT = [rec('city_night', -28), rec('city_roof', -31), rec('street_quiet', -32)];
+// Shutters going up first thing: a THUMP more often than through the day.
+const SHUTTER = { ...THUMP, everyMin: 8, everyMax: 22, prob: 0.7 };
 export const CITY_BEDS = {
+  city_morning: bed('amb_city_morning', all(CITY_LAYERS, CITY_MORNING), [TRAIN, CLANK, SHUTTER, PIGEON(5)], 0.6),
   city: bed('amb_city', all(CITY_LAYERS, CITY_DAY), [TRAIN, CLANK, THUMP, PIGEON(3)], 0.6),
   city_night: bed('amb_city_night', all(CITY_LAYERS, CITY_NIGHT), [TRAIN, CLANK, THUMP], 0.6),
   // the same streets in the wet: tyres hiss on the road, and cars go by through it
@@ -162,8 +167,14 @@ export const CITY_BEDS = {
 // The ambient themes that are a city's streets (zones.ambient_theme).
 export const CITY_THEMES = new Set(['city', 'urban', 'residential', 'waterfront']);
 // The city by the hour: quietest at four in the morning, full in the day.
-// The night bed plays from 22:00 to 06:00.
-export const isCityNight = (hour) => { const h = ((hour % 24) + 24) % 24; return h >= 22 || h < 6; };
+// Which bed the hour gets: night from 22:00, morning from 05:00 (the dawn chorus starts before
+// sunrise), day from 09:00.
+export function cityPeriodFor(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  return h >= 22 || h < 5 ? 'night' : h < 9 ? 'morning' : 'day';
+}
+const PERIOD_BED = { night: 'city_night', morning: 'city_morning', day: 'city' };
+export const cityBedKeyFor = (hour) => PERIOD_BED[cityPeriodFor(hour)];
 export function cityGainFor(hour) {
   const h = ((hour % 24) + 24) % 24;
   if (h >= 7 && h < 20) return 1;

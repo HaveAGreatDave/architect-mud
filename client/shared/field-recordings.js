@@ -252,6 +252,41 @@ export const FIELD = {
   "loop": [ 0.3, 26.3 ],
   "lufs": -28.1
  },
+ "city_dawn": {
+  "id": "smp_field_city_dawn",
+  "kind": "bed",
+  "dur": 26.567,
+  "loop": [ 0.3, 26.3 ],
+  "lufs": -24.5
+ },
+ "city_morning": {
+  "id": "smp_field_city_morning",
+  "kind": "bed",
+  "dur": 26.567,
+  "loop": [ 0.3, 26.3 ],
+  "lufs": -25
+ },
+ "market_setup": {
+  "id": "smp_field_market_setup",
+  "kind": "bed",
+  "dur": 26.567,
+  "loop": [ 0.3, 26.3 ],
+  "lufs": -30.3
+ },
+ "city_busy": {
+  "id": "smp_field_city_busy",
+  "kind": "bed",
+  "dur": 26.567,
+  "loop": [ 0.3, 26.3 ],
+  "lufs": -25.9
+ },
+ "street_busy": {
+  "id": "smp_field_street_busy",
+  "kind": "bed",
+  "dur": 26.567,
+  "loop": [ 0.3, 26.3 ],
+  "lufs": -25.4
+ },
  "surf_beach": {
   "id": "smp_field_surf_beach",
   "kind": "bed",

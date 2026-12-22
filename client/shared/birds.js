@@ -1053,6 +1053,8 @@ export const SPECIES = {
     forms: SKEIN_FORMS,
     dayStart: 6, dayEnd: 20,
     callEvery: 96000, callBurst: [2, 4], callGap: 620,
+    // Loudest on the flight out to feed after first light and the flight back to the roost at dusk.
+    song: [{ peak: 6.8, span: 2, boost: 3 }, { peak: 19.2, span: 1.6, boost: 3 }],
     // Tiles. ⚠ Every drawRange is where the bird is about 1.5 px across on the 640-wide frame.
     drawRange: 14,
   },
@@ -1077,6 +1079,8 @@ export const SPECIES = {
     preyable: true,
     // Cries come about a quarter-second apart (measured off the reference recording).
     callEvery: 54000, callBurst: [3, 6], callGap: 250,
+    // At it all day; keenest at first light, and quieter through the early afternoon.
+    song: [{ peak: 5.8, span: 2.2, boost: 2.5 }, { peak: 14, span: 3, boost: 0.6 }],
     drawRange: 12,
     groundPitch: M(2.5),
     perch: { share: 0.42 },
@@ -1102,6 +1106,8 @@ export const SPECIES = {
     forms: ['loose'],
     dayStart: 6, dayEnd: 20,
     callEvery: 82000, callBurst: [2, 3], callGap: 950,
+    // Cooing is mostly a morning thing, with a little more in the early evening.
+    song: [{ peak: 7.5, span: 3, boost: 3 }, { peak: 17.5, span: 2, boost: 1.6 }, { peak: 13.5, span: 2.5, boost: 0.6 }],
     // ⚠ Short because the bird is small; it also keeps the 2-D fallback's framecost in check.
     drawRange: 5.5,
     preyable: true,
@@ -1149,8 +1155,9 @@ export const SPECIES = {
     // peak and dive key off dayEnd: move one and move the other.
     dayStart: 5, dayEnd: 18.6,
     callEvery: 70000, callBurst: [3, 6], callGap: 420,
-    // The dawn chorus peaks before sunrise.
-    song: { peak: 5.2, span: 3.4, boost: 9 },
+    // The dawn chorus peaks before sunrise; the middle of the day goes quiet; the gathering before
+    // the roost is the noisiest hour of the evening (its peak sits on `roost`'s, dayEnd - lead).
+    song: [{ peak: 5.2, span: 3.4, boost: 9 }, { peak: 13.5, span: 3, boost: 0.45 }, { peak: 17.9, span: 1.4, boost: 5 }],
     // The only species with a year: murmurations peak in early February (Goodenough et al. 2017);
     // `floor` keeps starlings in a summer park.
     season: { peak: 36, gamma: 1.7, floor: 0.06 },
@@ -1286,6 +1293,8 @@ export const SPECIES = {
     dayStart: 5, dayEnd: 21,
     // A harsh croak when it lifts, and not much else.
     callEvery: 300000, callBurst: [1, 2], callGap: 900,
+    // A dawn and dusk bird: croaks going out to feed and coming back.
+    song: [{ peak: 5.6, span: 1.8, boost: 3 }, { peak: 20.2, span: 1.6, boost: 3 }],
     drawRange: 12,
   },
 
@@ -1305,6 +1314,8 @@ export const SPECIES = {
     groundPitch: M(1.4),
     dayStart: 5, dayEnd: 21,
     callEvery: 70000, callBurst: [2, 5], callGap: 300,
+    // Busiest at first light and again at dusk, dozing through the middle of the day.
+    song: [{ peak: 5.8, span: 2, boost: 2.5 }, { peak: 19.8, span: 1.8, boost: 2.5 }, { peak: 13.5, span: 3, boost: 0.5 }],
     drawRange: 6,
   },
 };
@@ -1393,16 +1404,24 @@ export const FORM_WORDS = {
 // windshield.js, never this shared model.
 const CALL_JITTER = 0.34;          // how much the silence between bursts varies, per flock
 
-// How much more a species calls near its `song` peak hour (the dawn chorus): a rate, not a gate.
-function songFactor(sp, hour) {
-  const w = sp.song;
-  if (!w || hour == null) return 1;
-  // wrapped across midnight
-  let d = Math.abs(hour - w.peak);
-  if (d > 12) d = 24 - d;
-  if (d >= w.span) return 1;
-  const t = 1 - d / w.span;
-  return 1 / (1 + (w.boost - 1) * t * t);
+// How a species' calling changes through the day: a rate, not a gate (dayStart/dayEnd is the gate).
+// `song` is one window or a list, each `{ peak, span, boost }`: near `peak` (hours) the bird calls up
+// to `boost` times as often, and a boost under 1 is a lull (the hot middle of the day). Windows
+// multiply, so a dawn chorus, a midday lull and an evening chorus can sit on one species. Returns the
+// factor on the gap between bursts, so under 1 is busier.
+export function songFactor(sp, hour) {
+  const ws = sp.song;
+  if (!ws || hour == null || !Number.isFinite(hour)) return 1;
+  let f = 1;
+  for (const w of Array.isArray(ws) ? ws : [ws]) {
+    // wrapped across midnight
+    let d = Math.abs(hour - w.peak);
+    if (d > 12) d = 24 - d;
+    if (d >= w.span) continue;
+    const t = 1 - d / w.span;
+    f /= 1 + (w.boost - 1) * t * t;
+  }
+  return f;
 }
 
 /** Every call this flock makes in (fromMs, toMs], each with its index in the burst. Usually none. */

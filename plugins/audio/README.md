@@ -45,9 +45,12 @@ Most beds layer two or three recordings. Rain comes in three: drizzle (the `driz
 types), a shower on the street and an awning, and a downpour. Wind comes in four steps by the
 tile's kph (`windTierFor`): a breeze with leaves from 25, a wind with gusts from 40, a hard wind
 from 60 and a gale from 80. Each step holds until the wind drops 4 kph below its threshold, and
-the stronger steps play recorded gusts as one-shots. The city plays three recordings by day (the
-far city, a quiet street, people on it) and swaps to a night bed from 22:00 to 06:00. In the wet,
-it adds cars going past on a wet road.
+the stronger steps play recorded gusts as one-shots. The city has a bed for each part of the day
+(`cityBedKeyFor`). The morning, 05:00 to 09:00, is the dawn chorus over the first cars, a quiet
+street and a market putting its stalls up, with shutters going up more often. The day, 09:00 to
+22:00, is a busy street from a balcony, the pavement on one and people on it. The night, 22:00 to
+05:00, is the far city, a rooftop and a quiet street. A bed changes on the next weather beat after
+the hour turns. In the wet the city plays one bed whatever the hour: cars going past on a wet road.
 
 Every bed is `whole` (`config.whole`): one gain node takes the server's `audio_loop_gain` and the
 one-shots go through it too, so a bed heard through a wall drips through the wall as well. A whole

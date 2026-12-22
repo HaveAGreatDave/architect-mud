@@ -396,6 +396,25 @@ notes.push(`drew ${ground.quads.length} walking and ${airborne(air).length} airb
     const a = JSON.stringify(callsIn(f, 0, 200000)), b = JSON.stringify(callsIn(f, 0, 200000));
     if (a !== b) problems.push('callsIn is not deterministic — the schedule is shared world state and must be the same on every machine');
   }
+  // Each species' day (`song`): a busy window peaks while the bird is awake, or it does nothing,
+  // and the songbird's dawn chorus is well above its midday.
+  {
+    const rate = (id, hour) => {
+      const f = { ax: 100, ay: 100, sp: id };
+      let n = 0;
+      for (let t = 0; t < 3600000; t += 1000) n += callsIn(f, t, t + 1000, { hour }).length;
+      return n;
+    };
+    for (const sp of Object.values(SPECIES)) {
+      for (const w of [sp.song].flat().filter(Boolean)) {
+        if (!(w.span > 0 && w.boost > 0)) problems.push(`${sp.id}: a song window needs a positive span and boost, got ${JSON.stringify(w)}`);
+        if (w.boost > 1 && !(w.peak >= sp.dayStart && w.peak < sp.dayEnd)) problems.push(`${sp.id}: a busy song window peaks at ${w.peak}, while the bird is asleep (${sp.dayStart} to ${sp.dayEnd})`);
+      }
+    }
+    const dawn = rate('songbird', 5.2), noon = rate('songbird', 13.5);
+    if (!(dawn > noon * 4)) problems.push(`the songbird's dawn chorus (${dawn} calls an hour) is not well above its midday (${noon})`);
+    notes.push(`songbird calls an hour: ${dawn} at dawn, ${noon} at midday`);
+  }
 
   // ── EVERY SPECIES STAYS INSIDE THE FACE BUDGET, ON ITS OWN GROUND ────────────
   //

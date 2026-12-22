@@ -586,6 +586,22 @@ cry, which is the metronome the rarity exists to avoid. Audible to `BIRD_CALL_RA
 falling off with distance and sitting under the mix, because a bird is weather and not an event. The
 songbird's dawn chorus **peaks about an hour before sunrise**, not at it.
 
+**Each species has its own day.** A species' `song` is a list of windows `{ peak, span, boost }`
+(`songFactor` in birds.js), and they multiply: near `peak` the bird calls up to `boost` times as
+often, and a boost under 1 is a lull. It's a rate, never a gate: `dayStart`/`dayEnd` still decide
+whether the bird is awake at all.
+
+| Species | Windows |
+|---|---|
+| songbird | dawn chorus at 05:12 (×9), quiet midday at 13:30 (×0.45), the gathering before the roost at 17:54 (×5), on `roost`'s peak |
+| pigeon | cooing through the morning at 07:30 (×3), a little more at 17:30 (×1.6), quiet midday (×0.6) |
+| gull | keenest at first light, 05:48 (×2.5), quieter early afternoon (×0.6) |
+| goose | the flight out to feed at 06:48 (×3) and back to the roost at 19:12 (×3) |
+| heron | croaks at dawn, 05:36, and dusk, 20:12 (×3) |
+| duck | dawn at 05:48 and dusk at 19:48 (×2.5), dozing at midday (×0.5) |
+
+The hawk, the peregrine and the vulture call at one rate while they're up.
+
 ### A murmuration is a bed, not a burst
 
 ⚠ **THE BURST SCHEDULE COUNTS FLOCKS AND NOT BIRDS**, so a murmuration of four hundred to seventeen

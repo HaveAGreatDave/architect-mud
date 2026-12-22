@@ -18,7 +18,7 @@ import { getZonePrecip, getWindKph, getZoneWindKph, getZonePowerStatus, activeWe
 // would drift the moment movement speed is tuned, and the symptom would be feet
 // that no longer match the walk. `plugins/pinch` borrows it for the same reason.
 import { stepCadenceMs } from '../pacing/index.js';
-import { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, isCityNight, windTierFor } from './soundscape.js';
+import { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, cityBedKeyFor, windTierFor } from './soundscape.js';
 import { PRECIP_SEEN_RATE } from '../../client/shared/precip-look.js';
 
 // ── In-memory library cache (loaded from DB at boot, refreshed after CRUD) ──
@@ -1423,13 +1423,14 @@ function windGainFor(kph)    { return WEATHER_GAIN * Math.max(0.35, Math.min(1, 
 function gainBucket(g)       { return Math.round(g * 100) / 100; } // avoid re-sending sub-0.01 gain nudges
 
 // The city bed for the street a zone hears outdoors (its own tile, or the one its weather leaks in
-// from), wet when it's raining there, quieter at night. null off the city's streets.
+// from): wet when it's raining there, otherwise the morning, day or night bed for the hour, and
+// quieter at night. null off the city's streets.
 const CITY_GAIN = 0.85;
 function cityBedFor(outdoorZoneId, wet) {
   const z = outdoorZoneId ? getZone(outdoorZoneId) : null;
   if (!z || !CITY_THEMES.has(z.ambient_theme)) return null;
   const hour = getGameHour();
-  return { def: wet ? CITY_BEDS.city_wet : isCityNight(hour) ? CITY_BEDS.city_night : CITY_BEDS.city, gain: CITY_GAIN * cityGainFor(hour) };
+  return { def: wet ? CITY_BEDS.city_wet : CITY_BEDS[cityBedKeyFor(hour)], gain: CITY_GAIN * cityGainFor(hour) };
 }
 
 // The beds a given tile should be running, as { def, gain } per slot (or null).

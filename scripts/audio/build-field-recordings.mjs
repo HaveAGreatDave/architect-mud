@@ -74,6 +74,13 @@ export const SOURCES = [
   { key: 'city_day', user: 'davidco80', id: 164213, title: 'Morning Ambience city', kind: 'bed', len: 26, rms: -25 },
   { key: 'city_night', user: 'Soundkrampf', id: 237329, title: 'Night city atmosphere', kind: 'bed', len: 26, rms: -27 },
   { key: 'city_roof', user: 'Dr. Macak', id: 252690, title: 'NightCity-1.wav', kind: 'bed', len: 26, rms: -26 },
+  // the morning: the dawn chorus over the first cars, and a market putting its stalls up
+  { key: 'city_dawn', user: 'Refrain', id: 267448, title: 'Dawn in the city (Olivais Sul), Lisbon.wav', kind: 'bed', len: 26, rms: -27 },
+  { key: 'city_morning', user: 'Kinoton', id: 420630, title: 'Morning City Bird Atmosphere', kind: 'bed', len: 26, rms: -26 },
+  { key: 'market_setup', user: 'civic6', id: 452858, title: 'City sound - early saturday morning, setting up a farmers market', kind: 'bed', len: 26, rms: -27, steady: false },
+  // the day: a busy street from a balcony, and the pavement on one
+  { key: 'city_busy', user: 'HarmonicMess', id: 825862, title: 'Busy Street No People - Turin', kind: 'bed', len: 26, rms: -25 },
+  { key: 'street_busy', user: 'Federico_Casazza', id: 538952, title: 'Moderate Busy Street', kind: 'bed', len: 26, rms: -25 },
   // the sea
   { key: 'surf_beach',   user: 'szegvari', id: 530699, title: 'Water wave Beach Field-recording 200815_0036.wav', kind: 'bed', len: 18, rms: -21, steady: false },
   { key: 'surf_rocks',   user: 'amholma', id: 376801, title: 'Crashing Waves into Rocks 2', kind: 'bed', len: 28, rms: -20, steady: false },

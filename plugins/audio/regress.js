@@ -310,7 +310,7 @@ export default async ({ check }) => {
   // Every bed is 'whole', so it starts silent until its loop gain arrives, and a recording in it
   // has a stand-in. The city never carries a horn.
   {
-    const { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor } = await import('./soundscape.js');
+    const { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, cityBedKeyFor } = await import('./soundscape.js');
     for (const [k, d] of Object.entries({ ...WEATHER_BEDS, ...CITY_BEDS })) {
       const L = d.config.layers;
       check(`${k}: whole, so its loop gain moves every layer`, d.config.whole === true);
@@ -320,6 +320,8 @@ export default async ({ check }) => {
     check('no horn in the city', !/horn|honk|siren/i.test(JSON.stringify(CITY_BEDS)));
     check('the city is a street theme', CITY_THEMES.has('city') && !CITY_THEMES.has('indoors') && !CITY_THEMES.has('wasteland'));
     check('the city is quieter at night', cityGainFor(3) < cityGainFor(13) && cityGainFor(23) < cityGainFor(13));
+    check('the city has a bed for morning, day and night', cityBedKeyFor(6.5) === 'city_morning' && cityBedKeyFor(13) === 'city' && cityBedKeyFor(2) === 'city_night' && cityBedKeyFor(23) === 'city_night');
+    check('each part of the day sounds different', new Set(['city_morning', 'city', 'city_night'].map((k) => JSON.stringify(CITY_BEDS[k].config.layers.filter((l) => l.sample).map((l) => l.sample)))).size === 3);
   }
 };
 
