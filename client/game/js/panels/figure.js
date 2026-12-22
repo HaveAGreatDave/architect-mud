@@ -3450,7 +3450,8 @@ const MIGHTY_K = 1.28;
 // the chest, waist and hips; `belly` and `bust` are metres of relief on the front; `arm`, `leg` and
 // `neck` scale those sections; `sh` moves the shoulder's mass out or in. `hunch` and `abduct` are
 // radians of stance, which gl/room-people.js lays on the posed bones: the back bowed, and the arms
-// held off a wide body so the hands clear the hips.
+// held off a wide body so the hands clear the hips. `legLen` and `torsoLen` scale the lengths each person
+// rolls (figure-proportion.js), which the posed bones take too.
 // The standing figure's height to the crown of its skull, in metres: what flags.figure.height is measured against.
 export const FIGURE_CROWN = FACE.top;
 export const SCULPT_BUILDS = {
@@ -3476,7 +3477,7 @@ export const SCULPT_BUILDS = {
   hourglass: { chest: 0.9, waist: 0.6, hips: 1.44, stature: 1.64, bust: 0.03, arm: 0.88, upper: 0.05, fore: -0.1, delt: 0.8, shFill: 0.016, yokeW: 1.3, leg: 1.0, neck: 0.82, sh: -0.02, thigh: 0.02, yoke: 0.85 },
   // a big man built big all over rather than round in the middle: broad through the chest and hips, a modest belly,
   // heavy thighs and calves, a thick neck (Angus Malcolm at Screw It)
-  stocky: { chest: 1.05, waist: 1.03, hips: 1.07, belly: 0.012, arm: 1.04, leg: 1.13, neck: 1.18, sh: 0.004, hunch: 0.03 },
+  stocky: { chest: 1.05, waist: 1.03, hips: 1.07, belly: 0.012, arm: 1.04, leg: 1.13, neck: 1.18, sh: 0.004, hunch: 0.03, legLen: 0.95 },
 };
 const buildOf = (name) => SCULPT_BUILDS[name] || SCULPT_BUILDS.average;
 // A build with a player's body sliders on it (morphex-catalog.js BODY_TUNE, as bodyShape's compact string): each

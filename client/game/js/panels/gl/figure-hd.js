@@ -27,6 +27,7 @@ import { createFaceAtlasFeed } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
 import { declareProgram, layerProgramAsync, holdCompile } from './programs.js';
 import { VNOISE3_N, bindValueNoise3 } from './core/valuenoise.js';
+import { THIGH_AT, KNEE_Y, WAIST_Y } from '../figure-proportion.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { HOUSE, dimCol } from './house-style.js';
@@ -314,14 +315,18 @@ mat3x4 boneAt(float b) { int i = int(b + 0.5) * 3; return mat3x4(uBone[i], uBone
 // renormalised, so a bend or a twist keeps the limb's volume. Linear blending averages the matrices and the
 // average of two rotations is shorter than either: an elbow or knee caves in as it bends and a forearm
 // pinches like a sweet wrapper as it turns. Each bone may carry one uniform scale (a person's height), which
-// is blended alone and applied before the rotation.
+// is blended alone and applied before the rotation, and a stretch along bind Y on top of it (a person's longer legs
+// or shorter waist, figure-proportion.js), blended alone the same way. Both are read off the columns: the first is
+// the scale, the second's length over it the stretch.
 vec4 qMul(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
-// a bone's rows as [rotation quaternion, dual part] and its scale
-void boneDQ(float b, out vec4 q0, out vec4 qd, out float sc) {
+// a bone's rows as [rotation quaternion, dual part], its scale and its stretch along bind Y
+void boneDQ(float b, out vec4 q0, out vec4 qd, out float sc, out float st) {
   int i = int(b + 0.5) * 3;
   vec4 r0 = uBone[i], r1 = uBone[i + 1], r2 = uBone[i + 2];
-  sc = length(r0.xyz);
-  vec3 a0 = r0.xyz / sc, a1 = r1.xyz / sc, a2 = r2.xyz / sc;
+  sc = length(vec3(r0.x, r1.x, r2.x));
+  st = length(vec3(r0.y, r1.y, r2.y)) / sc;
+  vec3 iv = vec3(1.0, 1.0 / st, 1.0) / sc;
+  vec3 a0 = r0.xyz * iv, a1 = r1.xyz * iv, a2 = r2.xyz * iv;
   float tr = a0.x + a1.y + a2.z;
   if (tr > 0.0) { float S = sqrt(tr + 1.0) * 2.0; q0 = vec4((a2.y - a1.z) / S, (a0.z - a2.x) / S, (a1.x - a0.y) / S, 0.25 * S); }
   else if (a0.x > a1.y && a0.x > a2.z) { float S = sqrt(1.0 + a0.x - a1.y - a2.z) * 2.0; q0 = vec4(0.25 * S, (a0.y + a1.x) / S, (a0.z + a2.x) / S, (a2.y - a1.z) / S); }
@@ -331,20 +336,20 @@ void boneDQ(float b, out vec4 q0, out vec4 qd, out float sc) {
 }
 vec3 skinAll(vec4 h) {
   vec4 b0 = vec4(0.0), bd = vec4(0.0), first = vec4(0.0, 0.0, 0.0, 1.0);
-  float sc = 0.0;
+  float sc = 0.0, sy = 0.0;
   for (int k = 0; k < 4; k++) {
     float w = aWeights[k];
     if (w <= 0.0) continue;
-    vec4 q0, qd; float s;
-    boneDQ(aBones[k], q0, qd, s);
+    vec4 q0, qd; float s, st;
+    boneDQ(aBones[k], q0, qd, s, st);
     if (b0 == vec4(0.0)) first = q0;
     if (dot(q0, first) < 0.0) { q0 = -q0; qd = -qd; }
-    b0 += w * q0; bd += w * qd; sc += w * s;
+    b0 += w * q0; bd += w * qd; sc += w * s; sy += w * st;
   }
   float L = length(b0);
   if (L < 1e-6) return h.xyz;
   b0 /= L; bd /= L;
-  vec3 v = h.xyz * (h.w > 0.5 ? sc : 1.0);
+  vec3 v = h.w > 0.5 ? h.xyz * vec3(sc, sc * sy, sc) : h.xyz;
   vec3 r = v + 2.0 * cross(b0.xyz, cross(b0.xyz, v) + b0.w * v);
   if (h.w < 0.5) return r;
   return r + 2.0 * (b0.w * bd.xyz - bd.w * b0.xyz + cross(b0.xyz, bd.xyz));
@@ -427,6 +432,10 @@ vec3 coatSway(vec3 r, float len) {
   vec3 out3 = normalize(vec4(r.x, 0.0, r.z + 0.001, 0.0) * boneAt(${FIGURE_BONE.pelvis}.0));
   return d + out3 * (0.012 * go * u * u * sin(uCoatK.y * 7.5 + a * 3.0 - u * 6.0));
 }
+// The stretch along bind Y a bone carries (a person's own leg or waist length, figure-proportion.js): its second
+// column's length over its first's. A hang falls as far as the skin under it reaches, or a long skirt's front, held
+// on the thigh, and its sides, hung from the hips, part at the knee.
+float stretchOf(float b) { mat3x4 M = boneAt(b); return length(vec3(M[0].y, M[1].y, M[2].y)) / length(vec3(M[0].x, M[1].x, M[2].x)); }
 // (how far the thighs pushed this point of a skirt out, in metres, and which way: the outline's pass reads them)
 float gPush = 0.0;
 vec3 gPushN = vec3(0.0, 0.0, 1.0);
@@ -439,7 +448,8 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
     float len = 0.93 - r.y;
     vec3 A = vec4(r.x, 0.93, r.z, 1.0) * boneAt(${FIGURE_BONE.pelvis}.0);
     vec3 cs = coatSway(r, len);
-    vec3 H = A + vec3(0.0, -len, 0.0) + uSway * len * 1.4 + cs;
+    float drop = len + (stretchOf(${FIGURE_BONE.thighL}.0) - 1.0) * (${THIGH_AT.toFixed(3)} - max(r.y, ${KNEE_Y.toFixed(3)})) + (stretchOf(${FIGURE_BONE.shinL}.0) - 1.0) * max(0.0, ${KNEE_Y.toFixed(3)} - r.y);
+    vec3 H = A + vec3(0.0, -drop, 0.0) + uSway * len * 1.4 + cs;
     // over the top of each thigh it's held up; between the legs, outside them and behind, it falls
     float held = max(exp(-pow((ax - 0.09) / 0.075, 2.0)), smoothstep(0.03, -0.03, r.z));
     float f = (skirtP ? 1.0 : uDrape.x) * smoothstep(0.04, 0.3, len) * (1.0 - held) * 0.85;
@@ -472,7 +482,8 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
     float hx = (0.034 + 0.05 * smoothstep(1.3, 1.02, r.y)) * uOpenW, edge = 1.0 - smoothstep(0.0, 0.12, ax - hx);
     float len = 1.3 - r.y;
     mat3x4 C = boneAt(${FIGURE_BONE.chest}.0);
-    vec3 H = vec4(r.x, 1.3, r.z, 1.0) * C + vec3(0.0, -len, 0.0) + uSway * len;
+    float drop = len + (stretchOf(${FIGURE_BONE.spine}.0) - 1.0) * (${WAIST_Y[1].toFixed(3)} - clamp(r.y, ${WAIST_Y[0].toFixed(3)}, ${WAIST_Y[1].toFixed(3)}));
+    vec3 H = vec4(r.x, 1.3, r.z, 1.0) * C + vec3(0.0, -drop, 0.0) + uSway * len;
     vec3 fwd = normalize(vec4(0.0, 0.0, 1.0, 0.0) * C);
     // only ever away from him: upright, the belly holds it out further than the hang would
     float f = uDrape.y * edge * smoothstep(0.0, 0.1, len) * smoothstep(0.0, 0.02, dot(H - p, fwd));
