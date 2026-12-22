@@ -1,6 +1,6 @@
 # The close-up figure
 
-**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)). The skin's corrective shapes at the armpit, the chest's edge, the seat, the knee and the elbow are built ([Corrective shapes](#corrective-shapes)).
+**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)). The skin's corrective shapes at the armpit, the chest's edge, the seat, the knee and the elbow are built ([Corrective shapes](#corrective-shapes)). So is cloth pulled tight by a pose ([Cloth tension](#cloth-tension)).
 
 ## Why
 
@@ -495,6 +495,34 @@ Not there yet:
 - on a fully raised arm, the side drawn up leaves a slight lip on top of the shoulder;
 - the knee's deep corner is faceted, because the leg's rings are 2.4 cm apart and a corrective can't add rings;
 - the knee and elbow amounts are a first guess and read as subtle at room distance.
+
+## Cloth tension
+
+Built 2026-12-22. The folds that move are cloth bunching where a joint bends. Tension is the other half: cloth pulled tight by a pose. [gl/cloth-tension.js](../../client/game/js/panels/gl/cloth-tension.js) draws five pulls:
+
+- **Across the back.** An arm reaching forward, more if it reaches across the body, or a forearm folded level across the chest with the hand in front of the shoulder. Three strokes from behind each armpit up toward the spine, fanning down the shoulder blade.
+- **Over a raised shoulder.** An arm lifted past about 70 degrees, full by about 140. Three strokes on the sleeve from the armpit diagonally over the cap toward the deltoid, front and back alike. They're placed round the arm, as the elbow's folds are, so they stay on the sleeve and face out when the arm is up.
+- **Across a thigh.** A long step, one thigh well forward of the other (a walk's stride pulls about half at its longest, a run's in full), or a kick, a thigh high with the knee near straight. Trousers pull down the front of the forward thigh from the fork toward the outside of the knee, and down the back of the trailing one. A skirt, or a long top's skirt, pulls across the front from the forward knee to the other hip.
+- **The crotch and the seat.** Both thighs up, sitting or squatting. Whiskers from the fork out along each groin, lines out and down across each cheek, and on a skirt lines across the lap. When the seat pulls harder than either thigh, the seat's strokes are the ones drawn.
+- **At the buttons.** Both arms taken back (or one well back), or the chest arched back over the pelvis. Short pulls out to each side of the nearest button, mirrored side to side but not up and down: mirrored both ways, every button wore a bow tie. The buttons over the chest pull most and the ones at the waist least. The heights are the paint's: the panel buttons, a shirt's placket (its top four only), the suit's one button and the cassock's row. A coat or jacket with no front painted is taken as buttoned down the middle, and a zip pulls half as hard. A cut with no closed front doesn't pull here.
+
+**How it's worked out.** Each pull is one number a figure. `clothTensionOf` measures it on the CPU from the posed bones the record already carries (`rows`): the upper arm and forearm in the chest's frame, the thighs in the pelvis's, and the knees from `flex`. The numbers are the same at every point of a body, so they go as four uniforms (`uTens[4]`), not as a varying, which would cost interpolators and per-vertex work for the same values. Nothing in the vertex shader changed.
+
+**How it's drawn.** `clothTension` in the fragment shader picks the one region a point is in, in bind space, so a stroke stays on the cloth however the body moves. It then lays three strokes through `fold()`, the soft dark stroke with a lit edge that the bending folds use, each a little fainter and finer than the last. There's no loop: the point works out which of the three it's nearest and makes one `fold()` call for that one. Trousers pull half again as hard as other cloth, since they're usually the darkest thing a person wears and a darkened navy hardly shows. Tone, not ink, laid on the base colour before the light, so a shadow stays one flat tone over it. It's called from the same line as `clothFolds`, for the top, the shirt and the trousers.
+
+**Fit.** A fitted cloth shows every pull and a loose one takes up the slack first. `clothFit` runs from 0.45 (`hug` 0, `ease` 0.016 or more: a coat, a jacket, an oversized tee) to 1 (a tee, a crop top, a pencil skirt), from `hug` and `ease` in `FIGURE_CUTS` and the bottoms' legs and skirts. The top's pulls carry the top's fit and the legs' pulls the legs' fit (trousers 0.84). A hoodie at 0.48 pulls about half as hard as a tee. The button pull weighs the closure more than the fit.
+
+**The switch.** `CLOTH_TENSION.on = false` (exported from cloth-tension.js) sends zeros and the shader returns at once, and `CLOTH_TENSION.k` scales every pull. The lab's console reaches it with `(await import('/client/game/js/panels/gl/cloth-tension.js')).CLOTH_TENSION`.
+
+**What it cost.** Nothing measurable at link. The cloth program (`figure-hd.js#2`, FS_CLOTH) was linked cold on this machine (RTX 2070 SUPER, ANGLE on D3D11, sibling sessions running) in five paired rounds, HEAD and this change one after the other, with a literal changed in each so Chrome's shader cache missed: HEAD 20.2, 21.0, 20.3, 24.6 and 29.0 s; with tension 21.6, 21.0, 21.3, 23.3 and 25.0 s. A sixth round, where both spiked (46 and 153 s), is left out. The translated HLSL grew 3% (154,601 to 159,523 characters). The first shapes cost more. In one round, three `fold()` calls in a constant loop linked in 40 s against HEAD's 32, since FXC unrolls it into three copies, and a loop counted by a uniform took 125 s. The timings are `scripts/gl/compile-time.mjs`'s, which polls once a second in a background tab, so read them to the second. The other figure programs didn't change.
+
+**Checked by** [cloth-tension.mjs](../../scripts/shapes/cloth-tension.mjs), which poses people through `figurePeople` as a room does. Standing with the hands down (four idles) pulls nowhere. Reaching and arms crossed pull the back, and arms up pull the sleeves. Hands behind pull a jacket's buttons and not its back, and a tee, which has none, not at all. Sitting and squatting pull the seat harder than the thighs. Over a whole cycle a walk pulls each thigh between a fifth and three quarters and never the seat, a run pulls each in full, and a kick pulls its thigh. A hoodie and a coat pull less than a tee. Every number is finite and in 0 to 1, and the switch off sends zeros.
+
+Still to do:
+
+- the chest filling out as it breathes. Nothing measures it yet; `actor-layers.js`'s breath turns the bones rather than scaling the chest;
+- the strokes are still faint on dark cloth (denim, black), as the bending folds are, since `fold()` multiplies the base colour: the seat and a run's thigh read on navy chinos, but a kick and the crotch when sitting barely do;
+- a long coat's skirt takes the trousers' stride pull at the coat's fit, but not the way a vent opens.
 
 ## Open questions
 

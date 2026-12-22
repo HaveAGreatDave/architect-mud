@@ -177,6 +177,7 @@ export const GROUPS = [
       'scripts/shapes/visemes.mjs',  // the mouth's timeline for a line: ORACLE's phonemes, shut on M B P, coarticulated, never snaps, the mood under it
       'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
       'scripts/shapes/figure-proportion.mjs', // each person's leg and torso length: every row a turn, a scale and a stretch, the joints met, the feet where the clip put them
+      'scripts/shapes/cloth-tension.mjs', // cloth pulled tight by a pose (gl/cloth-tension.js): standing pulls nowhere, each pose pulls its own place, a loose cut less, off is zeros
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
       'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says

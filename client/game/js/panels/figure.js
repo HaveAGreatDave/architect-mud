@@ -945,7 +945,7 @@ const CUT_WEIGHT = { tee: 3, jacket: 2.5, coat: 2, hoodie: 2, longsleeve: 1.5, s
 export const FIGURE_CUT_NAMES = Object.keys(FIGURE_CUTS);
 // the leg's shape kept through the cloth (hug) and let in toward the knee and ankle (drape), so the
 // thigh and the calf read in silhouette
-const TROUSERS = { waist: 1.005, hem: 0.068, ease: 0.008, hug: 0.38, drape: 0.06, seatDrape: 0.3 };
+export const TROUSERS = { waist: 1.005, hem: 0.068, ease: 0.008, hug: 0.38, drape: 0.06, seatDrape: 0.3 };
 // (a work boot: fuller all round and longer in the toe than the foot in it. SOLE is the line the walk pivots on,
 // which stays where the clips were tuned)
 const SHOE = { ease: 0.017, sole: 0.011, toe: 0.01, heel: 0.01 }, SOLE = { toe: 0.002, heel: 0.006 };
