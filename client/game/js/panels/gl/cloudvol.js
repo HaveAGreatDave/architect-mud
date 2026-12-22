@@ -21,6 +21,7 @@ import { linearOut, applyLinOut } from './colour.js';
 import { cpuMark } from './core/timer.js';
 import { blueNoiseLocs, applyBlueNoise, blueOffset } from './core/bluenoise.js';
 import { BLUE_NOISE_GLSL } from './core/glsl/bluenoise.js';
+import { NIGHT_SKY_GLSL, nightLocs, setNightUniforms } from './night-sky.js';
 
 const NOISE_N = 64;
 const COVER_N = 96;          // coverage texels a side (about 1.7 tiles a texel)
@@ -330,6 +331,7 @@ uniform int uMs;                // scattering octaves, 1..3 (1 on the cheap path
 // lights the cloud it comes out of from within, brightest low in the cell where the channel is.
 uniform vec3 uFlash[4];
 uniform vec3 uFlashCol;
+${NIGHT_SKY_GLSL}
 
 // Light-march step lengths, tiles, nearest first.
 const float LSTEP[6] = float[6](0.3, 0.6, 1.0, 1.6, 2.4, 3.5);
@@ -378,6 +380,10 @@ void main() {
   }
   t0 = max(t0, 0.0); t1 = min(t1, uFar);
   if (t1 <= t0) return;
+  // The night deck (gl/night-sky.js): the base lit from below by the city under where this ray meets
+  // it, the same colour the GPU sky gives the deck there. Once a ray: the city's light is spread over
+  // the base's own height, far wider than a cloud's detail.
+  vec3 nightDeck = uNightK > 0.0 ? nsSrgb(nsDeckAt((ro + rd * t0).xy)) : vec3(0.0);
   // ── THE GRAZING FADE (2026-11-28) ──────────────────────────────────────────────────────────
   // From under the deck, a ray a few degrees over level meets the base 50 to 76 tiles off, and that
   // far edge sat on the third storey of the block across the street: it read as a cloud base at the
@@ -481,6 +487,9 @@ void main() {
       bc *= 1.0 - 0.3 * cs.w * (1.0 - hf) * (1.0 - ice) * even;
       // Ice is whiter in the shade too: thin, so the sky shows through it.
       bc = mix(bc, lc, ice * 0.5);
+      // After dark the light on the base is the city's, not the sky's (gl/night-sky.js). A storm's
+      // base is still a little darker, as the darkening above already says.
+      if (uNightK > 0.0) { bc = mix(bc, nightDeck * (1.0 - 0.25 * grim), uNightK); lc = mix(lc, nightDeck, uNightK); }
       // Sky light from above, apart from the sun: the base is the shade tint, the top half way to
       // the lit tint. The sun then takes the colour toward its own tint (so a sunset reddens only
       // the side it reaches), and past full strength (the forward lobe) adds over it, clamped:
@@ -664,7 +673,7 @@ export function createCloudVolume(gl) {
     stormBase: U(march, 'uStormBase'), stormLit: U(march, 'uStormLit'), wind: U(march, 'uWind'), sheet: U(march, 'uSheet'), sheetOld: U(march, 'uSheetOld'), sheetFront: U(march, 'uSheetFront'),
     glow: U(march, 'uGlow'), glowStr: U(march, 'uGlowStr'), glowCol: U(march, 'uGlowCol'), glowOff: U(march, 'uGlowOff'),
     phaseG: U(march, 'uPhaseG'), ms: U(march, 'uMs'), sunCol: U(march, 'uSunCol'),
-    flash: U(march, 'uFlash'), flashCol: U(march, 'uFlashCol'), ...upperU(march),
+    flash: U(march, 'uFlash'), flashCol: U(march, 'uFlashCol'), ...upperU(march), night: nightLocs(gl, march),
     shMap: U(march, 'uShMap'), air: U(march, 'uAir'), shOn: U(march, 'uShOn'),
     hist: U(march, 'uHist'), prevVP: U(march, 'uPrevVP'), shift: U(march, 'uShift'), histW: U(march, 'uHistW'),
   };
@@ -1008,6 +1017,8 @@ export function createCloudVolume(gl) {
     (vol.flashes || []).slice(0, 4).forEach((q, i) => { fl[i * 3] = q[0]; fl[i * 3 + 1] = q[1]; fl[i * 3 + 2] = q[2]; });
     gl.uniform3fv(um.flash, fl);
     gl.uniform3f(um.flashCol, 0.78, 0.82, 1.0);
+    // The night deck (gl/night-sky.js): `vol.night` is nightParams, `vol.nightK` how much of it.
+    setNightUniforms(gl, um.night, vol.night, vol.nightK || 0);
     const glowOn = !!(vol.glow && vol.glow.length && vol.glowStr > 0);
     if (glowOn) bakeGlow(vol.glow);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, glowTex); gl.uniform1i(um.glow, 3);

@@ -70,6 +70,7 @@ import { wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, c
 import { cellSampler } from '../../../shared/relief-rules.js';
 import { buildCone, buildCamp } from './gl/volcano.js';
 import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
+import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
 import { groundHeightAt } from './gl/ground-height.js';   // the ground's height as the eye sees it, the JS twin of the GLSL   // the relief's bilinear cell read, for groundHeightTex's planes   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
 import { floraAt, floraPlaced, floraGround, FLORA_PLACED_BIOMES } from '../../../shared/flora.js';   // what grows on a wild tile: the ecology, shared with the walked void's prose
 import { paintPlant, FLORA_FORM_H, FLORA_FORM_W, FLORA_FORM_SNOW, FLORA_FORM_SWAY } from './glass/flora-draw.js';   // and how each growth form is drawn
@@ -884,13 +885,21 @@ export const RENDER_TUNE = {
   // night at all (a pale pillar read 173 at noon, 163 at 23:00) and the lamps can't lift it, since
   // `liftOn` in gl/world.js needs a dim to give back. 0 → 0.4 on 2026-11-06 ("buildings a bit too
   // bright at night, except lit parts"). 0.5 put a comic wall darker than the walkway under it.
-  nightDark: 0.4,
+  // 0.4 → 0.75 on 2026-12-22, with `nightLift` to 0 and the Coldwater night grade gone ("really dim, but
+  // then the neon really sticks out; away from the city almost pitch black").
+  nightDark: 0.75,
+  // The night over a lit city (gl/night-sky.js): the overcast lit from below by the city under it and dark
+  // over the country, the air between, and the fog, the far ground and the far sea fading into that sky's
+  // own horizon. 0 is the night before 2026-12-22: one grey deck everywhere over a ground dimmed on its own.
+  nightSky: 1,
   // A dark-weighted lift over the whole finished world after dark (see "THE NIGHT, LIFTED OUT OF
   // THE BLACK" in paintWindshield). 0 is off. `nightDark` and `moonLight` can't fix a dim night on
   // their own: on a pinned street frame at 23:00, `nightDark` from 0.6 to 0 moves the world's mean
   // from 15.6 to 17.7 of 255 and a full moon gets it to 18.9, because the night palettes under them
   // are already near black. This one acts on the finished pixels instead.
-  nightLift: 0.3,
+  // 0.3 → 0 on 2026-12-22: it greyed the whole night like a filter. The night is meant to be dark,
+  // with the lamps and the neon carrying it.
+  nightLift: 0,
   govWindowAir: 1,    // 1 = in the air the governor shrinks the map window on GL as well, down to 70% (GOV_AIR_FLOOR). 0 = flight keeps it, as on the ground.
   glHold: 3,         // seconds a frame the GL pass couldn't draw (a lost context rebuilding) shows the last one it could (glHoldKeep); 0 shows the city missing, as before
   apertureBlind: 1,  // inside under a roof with no pane or street door in view, draw none of the city (apertureBlind); 0 = off
@@ -1803,6 +1812,9 @@ export const RENDER_TUNE = {
   // the brightness gave it. On by default since 2026-10-18; 0 is the relief it replaced.
   glSurfPage: 1,
   glHeightGain: 0.33,
+  // The relief's joints bevelled on the albedo's own texel edges instead of ramped across a texel (gl/context.js): the
+  // half-width of the bevel in texels, 0 the bilinear ramp as it shipped. Never under a pixel and a half on screen.
+  glSurfBevel: 0.12,
   // The material detail (docs/proposals/material-detail.md phase 2): the grain a stretched tile can't hold, a tiling
   // layer per family (gl/core/detail/) laid in world tiles, faded out over `glDetailFade` tiles ahead. Its strength;
   // 0 is the city without it. Off on the phone tier. It needs `glMat`, since it rides on the material table.
@@ -2220,7 +2232,9 @@ export const RENDER_TUNE = {
   dashDprMax: 3,
   // How much of the night's darkness a full moon overhead gives back to the land and the walls
   // (moonLift). 0 is the night as it shipped, moonless whatever the sky says.
-  moonLight: 0.5,
+  // 0.5 → 0.2 on 2026-12-22: near a full moon it gave back half the dark evenly, and the pale ground past
+  // the city read as a grey haze brighter than the street. A full moon now shows without lighting the night.
+  moonLight: 0.2,
   // The colour the wall key turns toward under a bright moon, in place of the night magenta.
   moonTint: '#a8bcdc',
   // Peak shadow alpha at a full moon on the meridian, before `moonShadowA * lit * elev` scales it
@@ -5629,6 +5643,8 @@ function paintWindshieldFrame(id, view) {
   const skyHoldAsk = RENDER_TUNE.skyHold > 0 && RENDER_TUNE.overGL > 0 && underOk(fcam) && !!GL_OVER_HOOK && !_frameOverscan;
   let skyHeldNow = false;
   pMark('m:c1_skyprep');
+  // The night over a lit city (gl/night-sky.js): the sky below, and the fog and floor in the world pass, read it.
+  nightSkyFrame(v, sky, wx, overcast, _moonLit, glMoonUp, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC);
   pBegin('glsky');
   if (glSkyOn && GL_SKY_HOOK && SKY_ROT) {
     const c = GL_SKY_HOOK({ id: GL_ID, hold: skyHoldAsk, W, H, hp: SKY_ROT.hp, FL: SKY_ROT.FL, depth: SKY_ROT.depth, pitch: SKY_ROT.pitch,
@@ -5642,7 +5658,8 @@ function paintWindshieldFrame(id, view) {
       // rounded, floored at 4 — the same number the sprite's disc was drawn at).
       moonFace: glMoonUp ? moonFaceSprite(moonRadiusPx(SKY_ROT.FL)) : null,
       moonFaceR: Math.max(4, Math.round(moonRadiusPx(SKY_ROT.FL))), moonCosPh: 2 * moonIllum(moonPh) - 1,
-      moonSun: skyDir(90 + _sunTRaw * 180, Math.sin(_sunTRaw * Math.PI) * 62) });
+      moonSun: skyDir(90 + _sunTRaw * 180, Math.sin(_sunTRaw * Math.PI) * 62),
+      night: NIGHT_SKY_P, nightK: NIGHT_SKY_K });
     if (c && c.held) { glSkyDrew = true; skyHeldNow = true; }   // left in the world's canvas (skyHold)
     else if (c) { pBegin('glsky:paste'); ctx.drawImage(c, 0, 0, W, H); if (c.close) c.close(); glSkyDrew = true; pEnd(); }   // a bitmap handed over (glTransfer) is closed
   }
@@ -5979,7 +5996,8 @@ function paintWindshieldFrame(id, view) {
   // What the reflection cube renders (RENDER_TUNE.glEnvCube; gl/envcube.js): the GPU sky's own inputs,
   // the overcast, and the ceiling colour the wash below paints with. Read by the world pass this frame.
   SKY_ENV = { top: sky.top, hor: sky.hor, sunDir: skySunDir, sunCol: sky.sun || [255, 236, 200], nightA: skyNightA,
-    airglow: skyAirglow, overcast, ceil: mix(mix(baseTint, litTint, 0.4), [12, 14, 20], sky.night * 0.5) };
+    airglow: skyAirglow, overcast, ceil: mix(mix(baseTint, litTint, 0.4), [12, 14, 20], sky.night * 0.5),
+    night: NIGHT_SKY_P, nightK: NIGHT_SKY_K };
   if (overcast > 0.01 && !framed) {
     const ceil = mix(mix(baseTint, litTint, 0.4), [12, 14, 20], sky.night * 0.5);
     // ⚠ A DARK CEILING STILL HAS TO BE A CEILING. This alpha was tuned when the fill was a light
@@ -5988,7 +6006,9 @@ function paintWindshieldFrame(id, view) {
     // painted in — the colour got darker, the cover did not get thinner.
     // And with the day's floor: where it is a sheet (floorSheet) the gaps between clouds are cloud
     // too, so the veil closes them. Without this a storm sky drawn as cards had blue between them.
-    const veil = (1 + sky.night * 1.15) * (1 + (RENDER_TUNE.skyFloor ? SKY_SHEET.here : 0) * 1.1);
+    // ⚠ AND AT NIGHT THE GPU SKY IS THE DECK (gl/night-sky.js): lit from below by the city under it, dark
+    // over the country. This wash is one grey in every direction, so it steps aside as that comes in.
+    const veil = (1 + sky.night * 1.15) * (1 + (RENDER_TUNE.skyFloor ? SKY_SHEET.here : 0) * 1.1) * (glSkyDrew ? 1 - NIGHT_SKY_K : 1);
     const wa0 = clamp(overcast * 0.22 * veil, 0, 1), wa1 = clamp(overcast * 0.42 * veil, 0, 1);   // thickens toward the horizon
     underShape(ctx, (c) => {
       const wash = c.createLinearGradient(0, -H * 0.4, 0, horizonY);
@@ -6000,7 +6020,7 @@ function paintWindshieldFrame(id, view) {
       const px = ((frac(i * 3.3) * 2 - 0.35) * W - drift * (0.4 + frac(i) * 0.5)) % (W * 2.4);
       const py = horizonY * (0.28 + frac(i * 1.7) * 0.5), pr = W * (0.4 + frac(i * 2.1) * 0.4);
       const pc = frac(i * 5.1) > 0.5 ? mix(ceil, litTint, 0.5) : mix(ceil, [18, 20, 28], 0.5);   // lighter thin spots / heavier lumps
-      const pa = overcast * 0.14;
+      const pa = overcast * 0.14 * (glSkyDrew ? 1 - NIGHT_SKY_K : 1);
       underShape(ctx, (c) => {
         const g2 = c.createRadialGradient(px, py, pr * 0.1, px, py, pr);
         g2.addColorStop(0, rgb(pc, pa)); g2.addColorStop(1, rgb(pc, 0));
@@ -6684,7 +6704,10 @@ function paintWindshieldFrame(id, view) {
             const sd = (sunFx && sunFx.dir) || [0.7, 0.7];
             CLOUD_VOL.sun = [sd[0] * sh, sd[1] * sh, se];
             const glowK = ss3(-0.15, 0, ce) * ss3(0.3, 0.05, ce);
-            CLOUD_VOL.sunStr = Math.max(clamp(1 - sky.night * 0.85, 0.1, 1), glowK * 0.95);
+            // ⚠ NO FLOOR AT NIGHT. It was clamp(1 - night * 0.85, 0.1, 1), so through the whole night the deck kept
+            // 15% of a "sun" whose colour had gone to the afterglow red below, and every night cloud was lit red from
+            // under the horizon (2026-12-22, "the clouds go red"). Past the afterglow the sun lights nothing up there.
+            CLOUD_VOL.sunStr = Math.max(clamp(1 - sky.night, 0, 1), glowK * 0.95);
             const warm = sky.sun || [255, 170, 110];
             const sunCol = mix(mix(CS.lit ? CS.lit.map((c) => c * 255) : [240, 240, 240], warm, ss3(0.3, 0, ce) * 0.8), [255, 96, 64], ss3(0, -0.15, ce));
             // Sun shafts on the sky (gl/cloudvol.js uShOn): the haze is a floor of clear air plus the fog.
@@ -11324,7 +11347,11 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
   // that stands still at street level and looks around.
   const FL = viewLatFocal(W, v);   // the camera's own lateral focal length, from the camera's own function
   const LAT = halfW / FL;
-  const nm = moonNightDim(sky.night, sun), hz = RENDER_TUNE.haze, hor = sky.hor;
+  const nm = moonNightDim(sky.night, sun), hz = RENDER_TUNE.haze;
+  // ⚠ AT NIGHT THE FLOOR'S HORIZON IS THE SKY'S (gl/night-sky.js horizonAt), divided by the night dim the floor
+  // multiplies its haze, its sheen and its fog back by, so what reaches the screen at the horizon is that colour.
+  // Dimmed on its own, a raw hour palette left the ground at a third of the sky above it: a grey-over-black line.
+  const hor = NIGHT_SKY_K > 0 ? nightHorizon(sky.hor.map((c) => c * nm), v.heading).map((c) => c / Math.max(nm, 0.05)) : sky.hor;
   // N64 distance fog: the whole floor blends toward the sky/horizon colour over a near→far band,
   // so the far ground and the wall of horizon buildings dissolve into the same fog the sky fades to
   // (the classic short-draw-distance mask). Colour = horizon × night dim, so it's pale by day and
@@ -11578,7 +11605,7 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       pitch: v.camPitch || 0,
       horizonY: v.camPitch ? horizonY + depth * Math.tan(v.camPitch) : horizonY,   // FL is not a uniform — it is what LAT is derived FROM, carried so floorcam can hold it against the camera's
       dpr: _frameDpr, viewH: H * _frameDpr, R,
-      hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm,
+      hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm, sheenK: NIGHT_SKY_K,
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
       farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 40, gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
@@ -11836,6 +11863,48 @@ function bakePuffSprite(col, shade) {
 // emergency-only tile nothing (an emergency circuit emits nothing outside, see setTilePower).
 // Memoised on the map window and the whole tile the eye is over, since the city does not move.
 let CITY_GLOW_MEMO = null;
+// ── THE NIGHT OVER A LIT CITY (gl/night-sky.js) ─────────────────────────────────────────────────
+// Built once a frame beside the GPU sky and read by everything that fades into the horizon: the
+// sky shader draws it, and the fog band, the floor's haze and the far sea take horizonAt's colour,
+// so the ground meets the sky at the value the sky has there. NIGHT_SKY_K 0 is the night as it was.
+// `nightSky` 0 turns it off; it comes in from sky.night 0.55, after the lamps (NIGHT_LAMPS 0.4).
+let NIGHT_SKY_P = null, NIGHT_SKY_K = 0, NIGHT_SRC_MEMO = null;
+function nightSkyFrame(v, sky, wx, overcast, moonLit, moonUp, eyeZ) {
+  NIGHT_SKY_K = (RENDER_TUNE.nightSky || 0) * clamp((sky.night - 0.55) / 0.35, 0, 1);
+  NIGHT_SKY_P = null;
+  if (!(NIGHT_SKY_K > 0)) return;
+  const ex = v.acX ?? (v.mapCenter ? v.mapCenter.x : 0), ey = v.acY ?? (v.mapCenter ? v.mapCenter.y : 0);
+  const pts = cityGlowPts(v, ex, ey), fx = ex - Math.round(ex), fy = ey - Math.round(ey);
+  let S = NIGHT_SRC_MEMO;
+  if (!S || S.pts !== pts || Math.abs(S.fx - fx) > 0.05 || Math.abs(S.fy - fy) > 0.05) {
+    S = NIGHT_SRC_MEMO = { pts, fx, fy, ...glowSources(pts, fx, fy) };
+  }
+  // Above the deck there is no deck over you to light: the volume draws it below.
+  const deckH = cloudBaseZ(wx) - (eyeZ || 0);
+  const ovc = deckH > 0.5 ? clamp(overcast, 0, 1) : 0;
+  NIGHT_SKY_P = nightParams({ src: S.src, n: S.n, ovc, deckH, beta: hazeBeta(wx),
+    moon: moonUp ? clamp(moonLit, 0, 1) * ovc : 0, natHor: sky.hor });
+  // What the reflection cube keys on: the zenith and the horizon round the compass, in whole codes,
+  // so it is drawn again when the night it shows has changed and not on every step of the eye.
+  NIGHT_SKY_P.sig = [Math.round(NIGHT_SKY_K * 20), ...zenithAt(NIGHT_SKY_P, [5, 6, 14]),
+    ...[0, 90, 180, 270].flatMap((h) => horizonAt(NIGHT_SKY_P, h))].map(Math.round).join(':');
+}
+// `__nightSky()` in the console: this frame's night, its light sources and the horizon all round.
+if (typeof window !== 'undefined') window.__nightSky = () => NIGHT_SKY_P && ({ k: NIGHT_SKY_K, ovc: NIGHT_SKY_P.ovc, deckH: NIGHT_SKY_P.deckH, beta: NIGHT_SKY_P.beta,
+  sources: NIGHT_SKY_P.n, light: NIGHT_SRC_MEMO && NIGHT_SRC_MEMO.total, zenith: zenithAt(NIGHT_SKY_P, [5, 6, 14]).map(Math.round),
+  horizon: [0, 90, 180, 270].map((h) => h + ': ' + horizonAt(NIGHT_SKY_P, h).map(Math.round).join(',')) });
+// The fog's colour at night along the camera's heading: the sky's own horizon there, blended in by
+// NIGHT_SKY_K over `old` (what the frame used before). 0-255.
+function nightHorizon(old, heading) {
+  if (!NIGHT_SKY_P || !(NIGHT_SKY_K > 0)) return old;
+  const h = horizonAt(NIGHT_SKY_P, heading || 0), k = NIGHT_SKY_K;
+  return [old[0] + (h[0] - old[0]) * k, old[1] + (h[1] - old[1]) * k, old[2] + (h[2] - old[2]) * k];
+}
+function nightZenith(old, natTop) {
+  if (!NIGHT_SKY_P || !(NIGHT_SKY_K > 0)) return old;
+  const z = zenithAt(NIGHT_SKY_P, natTop), k = NIGHT_SKY_K;
+  return [old[0] + (z[0] - old[0]) * k, old[1] + (z[1] - old[1]) * k, old[2] + (z[2] - old[2]) * k];
+}
 function cityGlowPts(v, ax, ay) {
   if (!v || !Array.isArray(v.map) || !v.map.length || !v.mapCenter) return null;
   const ex = Math.round(ax), ey = Math.round(ay);
@@ -12019,6 +12088,8 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
     CLOUD_VOL.glow = gk > 0.01 ? cityGlowPts(v, ax, ay) : null;
     CLOUD_VOL.glowStr = gk;
     CLOUD_VOL.glowOff = [Math.round(ax) - ax, Math.round(ay) - ay];
+    // The night deck's light (gl/night-sky.js), built beside the GPU sky this frame about the same eye.
+    CLOUD_VOL.night = NIGHT_SKY_P; CLOUD_VOL.nightK = NIGHT_SKY_K;
   }
   // Frustum cull: only puffs inside the forward view cone are worth projecting. cam.sinh/cosh split
   // a world offset into forward (fwd) + lateral (lat); |lat| under fwd·halfExt means it lands within
@@ -45864,40 +45935,15 @@ function perchBird(ctx, cam, dx, dy, z, alpha) {
 //           rather than a negative one: the two are different composites, not two ends of a dial.
 //   shadow/shadowStr — a colour the crushed blacks are lifted TOWARD, via `lighten`, which raises
 //           only the channels already darker than it. This is what makes a night read blue rather
-//           than black, and it is the single biggest term in the Coldwater grade.
+//           than black.
 //   nightBias — how much the whole grade leans on darkness. 0 (the default, and what The Reach
 //           takes) means a grade applies identically at noon and midnight.
 const REGION_GRADE = {
   region_the_reach: { tint: [214, 150, 86], sat: 0.5, strength: 0.32, dust: 0.34, near: 2, far: 13 },
-  // ── COLDWATER: PINK ON BLUE ────────────────────────────────────────────────────────────────
-  // The Reach's grade is a DUST grade — saturation out, ochre in, a dirty vignette — and pointing
-  // that shape at a city would produce a sepia photograph of one. Coldwater wants the reverse on
-  // every axis: colour pushed up rather than out, the shadows lifted toward blue rather than
-  // toward brown, and the magenta arriving as a highlight rather than as a wash.
-  //
-  // ⚠ IT LEANS ON THE DARK (`nightBias`) AND THAT IS WHAT KEEPS IT HONEST. A magenta cast at noon
-  // reads as a filter somebody left on; the same cast at 2am reads as the city's own light on the
-  // underside of the cloud. So it is nearly absent by day and full at night, and the daytime half
-  // of the cyberpunk read is carried by the buildings and the accents instead.
-  //
-  // ⚠ AND `strength` IS SMALL ON PURPOSE. A multiply is the one pass here that can only ever take
-  // light away, and this file has cut the same class of knob three times for being too dramatic —
-  // see the three retunes recorded on the wall wash. The colour comes from `vib` and `shadow`,
-  // which add; the multiply is only there to stop the highlights going white.
-  // ⚠ `lift: 0`, AND IT IS THE WHOLE DIFFERENCE BETWEEN A CITY AND A FILTER. A soft-light magenta
-  // is applied to every pixel, so at any strength above about 0.1 it paints the ROAD — and purple
-  // asphalt is the single thing that reads as somebody having left a grade switched on. Swept on a
-  // night street at 0.42 / 0.22 / 0.12 / 0: everything above zero tints the carriageway, and zero
-  // loses nothing, because the colour is carried by `vib`, `shadow` and `glow` — a saturation
-  // push, a shadow lift and a sky band, none of which touch a lit or mid-grey surface.
-  // ⚠ HALVED (2026-09-23): reported as a "psychedelic filter" — the saturation push, the blue shadow
-  // lift and the pink sky band together turned the whole city magenta and violet. The character is
-  // kept; the dose is not.
-  region_coldwater: {
-    tint: [236, 92, 176], sat: 0, vib: 0.18, lift: 0, strength: 0.05, dust: 0,
-    shadow: [24, 30, 70], shadowStr: 0.10, nightBias: 0.85, near: 26, far: 62,
-    glow: [255, 96, 168], glowStr: 0.09, glowUp: 0.22, glowNight: 1,
-  },
+  // COLDWATER HAS NO GRADE. It had one ("pink on blue") that leaned on the dark: a magenta saturation push,
+  // a magenta multiply, a blue shadow lift and a pink light-pollution band climbing from the horizon, nearly
+  // absent by day and full at night. Taken out on 2026-12-22: at night it read as a filter over the city and
+  // the band as red cloud. The night is dark, and the lamps and the neon are its only colour.
 };
 // Strongest applicable grade for this frame, or null. Weight is a smoothstep of the nearest
 // graded region's centroid distance across its near→far band.
@@ -57209,7 +57255,9 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // Arm the shared N64 fog for the building pass (same colour/band as the Mode-7 floor, so ground and
   // skyline dissolve into one wall). draw3DBoxAt reads FOG_STATE per face; cleared after the flush.
   const fogAmt = RENDER_TUNE.fog || 0, fnm = moonNightDim(night, sun);
-  const fogCol = [sky.hor[0] * fnm, sky.hor[1] * fnm, sky.hor[2] * fnm];
+  // At night the horizon the sky actually has along this heading (gl/night-sky.js horizonAt), so the far
+  // ground and the far towers dissolve into the sky above them rather than into a dimmed copy of it.
+  const fogCol = nightHorizon([sky.hor[0] * fnm, sky.hor[1] * fnm, sky.hor[2] * fnm], v && v.heading);
   FOG_STATE = fogAmt > 0.001 ? { amt: fogAmt, col: fogCol, css: `rgb(${fogCol[0] | 0},${fogCol[1] | 0},${fogCol[2] | 0})` } : null;
   // The same two colours `drawSky` paints its gradient between, for the wet road to reflect where
   // the city is not standing over it. ⚠ It carries the SAME `fnm` night dimming as the fog band a
@@ -57217,7 +57265,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // that darkens after dusk beside a zenith that does not is a seam across the middle of every
   // puddle. ⚠ And it is armed unconditionally, unlike FOG_STATE — the water reflects the sky
   // whether or not anybody wants distance fog, which is exactly the coupling ground.js refuses.
-  const SKY_BAND = { hor: fogCol, top: [sky.top[0] * fnm, sky.top[1] * fnm, sky.top[2] * fnm] };
+  const SKY_BAND = { hor: fogCol, top: nightZenith([sky.top[0] * fnm, sky.top[1] * fnm, sky.top[2] * fnm], sky.top) };
   AIRCRAFT_SKY = { hor: SKY_BAND.hor, top: SKY_BAND.top, night };   // what the aircraft's metals reflect (envAt)
   // ⚠ AND THE COLOUR SNOW COMES OUT, DERIVED HERE AND NOWHERE ELSE. floor.js already answers this
   // for the ground — snow is not white, it is the SKY, so it is a near-white tinted a fifth of the
@@ -58377,7 +58425,7 @@ function splitRedraw(ctx, cam, v, now, sun) {
 function glWorldOpts(cam, v, night, B, sun, now, split) {
   const { FAR, MASS_FAR, HAZE_BAND, SKY_BAND, SNOW_COL, LITE_ANY, LITE_R, LITE_CX, LITE_CY } = B;
   const WORLD_BLEND = v.worldBlend == null ? 1 : clamp(v.worldBlend, 0, 1);
-  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glSurfBevel: TUNE.glSurfBevel, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.

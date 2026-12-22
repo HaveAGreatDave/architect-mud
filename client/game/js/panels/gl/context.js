@@ -68,7 +68,7 @@ import { createEnvCube, ENV_MAX_LOD } from './envcube.js';
 import { createCarProbe, PROBE_NEAR } from './car-probe.js';
 import { DETAIL_GLSL } from './core/glsl/detail.js';
 import { grimeGlsl } from './core/glsl/grime.js';
-import { detailTextures } from './core/detail/detail.js';
+import { detailTextures, DETAIL_UNIT } from './core/detail/detail.js';
 import { DETAIL_FAMILIES, GLASS_DETAIL, detailRepeats } from './core/detail/families.js';
 import { TILE_M, STOREY_TILES } from '../../../../shared/world-scale.js';
 import { curtainGlsl } from './core/glsl/curtain.js';
@@ -79,8 +79,8 @@ import { watchLoss } from './core/lost.js';
 // The material detail's array (docs/proposals/material-detail.md, RENDER_TUNE.glDetail), on the one unit this program
 // had left (0 to 7, the light grid's 8 to 10, the prop map's 11, the night page's 12, the near shadow's 13, the cloud
 // shadow's 14). ⚠ IT'S ALSO THE SIXTEENTH SAMPLER, WHICH IS ALL WEBGL2 GUARANTEES A FRAGMENT SHADER: a new one here
-// doesn't link until one of the others is folded into another.
-const DETAIL_UNIT = 15;
+// doesn't link until one of the others is folded into another. DETAIL_UNIT (15) is gl/core/detail/detail.js's, which
+// the rooms walked in GLASS (gl/interiors.js) bind the same array on.
 
 // Floats per vertex: position 3, normal 3, colour 3, atlas uv 2, wall ramp 1, alpha 1, flat 1,
 // haze jitter 1, baked occlusion 1, material family 1, edge distances 4, night colour and blend 4.
@@ -458,6 +458,7 @@ ${LIN_IN_GLSL}
 uniform highp sampler2D uSurfPage;
 uniform float uSurfPageOn;
 uniform float uHeightGain;
+uniform float uSurfBevel;
 uniform samplerCube uEnvCube;
 uniform float uEnvCubeOn;
 uniform float uEnvMaxLod;
@@ -790,6 +791,7 @@ void main() {
   }
   // The surface page, read once for the relief and the roughness. 0 where it says nothing.
   vec4 spg = vec4(0.0);
+  vec2 rlfW = fwidth(vUV);
   if (uSurfPageOn > 0.5) spg = textureLod(uSurfPage, vUV, 0.0);
   float surfK = step(0.5, spg.b) * step(0.5, texW);
   if (uMatStr > 0.0 && uBumpStr > 0.0) {
@@ -817,6 +819,24 @@ void main() {
     if (uSurfPageOn > 0.5) {
       float hu = textureLod(uSurfPage, vUV + vec2(uAtlasTexel.x, 0.0), 0.0).r;
       float hv = textureLod(uSurfPage, vUV + vec2(0.0, uAtlasTexel.y), 0.0).r;
+      // ⚠ THE JOINT'S EDGE, NOT A RAMP A TEXEL WIDE (RENDER_TUNE.glSurfBevel). The albedo is read at texel centres, so a
+      // joint is a hard band, but the page magnifies bilinearly and every step in height became a slope across a whole
+      // texel: a soft groove beside a sharp one. Here each texel's own height and its four neighbours' are read at their
+      // centres, and the step to a neighbour is a bevel uSurfBevel of a texel wide either side of their shared edge,
+      // steepest at the edge, so the groove lies exactly where the albedo draws it. Never narrower than a pixel and a
+      // half, so far off it widens back to the ramp instead of shimmering. In the same per-texel units as hu and hv.
+      if (uSurfBevel > 0.0) {
+        vec2 sf = vUV / uAtlasTexel, se = fract(sf) - 0.5, sc = (floor(sf) + 0.5) * uAtlasTexel;
+        vec2 sw = clamp(max(vec2(uSurfBevel), 1.5 * rlfW / uAtlasTexel), vec2(0.01), vec2(0.5));
+        float h0 = textureLod(uSurfPage, sc, 0.0).r;
+        float hR = textureLod(uSurfPage, sc + vec2(uAtlasTexel.x, 0.0), 0.0).r;
+        float hL = textureLod(uSurfPage, sc - vec2(uAtlasTexel.x, 0.0), 0.0).r;
+        float hD = textureLod(uSurfPage, sc + vec2(0.0, uAtlasTexel.y), 0.0).r;
+        float hU = textureLod(uSurfPage, sc - vec2(0.0, uAtlasTexel.y), 0.0).r;
+        vec2 sa = max(vec2(0.0), 1.0 - (0.5 - se) / sw), sb = max(vec2(0.0), 1.0 - (0.5 + se) / sw);
+        hu = spg.r + ((hR - h0) * sa.x + (h0 - hL) * sb.x) / sw.x;
+        hv = spg.r + ((hD - h0) * sa.y + (h0 - hU) * sb.y) / sw.y;
+      }
       l0 = mix(l0, spg.r * uHeightGain, surfK);
       lu = mix(lu, hu * uHeightGain, surfK);
       lv = mix(lv, hv * uHeightGain, surfK);
@@ -1690,6 +1710,7 @@ export function createGLView(canvas, opts = {}) {
     surfPage: gl.getUniformLocation(prog, 'uSurfPage'),
     surfPageOn: gl.getUniformLocation(prog, 'uSurfPageOn'),
     heightGain: gl.getUniformLocation(prog, 'uHeightGain'),
+    surfBevel: gl.getUniformLocation(prog, 'uSurfBevel'),
   };
   // The light grid for the wall (RENDER_TUNE.glCluster; gl/lightgrid.js in mass mode).
   for (const n of LIGHTGRID_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
@@ -2792,6 +2813,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     const surfOn = textured && hasSurfPage && opts.surfPage > 0;
     gl.uniform1f(loc.surfPageOn, surfOn ? 1 : 0);
     gl.uniform1f(loc.heightGain, opts.heightGain > 0 ? opts.heightGain : 0.33);
+    gl.uniform1f(loc.surfBevel, surfOn && opts.surfBevel > 0 ? opts.surfBevel : 0);
     bindPage(6, surfOn, surfPageTex, 'surf'); gl.uniform1i(loc.surfPage, 6);
     // Unit 15: the material detail, bound every draw (to nothing until it's painted) and its sampler always set, or it
     // sits on unit 0 with the atlas and the draw fails on two sampler types sharing a unit.
@@ -3168,7 +3190,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     const day = 1 - Math.max(0, Math.min(1, light.night || 0)), sd = light.sun && light.sun.dir;
     const el = (light.sun && light.sun.elev) || 0.5, sun = sd ? [sd[0] * day, sd[1] * day, Math.max(0, el) * day] : [0, 0, day];   // dir is flat [x, y]; elev lifts it
     // `target`: the frame's framebuffer and size, so the portals ask the GL for none of it (interiors.js drawPortals)
-    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, figures: roomFigures, ao: roomAo }, list && list.portals));
+    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, figures: roomFigures, ao: roomAo, detail: light.detail || 0 }, list && list.portals));
   }
   // The city past the glass from the worker's six faces (gl/pano.js), lazy. 'room' the room you're in ({ M, front,
   // right }), 'ground' metres down to the street, 'over' true to draw it over whatever the frame drew, its depth

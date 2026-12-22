@@ -13,6 +13,7 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [GLASS 2 as the default renderer (`RENDER_TUNE.gl`)](#glass-2-as-the-default-renderer-render_tunegl)
 - [See-through fixes: putting 2-D surfaces on the depth buffer](#see-through-fixes-putting-2-d-surfaces-on-the-depth-buffer)
 - [The far dissolve, over the ground (`RENDER_TUNE.glHazeSplit`)](#the-far-dissolve-over-the-ground-render_tuneglhazesplit)
+- [The night sky](#the-night-sky)
 - [Projection matrix units](#projection-matrix-units)
 - [Which tiles belong to which renderer](#which-tiles-belong-to-which-renderer)
 - [The skyline past the window (`noteSkyline`)](#the-skyline-past-the-window-noteskyline)
@@ -330,6 +331,27 @@ Buildings fade out over the last `HAZE_BAND` tiles of the draw distance. The mas
 - The mirror doesn't split (nothing is drawn after it), and nor does a frame with no haze band.
 - `glHazeSplit: 0` is the old single pass. `glLastFrame().hazeFade` is 0 when the second pass didn't run.
 - The fade pass draws only the tiles whose box can reach the band (`fadeRuns` in gl/context.js, 2026-10-17). `clip.w` is linear in position, so its range over a tile's box is exact from the corners, and a tile outside the band drew nothing but discarded fragments. It had been the most expensive GPU pass: 1.3–2.8 ms on an aircraft over Marrow at 640×360 (`__glPassMs`), about 0 after, with the picture unchanged inside run-to-run noise.
+
+## The night sky
+
+`RENDER_TUNE.nightSky` (gl/night-sky.js, 2026-12-22). After dark the sky, the cloud deck, the fog, the far ground and the far sea all take their colour from one model of the night over a lit city. Sources are in the [bibliography](bibliography.md#the-night-sky).
+
+- **What it models.** The overcast is lit from below by the city under it. Over the middle of town it's a warm grey, brightest overhead (about 45 of 255). Over dark country or open sea it's near black (about 5). Clear air glows a little over the city and shows the natural sky above that. The far horizon is the air along the line of sight, so looking out to sea it's dark, and looking across town it's brighter.
+- **Where the light comes from.** The lit tiles `cityGlowPts` already gathers are clumped into at most 24 sources (`glowSources`). A clump past the cap is folded into its nearest kept one, never dropped: dropping them lost two thirds of the light. How much light reaches a point on the deck is how much of the ground under it is lit, spread over the deck's own height (`litFrac`). `F0` sets how lit a town has to be to light the deck fully; it's fitted to Coldwater at 01:00.
+- **One function in two languages.** `NIGHT_SKY_GLSL` is drawn by the GPU sky, the cloud volume's base and the reflection cube. `skyAtLin`/`horizonAt` is the same sum in JS, and it gives the fog, `SKY_BAND`, the floor's haze and the far sea their colour. So the ground meets the sky at the sky's own value, and that's what removed the grey-over-black line at the horizon. Change one and change the other: `scripts/gl/night-sky-smoke.mjs` fails if the sky just above the horizon is more than a couple of codes off `horizonAt`.
+- **The sky pass reads a table.** Summed per pixel, the night took the sky pass from 0.07 ms to about 1 ms at 1280×720 (`__glPassMs`, cab seat on Marrow, overcast, 01:00). gl/sky.js now fills a 96×48 table each frame (`NIGHT_LUT_FRAG`: azimuth round, the root of the sine of elevation up) and the pass reads it (`nsSkyLut`), for 0.09–0.16 ms. The cloud base reads the sum once per ray at its own quarter resolution, and the reflection cube reads it per texel only when it redraws.
+- **Fades in.** It comes in between `sky.night` 0.55 and 0.9, after the lamps. Above the cloud base the deck is the volume's alone (`ovc` 0). `nightSky: 0` is the night as it was before.
+- **The far sea.** The floor's sheen takes the full Fresnel term at night (`uSheenK`). Water reflects 0.58 of the sky at 85° from straight down and 0.80 at 88°, so the far sea goes to the horizon's value and doesn't stop dark under it.
+- **`__nightSky()`** in the console gives this frame's numbers: the fade, the overcast, the deck's height in tiles, the haze, the sources and the light they carry, the zenith, and the horizon at four headings.
+- **Measured** on the Modelshop street at 917,909, eye 3 tiles up, heading 200, 01:00. Each pair is the sky just above the horizon over the far sea just below it.
+
+  | Weather | Before | After |
+  |---|---|---|
+  | Overcast | 29 over 8 | 17 over 14 to 19 |
+  | Clear | 33 over 5 | blue 12,14,25 over 10 to 21 |
+  | Fog | | 18 over 18 |
+
+  The thin bright line left above the waterfront is the promenade's own neon glow. It's there with `nightSky: 0` too.
 
 ## Projection matrix units
 

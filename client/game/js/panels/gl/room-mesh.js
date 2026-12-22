@@ -34,6 +34,7 @@ import { paintDesktop, paintOvenClock } from './room-screens.js';
 import { paintBoothTexture } from './booth-mesh.js';
 import { drawEnvPanel } from './room-envctl.js';
 import { CAT_GRAIN, paintCatGrain } from './cat-statue.js';
+import { DETAIL_FAMILIES, DETAIL_METRES } from './core/detail/families.js';
 import { drawModelPiece } from './room-furniture.js';
 export { FITTED_FORMS };
 
@@ -43,6 +44,31 @@ export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2
   roomWood: 1.1, roomConcrete: 1.6, roomTile: 0.9, roomCanvas: 0.8, roomTicking: 0.6, roomOak: 1.15, roomPlasterFine: 3.0, roomStone: 2.0, roomMarble: 2.4, roomTerrazzo: 1.4, roomWool: 0.7, roomFacade: 3.4, roomBrick: 1.3,
   roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6, roomDecoCarpet: CARPET_M });
 export const ROOM_RUG = 'roomRug';
+// Each painted material's detail family (gl/core/detail/families.js DETAIL_FAMILIES), the grain gl/interiors.js lays
+// over its picture up close (docs/proposals/material-detail.md phase 4), or null for none. Every ROOM_TEXTURES key needs
+// an entry, null on purpose where it has none; scripts/gl/detail-smoke.mjs fails a key that's missing.
+//   cloth (weave, canvas, ticking, wool, tufted, carpet, a rug): there's no fabric family yet
+//   marble, black terrazzo, epoxy, laminate: polished or plastic, so their look is the picture
+//   the facade: mostly glass; the coffer: lacquer
+export const ROOM_DETAIL = Object.freeze({
+  roomPlant: 'concrete', roomPlantCeiling: 'concrete', roomConcrete: 'concrete',
+  roomPlaster: 'render', roomPlasterFine: 'render', roomCeiling: 'render',
+  roomBoards: 'timber', roomWood: 'timber', roomOak: 'timber', roomTeak: 'timber', roomButcher: 'timber',
+  roomSteel: 'metal', roomBrushed: 'metal', roomPowder: 'metal', roomPanel: 'plate', roomCorrugate: 'plate',
+  roomTile: 'tile', roomSubway: 'tile', roomTerrazzo: 'tile', roomStone: 'stone', roomBrick: 'brick',
+  roomWeave: null, roomCanvas: null, roomTicking: null, roomWool: null, roomTufted: null, roomDecoCarpet: null,
+  roomMarble: null, roomNoir: null, roomEpoxy: null, roomLaminate: null, roomFacade: null, roomCoffer: null,
+});
+// The pictures whose grain runs along u, across the canvas (roomWood); every other board picture runs it down v, as the
+// timber layer does, so these take the layer turned a quarter.
+const DETAIL_TURNED = new Set(['roomWood']);
+// A material's detail as gl/interiors.js takes it, laid in the picture's own UVs so its grain follows the picture's:
+// the layer, the layer's repeats over one of the picture's, and 1 if it's turned. Null for none.
+export function roomDetailOf(key) {
+  const fam = ROOM_DETAIL[key], layer = fam ? DETAIL_FAMILIES.indexOf(fam) : -1;
+  if (layer < 0 || !(ROOM_TEXTURES[key] > 0)) return null;
+  return { layer, rep: ROOM_TEXTURES[key] / (DETAIL_METRES[fam] || 1.5), turn: DETAIL_TURNED.has(key) ? 1 : 0 };
+}
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
 // carbon fibre: gl/room-renderer.js weaves it in the shader off the face's own metres

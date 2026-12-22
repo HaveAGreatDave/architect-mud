@@ -1,6 +1,6 @@
 # Material detail
 
-**Status: phases 1 and 2 built (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades); the rest design.**
+**Status: phases 1, 2 and 4 built (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades; 2026-12-22: the detail in rooms walked in GLASS, `INTERIOR_LIGHT.detail`, all but its height channel); the rest design.**
 
 How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room-renderer.js`), since it's retired on a desktop.
 
@@ -84,7 +84,7 @@ The biggest single gain for the least work, and the one the conversion needs any
 - **The family's layer and repeats** ride in `uMatX` (sheen, spec, layer + 1, repeats), which replaced the `uSheen` and `uSpec` float arrays: a float array takes a vector slot an element, so the merge freed 24 of the 224 guaranteed, where two more arrays would have spent 48.
 - **On** at 1 by default, 0 on `PHONE_TIER`. It needs `glMat`, since it rides on the material table. GLASS Lite draws through the same pass, so it reaches players.
 - **Tuned** on foot at 1600 px: at the first amplitudes the grain only showed under a 3× crop, so the painters' colour and lean are pushed by `AMP` 1.8. The frame's mean brightness moves by 0.05 of 255 with it on, so no palette changes tone.
-- **Not done:** a route bench with it on (it's one tap a fragment inside the fade, none past it), and phase 0's texel-density readout. The brick tile's own joints are still the 16×32 bake's; that's phase 3.
+- **Not done:** a route bench with it on (it's one tap a fragment inside the fade, none past it), and phase 0's texel-density readout. The brick tile's own joints are still the 16×32 bake's (phase 3), though since 2026-12-22 the relief bevels them on the albedo's texel edges instead of ramping across a texel (`glSurfBevel`, [glass-materials.md](glass-materials.md) stage 4).
 - `scripts/gl/detail-smoke.mjs` (in the gates) paints every family at 64² and fails a layer that doesn't wrap, a mean more than 1% off, a normal that leans against its height, a `MAT_BRDF` row with no entry, or a chunk that reads with `texture(`.
 
 ### 3. Atlas mipmaps and a sharper base (gl-core phase 4 steps 1 and 2)
@@ -93,11 +93,15 @@ The biggest single gain for the least work, and the one the conversion needs any
 - Then a higher `texRes` on desktops, painted in a worker. With mips it no longer shimmers, and with arrays the 2048 page ceiling stops applying, since each size class is its own array.
 - Phase 0's density list says which palettes get a larger cell first. A default facade gains most, since its window grid is what eats its texels.
 
-### 4. Interiors take the detail (`glDetail` reaches gl/interiors.js)
+### 4. Interiors take the detail (`INTERIOR_LIGHT.detail`, built but for the height channel)
 
-- `paintRoomTexture` also paints a height channel for the materials with relief (boards, tile, brick, stone, concrete, plaster), from the geometry it already draws: the same rule the surface page follows on facades, that height comes from the painter's geometry and never from brightness.
-- `roomLight` takes the bent normal. It's shared with gl/figure-hd.js and gl/beast-light.js, so the normal is bent before the call, in gl/interiors.js, and `roomLight` itself doesn't change: the figure's shader is over a minute to compile through D3D already (gl-core phase 3 step 6).
-- The same detail families as the facades, from the `ROOM_TEXTURES` table.
+- **The families** are the facades' nine. `ROOM_DETAIL` in gl/room-mesh.js maps every `ROOM_TEXTURES` key to one, or to null (cloth, since there's no fabric family; marble, black terrazzo, epoxy and laminate, which are polished or plastic; the facade picture; the lacquered coffer). `detail-smoke` fails a key with no entry. `roomDetailOf(key)` hands each textured part `{ layer, rep, turn }` (room-interiors.js `parts`), and the worker that paints the street on foot builds its rooms through the same function.
+- **Laid in the picture's UVs**, not in world metres off a fixed axis. The first cut did that, and the timber grain ran across the oak boards. In the UVs the layer lies as the picture does: `rep` is the layer's repeats over one of the picture's (`ROOM_TEXTURES[key] / DETAIL_METRES[fam]`), and `turn` gives a quarter turn to a picture whose grain runs along u (`roomWood`; every other board picture runs it down v, as the timber layer does). The normal comes back along the layer's axes and is leaned onto the surface along the directions u and v grow, worked out from `dFdx`/`dFdy` of the room's metres and the UVs (as gl/ballpark.js leans its lettering).
+- **`roomLight` doesn't change.** It's shared with gl/figure-hd.js and gl/beast-light.js, so ROOM's normal (`rn`) is bent before the call, in gl/interiors.js. A room without ROOM's light (the all-round tint) takes the multiplier only.
+- **One tap.** The rooms read `DETAIL_GLSL_ONE_TAP`, the chunk with its hex tiling cut out (gl/core/glsl/detail.js), since a room's walls are a few repeats across and its shader is at its size budget. It still grew by 1,443 characters (`shader-size-baseline.json`).
+- **The array** is the facades' own on unit 15, bound with its sampler set at every pass (`begin`). Its strength is `RENDER_TUNE.glDetail` times `INTERIOR_LIGHT.detail` (0.45), so it's off on a phone as on the facades, and it fades out over `INTERIOR_LIGHT.detailFade` (6 to 14 m from the eye). At 1 the grain swamped a floor at arm's length: a room's picture is 512 px a repeat and already sharp there, unlike a facade's 16 by 32 texel tile.
+- **What it looks like.** Under the comic light (`uComic`, on whenever `worldLightOn()`) a surface lit by a lamp moves only 15% with its normal, so the relief shows most where the light falls away, and plaster and wood take no highlight. Checked in the Room Lab on Solenne Residence 24: the oak boards gain a figure along their length, the fine plaster a sponge-float finish; the floor's tone is unchanged.
+- **Not done:** `paintRoomTexture` painting a height channel for the materials with relief (boards, tile, brick, stone, concrete, plaster) from the geometry it already draws, so a board's joint or a tile's grout casts relief of its own; and a route bench with it on.
 
 ### 5. Grime in world space (`glGrime`, gl-core phase 4 step 4)
 

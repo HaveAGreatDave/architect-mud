@@ -31,6 +31,7 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 // DEFINITION FOR BOTH, so a tower never reflects a sky that disagrees with the one above it.
 // band comes back as the galaxy band's strength, which the sky pass's second star field reads.
 export const SKY_DIR_GLSL = `
+${NIGHT_SKY_GLSL}
 uniform vec3  uTop;       // 0-1
 uniform vec3  uHor;
 uniform vec3  uSunDir;    // world, unit; z up
@@ -81,6 +82,13 @@ vec3 skyDirColor(vec3 dir, vec2 sunLobe, out float band) {
     band = exp(-gd * gd / 0.018) * (0.45 + 0.55 * noise3(dir * 7.0)) * (0.6 + 0.4 * noise3(dir * 23.0));
     col += vec3(0.86, 0.88, 0.96) * 0.10 * band * uNightA * extinction(e);
   }
+  // The night over a lit city (gl/night-sky.js): the deck lit from below by what is under it, the
+  // air between, and the natural sky above through a clear one. Off at uNightK 0.
+#ifdef NS_LUT
+  if (uNightK > 0.0) col = mix(col, nsSkyLut(dir, col), uNightK);
+#else
+  if (uNightK > 0.0) col = mix(col, nsSky(dir, col), uNightK);
+#endif
   return col;
 }
 `;
@@ -114,6 +122,8 @@ uniform float uMoonTex;   // 0 = no sprite handed over, fall back to the noise f
 out vec4 outColor;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// The night from its table (gl/night-sky.js nsSkyLut), filled just before this pass.
+#define NS_LUT 1
 ${SKY_DIR_GLSL}
 vec3 starTint(float c) {
   vec3 blue = vec3(0.78, 0.86, 1.0), white = vec3(1.0, 0.98, 0.94), warm = vec3(1.0, 0.82, 0.62);
@@ -203,6 +213,8 @@ void main() {
 }`;
 
 import { declareProgram, takeWarm, compileShader } from './programs.js';
+import { texture2D } from './core/texture.js';
+import { NIGHT_SKY_GLSL, NIGHT_LUT_W, NIGHT_LUT_H, NIGHT_LUT_FRAG, nightLocs, setNightUniforms } from './night-sky.js';
 
 
 const layers = new WeakMap();
@@ -227,6 +239,7 @@ function layerFor(gl) {
     top: U('uTop'), hor: U('uHor'), sunDir: U('uSunDir'), sunCol: U('uSunCol'), sunOn: U('uSunOn'),
     nightA: U('uNightA'), airglow: U('uAirglow'), time: U('uTime'), pxAng: U('uPxAng'),
     moonDir: U('uMoonDir'), moonOn: U('uMoonOn'), moonPx: U('uMoonPx'), moonR: U('uMoonR'), moonFace: U('uMoonFace'), moonUV: U('uMoonUV'), moonTex: U('uMoonTex'), moonCosPh: U('uMoonCosPh'), moonSun: U('uMoonSun'),
+    night: nightLocs(gl, prog), nlut: U('uNLut'),
   };
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -237,7 +250,7 @@ function layerFor(gl) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
-  L = { prog, loc, vao, tex: gl.createTexture(), texSrc: null };
+  L = { prog, loc, vao, tex: gl.createTexture(), texSrc: null, lut: null };
   layers.set(gl, L);
   return L;
 }
@@ -258,9 +271,11 @@ export function drawSky(gl, canvas, s) {
   const caps = [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST];
   gl.activeTexture(gl.TEXTURE0);
   try {
+    for (const c of caps) gl.disable(c);
+    const nightOn = s.night && s.nightK > 0;
+    if (nightOn) fillNightLut(gl, L, s.night, s.nightK);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    for (const c of caps) gl.disable(c);
     gl.colorMask(true, true, true, true);
     gl.useProgram(L.prog);
     const lc = L.loc, u = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
@@ -280,6 +295,8 @@ export function drawSky(gl, canvas, s) {
     gl.uniform3fv(lc.moonDir, s.moonDir || [0, 0, 1]); gl.uniform1f(lc.moonOn, s.moonDir ? (s.moonA ?? 1) : 0);
     gl.uniform2f(lc.moonPx, s.moonPx ? s.moonPx[0] : -1e4, s.moonPx ? s.moonPx[1] : -1e4); gl.uniform1f(lc.moonR, s.moonR || 10); gl.uniform1f(lc.moonCosPh, s.moonCosPh ?? 1);
     gl.uniform3fv(lc.moonSun, s.moonSun || [0, 0, -1]);
+    // `night` is gl/night-sky.js nightParams, `nightK` how much of it: absent leaves the sky as it was.
+    setNightUniforms(gl, lc.night, s.night, s.nightK || 0);
     // The face sprite, uploaded only when a different one is handed over — it is cached per size
     // on the windshield side, so this is one upload whenever the moon's pixel radius changes.
     const face = s.moonFace;
@@ -297,6 +314,7 @@ export function drawSky(gl, canvas, s) {
     gl.uniform1i(lc.moonFace, 0);
     gl.uniform1f(lc.moonTex, face ? 1 : 0);
     gl.uniform1f(lc.moonUV, face ? s.moonFaceR / face.width : 0);
+    if (nightOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.lut.tex); gl.uniform1i(lc.nlut, 1); }
     gl.bindVertexArray(L.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } finally {
@@ -305,11 +323,47 @@ export function drawSky(gl, canvas, s) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.colorMask(true, true, true, true);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
   }
   return true;
 }
 
+// The night's table (gl/night-sky.js nsSkyLut): NIGHT_LUT_W by NIGHT_LUT_H texels, filled each frame
+// the night is on. About 4,600 texels through the full sum, against a million pixels through it.
+function fillNightLut(gl, L, P, k) {
+  let T = L.lut;
+  if (!T) {
+    // Prewarmed with the context when it can be, as the sky's own program is; built here otherwise.
+    let prog = takeWarm(gl, VERT_LUT, LUT_FRAG, SKY_BIND);
+    if (!prog) {
+      prog = gl.createProgram();
+      gl.attachShader(prog, compileShader(gl, gl.VERTEX_SHADER, VERT_LUT, 'night lut vertex'));
+      gl.attachShader(prog, compileShader(gl, gl.FRAGMENT_SHADER, LUT_FRAG, 'night lut fragment'));
+      gl.bindAttribLocation(prog, 0, 'aPos');
+      gl.linkProgram(prog);
+    }
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('night lut link: ' + gl.getProgramInfoLog(prog));
+    const tex = texture2D(gl, { w: NIGHT_LUT_W, h: NIGHT_LUT_H });
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);         // round the compass
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    T = L.lut = { prog, tex, fbo, night: nightLocs(gl, prog) };
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+  gl.viewport(0, 0, NIGHT_LUT_W, NIGHT_LUT_H);
+  gl.useProgram(T.prog);
+  setNightUniforms(gl, T.night, P, k);
+  gl.bindVertexArray(L.vao);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const VERT_LUT = `#version 300 es
+layout(location = 0) in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
 const SKY_BIND = [[0, 'aPos']];
 declareProgram(VERT, FRAG, SKY_BIND);
+const LUT_FRAG = NIGHT_LUT_FRAG();
+declareProgram(VERT_LUT, LUT_FRAG, SKY_BIND);

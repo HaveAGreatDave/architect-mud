@@ -88,6 +88,7 @@ uniform int   uMh;         // the LUT is uMh x uMh
 uniform float uR;          // the window's half-width in tiles
 
 uniform vec3  uHor;        // horizon colour the haze mixes toward, 0-1
+uniform float uSheenK;     // how much of Fresnel the sea's sky sheen takes past half: the night's share (gl/night-sky.js)
 uniform float uHz;         // the haze slider
 uniform float uHazeMax;
 uniform float uNm;         // night dim, 1 - night * 0.42
@@ -1255,7 +1256,10 @@ void main() {
   float spc = 0.0;
   if (waterW > 0.002) {
     // Sky sheen: a grazing sea mirrors the horizon, a steep one keeps its body colour.
-    float sheen = fres * 0.5 * waterW;
+    // ⚠ HALF OF FRESNEL BY DAY, ALL OF IT AT NIGHT (uSheenK, gl/night-sky.js). Water reflects 0.58 of the
+    // sky at 85° and 0.80 at 88°, so far out the sea and the sky meet at almost the same value; at half,
+    // the night sea sat as a black band under a lit sky. The day was tuned at half, and keeps it.
+    float sheen = fres * mix(0.5, 1.0, uSheenK) * waterW;
     base = base * (1.0 - sheen) + uHor * sheen;
     // A slow coherent swell — three crossing sine trains, phase-modulated by one shared
     // low-frequency sine so the crests wander instead of forming a corrugated diamond lattice. The
@@ -1837,7 +1841,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     LAT: U('uLAT'), sinh: U('uSinh'), cosh: U('uCosh'), A: U('uA'), dpr: U('uDpr'), viewH: U('uViewH'), jitPx: U('uJitPx'),
     lut0: U('uLut0'), lut1: U('uLut1'), lut3: U('uLut3'), mh: U('uMh'), R: U('uR'),
     wear: U('uWear'), grain: U('uGrain'), toon: U('uToon'), toonBands: U('uToonBands'), mud: U('uMud'),
-    hor: U('uHor'), hz: U('uHz'), hazeMax: U('uHazeMax'), nm: U('uNm'),
+    hor: U('uHor'), hz: U('uHz'), hazeMax: U('uHazeMax'), nm: U('uNm'), sheenK: U('uSheenK'),
     freq: U('uFreq'), cwarp: U('uCwarp'), wc: U('uWc'), seamEB: U('uSeamEB'),
     hole: U('uHole'), holeN: U('uHoleN'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
@@ -1924,6 +1928,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1i(loc.mh, s.n); gl.uniform1f(loc.R, s.R);
     gl.uniform3f(loc.hor, s.hor[0], s.hor[1], s.hor[2]);
     gl.uniform1f(loc.hz, s.hz); gl.uniform1f(loc.hazeMax, s.hazeMax); gl.uniform1f(loc.nm, s.nm);
+    gl.uniform1f(loc.sheenK, s.sheenK || 0);
     gl.uniform1f(loc.freq, s.freq); gl.uniform1f(loc.cwarp, s.cwarp);
     gl.uniform2f(loc.wc, s.wcx, s.wcy); gl.uniform1f(loc.seamEB, s.seamEB);
     // Written every frame, so a well that has closed isn't left cut out of the ground.

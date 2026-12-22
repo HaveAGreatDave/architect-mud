@@ -31,8 +31,9 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
   const matOf = (m) => (m && typeof m === 'object' ? [textures[m.t] ? m.t : null, m.c || '#ffffff'] : [textures[m] ? m : null, '#ffffff']);
   const nrmOf = (du, dy, dv) => { const x = L.r[0] * du - L.f[0] * dv, z = L.r[2] * du - L.f[2] * dv; return [x, dy, z]; };
   // a face, lit per vertex by bake unless it's a lamp (raw), cut into cells so the light has
-  // somewhere to fall off
-  const quad = (b, ps, n, col, mat = E, uvs = null, raw = false) => {
+  // somewhere to fall off. `whole` lights it at its corners but leaves it in one piece: for a thin glowing line, whose
+  // light comes from itself, cells add triangles and nothing you can see
+  const quad = (b, ps, n, col, mat = E, uvs = null, raw = false, whole = false) => {
     if (raw && mat === E) mat = glow;
     const U = uvs || [UV, UV, UV, UV];
     // `col` may be four colours and `n` four normals, one per corner, blended across the face, for a smooth
@@ -41,8 +42,8 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
     const toL = (m) => [m[0] * L.r[0] + m[2] * L.r[2], m[1], -(m[0] * L.f[0] + m[2] * L.f[2])];
     const nl = pn ? null : toL(n);
     const len = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
-    const nu = raw ? 1 : Math.max(1, Math.min(24, Math.ceil(Math.max(len(ps[0], ps[1]), len(ps[3], ps[2])) / cell)));
-    const nv = raw ? 1 : Math.max(1, Math.min(24, Math.ceil(Math.max(len(ps[0], ps[3]), len(ps[1], ps[2])) / cell)));
+    const nu = raw || whole ? 1 : Math.max(1, Math.min(24, Math.ceil(Math.max(len(ps[0], ps[1]), len(ps[3], ps[2])) / cell)));
+    const nv = raw || whole ? 1 : Math.max(1, Math.min(24, Math.ceil(Math.max(len(ps[0], ps[3]), len(ps[1], ps[2])) / cell)));
     const at = (i, j) => {
       const a = i / nu, c = j / nv, mix = (k) => (ps[0][k] * (1 - a) + ps[1][k] * a) * (1 - c) + (ps[3][k] * (1 - a) + ps[2][k] * a) * c;
       const mixU = (k) => (U[0][k] * (1 - a) + U[1][k] * a) * (1 - c) + (U[3][k] * (1 - a) + U[2][k] * a) * c;

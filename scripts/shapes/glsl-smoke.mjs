@@ -41,6 +41,31 @@ const RESERVED = new Set(['in', 'out', 'inout', 'uniform', 'const', 'layout', 'c
   'true', 'false', 'struct', 'void', 'common', 'partition', 'active', 'asm', 'class', 'union', 'enum', 'typedef', 'template', 'this', 'resource',
   'goto', 'inline', 'noinline', 'volatile', 'public', 'static', 'extern', 'external', 'interface', 'long', 'short', 'double', 'half', 'fixed',
   'unsigned', 'superp', 'input', 'output', 'filter', 'sizeof', 'cast', 'namespace', 'using', 'sample', 'patch', 'subroutine', 'buffer', 'shared']);
+// The plain template-literal consts a file can splice into a shader, its own and the ones it imports, each with its own
+// splices already expanded. ⚠ TO ANY DEPTH, EACH IN ITS OWN FILE'S SCOPE: gl/envcube.js splices sky.js's SKY_DIR_GLSL,
+// which splices night-sky.js's NIGHT_SKY_GLSL. One level deep, that reported uNightK as undeclared in a good shader.
+const SNIPPET = /\bconst\s+([A-Za-z_]\w*)\s*=\s*`([^`]*)`/g;
+const IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+const expandWith = (map, s) => s.replace(/\$\{\s*([A-Za-z_]\w*)\s*\}/g, (all, n) => (map.has(n) ? map.get(n) : all));
+const snippetCache = new Map();
+function snippetsOf(file) {
+  if (snippetCache.has(file)) return snippetCache.get(file);
+  const map = new Map();
+  snippetCache.set(file, map);   // set first, so an import cycle ends here
+  const src = fs.readFileSync(file, 'utf8');
+  for (const im of src.matchAll(IMPORT)) {
+    const p = path.join(path.dirname(file), im[2]);
+    if (!fs.existsSync(p)) continue;
+    const dep = snippetsOf(p);
+    for (const part of im[1].split(',')) {
+      const [from, to] = part.trim().split(/\s+as\s+/);
+      if (from && dep.has(from)) map.set(to || from, dep.get(from));
+    }
+  }
+  // In file order, so a snippet spliced into a later one is already whole.
+  for (const s of src.matchAll(SNIPPET)) if (!/^#version/.test(s[2])) map.set(s[1], expandWith(map, s[2]));
+  return map;
+}
 const problems = [];
 let shaders = 0, names = 0, asks = 0;
 
@@ -61,10 +86,7 @@ for (const f of files) {
   // interpolation (below) hid those declarations and reported every use of them. So a `${NAME}`
   // naming a plain template-literal const in this file is expanded first. Anything else (an
   // imported snippet, an expression) is still cut, as before.
-  const snippets = new Map();
-  for (const s of src.matchAll(/\bconst\s+([A-Za-z_]\w*)\s*=\s*`([^`]*)`/g)) {
-    if (!/^#version/.test(s[2])) snippets.set(s[1], s[2]);
-  }
+  const snippets = snippetsOf(path.join(ROOT, f));
   // ⚠ A DECLARATION THE JS WRITES BY MAPPING A TABLE IS STILL A DECLARATION. gl/crowd.js turns
   // FAN_CLIPS into `const vec4 C_${c.name.toUpperCase()} = ...;` lines, one per clip, so C_SIT is
   // a real GLSL const the compiler sees, but its name only exists after the map runs. Read the
@@ -74,19 +96,13 @@ for (const f of files) {
     for (const g of text.matchAll(/\bconst\s+(?:float|int|uint|bool|[iub]?vec[234]|mat[234])\s+([A-Z][A-Z0-9]*_)\$\{/g)) genPrefixes.add(g[1]);
   };
   readGen(src);
-  // A snippet imported from a sibling module (gl/sea-detail.js's SEA_DETAIL_GLSL) is spliced the
-  // same way, so read its const from that file too.
-  for (const im of src.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+  // A sibling module's generated consts count too (its snippets came with snippetsOf above).
+  for (const im of src.matchAll(IMPORT)) {
     const p = path.join(path.dirname(path.join(ROOT, f)), im[2]);
     if (!fs.existsSync(p)) continue;
-    const dep = fs.readFileSync(p, 'utf8');
-    readGen(dep);
-    for (const n of im[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean)) {
-      const s = dep.match(new RegExp(`\\bexport\\s+const\\s+${n}\\s*=\\s*\`([^\`]*)\``));
-      if (s && !/^#version/.test(s[1])) snippets.set(n, s[1]);
-    }
+    readGen(fs.readFileSync(p, 'utf8'));
   }
-  const expand = (s) => s.replace(/\$\{\s*([A-Za-z_]\w*)\s*\}/g, (all, n) => (snippets.has(n) ? snippets.get(n) : all));
+  const expand = (s) => expandWith(snippets, s);
   const re = /`#version 300 es([\s\S]*?)`/g;
   let m;
   while ((m = re.exec(src))) {

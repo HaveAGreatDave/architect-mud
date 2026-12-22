@@ -9,7 +9,8 @@
 // ink, depth and beast shaders take the skin through skinVariant(), which only renames their inputs and calls
 // catSkin() first, so a cat is lit and inked exactly as the beasts batch is.
 //
-// The body is indexed (about 30k vertices, 65k triangles). The fur is the same vertices drawn again, instanced, one
+// The body is indexed (a cat standing: 73k vertices and 146k triangles on the room's carve, 35k and 69k on the coarse
+// one, gl/room-beasts.js; measured 2026-12-22). The fur is the same vertices drawn again, instanced, one
 // instance a shell: the triangles with fur on them have their own index list, and each instance rides out along the
 // normal by its height times the fur's length there, as furShells (gl/beast-kit.js) lays shells, with the material
 // that tells the beast shader which layer it is. Only the beast shader draws shells; the ink and depth skip fur.
@@ -185,7 +186,8 @@ export function skinOnCpu(mesh, rows, breath = 0) {
  * each carve uploaded once, each part of the eyes once per value it's been at (a blink cycles through the same
  * dozen lids), and only the bones worked out per frame.
  *
- *   const D = catDrawer(R, { furBudget });
+ *   const D = catDrawer(R, { furBudget, liteFurBudget });   (liteFurBudget: the coat of a carve marked `lite`, the
+ *   coarse one gl/room-beasts.js draws on a phone and far off; furBudget when it's unset)
  *   R.setCats([D.frame(bake, pose, mo, { O, F })]);
  *   D.forget(bake) when a carve is let go; D.clear() on leaving.
  */
@@ -194,7 +196,7 @@ export function catDrawer(R, o = {}) {
   const q = (v, n) => Math.round(Math.max(0, Math.min(1, v || 0)) * n) / n;
   function body(bake) {
     let h = bodies.get(bake);
-    if (!h) { h = R.catMesh(catBodyMesh(bake, { furBudget: o.furBudget })); bodies.set(bake, h); }
+    if (!h) { h = R.catMesh(catBodyMesh(bake, { furBudget: bake.lite && o.liteFurBudget != null ? o.liteFurBudget : o.furBudget })); bodies.set(bake, h); }
     return h;
   }
   // each part kept per value it's been at, the most recently used last; the eyes go through many (their pupil and

@@ -47,9 +47,13 @@ import { INERTIA, Inertializer, flatNums, unflatNums } from '../../../../shared/
 // lands a jump. The rhythm under it (breath, gait, the look about) is the clips' harmonics. Its paws are put on the
 // ground under each one (a stair, the top it's on) by the legs' two-bone reach, and its tail is a spring chain with
 // its own weight (gl/cat-tail.js).
-// the room's carve, sculpt units: the body at CAT_H, the face twice as fine; a phone (`lite`) carves at the old, coarser
-// grid, which is about half the triangles
+// the room's carve, sculpt units: the body at CAT_H, the face twice as fine; a phone (`lite`), and any cat further off
+// than CAT_FAR_M, carves at the old, coarser grid, which is about half the triangles (146k against 69k for a cat
+// standing). The room carve's cells are 3.3 mm on a cat, and past about 2.5 m a pixel at 1080p is bigger than that, so
+// out there the fine carve is triangles nobody sees. It goes back to the fine one inside CAT_NEAR_M, so a cat by the
+// line doesn't swap every frame.
 const CAT_H = 0.0055, CAT_FACE_H = 0.0028, LITE_H = 0.008, LITE_FACE_H = 0.004;
+const CAT_FAR_M = 2.6, CAT_NEAR_M = 2.2;
 const BASES = ['stand', 'sit', 'loaf', 'curl'];
 const _bakes = new Map();                 // look key + pose → bake, or 'pending'
 let _catVer = 0;
@@ -59,15 +63,17 @@ export const catsVersion = () => _catVer;
 export const hasCats = (beasts) => !!beasts?.some((b) => b?.cat);
 /** Whether they're all cats (catsFrame draws them, not the beasts batch), so walking about needn't build it again. */
 export const onlyCats = (beasts) => !!beasts?.length && beasts.every((b) => b?.cat);
-function catBake(look, pose, lite = false) {
+// a carve, or null while it's being carved; `peek` only looks, and starts no carve. A lite carve is marked `lite`, so
+// the drawer can give its coat a smaller budget (gl/cat-gpu.js catDrawer liteFurBudget).
+function catBake(look, pose, lite = false, peek = false) {
   const h = lite ? LITE_H : CAT_H, faceH = lite ? LITE_FACE_H : CAT_FACE_H;
   const key = JSON.stringify(look) + '@' + pose + '@' + h;
   const b = _bakes.get(key);
   if (b && b !== 'pending') return b;
-  if (!b) {
+  if (!b && !peek) {
     _bakes.set(key, 'pending');
     bakeCatOff(catLook(JSON.parse(JSON.stringify(look))), pose, { h, faceH })
-      .then((nb) => { _bakes.set(key, nb); _catVer++; }, (e) => { _bakes.delete(key); console.error('[room-beasts] cat carve failed', e); });
+      .then((nb) => { nb.lite = lite; _bakes.set(key, nb); _catVer++; }, (e) => { _bakes.delete(key); console.error('[room-beasts] cat carve failed', e); });
   }
   return null;
 }
@@ -355,7 +361,8 @@ function groundAt(L, look, u, v, y = 9) {
 /**
  * The cats in the room this frame: { cats: [what R.setCats takes], voices: [what room-cat-sound.js hears] }.
  * `o`: { now (ms, the wall clock), hour (the game's), whereIs(id) → [u, v] of a person or null, folk() → [{ id, at }], lowOf(id) → head height as a share of standing
- * everybody in the room, drawer (catDrawer), lite (a phone: the coarser carve), light (0..1, how much light there is:
+ * everybody in the room, drawer (catDrawer), lite (a phone: the coarser carve), eye ([u, v] of the camera in the room, or
+ * null: a cat further off than CAT_FAR_M is drawn from the coarser carve), light (0..1, how much light there is:
  * the lamps and the day through the windows, for the pupils), mouth(id) → 0..1 how open a cat's mouth is for the
  * call it's making now (room-cat-sound.js) }.
  */
@@ -366,7 +373,17 @@ export function catsFrame(L, beasts, o) {
   const meets = meetsOf(L, beasts, now, o.hour ?? 13);
   for (const bt of beasts) {
     if (!bt?.cat) continue;
-    const bakes = Object.fromEntries(BASES.map((p) => [p, catBake(bt.cat, p, !!o.lite)]));
+    // which carve: the coarse one on a phone, or out past CAT_FAR_M from the camera (where he was last frame; a cat not
+    // placed yet starts on the coarse one, which is carved sooner). Till the carve it wants is ready, a pose draws from
+    // the other carve if that one's there, so a swap never leaves him unseen.
+    const A00 = _actors.get(bt.id);
+    let lite = !!o.lite;
+    if (!lite) {
+      const dM = o.eye && A00?.at ? dist(o.eye, A00.at) / unitsPerM(L) : Infinity;
+      lite = A00?.lite ? dM > CAT_NEAR_M : dM > CAT_FAR_M;
+      if (A00) A00.lite = lite;
+    }
+    const bakes = Object.fromEntries(BASES.map((p) => [p, catBake(bt.cat, p, lite) || (o.lite ? null : catBake(bt.cat, p, !lite, true))]));
     const life = catLife(bt.id, now, o.hour ?? 13, bt.nature || {});
     const look = bt.cat;
 

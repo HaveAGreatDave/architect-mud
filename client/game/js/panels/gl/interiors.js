@@ -28,6 +28,9 @@ import { liveScreen } from './room-screens.js';
 import { STRIDE, createBatch } from './ballpark-mesh.js';
 import { HALO_VS, HALO_FS } from './beast-light.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
+// the material detail (docs/proposals/material-detail.md phase 4): the facades' own array and chunk, laid in the room's metres
+import { DETAIL_GLSL_ONE_TAP } from './core/glsl/detail.js';
+import { detailTextures, DETAIL_UNIT } from './core/detail/detail.js';
 import { ROOM_SKY_GLSL } from './room-sky.js';
 import { SHUTTER_GLSL, setShutterUniforms, shutterWinC } from './room-shutters.js';
 // ROOM's fire (gl/room-sky.js fireAt: a fireplace's flame sheets, coals, glass and dial, material 43), cut out of the sky's
@@ -181,6 +184,13 @@ uniform vec4 uVatC[6];   // and each one's colour, its height in w
 uniform float uVatT;     // seconds, for the caustics moving through their light
 uniform float uGlassOn;  // a vat hall's glass, drawn after the fluid: see-through, more so face on, premultiplied
 uniform vec3 uEyeW;      // the eye in the frame's tiles, for the glass
+// THE GRAIN UP CLOSE (docs/proposals/material-detail.md phase 4): the facades' detail families over a part's painted
+// picture, laid in the picture's own UVs so a board's grain runs along the board. uDetOn the frame's switch
+// (RENDER_TUNE.glDetail and INTERIOR_LIGHT.detail), uDetStr its strength, uDetFade where it fades (metres from the eye,
+// x to y); uDetP the part's, set by usePart (gl/room-mesh.js roomDetailOf): its layer (below 0 none), the layer's repeats
+// over one of the picture's, and 1 where the picture's grain runs along u. One tap, without the facades' hex tiling.
+uniform float uDetOn; uniform float uDetStr; uniform vec2 uDetFade; uniform vec3 uDetP;
+${DETAIL_GLSL_ONE_TAP}
 out vec4 outColor;
 // a vat's caustics where a point is (gl/room-renderer.js vatCaustic, z up here and 'p' in metres): two layers of bent light, sharp
 // where they cross. ONE CALL SITE, in the vats' loop.
@@ -228,6 +238,8 @@ void main() {
   // ⚠ THE PICTURE'S DERIVATIVES ARE TAKEN HERE, before any discard or return, and the picture is read with textureGrad
   // further down: a plain texture() after a fragment of the quad has left picks its mip from undefined derivatives.
   vec2 uvDx = dFdx(vUv), uvDy = dFdy(vUv);
+  // (and the room's metres', for the detail's frame on the surface: gl/core/glsl/detail.js detailAt)
+  vec3 rpDx = dFdx(vRP), rpDy = dFdy(vRP);
   if (uTopOn > 0.5 && vLy > uTop) discard;
   if (uMirClipOn > 0.5 && dot(uMirClip.xyz, vRP) < uMirClip.w - 0.003) discard;
   if (uProbeBake > 0.5 && vMat == 49.0) discard;
@@ -286,6 +298,27 @@ void main() {
   // frosted glass: the day through it and nothing else (gl/room-renderer.js material 41)
   if (uRoomLit > 0.5 && vMat == 41.0) { outColor = vec4(finish(base * (uDayAmb * uDayK * 0.3 + vec3(0.03))), 1.0); return; }
   if (vMat == 40.0 || vMat == 42.0 || vMat == 43.0) { outColor = vec4(uRoomLit > 0.5 ? lifted(finish(base)) : pow(base, vec3(1.0 / 2.2)), 1.0); return; }
+  // ── THE GRAIN UP CLOSE (one call site) ──────────────────────────────────────────────────────
+  // Read in the picture's UVs (turned a quarter where its grain runs along u), so the layer lies as the picture does.
+  // Its normal comes back along the layer's u and against its v, and is leaned onto ROOM's own (rn, below) along the
+  // directions those run across the surface, worked out from the derivatives (as gl/ballpark.js leans its lettering).
+  // The multiplier goes on the picture here; roomLight doesn't change (it's shared with the figures). The all-round
+  // light of a room without ROOM's takes the colour only.
+  vec3 det = vec3(1.0, 0.0, 0.0), dT = vec3(0.0), dB = vec3(0.0);
+  if (uDetOn > 0.5 && uDetP.x >= 0.0 && uGlassOn < 0.5) {
+    vec3 fn = normalize(vRN), q1 = cross(fn, rpDx), q2 = cross(rpDy, fn);
+    vec3 gu = q2 * uvDx.x + q1 * uvDy.x, gv = q2 * uvDx.y + q1 * uvDy.y;   // which way u and v grow along the surface
+    bool turn = uDetP.z > 0.5;
+    vec2 t = turn ? vUv.yx : vUv, tx = turn ? uvDx.yx : uvDx, ty = turn ? uvDy.yx : uvDy;
+    vec3 a = turn ? gv : gu, b = turn ? gu : gv;
+    if (dot(a, a) > 1e-12 && dot(b, b) > 1e-12) {
+      dT = normalize(a); dB = -normalize(b);
+      float dm = length(uEyeW - vW) / max(uLampM, 1e-5);
+      det = detailAt(vec3(t, 0.0), vec3(1.0, 0.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(tx, 0.0), vec3(ty, 0.0), uDetP.x, uDetP.y,
+        uDetStr * (1.0 - smoothstep(uDetFade.x, uDetFade.y, dm)));
+      base *= det.x;
+    }
+  }
   vec3 n = normalize(vNor);
   float sun = max(dot(n, normalize(uSun + vec3(0.0, 0.0, 1e-4))), 0.0) * length(uSun) * 0.35 * uDayK;
   float up = 0.65 + 0.35 * n.z;
@@ -321,6 +354,7 @@ void main() {
   vec3 shDiff = vec3(0.0), shSpec = vec3(0.0); float shFres = 0.0;   // the light on a pane's shutters, for the one shutterAt below
   if (uRoomLit > 0.5) {
     vec3 rn = normalize(vRN), rv = normalize(uEye - vRP), diff, spec;
+    if (det.y != 0.0 || det.z != 0.0) rn = normalize(rn + dT * det.y + dB * det.z);
     { float cn = length(fwidth(rn)), k = cn / max(length(fwidth(vRP)), 1e-5);  // a seam is no curve (room-renderer.js)
       gCurve = smoothstep(0.004, 0.03, cn) * (1.0 - smoothstep(0.12, 0.25, cn)) * (1.0 - smoothstep(60.0, 120.0, k)); }
     float mL = vMat;
@@ -544,7 +578,11 @@ declareProgram(VS, FS_PLAIN);
 // 'probe' bakes a lit room's chrome a cube of it (at 'probeSize'); 'mirror' draws the mirror most in view in a room you're inside.
 // 'tex' draws a textured material with its painted picture rather than its mean colour (docs/proposals/material-detail.md
 // phase 1); 'texUp' is how many new pictures go up to the GPU a frame, about a millisecond each with their mips.
-export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 1, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5 };
+export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 1, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5, detail: 0.45, detailFade: [6, 14] };
+// 'detail' the strength of the facades' grain over a room's painted materials up close, times RENDER_TUNE.glDetail (so off
+// on a phone as it is there), 0 the picture before it. Under the facades' 1: a room's picture is already sharp at arm's
+// length, and at 1 the grain swamped it; 'detailFade' the metres from the eye over which it fades out
+// (docs/proposals/material-detail.md phase 4, gl/room-mesh.js ROOM_DETAIL)
 // 'measureKeep' a room's probe and mirror measures kept on its batches (measuresOf); 0 measures every upload
 // 'staticUp' a room's part sent in one bufferData with its data (part); 0 sizes the buffer and then fills it
 // 'keepMB' the GPU memory the rooms held may take before the longest unseen go (keepWithin); 0 drops after KEEP_FRAMES
@@ -669,7 +707,8 @@ export function createInteriorLayer(gl, prebuilt = null) {
   const stills = new Map();
   let tgt = null, pprog = null, pinfo = null, pbuf = null;
 
-  const part = (batch, tint, screenPart = false, glass = false, cut = null, pic = null) => {
+  // `det` is the part's detail (gl/room-mesh.js roomDetailOf: { layer, rep, turn }), or null
+  const part = (batch, tint, screenPart = false, glass = false, cut = null, pic = null, det = null) => {
     const vao = gl.createVertexArray(), st = makeVertexStream(gl, vao, STRIDE, ATTRS);
     const IB = globalThis.__intBuild, tc = IB ? performance.now() : 0;
     // sorted in the worker already if it has its `runs` (gl/room-chunk.js), else sorted here; they stay on the batch, so a
@@ -693,7 +732,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW, 0, floats);
     } else st.write(data, floats);
     if (IB) { IB.chunk = (IB.chunk || 0) + tw - tc; IB.write = (IB.write || 0) + performance.now() - tw; if (C) { IB.cut = (IB.cut || 0) + 1; if (pre) IB.pre = (IB.pre || 0) + 1; } }
-    return { vao, st, n: batch.n, pend, ranges: C ? C.ranges : null, tint: tint || [1, 1, 1], screen: !!screenPart, glass: !!glass, cut: cut && cut.length ? cut : null, pic: pic && pic.key ? pic : null };
+    return { vao, st, n: batch.n, pend, ranges: C ? C.ranges : null, tint: tint || [1, 1, 1], screen: !!screenPart, glass: !!glass, cut: cut && cut.length ? cut : null, pic: pic && pic.key ? pic : null, det: det && det.layer >= 0 ? det : null };
   };
   // Sends up to INTERIOR_LIGHT.upMB of the parts still going up, the rooms in `hs` in order; a room whose last slice
   // is in loses its `pend` and is drawn from the next sync. Returns the floats sent.
@@ -743,6 +782,9 @@ export function createInteriorLayer(gl, prebuilt = null) {
   // INTERIOR_LIGHT.texUp a frame, and dropped once nothing's drawn with it for KEEP_FRAMES. Until then the part takes
   // its mean colour, as before.
   const matTex = new Map();   // picture key -> { tex, seen }
+  // the material detail's array (shared with the facades) and whether this pass draws it (begin)
+  const detail = detailTextures(gl);
+  let detOn = false;
   let texUpNow = 0;
   const liveTex = new Map();   // picture key -> { tex, ver }: a monitor somebody's using (room-screens.js setLiveScreen)
   function matTexture(pic) {
@@ -782,6 +824,8 @@ export function createInteriorLayer(gl, prebuilt = null) {
     const t = INTERIOR_LIGHT.tex && p.pic && !p.screen ? matTexture(p.pic) : null;
     if (t) { gl.activeTexture(gl.TEXTURE0 + SCREEN_UNIT); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.activeTexture(gl.TEXTURE0); }
     gl.uniform1f(u('uMatTexOn'), t ? 1 : 0);
+    const d = detOn && !p.screen && !p.glass ? p.det : null;
+    if (d) gl.uniform3f(u('uDetP'), d.layer, d.rep, d.turn); else gl.uniform3f(u('uDetP'), -1, 0, 0);
   }
   // PAINT ON THE WALLS (one-world phase B): a room's decals as gl/room-renderer.js setDecals takes them ({ key, src, quad, n,
   // fresh?, glow?, foil? }, the quad's corners in the room's frame), a texture each, kept by key and uploaded again when
@@ -1057,7 +1101,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
           const IB = globalThis.__intBuild, tb = IB ? performance.now() : 0;
           const bs = r.parts().filter((p) => p.batch && p.batch.n > 0), solid = bs.filter((p) => !p.screen && !p.glass).map((p) => p.batch);
           const t0 = IB ? performance.now() : 0;
-          h = { parts: bs.map((p) => part(p.batch, p.tint, p.screen, p.glass, p.cut, p.pic)), seen: frame };
+          h = { parts: bs.map((p) => part(p.batch, p.tint, p.screen, p.glass, p.cut, p.pic, p.det)), seen: frame };
           const t1 = IB ? performance.now() : 0;
           const mm = measuresOf(solid);
           h.probeAt = mm.probeAt; h.mirrors = mm.mirrors;
@@ -1241,6 +1285,13 @@ export function createInteriorLayer(gl, prebuilt = null) {
     gl.uniform3fv(u('uSun'), light.sun || [0, 0, 0]); gl.uniform1f(u('uDayK'), 1);
     gl.uniform1i(u('uStill'), STILL_UNIT); gl.uniform1i(u('uScreen'), SCREEN_UNIT); gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uDecalOn'), 0);
     gl.uniform1i(u('uMatTex'), SCREEN_UNIT); gl.uniform1f(u('uMatTexOn'), 0);
+    // the detail's array on its own unit, bound every pass (to nothing until it's painted) and its sampler always set:
+    // left on unit 0 it would share it with a 2-D sampler and fail the draw (gl/core/detail/detail.js)
+    const ds = (light.detail > 0 ? light.detail : 0) * (INTERIOR_LIGHT.detail > 0 ? INTERIOR_LIGHT.detail : 0);
+    detOn = ds > 0 && detail.ready();
+    detail.bind(DETAIL_UNIT); gl.uniform1i(u('uDet'), DETAIL_UNIT);
+    gl.uniform1f(u('uDetOn'), detOn ? 1 : 0); gl.uniform3f(u('uDetP'), -1, 0, 0);
+    if (detOn) { const f = INTERIOR_LIGHT.detailFade || [6, 14]; gl.uniform1f(u('uDetStr'), ds); gl.uniform2f(u('uDetFade'), f[0], f[1]); }
     gl.uniform1f(u('uClipOn'), 0); gl.uniform1f(u('uStillOn'), 0); gl.uniform1f(u('uGlassOn'), 0); gl.uniform1i(u('uVatN'), 0); gl.uniform1f(u('uShutOn'), 0); gl.uniform1f(u('uProbeOn'), 0); gl.uniform1f(u('uProbeBake'), 0); gl.uniform1f(u('uMirrorOn'), 0); gl.uniform1f(u('uMirClipOn'), 0);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
     gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
@@ -1595,7 +1646,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(u('uVP'), false, faceVP(at.p, i, faceM));
       for (const p of h.parts) { if (p.glass || p.screen) continue; usePart(p); gl.bindVertexArray(p.vao); gl.drawArrays(gl.TRIANGLES, 0, p.n); }
-      gl.uniform1f(u('uMatTexOn'), 0);
+      gl.uniform1f(u('uMatTexOn'), 0); gl.uniform3f(u('uDetP'), -1, 0, 0);
       // whoever's in the room, as the Stage's probe has them, from where the chrome is
       { figsInto({ r, h }, faceM, at.p, light); gl.uniformMatrix4fv(u('uModel'), false, IDENT); gl.uniform1f(u('uProbeBake'), 1); }
     }
@@ -1812,7 +1863,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
       if (mvp && p.ranges) tris += drawRuns(p, mvp);
       else { gl.drawArrays(gl.TRIANGLES, 0, p.n); tris += p.n / 3; }
     }
-    gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uMatTexOn'), 0);
+    gl.uniform1f(u('uScreenOn'), 0); gl.uniform1f(u('uMatTexOn'), 0); gl.uniform3f(u('uDetP'), -1, 0, 0);
     // (the outline on what's hung on it goes on in an unlit room too: the In Between has no lamps, and the X-90 in your
     // hand carries its line there as everywhere)
     if (r.extra) { const inkEye = INTERIOR_LIGHT.ink && comicOn() && !clip ? (lit || roomEye(M)) : null; tris += drawExtra(r, false, inkEye ? { h, M, eye: inkEye } : null); }

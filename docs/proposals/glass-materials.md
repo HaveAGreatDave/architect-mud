@@ -353,6 +353,16 @@ first; the rest followed the same day. As built:
   the change is the curtain walls' frames: the brightness relief read each mullion's painted
   gasket-and-return step as a slope, so the tilted texels reflected the street as brown glints
   along the grid. On the page the frames are flat metal and the glints are gone.
+- The joints are bevelled on the albedo's own texel edges (`glSurfBevel`, 0.12 by default, added
+  2026-12-22). The page magnifies bilinearly, so every step in height used to become a slope a whole
+  texel wide: a soft groove beside the albedo's hard one, read at texel centres. Now the relief reads
+  the texel's own height and its four neighbours' at their centres and puts each step in a bevel
+  0.12 of a texel either side of the shared edge, steepest at the edge, so the groove lies where the
+  albedo draws it. It's never narrower than a pixel and a half, so far off it widens back to the old
+  ramp and doesn't shimmer. Five taps where the page speaks instead of three; 0 is the ramp as it
+  shipped, and the phone tier has no page. Painting the page at more texels was the other way, but
+  the painters round their layout from the tile's size, so a page at 4x put some joints a texel off
+  the albedo's.
 
 As planned:
 

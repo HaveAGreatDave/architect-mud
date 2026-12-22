@@ -209,6 +209,22 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | World Meteorological Organization, International Cloud Atlas (2017 edition) | The ten genera, which deck each sits in, and the company each weather keeps: cirrostratus ahead of a front, altostratus over rain, the cumulonimbus anvil and mammatus. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js), `CLOUD_UPPER` in [windshield.js](../../client/game/js/panels/windshield.js) |
 | Liou 1986, "Influence of Cirrus Clouds on Weather and Climate Processes" (Monthly Weather Review) | Ice crystals scatter far more strongly forward than droplets, and hexagonal crystals make the 22° halo. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js) |
 
+### The night sky
+
+The night over a lit city: the overcast lit from below by what is under it, the air between, and the horizon the fog and the far ground fade into. Code: [night-sky.js](../../client/game/js/panels/gl/night-sky.js). Doc: [glass-notes.md](glass-notes.md#the-night-sky).
+
+| Source | What it gives |
+|---|---|
+| Kyba et al. 2011, "Cloud coverage acts as an amplifier for ecological light pollution in urban ecosystems" (PLoS ONE 6:e17307) | Clouds over a city make the night brighter, not darker: about ten times the clear sky 10 km from Berlin. |
+| Kyba et al. 2015, "Worldwide variations in artificial skyglow" (Sci. Rep. 5:8409) | Cloud amplification from 0.67 at dark sites to about 18 in cities, and a full moon behind an overcast at an unlit site. |
+| Jechow, Kyba and Hölker 2022, "Mapping the brightness and color of urban to rural skyglow with all-sky photometry" (JQSRT) | Berlin's overcast zenith 25 times its clear one, falling with distance from the centre, and redder under cloud (2100 to 3200 K) than clear (3400 to 4100 K). |
+| Jechow, Hölker and Kyba 2018, "Using all-sky differential photometry to investigate how nocturnal clouds darken the night sky in rural areas" | An overcast over dark country is darker than a clear sky there: the deck's colour with no city under it. |
+| Kyba et al. 2012, "Red is the new black" (MNRAS 425:701) | Cloud lifts the red of skyglow more than the blue, which is why the deck is a warm grey. |
+| Koschmieder; the WMO CIMO Guide (visibility) | Airlight: L = L0·e^(-βd) + Lhor·(1 - e^(-βd)), β = 3.912 / visibility. The far ground fades into the sky's own horizon. |
+| Gultepe, Milbrandt and Binbin 2010, "Visibility parameterization for forecasting model applications" | Visibility in rain and snow by rate, for the haze in bad weather. |
+| Jensen et al. 2000, "Night Rendering" (Utah UUCS-00-016) | The eye is mesopic from about 4 cd/m² down to 0.01, and sees little colour there: the glow is a grey with a hint of warmth, never orange. |
+| Fresnel's equations for water (n = 1.333) | The sea reflects 0.58 of the sky at 85° and 0.80 at 88°, so the far sea meets the sky at nearly its value. |
+
 ### The sea
 
 Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/game/js/panels/gl/water.js). Doc: [glass-notes.md](glass-notes.md).
@@ -330,6 +346,11 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [Morning Ambience city](https://freesound.org/people/davidco80/sounds/164213/) | davidco80 | `city_day`, loop |
 | [Night city atmosphere](https://freesound.org/people/Soundkrampf/sounds/237329/) | Soundkrampf | `city_night`, loop |
 | [NightCity-1.wav](https://freesound.org/people/Dr.%20Macak/sounds/252690/) | Dr. Macak | `city_roof`, loop |
+| [Dawn in the city (Olivais Sul), Lisbon.wav](https://freesound.org/people/Refrain/sounds/267448/) | Refrain | `city_dawn`, loop |
+| [Morning City Bird Atmosphere](https://freesound.org/people/Kinoton/sounds/420630/) | Kinoton | `city_morning`, loop |
+| [City sound - early saturday morning, setting up a farmers market](https://freesound.org/people/civic6/sounds/452858/) | civic6 | `market_setup`, loop |
+| [Busy Street No People - Turin](https://freesound.org/people/HarmonicMess/sounds/825862/) | HarmonicMess | `city_busy`, loop |
+| [Moderate Busy Street](https://freesound.org/people/Federico_Casazza/sounds/538952/) | Federico_Casazza | `street_busy`, loop |
 | [Water wave Beach Field-recording 200815_0036.wav](https://freesound.org/people/szegvari/sounds/530699/) | szegvari | `surf_beach`, loop |
 | [Crashing Waves into Rocks 2](https://freesound.org/people/amholma/sounds/376801/) | amholma | `surf_rocks`, loop |
 | [Water_Lapping_Windy_Day_Gore_Creek_2.wav](https://freesound.org/people/DangerLaef/sounds/692542/) | DangerLaef | `harbour_lap`, loop |

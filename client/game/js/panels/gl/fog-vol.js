@@ -33,10 +33,13 @@ export const FOG_MIN_T = 0.1;
 // tiles off under any sky, with heavy rain thicker than fog. Squared over the clear sky's haze, fog is about 0.21, ash
 // 0.1, a storm 0.08 with its rain, rain 0.05 and a clear day nothing (under FOG_LEAST, so the pass doesn't run). A clear
 // night keeps a little, for the glow round the lamps.
+// ⚠ ONLY A LITTLE. It was 0.018: lit by every lamp in the city, that hung a flat grey veil over a clear night street,
+// lifting it from 38 to 61 of 255 (2026-12-22, "why is there a haze over the night"). 0.006 keeps a faint glow round a
+// lamp and leaves the dark dark; a foggy or rainy night still gets its fog from the terms before it.
 export const FOG_LEAST = 0.004;
 export function fogDensity(fogH = 0, rain = 0, night = 0) {
   const over = Math.max(0, fogH - 0.0084);
-  return 108 * over * over + 0.03 * Math.min(1, Math.max(0, rain)) + 0.018 * night;
+  return 108 * over * over + 0.03 * Math.min(1, Math.max(0, rain)) + 0.006 * night;
 }
 
 const VERT = `#version 300 es

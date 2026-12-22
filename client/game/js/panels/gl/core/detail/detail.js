@@ -15,6 +15,9 @@
 import { DETAIL_FAMILIES } from './families.js';
 
 export const DETAIL_N = 256;
+// The unit the array is bound on, in GLASS's facades (gl/context.js) and in the rooms walked in GLASS (gl/interiors.js)
+// alike: one array a context, so both bind the same texture there. No other layer uses 15.
+export const DETAIL_UNIT = 15;
 let painted = null, painting = null;
 
 function paint() {

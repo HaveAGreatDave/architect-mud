@@ -7687,7 +7687,10 @@ function owCatTick(s, now, hour) {
   if (catMods instanceof Promise) return;
   const { b, g, v, w } = catMods, R = w.glRoomCats(s.id);
   if (!R) return;
-  if (!s.owCat || s.owCat.R !== R) { owCatStop(s); s.owCat = { R, drawer: g.catDrawer(R, { furBudget: 480000 }), voice: v.createCatSound() }; }
+  // the coat: 480k shell triangles close up on a desktop; the coarse carve (a phone, or a cat past CAT_FAR_M) 60k on a
+  // phone (docs/proposals/pets.md) and 160k on a desktop, about four layers on the long fur where it's a few pixels deep
+  const phone = GL_TIER === 'phone';
+  if (!s.owCat || s.owCat.R !== R) { owCatStop(s); s.owCat = { R, drawer: g.catDrawer(R, { furBudget: 480000, liteFurBudget: phone ? 60000 : 160000 }), voice: v.createCatSound() }; }
   const C = s.owCat, fv = s.freeCam.view(), me = fv ? roomUV(s, r, fv.x, fv.y) : null;
   // where everybody is, you first, so a cat can choose who to look at and go to
   const placed = new Map(placePeople(r.L, I.people, I.you).map((q) => [q.p.id, q.at]));
@@ -7696,7 +7699,7 @@ function owCatTick(s, now, hour) {
   // how much light there is for his pupils: the lamps, and some of the day
   const h = Number.isFinite(hour) ? hour : 12, day = h > 6.5 && h < 19 ? 1 : 0.2;
   const light = Math.min(1, 0.8 * (r.lamp ? 1 : 0) + 0.6 * day);
-  const f = b.catsFrame(r.L, I.beasts, { now: Date.now(), hour: h, whereIs, folk, lowOf: () => 1, drawer: C.drawer, lite: false, light, mouth: C.voice.mouth });
+  const f = b.catsFrame(r.L, I.beasts, { now: Date.now(), hour: h, whereIs, folk, lowOf: () => 1, drawer: C.drawer, lite: phone, eye: me, light, mouth: C.voice.mouth });
   r.catLive = { cats: f.cats, lamps: (r.lampsNow?.() || []).map((l) => ({ p: l.p, k: (l.k ?? 1) * 0.6 })), amb: null };
   C.voice.tick(f.voices);
   C.b = b;

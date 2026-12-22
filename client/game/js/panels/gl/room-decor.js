@@ -306,8 +306,9 @@ function runner(K, L, c, { TEX }) {
 }
 
 // ── lights ────────────────────────────────────────────────────────────────────────────────────────
-// A bar between two room points, six-sided.
-function rod(K, a, b, r, hex, k = 1, surf = METAL) {
+// A bar between two room points, six-sided. `whole` leaves each side in one piece (room-kit.js quad), for a long
+// glowing line whose cells would only be triangles.
+function rod(K, a, b, r, hex, k = 1, surf = METAL, whole = false) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, t = d.map((x) => x / l);
   const up = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const s = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]], sl = Math.hypot(...s);
@@ -315,7 +316,7 @@ function rod(K, a, b, r, hex, k = 1, surf = METAL) {
   const P = (o, i) => { const g = i / 6 * Math.PI * 2, c = Math.cos(g) * r, q = Math.sin(g) * r; return [o[0] + e1[0] * c + e2[0] * q, o[1] + e1[1] * c + e2[1] * q, o[2] + e1[2] * c + e2[2] * q]; };
   for (let i = 0; i < 6; i++) {
     const g = (i + 0.5) / 6 * Math.PI * 2, n = [e1[0] * Math.cos(g) + e2[0] * Math.sin(g), e1[1] * Math.cos(g) + e2[1] * Math.sin(g), e1[2] * Math.cos(g) + e2[2] * Math.sin(g)];
-    K.quad(K.solid, [P(a, i), P(a, i + 1), P(b, i + 1), P(b, i)], K.nrmOf(n[0], n[2], n[1]), K.C(hex, k), surf);
+    K.quad(K.solid, [P(a, i), P(a, i + 1), P(b, i + 1), P(b, i)], K.nrmOf(n[0], n[2], n[1]), K.C(hex, k), surf, null, false, whole);
   }
 }
 // A round bar from a to b ([u, v, y] each), `n` sides, capped at both ends unless `caps` is false: a barbell's sleeve,
@@ -2031,11 +2032,12 @@ export function drawDecorForm(K, F, p) {
         const total = S1 + ARC + DROP, glow = (s) => 1.7 * Math.max(0.08, 1 - s / 120);
         // rings: close together near, further apart as it falls away
         const ringS = []; for (let s = 0; s <= total; s += s < S1 + ARC ? 0.5 : Math.min(8, 0.5 + (s - S1 - ARC) * 0.06)) ringS.push(s);
-        for (const s of ringS) for (let i = 0; i < 24; i++) rod(K, ptAt(s, i / 24 * TAU), ptAt(s, (i + 1) / 24 * TAU), 0.006, WIRE, glow(s), GLOW);
+        // (each rod in one piece: cut into the room's light cells, the 8 m pieces down the drop were 200k triangles)
+        for (const s of ringS) for (let i = 0; i < 24; i++) rod(K, ptAt(s, i / 24 * TAU), ptAt(s, (i + 1) / 24 * TAU), 0.006, WIRE, glow(s), GLOW, true);
         // the long lines down its length, in short pieces so they follow the bend
         for (let i = 0; i < NS; i++) {
           const a = i / NS * TAU;
-          for (let j = 0; j + 1 < ringS.length; j++) rod(K, ptAt(ringS[j], a), ptAt(ringS[j + 1], a), 0.006, WIRE, glow(ringS[j]), GLOW);
+          for (let j = 0; j + 1 < ringS.length; j++) rod(K, ptAt(ringS[j], a), ptAt(ringS[j + 1], a), 0.006, WIRE, glow(ringS[j]), GLOW, true);
         }
       }
       return true;

@@ -8,10 +8,12 @@
 //   - a layer's albedo multiplier has a mean more than 1% off neutral (it would shift a palette's tone)
 //   - a decoded normal leans the wrong way against its height, or is flat everywhere (the bump did nothing)
 //   - a MAT_BRDF row in windshield.js has no entry in GLASS_DETAIL (null is an entry), or an entry names no family
+//   - the same for a room's painted materials: a ROOM_TEXTURES key with no ROOM_DETAIL entry (gl/room-mesh.js)
 //   - the GLSL chunk reads its arrays with texture( rather than textureGrad(
 import { readFileSync } from 'node:fs';
 import { DETAIL_FAMILIES, DETAIL_METRES, GLASS_DETAIL, paintFamily } from '../../client/game/js/panels/gl/core/detail/families.js';
 import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
+import { ROOM_TEXTURES, ROOM_DETAIL } from '../../client/game/js/panels/gl/room-mesh.js';
 
 let fails = 0;
 const fail = (m) => { fails++; console.log('  ✗ ' + m); };
@@ -60,7 +62,14 @@ for (const r of rows) {
   if (!(r in GLASS_DETAIL)) fail('MAT_BRDF row "' + r + '" has no GLASS_DETAIL entry (null for none)');
   else if (GLASS_DETAIL[r] && !DETAIL_FAMILIES.includes(GLASS_DETAIL[r])) fail('GLASS_DETAIL "' + r + '" names no family: ' + GLASS_DETAIL[r]);
 }
+// and every room material has one too
+const keys = Object.keys(ROOM_TEXTURES);
+for (const k of keys) {
+  if (!(k in ROOM_DETAIL)) fail('ROOM_TEXTURES key "' + k + '" has no ROOM_DETAIL entry (null for none)');
+  else if (ROOM_DETAIL[k] && !DETAIL_FAMILIES.includes(ROOM_DETAIL[k])) fail('ROOM_DETAIL "' + k + '" names no family: ' + ROOM_DETAIL[k]);
+}
+for (const k of Object.keys(ROOM_DETAIL)) if (!(k in ROOM_TEXTURES)) fail('ROOM_DETAIL "' + k + '" is no ROOM_TEXTURES key');
 if (/texture\(uDet/.test(DETAIL_GLSL)) fail('the detail chunk reads its arrays with texture(, not textureGrad(');
 
 if (fails) { console.log('detail-smoke: ' + fails + ' failed'); process.exit(1); }
-console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families mapped.');
+console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families and ' + keys.length + ' room materials mapped.');

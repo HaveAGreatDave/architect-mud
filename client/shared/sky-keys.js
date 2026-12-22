@@ -13,7 +13,7 @@ export const SKY = Object.freeze([
   // A violet horizon was tried here first and it is the right LOOK and the wrong PLACE: `hor` feeds
   // the distance fog for the whole world, so Coldwater's light pollution arrived over the
   // Scarletwastes, where there is no city to make it, and over Terminus, which must never read as
-  // cyberpunk. The glow belongs to the region that emits it — see `glow` in REGION_GRADE.
+  // cyberpunk. A region grade can carry one (`glow` in REGION_GRADE); Coldwater's was taken out on 2026-12-22.
   // ⚠ THE SUNSET USED TO LAST UNTIL THE SMALL HOURS, and that is what made the default night sky
   // red. There were two night rows and four warm ones, so every hour between them was a LINEAR
   // BLEND of the two: at 20:00 `night` was already 0.8 — city lights on, stars coming up, a player

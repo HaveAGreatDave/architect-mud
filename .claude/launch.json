@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-night",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5617"
+      ],
+      "port": 5617
+    },
+    {
       "name": "modelshop-traffic-audio",
       "runtimeExecutable": "node",
       "runtimeArgs": [

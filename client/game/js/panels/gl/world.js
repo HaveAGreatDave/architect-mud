@@ -1730,7 +1730,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     // Curtain glass drawn per pixel (gl/core/glsl/curtain.js); off unless asked, like the bevel.
     curtain: opts.glCurtain > 0 ? opts.glCurtain : 0, curtainNight: Math.min(1, Math.max(0, opts.night || 0)),
     envCube: opts.glEnvCube > 0 ? 1 : 0, envSky: opts.envSky || null, ggx: opts.glGGX > 0 ? 1 : 0, skySH: opts.glSkySH || 0, envPrefilter: opts.glEnvPrefilter > 0 ? 1 : 0,
-    surfPage: surfOn ? 1 : 0, heightGain: opts.glHeightGain > 0 ? opts.glHeightGain : 0.33,
+    surfPage: surfOn ? 1 : 0, heightGain: opts.glHeightGain > 0 ? opts.glHeightGain : 0.33, surfBevel: opts.glSurfBevel > 0 ? opts.glSurfBevel : 0,
     metalRefl: opts.glMetalRefl == null ? 1 : opts.glMetalRefl,
     // The bevel defaults off: benches reach this too and must only get what they ask for.
     // ⚠ This object is built, not spread from opts, so `hdr` must be named here or every layer
@@ -2060,7 +2060,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     opts.pano.faces.forEach((f, i) => { if (f && f.pic && f.seq !== seen[i]) { g.view.setPanoFace(i, f.pic, f.lens, f.eye); seen[i] = f.seq; } });
   }
   if (opts.pano && g.view.drawPano) g.view.drawPano(cam, cssH, opts.pano.room, opts.pano.ground || 0, !!opts.pano.over);
-  if (opts.interiors && g.view.drawInteriors) cpuMark('w:interiors', () => g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun }));
+  if (opts.interiors && g.view.drawInteriors) cpuMark('w:interiors', () => g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun, detail: opts.glDetail > 0 ? opts.glDetail : 0 }));
   // ⚠ Lights and the layers after them take the plain camera: they're camera-frame, only the cached
   // mesh is map-window. ⚠ Their gain needs the float target (exactly 1 without it), or glows clip white.
   // TAA split (gl/taa.js): everything above was jittered and resolved; everything below draws

@@ -252,7 +252,7 @@ export function installGL(hostFor) {
       // The street round your own vehicle, in its paint (gl/car-probe.js).
       glCarProbe: opts.glCarProbe, glCarProbeRes: opts.glCarProbeRes, glCarProbeMass: opts.glCarProbeMass, glCarProbeGain: opts.glCarProbeGain,
       // Stage 4: the surface page and its gain.
-      glSurfPage: opts.glSurfPage, glHeightGain: opts.glHeightGain,
+      glSurfPage: opts.glSurfPage, glHeightGain: opts.glHeightGain, glSurfBevel: opts.glSurfBevel,
       // ⚠ AND `glWet` HAS TO BE HERE. This object is an ALLOWLIST, not a spread — two features have
       // shipped inert by being wired at both ends and dropped in the middle, which is exactly what
       // a missing line here produces: the tune key exists, the shader is correct, nothing happens.

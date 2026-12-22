@@ -7,7 +7,7 @@
 import { capMap } from '../../../shared/cap-map.js';
 import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
-import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG } from './gl/room-mesh.js';
+import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG, roomDetailOf } from './gl/room-mesh.js';
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
 import { ROOM_CHUNK } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
 import { bakedStill } from './lobby-still.js';
@@ -370,7 +370,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       still: () => bakedStill(r.zone),
       parts(lod) {
         if (lod) return [{ batch: roomBox(L, linearHex(r.spec.tone?.wall) || undefined) }];
-        if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed) }))];
+        if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) }))];
         const k = cur();
         let m = built.get(k);
         if (!m) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
@@ -378,7 +378,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         // every other room's panes go too, for the shutters and blinds (gl/interiors.js draws glass parts only under them,
         // so bare glass still shows the view): without them a panel's shutters printed their line and nothing came down
         const glass = !m.glass?.n ? [] : vatRoom ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [{ batch: m.glass, glass: true }];
-        return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed) })), ...glass];
+        return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) })), ...glass];
       },
     });
     if (V) placeOnVessel(out[out.length - 1]);

@@ -246,6 +246,7 @@ export const GROUPS = [
       'scripts/gl/shader-size.mjs',      // no big shader program grows past its budget after its includes are spliced in
       'scripts/gl/shader-inline.mjs',    // the costly functions of the city's and the rooms' shaders are pasted in once, not at every call (what a cold compile costs)
       'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
+      'scripts/gl/night-sky-smoke.mjs',  // the night over a lit city keeps the measured order, and its sky meets the horizon the fog fades into
       'scripts/gl/occ-turn.mjs',         // an occlusion answer held through a turn hides nothing past its own screen edge
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',

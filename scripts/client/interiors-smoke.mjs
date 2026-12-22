@@ -256,9 +256,18 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     {
       const ctx = read('client/game/js/panels/gl/context.js'), sao = read('client/game/js/panels/gl/ssao.js');
       check('a lit room reads GLASS\'s occlusion with its own depth in it, and its brightest goes past white for the bloom',
-        /const occRooms = rooms && rooms\.inside && rooms\.ready\.length \?/.test(ctx) && /ao: roomAo \}/.test(ctx)
+        /const occRooms = rooms && rooms\.inside && rooms\.ready\.length \?/.test(ctx) && /ao: roomAo[,}\s]/.test(ctx)
         && /\/\/ goes back after\. They take the lines and the occlusion too, as the room's walls should, readback or not\.\r?\n    if \(opts\.occRooms\) \{/.test(sao)
         && /float ao = aoHere\(\);/.test(gi3) && /gl\.uniform1f\(u\('uAoK'\), clip \|\| mirR \? 0 : aoK\);/.test(gi3) && /vec3 lifted\(vec3 c\)/.test(gi3));
+      // the material detail (docs/proposals/material-detail.md phase 4): the facades' grain over a room's painted materials,
+      // one call, its normal leaned onto ROOM's before roomLight, its array bound and its sampler set every pass
+      check('a room\'s painted materials take the facades\' detail up close, leaning ROOM\'s normal before its light',
+        (gi3.match(/det = detailAt\(vec3\(t, 0\.0\),/g) || []).length === 1
+        && /vec3 rpDx = dFdx\(vRP\), rpDy = dFdy\(vRP\);\s*if \(uTopOn/.test(gi3)
+        && gi3.indexOf('rn = normalize(rn + dT * det.y + dB * det.z)') > 0 && gi3.indexOf('rn = normalize(rn + dT * det.y + dB * det.z)') < gi3.indexOf('roomLight(vRP, rn, rv,')
+        && /detail\.bind\(DETAIL_UNIT\); gl\.uniform1i\(u\('uDet'\), DETAIL_UNIT\);/.test(gi3)
+        && /det: roomDetailOf\(key\)/.test(read('client/game/js/panels/room-interiors.js'))
+        && /detail: light\.detail \|\| 0/.test(ctx));
       check('a lit room\'s chrome reads a probe baked once in GLASS, and the mirror most in view is drawn again through its reflection',
         /const pb = ready\.find\(\(e\) => e\.h\.probeAt/.test(gi3) && /figsInto\(e, multiply\(mirVP, R, new Float32Array\(16\)\), re, light, true\);/.test(gi3) && /figsInto\(\{ r, h \}, faceM, at\.p, light\);/.test(gi3)
         && /const PROBE_UNIT = 28;/.test(gi3) && /if \(uProbeBake > 0\.5 && vMat == 49\.0\) discard;/.test(gi3));
@@ -524,7 +533,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   // a pet cat in GLASS, by the Stage's own pieces
   {
     const cl = read('client/game/js/panels/gl/cat-layer.js'), cx = read('client/game/js/panels/gl/context.js'), ni = read('client/game/js/panels/glass/interiors-near.js');
-    check('a cat in GLASS is the Stage\'s own: its day (catsFrame), its carves (catDrawer) and its voice, into GLASS\'s cat layer', /if \(st\.foot\) owCatTick\(st, now, hour\);/.test(fv) && /b\.catsFrame\(r\.L, I\.beasts, \{/.test(fv) && /g\.catDrawer\(R, \{ furBudget: 480000 \}\)/.test(fv) && /C\.voice\.tick\(f\.voices\);/.test(fv) && /w\.glRoomCats\(s\.id\)/.test(fv) && /export function glRoomCats\(id\)/.test(read('client/game/js/panels/gl/world.js')));
+    check('a cat in GLASS is the Stage\'s own: its day (catsFrame), its carves (catDrawer) and its voice, into GLASS\'s cat layer', /if \(st\.foot\) owCatTick\(st, now, hour\);/.test(fv) && /b\.catsFrame\(r\.L, I\.beasts, \{/.test(fv) && /g\.catDrawer\(R, \{ furBudget: 480000\b/.test(fv) && /C\.voice\.tick\(f\.voices\);/.test(fv) && /w\.glRoomCats\(s\.id\)/.test(fv) && /export function glRoomCats\(id\)/.test(read('client/game/js/panels/gl/world.js')));
     check('the cat layer skins the beast shader and the ink on the GPU, loaded the first time a cat is near', /skinVariant\(BEAST_VS\)/.test(cl) && /skinVariant\(INK_VS\)/.test(cl) && /layerProgramAsync/.test(cl) && /import\('\.\/cat-layer\.js'\)/.test(cx) && /cats: \(VP, list, env\) => \(catl \? catl\.draw\(VP, list, env\) : false\)/.test(cx) && /catLive: !lod && room\.catLive/.test(ni) && /F\.cats\(V\.vp, cats\.cats,/.test(gi));
     check('the cats come with room_view and room_people, and stroking him sends the typed pet', /beasts: msg\.beasts \|\| \[\],/.test(fv) && /I\.beasts = msg\.beasts \|\| \[\];/.test(fv) && /s\.foot\.onMove\('pet ' \+ p\.name \+ ' ' \+ p\.spot\)/.test(fv) && /b\.catHit\(project,/.test(fv) && /onPress && \(grab = onPress\(e\)\)/.test(fv));
     check('one room light for the figures and the cats in GLASS', /export function setRoomLight\(gl, P, env, cssW, cssH\)/.test(read('client/game/js/panels/gl/room-light-uniforms.js')) && /setRoomLight\(gl, LIT, env, w, h\)/.test(cl) && /roomLight\(gl, P, env, cssW, cssH\)/.test(read('client/game/js/panels/gl/street-hd.js')));

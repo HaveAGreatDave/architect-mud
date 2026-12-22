@@ -46,3 +46,13 @@ vec3 detailAt(vec3 p, vec3 T, vec3 B, vec3 gx, vec3 gy, float layer, float rep, 
   return vec3(mix(1.0, d.r * 2.0, k), nxy.x * k, -nxy.y * k);
 }
 `;
+
+// The same chunk with the hex tiling cut out: one tap, and uDetHex declared but never read. The rooms walked in GLASS
+// (gl/interiors.js) take it, since a room's walls are a few repeats across and its shader is at its size budget. Cut
+// from the chunk above so there's one copy of detailAt; ⚠ fails loudly if the chunk's order or its tap line changes.
+const HEX_TAP = '  vec4 d = uDetHex > 0.5 ? detHexTap(q.xy, layer, dx, dy) : textureGrad(uDet, q, dx, dy);';
+export const DETAIL_GLSL_ONE_TAP = (() => {
+  const a = DETAIL_GLSL.indexOf('vec2 detHash('), b = DETAIL_GLSL.indexOf('vec3 detailAt(');
+  if (a < 0 || b < a || !DETAIL_GLSL.includes(HEX_TAP)) throw new Error('detail.js: the chunk no longer has its hex tiling where it was');
+  return (DETAIL_GLSL.slice(0, a) + DETAIL_GLSL.slice(b)).replace(HEX_TAP, '  vec4 d = textureGrad(uDet, q, dx, dy);');
+})();

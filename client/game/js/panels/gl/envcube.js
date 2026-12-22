@@ -18,6 +18,7 @@
 // a square. At 1 a second cube is made from the first by GGX importance sampling, one pass per level
 // and face (prefilter below), and that's the one the city reads. Only on a rebuild, never per frame.
 import { SKY_DIR_GLSL } from './sky.js';
+import { nightLocs, setNightUniforms } from './night-sky.js';
 import { compileShader } from './programs.js';
 
 const SIZE = 32;
@@ -58,7 +59,8 @@ void main() {
   float e = dir.z;
   // The overcast: the 2-D sky's ceiling colour over the dome, thicker toward the horizon as the
   // wash and the deck are. The sun's glow was already scaled down by the caller.
-  col = mix(col, uCeil, clamp(uOvercast, 0.0, 1.0) * mix(0.85, 0.6, clamp(e, 0.0, 1.0)));
+  // After dark the night model (gl/night-sky.js) already holds the deck, lit by the city under it.
+  col = mix(col, uCeil, clamp(uOvercast, 0.0, 1.0) * mix(0.85, 0.6, clamp(e, 0.0, 1.0)) * (1.0 - uNightK));
   // Below the horizon a reflection sees the street, not more sky: the ground colour the old
   // gradient reflection used, eased in over a few degrees so the blurred levels carry the seam.
   col = mix(col, uGround, smoothstep(0.0, -0.08, e));
@@ -139,7 +141,7 @@ const r = (v, q) => Math.round(v / q);
 const keyOf = (s, ground) => [
   ...[...(s.top || []), ...(s.hor || []), ...(s.sunCol || []), ...(s.ceil || [])].map((v) => Math.round(v)),
   ...(s.sunDir ? s.sunDir.map((v) => r(v, 0.01)) : ['-']), r(s.nightA || 0, 0.02), r(s.airglow || 0, 0.02),
-  r(s.overcast || 0, 0.02), ...(ground || [0, 0, 0]).map((v) => r(v, 0.004)),
+  r(s.overcast || 0, 0.02), ...(ground || [0, 0, 0]).map((v) => r(v, 0.004)), s.nightK > 0 && s.night ? s.night.sig : '-',
 ].join(',');
 
 // One per GL context. update() returns the cube texture, or null if it could not be built, which the
@@ -156,7 +158,7 @@ export function createEnvCube(gl) {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('envcube link: ' + gl.getProgramInfoLog(prog));
     const u = (n) => gl.getUniformLocation(prog, n);
     loc = { face: u('uFace'), size: u('uSize'), overcast: u('uOvercast'), ceil: u('uCeil'), ground: u('uGround'),
-      top: u('uTop'), hor: u('uHor'), sunDir: u('uSunDir'), sunCol: u('uSunCol'), sunOn: u('uSunOn'), nightA: u('uNightA'), airglow: u('uAirglow') };
+      top: u('uTop'), hor: u('uHor'), sunDir: u('uSunDir'), sunCol: u('uSunCol'), sunOn: u('uSunOn'), nightA: u('uNightA'), airglow: u('uAirglow'), night: nightLocs(gl, prog) };
     tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
     gl.texStorage2D(gl.TEXTURE_CUBE_MAP, ENV_MAX_LOD + 1, gl.RGBA8, SIZE, SIZE);
@@ -239,6 +241,7 @@ export function createEnvCube(gl) {
       // Cloud hides the sun's glow along with the sky behind it.
       gl.uniform1f(loc.sunOn, sky.sunDir ? 1 - oc : 0);
       gl.uniform1f(loc.nightA, sky.nightA || 0); gl.uniform1f(loc.airglow, sky.airglow || 0);
+      setNightUniforms(gl, loc.night, sky.night, sky.nightK || 0);
       for (let f = 0; f < 6; f++) {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, tex, 0);
         gl.uniform1i(loc.face, f);
