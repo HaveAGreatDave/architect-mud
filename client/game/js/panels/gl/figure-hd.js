@@ -31,6 +31,7 @@ import { ROOM_LIGHT_GLSL } from './room-light.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { HOUSE, dimCol } from './house-style.js';
 import { handsOfGrip, FINGER_GLSL, HAND_WRIST, handKOf } from './figure-hands.js';
+import { CLOTH_TENSION_GLSL, clothTensionOf } from './cloth-tension.js';
 
 export const FIG_BONE_ROWS = FIGURE_BONE_COUNT * 12;
 // how a cut's front is painted (FIGURE_CUTS front), as uCutF.x
@@ -1268,6 +1269,9 @@ void clothFolds(int s, int piece, vec3 r, inout vec3 base) {
     }
   }
 }
+// CLOTH PULLED TIGHT BY A POSE (gl/cloth-tension.js): across the back, over a raised shoulder, across a striding
+// thigh, at the crotch and seat sat down, and at a front's buttons, in the same strokes as the folds above
+${CLOTH_TENSION_GLSL}
 // A LONG COAT'S OR SKIRT'S FOLDS (figure.js hangFoldsOf, clothFold): the cloth stands in ridges from the hips down
 // (in the mesh, so the outline finds them), and here each valley between two is drawn as a colourist and an inker
 // would: an ink line up from the hem, heaviest there and thinning to nothing, each its own length, with the fold's
@@ -2878,7 +2882,7 @@ void main() {
     ink = paintCloth(s == ${FIG_SLOT.shirt} ? ${FIG_SLOT.top} : s, piece, vRest, base, mat);
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.collar} || s == ${FIG_SLOT.legs} || s == ${FIG_SLOT.shoes} || s == ${FIG_SLOT.cloak} || s == ${FIG_SLOT.hat})
     ink = max(ink, fabricPaint(s, vRest, base, mat));
-  if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.shirt} || s == ${FIG_SLOT.legs}) clothFolds(s, piece, vRest, base);
+  if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.shirt} || s == ${FIG_SLOT.legs}) { clothFolds(s, piece, vRest, base); clothTension(s, piece, vRest, base); }
   if (s == ${FIG_SLOT.top} || s == ${FIG_SLOT.legs}) ink = max(ink, hangFolds(s, piece, vRest, base));
   // a cap: its two front panels in their own colour with a seam down the middle and round their edge, the underside
   // of the brim in its own, a button on top, and the badge on the front
@@ -4121,6 +4125,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         { const N = r.neck || C.neckline; gl.uniform4f(LIT.u('uNeck'), N ? N[0] : 0, N ? N[1] : 0, N ? N[2] : 0, r.key.bust ?? (r.key.build === 'woman' ? 0.35 : 0)); }
         { const S = r.slit; gl.uniform4f(LIT.u('uSlit'), S ? S[0] : 0, S ? S[1] : 0, S ? S[2] : 0, S ? 1 : 0); }
         gl.uniform4f(LIT.u('uCutF'), FRONT_KIND[C.front] || 0, C.rib || 0, C.quilt ? 1 : 0, C.vent ? 1 : 0);
+        gl.uniform4fv(LIT.u('uTens'), clothTensionOf(r));
         gl.uniform1f(LIT.u('uMantleHem'), C.mantle ? C.mantle.hem : 0);
         gl.uniform4f(LIT.u('uWild'), r.wild ? 1 : 0, r.mark ?? 0, r.key.body?.thorn ? 1 : 0, r.face[3] || 0);
         gl.uniform3fv(LIT.u('uMark'), r.markCol || [0.3, 0.3, 0.3]);
