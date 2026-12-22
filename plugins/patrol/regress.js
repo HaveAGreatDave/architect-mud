@@ -53,6 +53,9 @@ export default async function regress({ check }) {
     // a shakedown: a stand-in NPC, roughed up
     const npc = { id: 'npc_patrol_test', name: 'Test Local', hp: 20, hp_max: 20, zone_id: e.zoneId, flags: {} };
     world.npcs.set(npc.id, npc);
+    // only ours: the clock below runs ahead, and one a patrol tick left open earlier in the run would finish on it (a haul
+    // moves its NPC to Holding, and the suite has no broadcast to say so)
+    _test.shakedowns.clear();
     const { startShakedown } = await import('./index.js');
     const sd = startShakedown(e, npc, 'rough');
     check('a shakedown holds the officer', e._patrol.waitUntil >= sd.ends);
