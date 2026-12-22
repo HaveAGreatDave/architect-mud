@@ -1,6 +1,6 @@
 # The close-up figure
 
-**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)).
+**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)). The skin's corrective shapes at the armpit, the chest's edge, the seat, the knee and the elbow are built ([Corrective shapes](#corrective-shapes)).
 
 ## Why
 
@@ -321,7 +321,7 @@ Started 2026-11-21 against [the NPC model target sheet](../reference/concept-art
 
 - **Folds that move.** Cloth bunches round an elbow, round the back of a knee and across the lap as the joint bends (`clothFolds` in gl/figure-hd.js, from the vertex shader's `uFlex`), and is smooth when the limb is straight. A top pulls from each armpit across the chest. They're tone, a soft dark stroke with a lit edge, not ink.
 
-Not there yet: a raised arm still creases where it meets the chest. Two fixes for the crease were tried and dropped on 2026-12-01: sharing the arm's inner face with the chest, and a helper bone turned halfway about the shoulder joint. Both swung the arm's underside out as a fin. A helper bone needs its pivot at the base of the armpit, not the shoulder joint.
+Not there yet: nothing from this list. The sheet's proportions, a smaller head on longer legs, are built ([Proportions](#proportions)), and the crease where a raised arm met the chest is fixed by the [corrective shapes](#corrective-shapes) (2026-12-22), which move no point further than its own bones turn it. Two earlier fixes for the crease were tried and dropped on 2026-12-01: sharing the arm's inner face with the chest, and a helper bone turned halfway about the shoulder joint. Both swung the arm's underside out as a fin.
 
 ## The fitted body
 
@@ -401,7 +401,7 @@ On 2026-12-14 David found the fitted bodies' joins worse than the old body's. Lo
 Still to do:
 
 - the jagged line where the thighs cross the torso along the groin's V, on both bodies, seen close;
-- the chest meeting the deltoid in a straight vertical crease from the front: they're separate surfaces;
+- the chest meeting the deltoid in a vertical crease from the front: they're separate surfaces. Above 1.32 m it's a curve now ([Corrective shapes](#corrective-shapes)), but a faint line is still visible below that;
 - the old arm's top standing as a small tab over the shoulder in a T-pose, on the old body as on the fitted;
 - checking `lite`, `crowd` and `far` by eye against the fitted surface;
 - the growth bones' bases on the chest (extra arms, wings, stalks), not yet looked at on the fitted body;
@@ -460,6 +460,41 @@ Not done:
 - Deadball's figures (diamond/figure-rig.js) and the street's crowd bake keep the old proportions. The street's close-ups (gl/street-hd.js) take the new ones through `figurePeople`.
 - The talk camera (freelook-view.js `TALK_EYE_M`, 1.62 m) was set for the old height. A man's eyes now stand at 1.67 m.
 - The women's sheet figure is longer in the leg than ours, by the eyes-to-chin count, 19.8 to 19.1. A `legLen` on the woman's build would close it, and make her taller.
+
+## Corrective shapes
+
+Built 2026-12-22. At five places skinning alone left the skin the wrong shape, and there it now changes shape with the joints' angles. It's all in the vertex shader of [gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js). The angles are worked out on the CPU in `pose()` from the bones (`uPsdA` for the arms' lift, `uPsdB` for the hips and knees, `uPsdC` for the elbows), so every caller gets them without passing anything: rooms, the street's close-ups and the Figure Lab. The ink shell runs the same functions, so the outline moves with the skin. Clothes follow because a garment hulls the skin under it and is skinned with the same weights. `FIGURE_PSD` holds each one's strength; `on: 0` turns them all off, for an A/B in the Lab.
+
+- **The armpit** (`skinPos`).
+  - The cause: the torso's shoulder is partly weighted to the upper arm (`torsoW` in figure.js: 0.55 at the side, 0.85 on the round past the joint). Dual-quaternion skinning turns a half-weighted point halfway round the shoulder joint, along an arc, so under a raised arm those points stood out past the joint as a lobe, and the arm rose off a shelf.
+  - As the arm goes up (0.5 to 1.9 rad from hanging), the shoulder's points from 1.1 to 1.5 m blend 70% toward linear blend skinning (`skinLin`). That pulls a half-weighted point in along the chord, where the armpit's hollow belongs.
+  - Past a T-pose (1.6 to 2.6 rad), the side and the lats from 1.0 to 1.42 m are drawn up with the upper arm itself, up to 80%. The back takes more than the front: the lats go up with the arm, while drawing the pectoral's edge out toward the elbow made a fin. An arm raised forward takes less (`sideFwd`), or the chest's front went up to the elbow as a sheet.
+  - Points with any forearm or hand weight are left alone. This isn't the helper bone tried on 2026-12-01: no new bone is weighted, and no point turns further than its own bones turn it.
+- **The chest into the deltoid** (`seamTuck`, before skinning).
+  - The cause: the torso stops at the shoulder's plane in a rounded edge. At 1.30 m on the man that edge stood 2 to 3 cm in front of the deltoid: the torso's front is at z 0.106 at x 0.16, the arm's at about 0.05. So from the front the two met in a straight vertical line.
+  - The torso's front in the last few centimetres before the plane, from 1.21 to 1.47 m, is eased back by 85% of its depth, and its normal is turned halfway toward the arm's. The deltoid now laps over the pectoral with a curved edge at the top. Sleeves aren't touched.
+- **Sitting** (`psdBend`).
+  - As the hip bends (0.7 to 1.45 rad), the lower glutes spread 1.2 cm out and 2.2 cm up, and the back of the thigh flattens by 1.2 cm and widens.
+  - They're pushed in bind space before skinning, as `flexPush` is, so the skin turns them with the thigh. In a chair they flatten against the seat and spread sideways.
+- **The knee in a deep bend** (1.2 to 2.3 rad): the front is pushed out 1.8 cm round the kneecap, so the knee's point is broad instead of a sharp corner. The back of the knee is drawn in 1.1 cm where the hamstrings and calf press together.
+- **The elbow fully bent** (1.4 to 2.4 rad): the point is pushed out 1.2 cm and the inner fold drawn in 0.9 cm.
+
+Checked in the Figure Lab, off against on:
+
+- poses: the T-pose, arms up (`cheer`), arms out forward (`holdup`), `flex`, `squats`, `sitRest` and `crouch`;
+- people: the man and the woman at weights 0, 0.5 and 1, and the man at `mass` 0 and 1;
+- bare and dressed, on the fitted body.
+
+Sleeves and trousers follow the skin with nothing breaking through, and the T-pose is unchanged.
+
+Every figure program still links. Timed cold with `scripts/gl/compile-time.mjs` against the commit before: the lit program took 20.5 s against 20.0 s, and the others are within a second of before. The fragment shaders aren't touched.
+
+Not there yet:
+
+- from straight in front, a faint vertical line is still visible at the lower part of the chest-deltoid seam, 1.26 to 1.32 m;
+- on a fully raised arm, the side drawn up leaves a slight lip on top of the shoulder;
+- the knee's deep corner is faceted, because the leg's rings are 2.4 cm apart and a corrective can't add rings;
+- the knee and elbow amounts are a first guess and read as subtle at room distance.
 
 ## Open questions
 

@@ -385,6 +385,69 @@ vec3 skinAll(vec4 h) {
   if (h.w < 0.5) return r;
   return r + 2.0 * (b0.w * bd.xyz - bd.w * b0.xyz + cross(b0.xyz, bd.xyz));
 }
+// POSE-SPACE CORRECTIVES (docs/proposals/hd-figure.md "Corrective shapes"). The skinning alone can't hold a joint's
+// shape at the end of its range, so here the joints' angles (uPsd*, worked out from the bones in pose()) reshape
+// the skin round them. Every layer at a rest point is moved the same, so a sleeve stays over the arm under it, and
+// the ink runs the same, so the outline follows.
+uniform vec4 uPsdA;   // each arm's elevation from hanging, L, R (radians); how far it's raised forward, L, R (-1 back to 1)
+uniform vec4 uPsdK;   // tune (FIGURE_PSD): the shoulder's linear share, the lift's start and end, the side's share
+uniform vec4 uPsdS;   // tune: the side's depth front to back, the lift it starts at and is whole by, and how much less raised forward
+// linear blend skinning: each bone's matrix applied and the results averaged by weight. Round a joint the average
+// of two places on the arc is inside the arc, so a point shared by two bones comes in toward the joint instead of
+// out round it as the dual quaternions carry it
+vec3 skinLin(vec3 v) {
+  vec3 o = vec3(0.0);
+  for (int k = 0; k < 4; k++) { float w = aWeights[k]; if (w > 0.0) o += w * (vec4(v, 1.0) * boneAt(aBones[k])); }
+  return o;
+}
+// THE CHEST INTO THE DELTOID. The torso stops at the shoulder joint's plane (figure.js SHOULDER_PLANE) in a rounded edge,
+// and the arm's deltoid is a separate loft that goes in through it, so from the front the two met in a straight upright
+// crease: the torso's edge, turned to face out sideways, standing a few centimetres in front of the deltoid. Here, in
+// rest space and in every pose, the torso's front is eased back toward the deltoid's as it nears that edge, from
+// further in the higher up, so the line between them runs down and out as the deltopectoral groove does; and its
+// normal is turned toward the arm's own (out from the arm's axis), so the light runs on from the chest onto the
+// shoulder instead of breaking at the edge. Everything but the arm's own pieces is eased (a top, a strap over it), so
+// what's worn on the chest stays over it.
+uniform vec4 uPsdT;   // tune: how much the torso's front is eased back at the edge, how much its normal turns, on
+vec3 seamTuck(vec3 p, vec3 r, float aux, inout vec3 n, inout vec3 nf) {
+  float ax = abs(r.x);
+  if (uPsdT.z <= 0.0 || r.z <= 0.0 || ax < 0.1 || ax > 0.2 || r.y < 1.2 || r.y > 1.47 || abs(aux - ${FIG_PIECE.sleeve}.0) < 0.5) return p;
+  float x0 = mix(0.163, 0.12, smoothstep(1.27, 1.41, r.y));
+  float w = smoothstep(1.21, 1.29, r.y) * smoothstep(1.47, 1.41, r.y) * smoothstep(x0, 0.176, ax) * smoothstep(0.0, 0.03, r.z);
+  if (w <= 0.0) return p;
+  vec3 na = normalize(vec3(sign(r.x) * (ax - 0.195), 0.0, r.z + 0.01));
+  n = normalize(mix(n, na * length(n), w * uPsdT.y)) * length(n);
+  nf = normalize(mix(nf, na * length(nf), w * uPsdT.y)) * length(nf);
+  p.z -= r.z * w * uPsdT.x;
+  return p;
+}
+// how much of a vertex two bones carry between them
+float onBones(float a, float b) { float w = 0.0; for (int k = 0; k < 4; k++) if (abs(aBones[k] - a) < 0.5 || abs(aBones[k] - b) < 0.5) w += aWeights[k]; return w; }
+vec3 skinPos(vec3 v, vec3 r) {
+  vec3 p = skinAll(vec4(v, 1.0));
+  if (uPsdK.x <= 0.0) return p;
+  float ax = abs(r.x), e = r.x >= 0.0 ? uPsdA.x : uPsdA.y;
+  // THE ARMPIT. A point the chest and the arm share is turned halfway about the shoulder joint, which puts the torso's
+  // shoulder out past the joint as a lobe under a raised arm, with the arm coming out of its top. Taken toward the
+  // linear blend as the arm rises, it comes in under the arm instead, where the armpit's hollow is.
+  // (only what the torso and the upper arm carry: the elbow is the elbow's, and a forearm hanging beside the ribs is
+  // the arm's already)
+  bool Lf = r.x >= 0.0;
+  float own = 1.0 - step(0.001, onBones(Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0, Lf ? ${FIGURE_BONE.handL}.0 : ${FIGURE_BONE.handR}.0));
+  float lift = smoothstep(uPsdK.y, uPsdK.z, e) * own;
+  float pit = smoothstep(0.08, 0.13, ax) * smoothstep(1.1, 1.2, r.y) * smoothstep(1.5, 1.42, r.y) * lift;
+  if (pit > 0.0) p = mix(p, skinLin(v), uPsdK.x * pit);
+  // and the side under it goes up with the arm: the lats and the armpit's two folds are drawn up into the arm's
+  // underside, a share of the arm's own move that grows from the waist to the armpit, so the side runs on into the
+  // arm instead of stopping at a shelf the arm stands on. More of the back than the front: the lats go up with the
+  // arm, and a bust or the pectoral's edge drawn out toward the elbow is a fin.
+  // (raised forward, the arm draws the chest's front up as a sheet to the elbow, so the side's share is mostly for an
+  // arm raised out to the side)
+  float fw = r.x >= 0.0 ? uPsdA.z : uPsdA.w;
+  float side = smoothstep(uPsdS.y, uPsdS.z, e) * (1.0 - uPsdS.w * fw * fw) * own * uPsdK.w * smoothstep(1.0, 1.32, r.y) * smoothstep(1.42, 1.3, r.y) * smoothstep(0.09, 0.15, ax) * exp(-pow(r.z / (r.z > 0.0 ? 0.055 : uPsdS.x), 2.0));
+  if (side > 0.0) p = mix(p, vec4(v, 1.0) * boneAt(Lf ? ${FIGURE_BONE.uarmL}.0 : ${FIGURE_BONE.uarmR}.0), side);
+  return p;
+}
 // Cloth that hangs. The skin carries a garment with the body; where nothing holds it up it falls instead. A long
 // skirt (a coat, a cassock) hangs from the waist straight down, except where a thigh is under it, so sitting it
 // parts and drops between and beside the legs instead of riding out on them as a sack; an open front hangs from
@@ -441,6 +504,62 @@ vec3 flexPush(vec3 p, vec3 r, vec3 n) {
   float knee = exp(-pow((ax - 0.078) / 0.045, 2.0)) * exp(-pow((r.y - 0.51) / 0.035, 2.0)) * smoothstep(0.0, 0.035, r.z);
   float d = 0.009 * eb * arm + 0.006 * kn * knee;
   return d > 0.0 ? p + vec3(nh.x, 0.0, nh.y) * d : p;
+}
+// THE CORRECTIVES THAT BEND WITH A JOINT, in rest space before the skinning, so whichever bones carry a point carry
+// its move too: what's pushed toward the front of a bent knee goes out along the bend. Every layer at a point is
+// pushed the same, as flexPush's are. uPsdB is each hip's flexion and each knee's bend, uPsdC each elbow's, in
+// radians from straight (worked out in pose()); uPsdU their strengths (FIGURE_PSD: the seat, the knee, the elbow).
+uniform vec4 uPsdB;
+uniform vec4 uPsdC;
+uniform vec4 uPsdU;
+vec3 psdBend(vec3 p, vec3 r) {
+  if (uPsdU.w <= 0.0) return p;
+  float ax = abs(r.x), sd = r.x >= 0.0 ? 1.0 : -1.0;
+  bool Lf = r.x >= 0.0;
+  vec3 d = vec3(0.0);
+  // (the hand hangs beside the thigh and the forearm beside the ribs at rest: neither is the leg's or the torso's)
+  float limb = onBones(Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0, Lf ? ${FIGURE_BONE.handL}.0 : ${FIGURE_BONE.handR}.0);
+  // THE SEAT. Sat down, the glutes and the backs of the thighs bear the weight: they flatten under it and spread out to
+  // the sides and back. The glutes' lower half comes up toward the hips and out, the backs of the thighs in toward the
+  // bone and out round it, as the hips bend from a little past standing to a right angle.
+  if (r.y > 0.6 && r.y < 0.97 && r.z < 0.02 && limb <= 0.0) {
+    float h = smoothstep(0.7, 1.45, Lf ? uPsdB.x : uPsdB.y) * uPsdU.x;
+    if (h > 0.0) {
+      float back = smoothstep(0.0, -0.06, r.z);
+      // the glute's lower half: the cheek from the fold up to the hips' widest
+      float g = back * smoothstep(0.015, 0.05, ax) * smoothstep(0.2, 0.13, ax) * smoothstep(0.76, 0.81, r.y) * smoothstep(0.93, 0.86, r.y);
+      float low = smoothstep(0.9, 0.79, r.y);
+      d += g * vec3(sd * 0.012 * low, 0.022 * low, -0.004) * h;
+      // the thigh's back: flattened toward the bone and let out to the sides, most just under the fold
+      float tb = back * smoothstep(0.62, 0.72, r.y) * smoothstep(0.86, 0.8, r.y) * smoothstep(0.02, 0.05, ax);
+      d += tb * vec3(sign(ax - 0.095) * sd * 0.007, 0.0, 0.012) * h;
+    }
+  }
+  // THE KNEE, BENT DEEP. The front of the knee is the end of the thigh bone with the kneecap on it, a broad round, not
+  // the corner the two tubes make: it's let out along the bend. Behind, the hamstrings and the calf press on each other
+  // and flatten where they meet instead of standing through one another.
+  if (r.y > 0.36 && r.y < 0.64 && ax > 0.01 && ax < 0.19 && limb <= 0.0) {
+    float kn = smoothstep(1.2, 2.3, Lf ? uPsdB.z : uPsdB.w) * uPsdU.y;
+    if (kn > 0.0) {
+      float cx = ax - 0.088;
+      float front = smoothstep(0.01, 0.045, r.z) * exp(-pow(cx / 0.06, 2.0)) * exp(-pow((r.y - 0.49) / 0.05, 2.0));
+      float behind = smoothstep(-0.01, -0.05, r.z) * exp(-pow(cx / 0.055, 2.0));
+      float ham = behind * smoothstep(0.5, 0.53, r.y) * smoothstep(0.64, 0.56, r.y), calf = behind * smoothstep(0.36, 0.41, r.y) * smoothstep(0.49, 0.46, r.y);
+      d += vec3(0.0, 0.0, 0.018) * front * kn + vec3(sd * sign(cx) * 0.004, 0.0, 0.011) * (ham + calf) * kn;
+    }
+  }
+  // THE ELBOW, BENT FULL. The point of the elbow stands out behind as the skin is drawn over it; inside, the biceps
+  // and the forearm's muscles press flat on each other and spread a little to the sides.
+  if (r.y > 1.0 && r.y < 1.2 && ax > 0.13 && ax < 0.26 && onBones(Lf ? ${FIGURE_BONE.uarmL}.0 : ${FIGURE_BONE.uarmR}.0, Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0) > 0.99) {
+    float eb = smoothstep(1.4, 2.4, Lf ? uPsdC.x : uPsdC.y) * uPsdU.z;
+    if (eb > 0.0) {
+      float cx = ax - 0.195;
+      float pt = smoothstep(-0.01, -0.03, r.z) * exp(-pow(cx / 0.025, 2.0)) * exp(-pow((r.y - 1.1) / 0.03, 2.0));
+      float inner = smoothstep(0.0, 0.03, r.z) * exp(-pow(cx / 0.04, 2.0)) * exp(-pow((r.y - 1.1) / 0.05, 2.0));
+      d += vec3(0.0, 0.0, -0.012) * pt * eb + vec3(sd * sign(cx) * 0.004, 0.0, -0.009) * inner * eb;
+    }
+  }
+  return p + d;
 }
 // A long coat's panels (gl/room-people.js coatOf): four springs round the skirt, front left, front right, back left,
 // back right, each with a link for its hem. uCoat is each panel's lag halfway down the cloth, uCoatH its hem's, in room
@@ -588,9 +707,10 @@ ${FACELESS_GLSL}void main() {
   vec3 aPosC = headCut(aPos, aSlot) ? vec3(0.0, uNoHead, 0.0) : aPos;
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
-  vMouthP = mouthMorph(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aSlot, aUv);
-  vec3 p = polePress(hairSway(drape(skinAll(vec4(faceLift(vMouthP, aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
-  vPos = p; vNor = skinAll(vec4(hR * aNor, 0.0)); vNorF = skinAll(vec4(hR * aNorF, 0.0)); vRest = aPosC; vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
+  vec3 sN = aNor, sNF = aNorF;
+  vMouthP = seamTuck(mouthMorph(psdBend(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aPosC), aSlot, aUv), aPosC, aAux, sN, sNF);
+  vec3 p = polePress(hairSway(drape(skinPos(faceLift(vMouthP, aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
+  vPos = p; vNor = skinAll(vec4(hR * sN, 0.0)); vNorF = skinAll(vec4(hR * sNF, 0.0)); vRest = aPosC; vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
   gl_Position = uVP * vec4(p, 1.0);
 }`;
 
@@ -3551,7 +3671,8 @@ ${FACELESS_GLSL}void main() {
   vInkY = aPosC.y;
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
-  vec3 p = polePress(hairSway(drape(skinAll(vec4(faceLift(mouthMorph(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aSlot, aUv), aSlot), 1.0)), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv)), sn = skinAll(vec4(hR * aNor, 0.0));
+  vec3 sN = aNor, sNF = aNor;
+  vec3 p = polePress(hairSway(drape(skinPos(faceLift(seamTuck(mouthMorph(psdBend(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aPosC), aSlot, aUv), aPosC, aAux, sN, sNF), aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv)), sn = skinAll(vec4(hR * sN, 0.0));
   float grow = growInk(aSlot, aAux) * trunkWidth(aSlot, aAux, aPosC, aNor);
   // an eye and its lids take no outline: the lids' dark undersides are its line
   if (aSlot > ${FIG_SLOT.eye}.0 - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -3731,6 +3852,31 @@ export function warmFigure() {
 // outline with uniforms `set` puts on the ink program.
 const NO_HOLD = new Float32Array(8);   // nothing held: the fingers bend free
 const NO_FLEX = new Float32Array(4);   // every joint straight: no muscle moves
+// THE CORRECTIVE SHAPES (docs/proposals/hd-figure.md "Corrective shapes"), the vertex shader's skinPos. `on` 0 is the
+// skinning alone, to compare; the rest are their strengths and where they start and end, in radians of the joint.
+export const FIGURE_PSD = { on: 1, seat: 1, knee: 1, elbow: 1, tuck: 0.85, tuckN: 0.5, pitLin: 0.7, pitE0: 0.5, pitE1: 1.9, side: 0.8, sideZ: 0.14, sideE0: 1.6, sideE1: 2.6, sideFwd: 0.8 };
+// Each arm's line in the chest's frame, off a record's rows (three of a bone's [rotation | move] rows, FIG_BONE_ROWS):
+// how far it's raised from hanging, and how much of that is forward. Into `out` at i (elevation) and i + 2 (forward).
+function armLift(rows, arm, out, i) {
+  const c = FIGURE_BONE.chest * 12, a = arm * 12;
+  // the bone's Y axis is its matrix's second column: rows[.. + 1], [.. + 5], [.. + 9]
+  let cx = rows[c], cy = rows[c + 4], cz = rows[c + 8];
+  let ux = rows[c + 1], uy = rows[c + 5], uz = rows[c + 9];
+  let fx = rows[c + 2], fy = rows[c + 6], fz = rows[c + 10];
+  const dx = -rows[a + 1], dy = -rows[a + 5], dz = -rows[a + 9];
+  const n = Math.hypot(dx, dy, dz) || 1, nu = Math.hypot(ux, uy, uz) || 1, nf = Math.hypot(fx, fy, fz) || 1, nc = Math.hypot(cx, cy, cz) || 1;
+  const down = -(dx * ux + dy * uy + dz * uz) / (n * nu), fwd = (dx * fx + dy * fy + dz * fz) / (n * nf), side = (dx * cx + dy * cy + dz * cz) / (n * nc);
+  const e = Math.acos(Math.max(-1, Math.min(1, down)));
+  out[i] = e;
+  out[i + 2] = e > 0.05 ? fwd / Math.max(1e-3, Math.hypot(fwd, side)) : 0;
+}
+// the angle between two bones' long axes (their Y), 0 when they're in line
+function bendOf(rows, a, b) {
+  const A = a * 12, Bo = b * 12, ax = rows[A + 1], ay = rows[A + 5], az = rows[A + 9], bx = rows[Bo + 1], by = rows[Bo + 5], bz = rows[Bo + 9];
+  const c = (ax * bx + ay * by + az * bz) / ((Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) || 1);
+  return Math.acos(Math.max(-1, Math.min(1, c)));
+}
+const PSD_A = new Float32Array(4), PSD_B = new Float32Array(4), PSD_C = new Float32Array(4);
 const NO_HAIR = [0, 0, 0];             // the hair at rest
 // each mesh key's hand scales (uHandK): what its hands were built at, so the fingers fold at their own joints
 const HAND_K = new WeakMap();
@@ -3849,6 +3995,14 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
     sv(P, 'uHoldL', H.holdL || NO_HOLD, 4); sv(P, 'uHoldR', H.holdR || NO_HOLD, 4);
     s1(P, 'uOpenW', D.openW || 1);
     sv(P, 'uFlex', r.flex || NO_FLEX, 4);
+    { const T = FIGURE_PSD, R = r.rows;
+      if (T.on && R && R.length >= FIG_BONE_ROWS) {
+        const B = FIGURE_BONE;
+        armLift(R, B.uarmL, PSD_A, 0); armLift(R, B.uarmR, PSD_A, 1);
+        PSD_B[0] = bendOf(R, B.pelvis, B.thighL); PSD_B[1] = bendOf(R, B.pelvis, B.thighR); PSD_B[2] = bendOf(R, B.thighL, B.shinL); PSD_B[3] = bendOf(R, B.thighR, B.shinR);
+        PSD_C[0] = bendOf(R, B.uarmL, B.farmL); PSD_C[1] = bendOf(R, B.uarmR, B.farmR);
+      } else { PSD_A.fill(0); PSD_B.fill(0); PSD_C.fill(0); }
+      sv(P, 'uPsdA', PSD_A, 4); sv(P, 'uPsdB', PSD_B, 4); sv(P, 'uPsdC', PSD_C, 4); s4(P, 'uPsdU', T.seat, T.knee, T.elbow, T.on ? 1 : 0); s4(P, 'uPsdK', T.on ? T.pitLin : 0, T.pitE0, T.pitE1, T.side); s4(P, 'uPsdS', T.sideZ, T.sideE0, T.sideE1, T.sideFwd); s4(P, 'uPsdT', T.tuck, T.tuckN, T.on ? 1 : 0, 0); }
     sv(P, 'uMouthA', r.mouthA || [0, 0, 0], 3);
     s1(P, 'uBlink', r.blink || 0);
     sv(P, 'uWink', r.wink || NO_WINK, 2);
