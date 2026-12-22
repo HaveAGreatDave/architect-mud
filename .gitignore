@@ -43,6 +43,9 @@ sound-match-out/
 # Image-to-mesh references (tools/mesh-gen): local tool output, never shipped
 tools/mesh-gen/out/
 
+# Motion-capture source files (scripts/mocap/bake.mjs reads them; only the bake is committed)
+tools/mocap/in/
+
 # Dev server logs
 .devserver*.log
 

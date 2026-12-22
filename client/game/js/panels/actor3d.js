@@ -22,6 +22,7 @@ import { poleSolver, POLE } from './actor-pole.js';
 import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
 import { momentClips } from './actor-moments.js';
+import { mocapClips, setMocap, MOCAP } from './actor-mocap.js';
 
 // ── Matrices: column-major 4×4, element (row r, col c) at m[c * 4 + r] ─────────────────────────────
 function m4() { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
@@ -4763,6 +4764,10 @@ export const ACTOR_IDLES = {
 // How long one of those is held before the next: a sleeper turns over now and then, not every ten seconds.
 // A dancer's is eight bars, so every clip of hers plays a whole number of times in it (gl/room-people.js starts it on a bar).
 // A punter's is five bars, the claps and fist pumps of four beats each played whole in it.
+// THE MOCAP SWITCH (actor-mocap.js): on, the plain `idle` in these lists is the captured idles and the ordinary walk is
+// the captured walk; off (the default), everything is as authored. Returns whether it's on; no argument just asks.
+export const actorMocap = (on) => (on === undefined ? MOCAP.on : setMocap(on, ACTOR_IDLES));
+if (typeof globalThis !== 'undefined') globalThis.__mocap = actorMocap;
 export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 64 * DANCE_BEAT, floorwork: 64 * DANCE_BEAT, poleHot: 64 * DANCE_BEAT, floorHot: 64 * DANCE_BEAT, punter: 20 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
 // The lists that keep the beat: their slots start on a bar, not anywhere off the id, and play off the music's beat when
 // there's music (gl/room-people.js danceTime)
@@ -4814,6 +4819,9 @@ runGait = ROOM_CLIPS.find((c) => c.name === RUN_GAIT);
 ROOM_CLIPS.push(...moodClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET, poses: { pockets: pocketsPose, wait: waitPose } }));
 // moments through the day (actor-moments.js, client/shared/npc-day.js): gl/room-people.js plays one in an idle slot
 ROOM_CLIPS.push(...momentClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET }));
+// motion-captured clips (actor-mocap.js, baked by scripts/mocap/bake.mjs): always there by name, played in place of the
+// plain idle and the ordinary walk only with MOCAP.on (actorMocap below, or __mocap(true) in the console)
+ROOM_CLIPS.push(...mocapClips({ newPose, plant, B }));
 for (const c of ROOM_CLIPS.slice()) {
   if (c.name.startsWith('sit') && !WIDE_SKIP.test(c.name)) ROOM_CLIPS.push({ ...c, name: c.name + 'Wide', fn: (p) => wideKnees(c.fn(p)) });
 }

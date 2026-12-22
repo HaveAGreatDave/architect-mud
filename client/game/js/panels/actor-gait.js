@@ -389,7 +389,14 @@ export function gaitClips(K) {
 const HABITS = ['Easy', 'Easy', 'Easy', 'Brisk', 'Brisk', 'Stroll', 'Stroll', 'Jaunty', 'Glum', 'Proud', 'Hurry', 'Timid'];
 const HABITS_M = [...HABITS, 'Swagger', 'Swagger', 'Strut', 'March'], HABITS_F = [...HABITS, 'Poise', 'Poise', 'Sashay', 'Strut'];
 const MOOD_GAIT = { drunk: 'Drunk', tired: 'Shuffle', sad: 'Glum', crying: 'Glum', angry: 'Stomp', annoyed: 'Brisk', determined: 'Brisk', afraid: 'Hurry', happy: 'Jaunty', amused: 'Jaunty', laughing: 'Bouncy', bored: 'Stroll', thinking: 'Stroll', smug: 'Strut', flirty: 'Sashay', stern: 'March' };
+// A clip played in a gait's place, by name: actor-mocap.js setMocap puts the captured walk in for walkEasy. Empty unless
+// that switch is on.
+export const GAIT_ALIAS = {};
 export function gaitFor(body, rnd) {
+  const n = gaitOwn(body, rnd);
+  return GAIT_ALIAS[n] || n;
+}
+function gaitOwn(body, rnd) {
   const g = body.gait || body.figure?.gait;
   if (g) { const k = g[0].toUpperCase() + g.slice(1); return GAITS[k] ? 'walk' + k : 'walkEasy'; }
   const m = body.mood, sex = body.sex || body.figure?.sex;

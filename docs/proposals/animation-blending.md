@@ -140,7 +140,7 @@ Steps 1 and 4 are independent of 2 and 3, and can land in either order.
 
 ## Not in this proposal
 
-- **Motion matching** (Clavet, GDC 2016; Holden et al., "Learned Motion Matching", SIGGRAPH 2020). It needs a motion database we don't have. 100STYLE (CC BY 4.0) is the candidate source. It comes after this, and only if street walking still looks canned.
+- **Motion matching** (Clavet, GDC 2016; Holden et al., "Learned Motion Matching", SIGGRAPH 2020). It needs a motion database we don't have. 100STYLE (CC BY 4.0) is the candidate source. It comes after this, and only if street walking still looks canned. The first captured clips from it, a walk and two idles played as ordinary clips under every step here, are [mocap-clips.md](mocap-clips.md).
 - **Physics hit reactions.** A spring impulse on the spine from layer 2's machinery can come later, as a layer.
 
 ## Rules
