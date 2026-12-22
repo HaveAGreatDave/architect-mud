@@ -349,12 +349,16 @@ for (const m of MOODS) if (m !== 'neutral') $('mood').add(new Option(m));
   for (const k of Object.keys(FIGURE_FACIAL)) if (!have.has(k)) $('facial').add(new Option(k)); }
 const moodNow = () => ($('mood').value ? { mood: { m: $('mood').value, i: +$('moodI').value } } : {});
 const onceOf = (name) => ACTOR_ROOM_CLIPS.find((c) => c.name === name && c.once)?.dur || 0;
-$('say').addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
-  const trace = [], text = $('say').value, res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed: $('who').value || 'lab', trace });
-  line = { track: res && trace.length ? mouthTrack(trace) : textTrack(text), t0: performance.now() + (res?.delay || 0) * 1000 };
-});
-const mouthNow = () => ($('shape').value ? MOUTHS[$('shape').value] : line ? mouthAt(line.track, (performance.now() - line.t0) / 1000) || undefined : undefined);
+// (unvoiced, with the sound off, the phonemes ORACLE would have said at reading pace: lip-sync.js textTrack)
+function say(text) {
+  const seed = $('who').value || 'lab', trace = [], res = window.AudioEngine?.speak?.(text, { channel: 'npc', seed, trace });
+  line = { track: res && trace.length ? mouthTrack(trace) : textTrack(text, undefined, { seed }), t0: performance.now() + (res?.delay || 0) * 1000, voiced: !!(res && trace.length) };
+  return line;
+}
+$('say').addEventListener('keydown', (e) => { if (e.key === 'Enter') say($('say').value); });
+// `__fig.hold` (seconds into the line) holds the mouth at one moment of it, for a shot in a pane that runs no frames
+const lineT = () => (window.__fig?.hold != null ? window.__fig.hold : (performance.now() - line.t0) / 1000);
+const mouthNow = () => ($('shape').value ? MOUTHS[$('shape').value] : line ? mouthAt(line.track, lineT()) || undefined : undefined);
 const WEAR = { all: null, body: { top: false, legs: false, shoes: false }, legs: { top: false } };
 // claws and spidery fingers asked for, as a look names them (flags.figure.mutations, .spindly), so they're there when the
 // person is posed: a clawed hand closes differently (gl/figure-hands.js clawedHand)
@@ -424,7 +428,7 @@ function draw(now) {
   $('stats').textContent = `${recs.length} ${recs.length === 1 ? 'person' : 'people'} · ${mode === 'both' ? 'current | sculpted' : mode === 'ab' ? 'old body | fitted body' : mode === 'fitted' ? 'fitted body' : mode === 'sculpt' ? 'sculpted' : 'current'} · ${R.figureTris.toLocaleString()} triangles`;
 }
 // draw(now) renders one frame on demand: a hidden Browser pane runs no animation frames
-window.__fig = { R, cam, bodies, draw };
+window.__fig = { R, cam, bodies, draw, say, hold: null };
 function loop(now) { requestAnimationFrame(loop); if (document.body.dataset.renderer === 'room') draw(now); }
 requestAnimationFrame(loop);
 </script>

@@ -7011,7 +7011,11 @@ function owFigTick(s, now) {
     const { order, name, undress, fav, tipBy, ...q } = b, m = sp?.mouthOf(name), talk = q.pose === 'stand' && q.clip !== 'walk' && sp?.talking(name, now);
     // a garment coming off in the hands, as the Stage plays it (client/shared/undress.js), and what's off once it is
     const ud = owUndo.step({ id: b.id, undress }, q.pose, q.clip, now);
-    return { ...q, dress: rp.dressOf(order), ...(m ? { mouth: m } : {}), ...(talk ? { clip: 'talk' } : {}), ...(ud ? ud : {}), ...owUndo.of({ id: b.id, undress }), ...(owChanging(b, now, rp.clipDur) || {}),
+    // eye contact: whoever's saying a line looks at who it's said to (your eye, for 'you'), and they look back
+    // (oneworld-speech.js toOf and speakerTo, off the line's "says to ...")
+    const to = sp?.toOf(name, now), by = !to && sp ? sp.speakerTo(name, now) : null;
+    const eyeTo = /^you$/i.test(to || '') ? eyeR : to ? owHeadOf(r.L, crowd, to) : by ? owHeadOf(r.L, crowd, by) : null;
+    return { ...q, dress: rp.dressOf(order), ...(m ? { mouth: m } : {}), ...(talk ? { clip: 'talk' } : {}), ...(eyeTo ? { watch: eyeTo, watchHold: true } : {}), ...(ud ? ud : {}), ...owUndo.of({ id: b.id, undress }), ...(owChanging(b, now, rp.clipDur) || {}),
       // a dancer playing to you looks at your own eye (plugins/roomstage `fav`)
       ...(tipBy === I.you && eyeR ? { watch: eyeR, watchHold: true } : fav?.id === I.you && eyeR ? { watch: eyeR, watchHold: fav.k >= 0.3 } : fav?.k >= 0.5 && q.watch ? { watchHold: true } : {}), crowd: true };
   });
@@ -7128,6 +7132,14 @@ function archCam(s, v) {
   const yawTo = Math.atan2(dx, -dy) * 180 / Math.PI, pitchTo = Math.atan2(dz, Math.hypot(dx, dy) || 1e-6);
   const k = A.k * A.k * (3 - 2 * A.k), dyaw = ((yawTo - (v.yaw || 0)) % 360 + 540) % 360 - 180;
   return { ...v, yaw: (v.yaw || 0) + dyaw * k, pitch: (v.pitch || 0) + (pitchTo - (v.pitch || 0)) * k };
+}
+// Where somebody in the room's crowd has their head, by name (the whole name, or its first word as a line gives it), in
+// the room's frame as a body's `watch` takes it, or null when they're not here.
+function owHeadOf(L, bodies, who) {
+  const want = String(who || '').toLowerCase(), first = want.split(/\s+/)[0];
+  if (!want || !L?.world) return null;
+  const b = bodies.find((x) => { const n = String(x.name || '').toLowerCase(); return n === want || n.split(/\s+/)[0] === first; });
+  return b?.at ? L.world(b.at[0], b.at[1], (b.pose === 'sit' ? 1.15 : 1.55) + (b.lift || 0)) : null;
 }
 function owEyeInRoom(s, r) {
   const fv = s.freeCam?.view?.();
