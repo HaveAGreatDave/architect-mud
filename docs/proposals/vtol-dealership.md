@@ -1,6 +1,6 @@
 # The hover car dealership
 
-**Status: built (2026-11-22; redesigned 2026-12-09). Higher Purchase stands at 912,908 on Marrow Street with its showroom, staff and stock; Adequate! moved to 912,913 on Foundry Way. Since 2026-12-09 the showroom puts Brakk on display (a Wolverine and a Hedgehog under a Brakk badge), the street door is glass you see through, you walk in as you walk into any room, and the lift goes up to the dealer's own Sky Pad. Section 8 lists what was checked and what is left.**
+**Status: built (2026-11-22; redesigned 2026-12-09, and the building and show floor redrawn as a Brakk flagship 2026-12-22). Higher Purchase stands at 912,908 on Marrow Street with its showroom, staff and stock; Adequate! moved to 912,913 on Foundry Way. Since 2026-12-09 the showroom puts Brakk on display (a Wolverine and a Hedgehog under a Brakk badge), the street door is glass you see through, you walk in as you walk into any room, and the lift goes up to the dealer's own Sky Pad. Section 8 lists what was checked and what is left.**
 
 A showroom that sells mini VTOLs, the two-seat flying sports cars the Corvane Merlin started
 ([road-vtol.md](road-vtol.md)). The first one is on Marrow Street at 912,908, beside Marrow Street
@@ -43,60 +43,49 @@ The name is on the tile, not in the arm. The arm's trade word is HOVER CARS (`SI
 
 ## 3. The building
 
-A new type arm, `vtol_dealer`, in
-[dealership.js](../../client/game/js/panels/glass/models/dealership.js). It's low, two tall
-storeys between a five-deck garage and a twelve-storey block, so it's read by its shape and by what
-is lit inside it, not by its height.
+A type arm, `vtol_dealer`, in
+[dealership.js](../../client/game/js/panels/glass/models/dealership.js), redrawn on 2026-12-22 as a
+Brakk flagship. Brakk builds freight machines, so the building is one: a glass hall held in an orange
+crane gantry, with the maker's octagon wherever there's a hole in it. It was a glass box under a thin
+white roof with a car on a pole before that.
 
-- **A glass box under a floating roof.** The front and the Meltwater Row side are glass from the
-  floor to the roof slab, with thin dark mullions and no sill. The roof is a thin pale slab that
-  stands forward of the glass over the pavement, with a light line under its edge. The east wall,
-  against the garage, and the back are a dark core.
-- **Two cars on turntables behind the glass**, both from the maker on display (`DEALER_FEATURE`, Brakk):
-  a Wolverine and a Hedgehog bike, each ringed in Brakk's colour, under one Brakk badge on the core
-  wall between them (the emblem in chrome and the name). They're what you see from the street, by
-  day and after dark. Until 2026-12-09 there were four, one per maker, each with its own plate.
-- **A fifth car is on the pylon** (`DEALER_PYLON`, whichever the dealership is showing off). A steel mast at the corner of the two streets carries a
-  tilted deck above the roof with a car clamped to it, nose up and out over the junction, lit from
-  under. It's the sign you read from the air and from three streets away.
-- **A black sign band stands on the roof's two street edges.** On the front it carries the four makers'
-  emblems in a row (`DEALER_MAKERS`, everyone it sells) and the name once, with the trade under it; round the corner it says HOVER CARS.
-- **Each maker has its own emblem**, told apart by its outline before anything in it is read, the
-  way real marques are: Corvane's swept wings round a kite (an aerospace firm's, as Bentley's
-  came from aero engines), Castellan's tower on a shield, Brakk's block B in a bolted octagon,
-  and Vex's V in a circle. The last three are the cars' own drawings
-  (`client/shared/hover-car-emblems.js`, the badge on each nose and wheel), so the sign and the
-  car can't differ; Corvane's is in `DEALER_EMBLEMS`. Each is drawn in its maker's line colour and
-  lit after dark.
-- **A landing pad on the roof**, a yellow ring and an H in the middle of the slab with lamps round
-  it. It's a real pad: the dealership is its own small VTOL field, so a car you buy is standing on
-  it, a Merlin's LOCK catches it, and you land there to sell or service. A glazed lift head at the
-  back of the roof (`D.LIFT`, its doors facing the pad) is the top of the glass lift from the
-  showroom, and the Sky Pad room is walked in ROOM.
-- **The door** is a frameless glass pair in the front, under the roof's overhang, drawn by the arm
-  itself and recorded with `markDoorway`, so the street door's leaves stand in it. It was
-  `drawEntrance`'s door until 2026-12-09, whose solid panel stood in the doorway when the leaves
-  opened. The front glass runs either side of it in ROOM too (`panes`), so the door is glass in glass.
-- **Four sides.** The Meltwater Row side is glass round the corner and then core, with the
-  workshop's roller door and a charge cabinet. The back has the lift shaft, a service door and two
-  high windows. The garage side has slit windows.
-- **Night is drawn on purpose.** The glass holds a cool white room, each turntable has a pool of
-  light, the roof edge's line and the badges are lit, the pylon car is lit from below and the pad's
-  lamps are on.
-- **Nothing moves.** The turntables don't turn in GLASS. Movement is the exception for a small
-  building, and a turning car would have to be a decal.
+- **An orange gantry round a glass hall.** Double I-columns stand on the pavement line and carry a
+  deep girder round the two street sides. The hall inside is glass from floor to ceiling on Marrow
+  Street and Meltwater Row, 6.7 m high, and black plate on the other two sides.
+- **The girder is the sign.** On Marrow Street it has the Brakk emblem and BRAKK in block stencil
+  letters, then the building's name, once. On Meltwater Row it says HOVER CARS.
+- **A car in a ring.** On the corner of the roof stands an octagon ring 7.5 m across, in orange with a
+  light line inside it, and a Wolverine comes out of it nose down over the junction. It's the sign you
+  read from the air and from three streets away.
+- **The show floor is lit for the street.** Two octagon plinths with hazard edges, the freight fan on
+  the back wall, a bridge crane with a third car on its hook, and octagon lights in the ceiling.
+- **Four sides.** Meltwater Row has a freight fan over the workshop's roller door past the glass. The
+  back has two more fans, lit weld seams, a service door and the shaft. The garage side has slit windows.
+- **A landing pad on the roof** in the middle of the tile, with nothing over it. The dealership is its own
+  small VTOL field, so a car you buy is standing on it, a Merlin's LOCK catches it, and you land there to
+  sell or service. The lift head behind it has an orange band and its doors face the pad.
+- **The door** is a frameless glass pair between the two right-hand columns, drawn by the arm and recorded
+  with `markDoorway`, so the street door's leaves stand in it.
+- **Nothing moves.** The fans, the crane and the plinths are still. Movement is the exception for a small
+  building.
 
-**Materials** are ones Marrow already has: Solenne's pale stone (`ty_marble_col`) for the roof slab
-and the floor, Halcyon's mirror steel (`ty_hf_mirror`) for the mullions, mast and trim, and the
-garage's black (`ty_sdeck_black`) for the core, so it sits between its two neighbours without a
-palette of its own.
+**After dark.** The mesh shader dims a flat and takes its colour out at night unless its night colour is
+much brighter than its day colour, or strongly coloured and bright. The display cars kept their day paint,
+which is why they came out grey behind the glass. The arm's `litPaint` gives a car a night colour
+that passes, so the orange stays orange.
 
-**The cars are real meshes.** The arm draws each display car from its vehicle mesh
-(`meshFacesById`) in its livery, as adornment, so the collision capture never sees them. Which car
-is on which bay comes from one table, `DEALER_BAYS` in
-[client/shared/dealer-display.js](../../client/shared/dealer-display.js), with `DEALER_PYLON` (the
-pylon's car, a Wolverine) and `DEALER_FEATURE` beside it. The showroom in ROOM reads the same table,
-so changing a car there changes it in both.
+**Materials:** the garage's black (`ty_sdeck_black`) for the plate and Halcyon's mirror steel
+(`ty_hf_mirror`) for trim. The orange is the maker's, from `DEALER_STYLE`.
+
+**The maker is data.** The arm names no maker. `DEALER_FEATURE` in
+[client/shared/dealer-display.js](../../client/shared/dealer-display.js) picks one, `DEALER_STYLE` has its
+colours, `stencilWord` its letters and `dealerEmblem` its badge. The same file has `DEALER_BAYS` (which car is on
+which bay), `DEALER_PYLON` (the ring's car), `DEALER_PLAN` (the plan) and `dealerSet()`, the list of every fixed
+piece on the floor. The arm and the walked room both draw that list, so the street and the room show the same floor.
+
+**What it costs.** The four cars are real meshes, drawn as adornment so the collision capture never sees them. The
+model is 2,944 faces in `glmesh.mjs`, against 2,217 for the building it replaced. All the models together are
+173,108, inside the budget's 3% margin, so the budget wasn't raised.
 
 **Map icon:** `bldg_vtol_dealer.svg`, a wedge car over a pad ring, made in the same build.
 
@@ -107,15 +96,16 @@ The rooms fit the model. One floor is walked, plus the roof.
 
 | room | what it is |
 |---|---|
-| **The showroom** (`zone_dealer_marrow_showroom`) | The glass box, 5 m to its ceiling (the model's, with a 0.54 m roof slab over it). Two turntables by the glass with a Wolverine and a Hedgehog on them, the BRAKK badge on the back wall, the name in halo letters, SKY PAD over the lift and STAFF ONLY over the plant room door (`decor.signs`). The sales desk is at the back, flagged `serves`, with the showroom computer beside it. To the [shop-interiors](shop-interiors.md) standard: `face`, `doors`, `street_door`, `panes` on the front either side of the door and the Meltwater Row wall |
+| **The showroom** (`zone_dealer_marrow_showroom`) | The glass hall, 14.4 by 10.1 m and 6.7 m to its ceiling. An orange Wolverine and a Hedgehog on plinths by the glass, a Wolverine in grey primer on the crane, the freight fan over the sales desk, four paint panels on the east wall, and the BRAKK badge, SKY PAD and STAFF ONLY as wall signs (`decor.signs`). The lift is in an orange portal like the street door's. The sales desk is at the back, facing the door with room to stand behind it, flagged `serves`, with the showroom computer beside it. To the [shop-interiors](shop-interiors.md) standard: `face`, `doors`, `street_door`, `panes` on the front either side of the door and the Meltwater Row wall |
 | **The lift** (`zone_dealer_marrow_lift`) | A glass lift in the back wall, `in` from the showroom, with two stops: G, the showroom, and the roof |
-| **The Sky Pad** (`zone_dealer_marrow_pad`) | The roof, an open deck (`flags.room.open`) with a parapet, the yellow ring and the H (`decor.pad`) and lamps. `in` is the lift. It names the field with `hangar_ramp`, so `embark` works up there. It stands on the roof slab (`flags.room.slab: 0.54`), not in the plane of the ceiling below: building-graph.js lifts an open landing by its slab, or its floor fights the ceiling under it |
+| **The Sky Pad** (`zone_dealer_marrow_pad`) | The roof, an open deck (`flags.room.open`) with a parapet, the yellow ring and the H (`decor.pad`) and lamps. `in` is the lift. It names the field with `hangar_ramp`, so `embark` works up there. It's 11.4 m wide, from the party wall to clear of the ring. It stands on the roof slab (`flags.room.slab: 0.79`, which puts its deck a centimetre over the model's roof), not in the plane of the ceiling below: building-graph.js lifts an open landing by its slab, or its floor fights the ceiling under it |
 | **The plant room** | Under the showroom: the junction box and the chargers' switchgear |
 
 Every room has a `power_zones` row and a light.
 
-The plinths in ROOM are the turntables in GLASS: `flags.room.display` is written from
-`DEALER_PLAN`, the numbers the arm builds from, and drawn, cars and all, by `panels/room-display.js`
+`node scripts/content/vtol-dealership.mjs --floor` writes the show floor, its fittings, the Sky Pad and the front's
+words from `DEALER_PLAN`, and leaves the staff, the sales flags and everything else alone. Run it after changing the
+plan. `flags.room.display` keeps people and furniture off the plinths; the floor is drawn, cars and all, by `panels/room-display.js`
 as a part of the room (`displayExtra`), so a room walked in GLASS has them without a stand.
 
 **Walking in.** The showroom has no `hangar_interior`: that flag opens the hangar's full screen as you
@@ -197,7 +187,7 @@ What this leaves out is in section 7.
 - **Adequate! has no `flags.room`**, so there was nothing to re-fit when its tile moved; its model is bound by name and went with it.
 - **Lights import off.** After a deploy, `node --env-file=.env.prod scripts/content/seed-runtime.mjs` turns the showroom's on.
 - **The Lite bake and the flight-world snapshot are in the working tree, not in this commit.** Both are single files that also carry other sessions' uncommitted buildings.
-- After dark the cars behind the glass are dimmer than they should be.
+- After dark the cars behind the glass were dimmer than they should be (fixed 2026-12-22, section 3).
 - A callup stand in the showroom, so your own car comes down the lift onto the floor, isn't built.
 - In the Modelshop the name board shows the preview's placeholder name; in the world it's the tile's.
 
@@ -211,3 +201,14 @@ What this leaves out is in section 7.
   by handing the Modelshop's room the same decals; not seen in the game itself.
 - **Not checked by eye:** the showroom computer (it's drawn only when the server sends the room's `vehicles`), the
   lift ride, buying a car and finding it on the pad, all of which need the game.
+
+### The Brakk flagship (2026-12-22)
+
+- **Checked by eye in the Modelshop and the Room Lab, day and night:** the building from the street, the pavement, the
+  corner, the back and the air; the show floor from seven places; the Sky Pad.
+- **Not checked by eye:** any of it in the game itself, the staff at the desk, and the showroom computer at its new
+  place between the lift and the desk (it's drawn only when the server sends the room's vehicles).
+- **The lift car shows through the wall.** From across the room the lift car's rail and lamp flicker through the back
+  wall round the lift. It did before the redesign, and it's the room renderer's, not this building's.
+- **On landing:** re-bake Lite (`npm run lite:bake`) and the shapes (`npm run shapes:bake`) from the merged tree, and
+  import the content: there are three new furniture rows (the crane, the fan and the paint panels).

@@ -13223,7 +13223,7 @@ const BLDG_TYPE_3D = {
   // Marrow Street — the workaday downtown strip. Low-rise throughout except the
   // department store, which is the only thing on the street with four floors.
   dept_store:       { a: 'citycore',    h: 0.30 }, // Adequate! — the strip's anchor
-  vtol_dealer:      { a: 'citycore',    h: 0.32 }, // a hover car dealership: its arm is in tile units, and this is its roof slab
+  vtol_dealer:      { a: 'citycore',    h: 0.42 }, // a hover car dealership: its arm is in tile units, and this is its roof slab
   hardware:         { a: 'citycore',    h: 0.13 }, // Nuts to That, stock under the awning
   bathhouse:        { a: 'citycore',    h: 0.14 }, // Lather & Lye, venting steam
   noodle_bar:       { a: 'oldcoldwater', h: 0.09 }, // Nico's Noodle Bar, one storey, open front

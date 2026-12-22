@@ -1,0 +1,10 @@
+{
+  "description": "An orange bridge crane under the ceiling with a Brakk Wolverine hung off its hook on four chains. The car is in bare grey primer, the way it leaves the welding bay. A tag wired to the bumper says PAINT TO ORDER.",
+  "flags": {
+    "aliases": "crane,bridge crane,hook,chains,primer wolverine,hanging car"
+  },
+  "id": "furn_dealer_marrow_crane",
+  "name": "the bridge crane",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_marrow_showroom"
+}

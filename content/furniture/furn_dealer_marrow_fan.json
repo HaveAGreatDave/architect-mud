@@ -1,0 +1,10 @@
+{
+  "description": "A Brakk lift fan off a dock crane, four metres across, bolted to the back wall in its eight-sided housing. It is lit from behind and it does not turn.",
+  "flags": {
+    "aliases": "fan,freight fan,lift fan,blades"
+  },
+  "id": "furn_dealer_marrow_fan",
+  "name": "the freight fan",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_marrow_showroom"
+}

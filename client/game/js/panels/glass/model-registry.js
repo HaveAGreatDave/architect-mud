@@ -446,7 +446,7 @@ export const TYPE_MODEL = {
   // A small white bridge deck with one VTOL bay, the path under it (glass/models/greenside.js).
   vtol_bridge:      { type: 'vtol_bridge', pal: 'ty_atc_white' },
   // A hover car dealership: a glass showroom under a roof pad, a car on a pylon (glass/models/dealership.js).
-  vtol_dealer:      { type: 'vtol_dealer', pal: 'ty_marble_col', neon: '#e8f4ff' },
+  vtol_dealer:      { type: 'vtol_dealer', pal: 'ty_sdeck_black', neon: '#e8f4ff' },
   chip_shop:        { type: 'shop',      pal: 'ty_unit_brick', neon: '#ffd27a' },
   butcher:          { type: 'butcher',   pal: 'ty_butcher', neon: '#ff3e4a' },
   // St Garneau's. NO NEON, and that is the point: it is the one building on the
