@@ -162,6 +162,22 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
 - Not yet: cutting it down from 4,608 faces near (the Hedgehog has fewer), the street traffic lanes and the
   general sky lanes, a showroom bay, its own voice.
 
+## The Courser
+
+A third bike, for Castellan Coachbuilders, the firm that makes the Wraith. Only a rough model exists
+(2026-12-22): it isn't registered, so it has no type row, flight rows, seat or voice, and nothing in
+the game draws it. The name is a working one. A courser was a knight's fast horse.
+
+- **The shape.** Two deep, flowing wings with the repulsors inside them, so all that shows of the lift is a
+  teal line under each hem. Between the wings, in the open: a girder fork, a chrome-sided tank, a sprung
+  tan saddle and a polished V-twin. 2.88 m long.
+- **What it draws on.** The Brough Superior SS100 for the plated tank and the big lamp, the Vincent
+  Black Shadow for the engine as the centrepiece, and the 1940 Indian Chief for the skirted wings.
+- **The model** is `scripts/shapes/concepts/courser.mjs`. It's written in metres, and the numbers that set
+  its shape are the tables at the top (`FRONT`, `REAR`, `TANK`, `SEAT`). It writes
+  `tools/mesh-gen/out/courser/draft.json` until David settles the look, which may come from a reference.
+- It has 6,213 faces near, more than the Swift's 4,608, so it needs cutting down before it ships.
+
 ## Phases
 
 1. The model: concept script and lib. Built. Start from the Reference page's loft of the reference (Make loft, then Copy loft), and check the script against it there.

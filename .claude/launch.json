@@ -901,6 +901,15 @@
       },
       "port": 3210,
       "autoPort": false
+    },
+    {
+      "name": "modelshop-castellan-bike",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5683"
+      ],
+      "port": 5683
     }
   ]
 }
