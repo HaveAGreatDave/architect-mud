@@ -8,7 +8,7 @@ const TRUCK_VIEW = { eyeH: 0.12, fovMul: 1.22 };
 const S = (id, cls, o = {}) => ({ id, cls, armed: !!o.armed, trim: o.trim || null, view: o.view || null, live: o.live || null });
 export const SEATS = [
   S('drake', 'drake'), S('drake-noir', 'drake', { trim: 'noir' }), S('drake-quackhawk', 'drake', { trim: 'quackhawk' }), S('drake-2076', 'drake', { trim: '2076' }),
-  S('merlin', 'merlin'), S('hornet', 'hornet'), S('wolverine', 'wolverine'), S('wraith', 'wraith'),
+  S('merlin', 'merlin'), S('hornet', 'hornet'), S('wolverine', 'wolverine'), S('regent', 'regent'),
   // The four trucks share a cab and fit it out by tier: Barrow, Courier, Drayman, Continental.
   S('truck-barrow', 'truck', { view: TRUCK_VIEW, live: { tier: 0 } }), S('truck', 'truck', { view: TRUCK_VIEW, live: { tier: 1 } }),
   S('truck-drayman', 'truck', { view: TRUCK_VIEW, live: { tier: 2 } }), S('truck-continental', 'truck', { view: TRUCK_VIEW, live: { tier: 3 } }),
@@ -27,7 +27,7 @@ export const SEATS = [
   S('dragonfly', 'heli'), S('dragonfly-2076', 'heli', { trim: '2076' }),
   S('viper', 'heli', { armed: true }), S('viper-2076', 'heli', { armed: true, trim: '2076' }),
   S('hydro', 'hydro'), S('gamecock', 'gamecock'), S('spur', 'spur'), S('skiff', 'skiff'),
-  S('bridge', 'bridge'), S('podracer', 'podracer'), S('hedgehog', 'hedgehog'), S('swift', 'swift'),
+  S('bridge', 'bridge'), S('podracer', 'podracer'), S('hedgehog', 'hedgehog'), S('swift', 'swift'), S('courser', 'courser'),
 ];
 export const seatById = (id) => SEATS.find((s) => s.id === id) || null;
 // The paintWindshield fields a seat's trim travels in: the Drake's cabin trim in `drakeCab`, else `variant`.

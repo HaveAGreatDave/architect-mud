@@ -58,7 +58,9 @@ export function fancyDigits(Pn, a, b, h, str, rgb, emis, right, face) {
 // A maker's emblem (hover-car-emblems.js) on a panel, `s` half its size: its field in one colour and
 // its mark in another, the mark a hair proud.
 export function drawEmblem(Pn, maker, s, field, mark, emis = 0.1, lift = 0.001, x = 0, y = 0) {
-  for (const pc of HOVER_EMBLEMS[maker]) Pn.plate(pc.p.map(([a, b]) => [x + a * s, y + b * s]), pc.tone === 'mark' ? mark : field, emis, lift + (pc.tone === 'mark' ? 0.0006 : 0));
+  // Each piece a hair over the one before: the shapes are listed in the order they're laid down, and a border raised
+  // over the fields inside it hid the whole badge.
+  HOVER_EMBLEMS[maker].forEach((pc, i) => Pn.plate(pc.p.map(([a, b]) => [x + a * s, y + b * s]), pc.tone === 'mark' ? mark : field, emis, lift + i * 0.00012));
 }
 
 // ── THE READINGS ─────────────────────────────────────────────────────────────

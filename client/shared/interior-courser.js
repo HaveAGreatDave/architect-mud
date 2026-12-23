@@ -17,7 +17,7 @@ import { hudTint } from './interior-cockpit-kit.js';
 
 const T = {
   // In the open the sun is on all of this, so the wood and the cream are darker here than in the Regent's cabin.
-  wood: [40, 21, 11], woodDk: [26, 14, 8], brass: [150, 118, 56], cream: [188, 178, 152], ink: [30, 28, 26], hand: [116, 20, 26],
+  wood: [40, 21, 11], woodDk: [26, 14, 8], brass: [150, 118, 56], cream: [92, 85, 68], ink: [30, 28, 26], hand: [116, 20, 26],
   gilt: [236, 214, 158], screen: [6, 14, 13], dim: [40, 70, 66], groove: [58, 62, 62], red: [235, 60, 48], amber: [255, 176, 64],
 };
 TEXTURE.set(T.wood, 'wood'); TEXTURE.set(T.woodDk, 'wood'); TEXTURE.set(T.brass, 'brushed');
@@ -26,7 +26,7 @@ const TEAL = [84, 226, 208], FACE = 'federo';
 
 // Metres about the eye: +x right, +y forward, +z up. The eye sits at EYE in the concept's own metres (x fore, y up
 // off the lowest point), which is what the row's seatSlide and seatEye come to: x = -seatSlide x 2.78.
-const EYE = { x: 0.139, y: 1.49 }, at = (x, g, y) => [g, x - EYE.x, y - EYE.y];
+const EYE = { x: 0.086, y: 1.49 }, at = (x, g, y) => [g, x - EYE.x, y - EYE.y];
 // The dials (courser.mjs `dials`: x 0.655, y 1.03, g 0.056 either side, tipped back by dialN) and the plate
 // (courser.mjs 'switch plate').
 const DIAL = { x: 0.655, y: 1.03, g: 0.056, r: 0.0365, n: [-0.6223, 0.7828] };
@@ -45,14 +45,14 @@ function gauges(K, live, own) {
     Pn.dial(0, 0, r, frac, { bezel: T.groove, face: T.cream, tick: T.ink, needle: T.hand, ...o });
     const tone = left < 0.15 ? T.red : left < 0.35 ? T.amber : line, a0 = Math.PI * 1.25, a1 = a0 - Math.PI * 1.5 * left;
     if (left > 0.004) Pn.annulus(0, 0, r * 1.03, r * 1.14, tone, on ? 0.95 : 0, 0.0052, 24, a1, a0);
-    for (const [str, t] of o.marks) fancyText(Pn, str, Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5, 0.0052, T.ink, lit, 0.0048, FACE, 0.016);
-    fancyText(Pn, unit, 0, r * 0.3, 0.0048, T.ink, lit, 0.0048, FACE, 0.012);
+    for (const [str, t] of o.marks) fancyText(Pn, str, Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5, 0.0054, T.ink, lit, 0.0048, FACE, 0.016);
+    fancyText(Pn, unit, 0, r * 0.3, 0.0053, T.ink, lit, 0.0048, FACE, 0.012);
     // The number itself in a small window at the foot of the face, and what the rim measures under it.
     Pn.rect(-0.0145, -r * 0.62, 0.0145, -r * 0.32, T.screen, on ? 0.2 : 0, 0.0075);
     if (on) fancyText(Pn, value, 0.0125, -r * 0.47, 0.0085, line, 1, 0.0082, FACE, 0.025, 'r');
     // (its own patch of face, or the height dial's bottom tick runs through the word)
     Pn.rect(-0.011, -r * 0.955, 0.011, -r * 0.64, T.cream, 0, 0.0062);
-    fancyText(Pn, name, 0, -r * 0.78, 0.0048, T.ink, lit, 0.0068, FACE, 0.022);
+    fancyText(Pn, name, 0, -r * 0.78, 0.0053, T.ink, lit, 0.0068, FACE, 0.0255);
   };
   const sw = (f) => Math.PI * 1.25 - f * Math.PI * 1.5, clock = (f) => Math.PI / 2 - f * TAU;
   face(-DIAL.g, on ? Math.min(1, R.ias / MAX_KT) : 0, R.fuel, 'CHARGE', 'KT', String(Math.round(R.ias)),

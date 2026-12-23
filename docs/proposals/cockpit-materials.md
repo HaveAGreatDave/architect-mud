@@ -1,6 +1,6 @@
 # Cockpits up close
 
-**Status: stage 1 built (2026-12-22): the painted materials in every seat, the Merlin's cab finished, and the forward-view gate with its counts ratcheted. The rest of the fleet's layouts are design, and wait on a yes to the look.**
+**Status: built (2026-12-23). Every seat has the painted materials, and the forward-view gate stands at no faults in 45 seats and 589 controls.**
 
 Two things are wanted of every cockpit: surfaces that hold up at half a metre, and every control in the view straight ahead, whole, uncovered and big enough to click. The lettering standard is [cockpit-lettering.md](../reference/cockpit-lettering.md).
 
@@ -25,18 +25,20 @@ A seat gets all this from the material its colours are already registered under.
 
 Exempt: the pedals (under your feet, worked by Q and E), and the door pull and OUT on the doors beside you.
 
-Not covered yet: the hover bikes' own eye height and lean, and the podracer's fitted parts. The Reaper's labels "1" to "11" are one dial's figures and count as eleven.
+A throttle is judged at idle, half and full. A control with two places to press passes if either is clear. The four trucks are four seats, since each tier has its own dash.
 
-## The survey
+What the gate can't see: lettering that runs off the frame's edge, and lettering on lettering. Look at a picture for those: `S.shotSeat('<id>', { name, hour, comic })` in the Modelshop, from `/seat-survey.js`. It draws a bike whole, at the rider's own eye.
 
-41 seats and 500 controls: 297 faults now, plus the 19 the Merlin had. Surfaces are what was wrong before the materials went in.
+## The survey, as it was
+
+What each seat had wrong on 2026-12-22, over 41 seats and 500 controls: 297 faults, plus the 19 the Merlin had. All of it is fixed. Surfaces are what was wrong before the materials went in.
 
 | Seat | Surfaces, before | Clutter | Controls and lettering at fault |
 |---|---|---|---|
 | Merlin (done) | wheel all one grey and in segments, hide flat | eight keys on a hub that hid the map, the lamps and the paddles | was 19, now 0 |
 | Hornet | roof lining like rubble, whites burnt out | clear | none |
 | Wolverine | dark and flat | keys bunched left of the wheel | throttle off the frame; CABIN and HUD covered; BOOST on LIGHTS, PIT on PANEL; 4 labels |
-| Wraith (last, see below) | grain far too big, hide white in sun | LIFT stalks and rim over the drive keys | PIT, map, HUD and both LIFT covered; 6 overlaps; 1 label |
+| Wraith (now the Regent) | grain far too big, hide white in sun | LIFT stalks and rim over the drive keys | PIT, map, HUD and both LIFT covered; 6 overlaps; 1 label |
 | Drake, Noir, Quackhawk | walnut burnt yellow in sun, hide flat | three boards deep | 10 controls and part of the yoke off the frame; 3 map keys covered; 1 overlap; 1 label |
 | Drake 2076 | fair | two banks of keys set edge to edge | yoke part off; 10 overlaps |
 | Trucks (stock, four 2076) | cloth coarse on the Barrow and Courier 2076 | clear | none in the switch banks; the radio and the gauges aren't clicked, so aren't counted |
@@ -66,17 +68,28 @@ Not covered yet: the hover bikes' own eye height and lean, and the podracer's fi
 | Podracer | fair | clear | both levers part off |
 | Hedgehog, Swift | little to see | clear | START, HOVER, BOOST off; 1 label |
 
-## The order for the rest
+## What changed, seat by seat
 
-1. **The hydro class** (Hydro, Gamecock, Spur) and the **Wolverine**: small jobs that share the Merlin's fixes.
-2. **The Drake family**: the most faults of the seats people love, and the walnut shows the materials off best.
-3. **The working aircraft**: Mayfly, Grasshopper, Locust, Shrike, Dragonfly, Mule.
-4. **The big boards**: Leviathan, Reaper, Viper, where whole consoles come forward.
-5. **The 2076 editions**: mostly a yoke and throttle to bring onto the frame.
-6. **Carcass, Skiff, the bikes, the podracer, the bridge's labels, the trucks' trim.**
-7. **The Castellan cab**, once its redraw is on `main`.
+A control was moved or grouped rather than dropped. What did come out is listed, since each did nothing or said something twice.
 
-Move or regroup a control rather than drop it, and keep each maker's own look.
+- **Hydro, Gamecock, Spur, Wolverine**: switches and names clear of the wheel, and the rims are one tube. Out: a second stalk chart, the canopy boats' glovebox, the Wolverine's right vent.
+- **The Drakes**: the two key strips are two rows each, rolled up at you, with the yoke and throttle forward and the map up. Out: the CONV box, whose knob is in the strip now.
+- **Mule**: out: the rudder trim crank, a friction lock, two map lights. The oil pressure bar reads.
+- **Mayfly**: out: the dimmers, alternate static, cabin heat and air, a friction lock, the fuel selector, and three audio lamps nothing lit.
+- **Grasshopper**: the rear seat has its own board, so the front office's key, toggle, GPS, oil and VNE plate are out.
+- **Locust**: the stick button and the valve lever work the spray, the mixture stops the engine, and DOME is a switch.
+- **Shrike**: the DIVE lever and the stick's arming flap work. Out: the pitch lever, the jettison handle, the magneto and fuel boards, blank placards.
+- **Dragonfly**: the cyclic's button is the landing light, and MAG 1 and 2 are one MAGS. Out: the breakers, the transponder, a start button on the collective, a trigger.
+- **Leviathan, Reaper, Viper**: the consoles behind the eye come forward. Out: the Leviathan's dark autopilot lamps and second readouts, the Reaper's three fire handles (FIRE L and R are lamps), the Viper's scratchpad, boresight box, blast posts and APU light.
+- **The 2076 editions and the Carcass**: sticks, throttles and trim onto the frame, each lettered where you see it.
+- **Trucks**: the switch rows are lit so you can see them, and each stack stands clear of the rim.
+- **Skiff**: you sit with your back to the motor, so Keel wired it to a box on the thwart ahead: START, KILL, SLOW, FAST, CHOKE, PRIME, LAMP. The motor's own parts still work.
+- **Podracer**: one lever at each hand, off the quadrant between your knees.
+- **Hedgehog, Swift**: each has its maker's display and keys over the bar. They'd been fitted to an older eye and had sunk into the tank. The Courser's eye is 5 cm further back, so its key names are on the frame.
+- **Echelon bridge**: teak, navy hide and brass. Every reading is one the helm sends. Out: twelve rockers nothing worked, and two repeaters that always said 042 and 018.
+- **Regent**: the four drive buttons and four toggles are one plate left of the wheel under the small dials, the HUD knob is right of it, and the lift stalks reach out past the rim.
+
+Three fixes reach every seat. Chrome reflects a plain grey cabin outside the Drake, where it used to reflect the Drake's walnut. A curved face's random shade is cut to an eighth while the materials are on, so a panel doesn't read as patchwork. A maker's badge is laid down in order, so Castellan's tower shows, where it had been a black disc.
 
 ## What the Merlin changed
 

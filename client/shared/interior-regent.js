@@ -77,13 +77,14 @@ function wheelAt(R) {
 }
 const WHEEL_REST = wheelAt({ ail: 0, elev: 0 });
 // The lift stalks on the column, behind the rim: they don't turn with the wheel.
-const STALKS = [{ id: 'ck:padUp', sx: 1, name: 'LIFT +' }, { id: 'ck:padDn', sx: -1, name: 'LIFT -' }];
-const stalkTip = (sx) => add(add(WHEEL.c, mul(WHEEL_AXIS, -0.075)), [sx * 0.2, 0, 0.02]);
+const STALKS = [{ id: 'ck:padUp', sx: 1, name: 'LIFT UP' }, { id: 'ck:padDn', sx: -1, name: 'LIFT DN' }];
+// They reach out past the rim, so the whole of each knob shows beside the wheel.
+const stalkTip = (sx) => add(add(WHEEL.c, mul(WHEEL_AXIS, -0.075)), [sx * 0.25, 0, 0]);
 
 // ── THE FASCIA ───────────────────────────────────────────────────────────────
 // A walnut board across the cabin, bowed a little toward the screen in the middle. Everything on it
 // is placed along it by x and up it by v (metres above its foot).
-const DASH = { yMid: 0.68, sag: 0.10, z0: -0.46, h: 0.20, lean: 0.28 };
+const DASH = { yMid: 0.68, sag: 0.10, z0: -0.475, h: 0.215, lean: 0.28 };
 function dashOf(P) {
   if (P.hc.dash) return P.hc.dash;
   const xC = P.xCentre, half = Math.min(roomHalfW(P, DASH.yMid - DASH.sag, DASH.z0 + DASH.h, 0.035), roomHalfW(P, DASH.yMid - DASH.sag, DASH.z0, 0.035));
@@ -95,24 +96,24 @@ function dashOf(P) {
   const sOf = (x) => (x - xL) / (xR - xL), F = bandFrame(curve, DASH.lean);
   return (P.hc.dash = { xL, xR, half, curve, sOf, F, at: (K, x, v, lift = 0.005) => F.at(K, sOf(x), v, lift) });
 }
-// What's on the board, by x. The driver's two big dials and the warning lamps between them; under
-// them the four drive buttons; the HUD knob to the right; the centre stack of small dials round the
-// chart, with the four toggles under it.
-const V_UP = 0.132, V_LO = 0.038, V_DRIVE = 0.064;   // the drive row sits a little higher, over the left lift stalk's knob
+// What's on the board, by x. The driver's two big dials and the warning lamps between them, inside the
+// wheel's rim; the HUD knob right of the rim; and left of it the chart, then the three small dials with
+// the four drive buttons and the four toggles in two rows under them.
+// ⚠ NOTHING YOU CLICK IS BETWEEN x -0.28 AND 0.27: the rim and the lift stalks cover it (cockpit-forward.mjs).
+const V_UP = 0.147, V_SMALL = 0.156, V_DRIVE = 0.096, V_LO = 0.047;
+const CHART_X = -0.335, COLS = [-0.43, -0.478, -0.526, -0.574];
 const BIG = [{ id: 'speed', x: -0.092, name: 'KNOTS' }, { id: 'height', x: 0.092, name: 'FEET' }];
-const SMALL = (xC) => [{ id: 'charge', x: xC + 0.105, name: 'CHARGE' }, { id: 'fans', x: xC - 0.105, name: 'FANS' }, { id: 'lift', x: xC - 0.175, name: 'LIFT' }];
-// Both rows sit on the centre plate left of the wheel: anywhere in front of the driver the rim hides
-// them (scripts/shapes/cockpit-hovercar-lib.mjs (f) holds it).
-const DRIVE = (xC) => [['hover', 'HOVER'], ['lock', 'LOCK'], ['boost', 'BOOST'], ['pit', 'PIT']].map(([id, name], i) => ({ id, name, x: xC - 0.112 + i * 0.038 }));
-const TOGGLES = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.264 + i * 0.038 }));
-const HUD_X = 0.19, CHART = { hw: 0.05, hh: 0.044 };
+const SMALL = [{ id: 'charge', x: -0.432, name: 'CHARGE' }, { id: 'fans', x: -0.502, name: 'FANS' }, { id: 'lift', x: -0.572, name: 'LIFT' }];
+const DRIVE = () => [['hover', 'HOVER'], ['lock', 'LOCK'], ['boost', 'BOOST'], ['pit', 'PIT']].map(([id, name], i) => ({ id, name, x: COLS[3 - i] }));
+const TOGGLES = () => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: COLS[3 - i] }));
+const HUD_X = 0.306, HUD_V = 0.15, CHART = { hw: 0.05, hh: 0.044 };
 
 function regentHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), D = dashOf(P), xC = P.xCentre, out = [];
-  for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, V_DRIVE).pt(0, 0, 0.012), r: 0.022, kind: 'click' });
-  for (const t of TOGGLES(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_LO).pt(0, 0.004, 0.016), r: 0.02, kind: 'click' });
-  out.push(gpsHotspot(D.at(K, xC, V_UP, 0.008), 0, 0, 0.046));
-  out.push({ id: 'ck:hud', p: D.at(K, HUD_X, 0.075).pt(0, 0, 0.022), r: 0.024, kind: 'click' });
+  for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, V_DRIVE).pt(0, 0, 0.012), r: 0.02, kind: 'click' });
+  for (const t of TOGGLES(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_LO).pt(0, 0.004, 0.016), r: 0.018, kind: 'click' });
+  out.push(gpsHotspot(D.at(K, CHART_X, V_UP, 0.008), 0, 0, 0.042));
+  out.push({ id: 'ck:hud', p: D.at(K, HUD_X, HUD_V).pt(0, 0, 0.022), r: 0.024, kind: 'click' });
   const Wh = wheelAt(R);
   out.push({ id: 'yoke', p: Wh.P(WHEEL.r * 0.94, WHEEL.r * 0.2, 0.01), r: 0.05, kind: 'yoke' });
   for (const st of STALKS) out.push({ id: st.id, p: stalkTip(st.sx), r: 0.03, kind: 'click' });
@@ -127,9 +128,9 @@ function regentGlows(P, live) {
   const K = makeKit(() => {}), D = dashOf(P), up = reveal(bootAge(live), 0.3);
   if (up <= 0) return [];
   return [
-    { p: D.at(K, P.xCentre, V_UP).pt(0, 0, 0.05), r: 0.2, rgb: T.glow, k: up * 0.7 },
+    { p: D.at(K, CHART_X, V_UP).pt(0, 0, 0.05), r: 0.2, rgb: T.glow, k: up * 0.7 },
     { p: D.at(K, 0, V_UP).pt(0, 0, 0.05), r: 0.24, rgb: T.ink, k: up * (panelOn(R) ? 0.6 : 0.15) },
-    { p: D.at(K, HUD_X, 0.075).pt(0, 0, 0.05), r: 0.09, rgb: hudTint(R.L.hudTint).line, k: 0.8 },
+    { p: D.at(K, HUD_X, HUD_V).pt(0, 0, 0.05), r: 0.09, rgb: hudTint(R.L.hudTint).line, k: 0.8 },
   ];
 }
 
@@ -249,28 +250,27 @@ function regentFit(P, live, push) {
     // Under the board: a hide knee roll, and the two struts it hangs off.
     for (const x of [xC - 0.3, xC + 0.3]) K.rod(D.F.P(D.sOf(x), 0.02, -0.03), [x, DASH.yMid - 0.02, zF + 0.03], 0.016, 'dash', 0.05, T.woodDk, 0, 8);
     // The glovebox in front of the passenger: a walnut door in a brass frame, a lock, the car's name.
-    // It sits high, over the toggles and the drive buttons.
-    const Pg = D.at(K, 2 * xC + 0.005, 0.118, 0.004);
+    const Pg = D.at(K, -0.682, 0.118, 0.004);
     Pg.rect(-0.062, -0.046, 0.062, 0.046, T.woodLt, 0, 0.001);
     for (const [a0, b0, a1, b1] of [[-0.064, -0.048, 0.064, -0.044], [-0.064, 0.044, 0.064, 0.048], [-0.064, -0.048, -0.06, 0.048], [0.06, -0.048, 0.064, 0.048]]) Pg.rect(a0, b0, a1, b1, T.brass, 0.05, 0.002);
     Pg.disc(0.046, 0, 0.007, T.brass, 0.05, 0.003, 12);
     Pg.rect(0.0447, -0.004, 0.0473, 0.004, T.bezelBlk, 0, 0.004);
     fancyText(Pg, 'REGENT', -0.012, 0.0, 0.011, T.brass, S.panel ? 0.25 : 0.05, 0.003, F_BADGE, 0.15);
     // The vents: two brass-ringed eyeballs at the board's ends.
-    for (const x of [D.xL + 0.07, D.xR - 0.045]) {
-      const Pv = D.at(K, x, 0.15, 0.004);
+    for (const [x, v] of [[D.xL + 0.045, 0.15], [HUD_X, 0.05]]) {
+      const Pv = D.at(K, x, v, 0.004);
       Pv.disc(0, 0, 0.022, [8, 8, 8], 0, 0.0005, 18);
       for (let i = 0; i < 6; i++) Pv.spoke(0, 0, i * TAU / 6, 0.005, 0.02, 0.002, T.brassDk, 0, 0.003);
       Pv.annulus(0, 0, 0.022, 0.027, T.brass, 0.05, 0.004, 20);
     }
     // The dials' and switches' lettering and the brass plates the switches stand in.
-    // The plate under the toggles and the drive buttons, left of the wheel: a short piece under each,
+    // The plate under the drive buttons and the toggles, left of the wheel: a piece under each column,
     // laid on the board's own curve, since one flat plate that long sinks into it at the ends.
-    for (const c of [...TOGGLES(xC).map((t) => ({ x: t.x, v: V_LO })), ...DRIVE(xC).map((d) => ({ x: d.x, v: V_DRIVE }))]) {
-      const Pt = D.at(K, c.x, c.v, 0.004);
-      Pt.rect(-0.02, -0.031, 0.02, 0.031, T.brassDk, 0.03, 0.0005);
-      Pt.rect(-0.02, -0.028, 0.02, 0.028, T.bezelBlk, 0, 0.001);
-    }
+    COLS.forEach((x, i) => {
+      const Pt = D.at(K, x, 0.0655, 0.004), l = i === 3 ? 0.028 : 0.0245, r = i === 0 ? 0.028 : 0.0245;
+      Pt.rect(-l, -0.0535, r, 0.0535, T.brass, 0.03, 0.0005);
+      Pt.rect(-(i === 3 ? 0.0265 : 0.0268), -0.051, i === 0 ? 0.0265 : 0.0268, 0.051, T.bezelBlk, 0, 0.001);
+    });
   });
 
   // ── THE DRIVER'S DIALS ──
@@ -289,10 +289,10 @@ function regentFit(P, live, push) {
   }
   // ── THE CENTRE STACK: charge, the fans and the lift round the chart ──
   {
-    const Pn = D.at(K, xC, V_UP, 0.006), on = lit && reveal(boot, 0.25) >= 1, [chg, fans, lift] = SMALL(0);
-    dial(Pn, chg.x, 0, 0.031, on ? R.fuel : 0, chg.name, { ticks: 8, major: 2, arcs: [[0, 0.15, T.red]], needle: R.fuel < 0.15 ? T.red : T.ink });
-    dial(Pn, fans.x, 0, 0.031, on ? clamp(R.rpm / 1.1, 0, 1) : 0, fans.name, { ticks: 11, major: 2, red: 0.91 });
-    dial(Pn, lift.x, 0, 0.031, on ? R.thr : 0, lift.name, { ticks: 10, major: 5 });
+    const on = lit && reveal(boot, 0.25) >= 1, [chg, fans, lift] = SMALL, at = (x) => D.at(K, x, V_SMALL, 0.006), Pn = D.at(K, CHART_X, V_UP, 0.006);
+    dial(at(chg.x), 0, 0, 0.031, on ? R.fuel : 0, chg.name, { ticks: 8, major: 2, arcs: [[0, 0.15, T.red]], needle: R.fuel < 0.15 ? T.red : T.ink });
+    dial(at(fans.x), 0, 0, 0.031, on ? clamp(R.rpm / 1.1, 0, 1) : 0, fans.name, { ticks: 11, major: 2, red: 0.91 });
+    dial(at(lift.x), 0, 0, 0.031, on ? R.thr : 0, lift.name, { ticks: 10, major: 5 });
     // The chart: the kit's moving map behind a brass frame, the screen you click for the GPS.
     Pn.rect(-CHART.hw - 0.006, -CHART.hh - 0.006, CHART.hw + 0.006, CHART.hh + 0.006, T.brass, 0.05, 0.0008);
     Pn.rect(-CHART.hw - 0.002, -CHART.hh - 0.002, CHART.hw + 0.002, CHART.hh + 0.002, T.bezelBlk, 0, 0.0015);
@@ -310,11 +310,11 @@ function regentFit(P, live, push) {
     const Pn = D.at(K, t.x, V_LO, 0.005);
     Pn.disc(0, 0.004, 0.011, T.brass, 0.05 + near * 0.4, 0.001, 16);
     Pn.disc(0, 0.004, 0.0065, T.bezelBlk, 0, 0.002, 12);
-    const root = Pn.pt(0, 0.004, 0.002), tip = Pn.pt(0, 0.004 + Math.sin(th) * 0.02, 0.006 + Math.cos(th) * 0.022 - (pressed ? 0.002 : 0));
+    const root = Pn.pt(0, 0.004, 0.002), tip = Pn.pt(0, 0.004 + Math.sin(th) * 0.013, 0.006 + Math.cos(th) * 0.017 - (pressed ? 0.002 : 0));
     K.rod(root, tip, 0.0035, 'dash', 0.4, T.brass, 0, 8);
     K.rod(tip, add(tip, mul(norm(sub(tip, root)), 0.006)), 0.0052, 'dash', 0.4, T.brass, 0, 8);
-    Pn.fitText(t.name, 0, -0.019, 0.034, 0.0072, on ? T.ink : T.ink.map((c) => c * 0.7), inkK, 0.003);
-    if (t.id === 'master') Pn.disc(0, 0.024, 0.003, on ? T.red : [60, 20, 18], on ? 1 : 0, 0.003, 8);
+    Pn.fitText(t.name, 0, -0.0285, 0.044, 0.0096, on ? T.ink : T.ink.map((c) => c * 0.8), inkK, 0.003);
+    if (t.id === 'master') Pn.disc(0.018, 0.018, 0.003, on ? T.red : [60, 20, 18], on ? 1 : 0, 0.003, 8);
     const flash = pressPulse('ln:tgf:' + t.id, on);
     if (flash > 0.02) Pn.annulus(0, 0.004, 0.013, 0.016, HALO, flash, 0.004, 18);
   }
@@ -328,8 +328,8 @@ function regentFit(P, live, push) {
       Pn.annulus(0, 0, 0.0175, 0.021, T.brass, 0.05 + near * 0.5, 0.001, 22);
       K.rod(Pn.pt(0, 0, 0.001), Pn.pt(0, 0, dip), 0.017, 'dash', 0.3, T.bezelBlk, 0, 20);
       const Kc = K.panel(Pn.pt(0, 0, dip), [1, 0, 0], D.F.up(D.curve(D.sOf(d.x))), 'dash', 0.3);
-      Kc.annulus(0, 0, 0.0128, 0.0155, glow > 0.02 ? rgb : rgb.map((c) => c * 0.2), lit ? glow * 0.95 + 0.05 : 0, 0.0006, 22);
-      Kc.fitText(d.name, 0, 0, 0.024, 0.0062, T.ink, inkK, 0.001);
+      Kc.annulus(0, 0, 0.0146, 0.0166, glow > 0.02 ? rgb : rgb.map((c) => c * 0.2), lit ? glow * 0.95 + 0.05 : 0, 0.0006, 22);
+      Kc.fitText(d.name, 0, 0, 0.029, 0.0088, T.ink, inkK, 0.001);
       const flash = pressPulse('ln:key:' + d.id, L[d.id] > 0);
       if (flash > 0.02) Pn.annulus(0, 0, 0.022, 0.026, HALO, flash, 0.004, 22);
       // BOOST's heat: an arc round its ring from the bottom, amber, then red past three quarters.
@@ -338,7 +338,7 @@ function regentFit(P, live, push) {
   }
   // ── THE HUD KNOB: knurled brass at the board's right end, its skirt lit in the HUD's colour ──
   {
-    const Pn = D.at(K, HUD_X, 0.075, 0.004), tint = hudTint(R.L.hudTint).line;
+    const Pn = D.at(K, HUD_X, HUD_V, 0.004), tint = hudTint(R.L.hudTint).line;
     const pressed = !!live && live.press === 'ck:hud', hov = !!live && live.hover === 'ck:hud';
     const dip = eased('ln:dip:hud', pressed ? 0.004 : 0, 30), near = eased('ln:near:hud', hov ? 1 : 0, 14);
     Pn.annulus(0, 0, 0.019, 0.023, tint, lit ? 0.7 + 0.3 * near : 0.05, 0.001, 22);
@@ -351,7 +351,7 @@ function regentFit(P, live, push) {
   }
   // ── THE CLOCK, in the glovebox door's corner: live, so outside the cached board ──
   {
-    const Pn = D.at(K, 2 * xC - 0.115, 0.135, 0.006);
+    const Pn = D.at(K, -0.778, 0.15, 0.006);
     Pn.dial(0, 0, 0.024, 0, { a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, bezel: T.brass, face: T.face, tick: T.ink, needle: T.ink, frac2: (((R.hour % 12) + 12) % 12) / 12, needle2: T.ink });
     Pn.spoke(0, 0, Math.PI / 2 - ((R.hour * 60) % 60) / 60 * TAU, -0.003, 0.02, 0.0012, T.brass, 0.4, 0.008);
   }
@@ -369,7 +369,8 @@ function regentFit(P, live, push) {
     K.rod(root, tip, 0.006, 'dash', 0.3, T.brass, 0, 8);
     K.rod(tip, add(tip, [st.sx * 0.03, 0, 0]), 0.011, 'dash', 0.3, hov ? T.piping : T.woodLt, 0, 10);
     const Ps = K.panel(add(tip, [st.sx * 0.015, -0.012, 0.0]), [1, 0, 0], [0, 0.44, 0.9], 'dash', 0.1);
-    Ps.fitText(st.name, 0, 0.022, 0.06, 0.0095, T.ink, inkK, 0.001);
+    Ps.rect(-0.025, 0.0165, 0.025, 0.0315, T.bezelBlk, 0, 0);
+    Ps.fitText(st.name, 0, 0.024, 0.046, 0.0105, T.ink, inkK, 0.001);
     const flash = pressPulse('ln:stf:' + st.id, pressed);
     if (flash > 0.02) K.rod(tip, add(tip, [st.sx * 0.03, 0, 0]), 0.013, 'dash', 0.2, HALO, flash, 10);
   }

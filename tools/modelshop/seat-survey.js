@@ -9,6 +9,10 @@ import { openSeatSession, postShot } from '/mesh-editor.js';
 import { RENDER_TUNE } from '/client/game/js/panels/windshield.js';
 import { cabinPainted } from '/client/game/js/panels/gl/core/detail/cabin-textures.js';
 import { SEATS, seatById, seatExtra } from '/seat-list.js';
+import { hoverBike } from '/client/shared/hover-bikes.js';
+
+// A bike has no cabin: the game draws the whole bike under the rider's eye (cockpit.js), so this does too.
+const bikeView = (cls) => { const b = hoverBike(cls); return b ? { seatModel: 'body', seatSlide: b.seatSlide ?? 0.12, seatEye: b.seatEye ?? 0.11, nearMax: 0.01 } : {}; };
 
 // The materials' layers are painted in workers, and a picture taken before they're up has the old grain in it.
 const painted = async () => { for (let i = 0; i < 300 && !cabinPainted(); i++) await new Promise((r) => setTimeout(r, 100)); };
@@ -21,7 +25,7 @@ async function withLook(o, fn) {
 }
 const optsOf = (s, o) => ({ armed: s.armed, w: o.w || 1280, h: o.h || 720, yaw: o.yaw || 0, pitch: o.pitch || 0, hour: o.hour ?? 13,
   frames: o.frames || 5, dome: o.dome, instr: { ...((o.hour ?? 13) > 19 || (o.hour ?? 13) < 6 ? { panelLight: 1 } : {}), powered: true, engineOn: true, ...(s.live || {}), ...(o.instr || {}) },
-  extra: { ...seatExtra(s), ...(o.extra || {}) } });
+  extra: { ...seatExtra(s), ...bikeView(s.cls), ...(o.extra || {}) } });
 
 export async function shotSeat(id, o = {}) {
   const s = seatById(id); if (!s) return { error: 'no seat ' + id };
