@@ -21,6 +21,9 @@
 //
 // Every control drawn here is a hotspot (`skiffHotspots`), lettered in the legend face in plain
 // stamped or painted words, as a man in a shed would letter them:
+//   THE SWITCH BOX on the aft edge of the middle thwart, ahead of you. You sit with your back to the
+//   motor, so Keel wired its controls to a box you can see: FAST, SLOW, START, KILL, CHOKE, PRIME and
+//   LAMP. Each does what the part below does, and the parts are all still there and still work:
 //   fast / slow  the twist grip on the tiller (hold): FAST and SLOW either side of the arrow
 //   kill         the kill cord's switch on the tiller housing: KILL
 //   choke        the choke knob beside it: CHOKE
@@ -32,8 +35,8 @@
 //   rod          the rod holder on the starboard gunwale: ROD
 //   ign          the starter cord's handle on the front of the cowl: PULL
 //   sonar, sonarRange, sonarGain   the fish finder's three buttons: PWR, RANGE, GAIN
-// Nothing is branded; Keel built her. Two plates say what she is: the builder's on the port wall and
-// the capacity plate on the starboard.
+// Nothing is branded; Keel built her. Two plates say what she is: the builder's on the middle thwart
+// and the capacity plate on the starboard wall.
 //
 // The live keys it reads: `throttle`, `steer`, `fuel`, `running`, `hover`, `press` (all sent by
 // boat-view.js today) and `anchored`, `lamp`, `boxOpen`, `choke`, `prime` (0..1, the bulb squeezed),
@@ -47,21 +50,25 @@
 
 import { boatGeom } from './boat-house.js';
 import { makeKit, C, SHINY, TEXTURE, clamp } from './interior-kit.js';
-import { hotspotHalo } from './interior-cockpit-kit.js';
+import { hotspotHalo, domeButton } from './interior-cockpit-kit.js';
 
 export const SK = {
   // ⚠ DARKER THAN THEY LOOK HERE: the cabin is lit by the open sky on every face, and at noon the
   // first cut of these (mill aluminium at 176) read as white plastic.
   alu: [120, 126, 130],        // mill-finish aluminium: thwarts, gunwale bars, the cleat
   deck: [118, 124, 126],       // the decks, tread plate
-  hull: [172, 182, 172],       // the inside of the hull plating, in a worn grey-green primer
-  hullDk: [154, 164, 154],     // the same, low down
-  sole: [104, 110, 108],       // the sole, tread plate
-  rib: [188, 196, 186],        // the frames
-  rivet: [214, 218, 212],      // the rivet heads
-  press: [134, 140, 142],      // a rib pressed in a thwart, and the frames across the sole
-  oxide: [112, 124, 112],        // oxide weeping from a seam
-  plate: [196, 198, 192],      // a stamped tag or decal: light, so the ink is dark on it
+  // ⚠ AND THE WALLS ARE LIGHTER THAN THEY LOOK. A face on edge gets about a third of its colour from an open
+  // sky (gl/solids.js, the open-boat branch), so a mid grey plate came out near black.
+  hull: [226, 236, 224],       // the inside of the hull plating, painted a pale grey-green
+  hullDk: [202, 214, 200],     // the same, low down
+  edge: [206, 212, 214],       // mill aluminium on edge: the thwarts' faces and the switch box
+  sole: [138, 144, 140],       // the sole, tread plate
+  rib: [240, 246, 238],        // the frames
+  rivet: [236, 240, 236],      // the rivet heads
+  press: [166, 172, 172],      // a rib pressed in a thwart, and the frames across the sole
+  oxide: [168, 172, 150],        // oxide weeping from a seam
+  tag: [138, 142, 138],        // a plate lying face up, or tipped to the sky: it takes the sun as well
+  plate: [238, 240, 232],      // a stamped tag or decal: light, so the ink is dark on it
   ink: [26, 28, 30],           // stamped or painted lettering on a light face
   white: [232, 232, 226],      // painted lettering on a dark or red face
   tank: [170, 44, 32],         // the fuel tank
@@ -86,6 +93,9 @@ export const SK = {
   plank: [120, 90, 58],        // the seat planks
   tackle: [166, 130, 44],      // the tackle box
   pail: [124, 130, 128],       // the bailing pail
+  webbing: [96, 116, 98],      // the landing net's mesh
+  start: [40, 150, 72],        // the starter button
+  choke: [40, 42, 46],         // the choke's knob on the switch box
   jacket: [224, 102, 24],      // the life jacket
   jacketDk: [176, 74, 16],
   reflect: [206, 210, 206],    // its reflective tape
@@ -102,7 +112,7 @@ SHINY.set(SK.alu, { spec: 0.12, pow: 10 }); TEXTURE.set(SK.alu, 'brushed');
 SHINY.set(SK.rib, { spec: 0.08, pow: 10 }); TEXTURE.set(SK.rib, 'paint');
 SHINY.set(SK.rivet, { spec: 0.5, pow: 30 });
 SHINY.set(SK.deck, { spec: 0.10, pow: 10 }); TEXTURE.set(SK.deck, 'tread');
-TEXTURE.set(SK.hull, 'cast'); TEXTURE.set(SK.hullDk, 'cast'); TEXTURE.set(SK.sole, 'tread');
+TEXTURE.set(SK.hull, 'paint'); TEXTURE.set(SK.hullDk, 'paint'); SHINY.set(SK.edge, { spec: 0.12, pow: 10 }); TEXTURE.set(SK.edge, 'brushed'); TEXTURE.set(SK.sole, 'tread');
 TEXTURE.set(SK.oxide, 'cast'); SHINY.set(SK.press, { spec: 0.08, pow: 10 }); TEXTURE.set(SK.press, 'brushed');
 TEXTURE.set(SK.tank, 'paint'); SHINY.set(SK.tank, { spec: 0.4, pow: 24, coat: 0.3 });
 TEXTURE.set(SK.tankRib, 'paint'); SHINY.set(SK.tankRib, { spec: 0.4, pow: 24, coat: 0.3 });
@@ -169,6 +179,7 @@ export function skiffFrame(row) {
 // ── WHAT'S LYING ABOUT IN HER, ONCE ──────────────────────────────────────────
 // In model units (f along her, g to starboard, z up), for this seat and for aircraft3d.js's skiffKit.
 const LAYOUTS = new WeakMap();
+const SON_Y = 0.62;   // the fish finder, metres ahead of the eye
 export function skiffLayout(F) {
   let L = LAYOUTS.get(F);
   if (L) return L;
@@ -189,15 +200,17 @@ export function skiffLayout(F) {
     jacket: { f: th[2], g0: 0.016, g1: 0.066, z: G.thwartTop(th[2]) + 0.0011 },
     coil: { f: -0.108, g: -0.052, r: 0.0150 },
     net: { butt: [-0.176, -0.088, sole + 0.030], neck: [-0.082, -0.080, sole + 0.012], hoop: [-0.052, -0.078, sole + 0.010], r: 0.024 },
-    oars: [-1, 1].map((s) => {
-      const f0 = th[0] - 0.012, f1 = th[2] - 0.05, z0 = G.thwartTop(th[0]) + 0.0028, z1 = G.thwartTop(th[1]) + 0.0028;
-      return { s, a: [f0, s * (F.wallAt(f0, z0) - 0.008), z0], b: [f1, s * (F.wallAt(f1, z1) - 0.0075), z1 + 0.0012] };
+    // Both oars to port, one inboard of the other: a starboard one lay across the capacity plate.
+    oars: [0, 1].map((i) => {
+      const s = port, in_ = i * 0.0066, f0 = th[0] - 0.012, f1 = th[2] - 0.05, z0 = G.thwartTop(th[0]) + 0.0028, z1 = G.thwartTop(th[1]) + 0.0028;
+      return { s, a: [f0, s * (F.wallAt(f0, z0) - 0.008 - in_), z0], b: [f1, s * (F.wallAt(f1, z1) - 0.0075 - in_), z1 + 0.0012] };
     }),
     rod: { holderA, holderB: along(0.038), butt: along(-0.030), grip: along(0.040), tip, clip: along(0.21) },
-    sonar: { c: at(-0.32, 0.50, -0.46), clamp: [E.f + 0.50 / m, port * G.atF(E.f + 0.50 / m).sw * 0.955, G.atF(E.f + 0.50 / m).sz + 0.002], hw: 0.135 / m, hh: 0.098 / m, hd: 0.030 / m },
+    // Far enough ahead that the whole of it is in front of you with your eyes on the water.
+    sonar: { c: at(-0.34, SON_Y, -0.52), clamp: [E.f + SON_Y / m, port * G.atF(E.f + SON_Y / m).sw * 0.955, G.atF(E.f + SON_Y / m).sz + 0.002], hw: 0.135 / m, hh: 0.098 / m, hd: 0.030 / m },
     transducer: { f: TS.f - 0.002, g: -0.066, z: TS.k + 0.006 },
     cable: [[TS.f - 0.002, -0.066, TS.k + 0.016], [TS.f - 0.0015, -0.066, TS.sz + 0.002], [TS.f + 0.004, -0.066, TS.sz + 0.0035], [cpF0, -0.086, TS.sz + 0.002],
-      wallPt(cpF0 + 0.006, port, 0.86), wallPt(E.f + 0.42 / m, port, 0.92), [E.f + 0.50 / m, port * G.atF(E.f + 0.50 / m).sw * 0.94, G.atF(E.f + 0.50 / m).sz + 0.001]],
+      wallPt(cpF0 + 0.006, port, 0.86), wallPt(E.f + (SON_Y - 0.08) / m, port, 0.92), [E.f + SON_Y / m, port * G.atF(E.f + SON_Y / m).sw * 0.94, G.atF(E.f + SON_Y / m).sz + 0.001]],
   };
   LAYOUTS.set(F, L);
   return L;
@@ -272,7 +285,8 @@ function lidAt(F, L) {
   const P = (g, a, t) => H(fh - a * c + t * s, g, zh + a * s + t * c);
   return { f0, f1, w, zt, W, Ls, P, th, u: [0, c, -s] };
 }
-const lidPanel = (K, D) => K.panel(D.P(0, D.Ls * 0.56, 0.0042), [1, 0, 0], D.u);
+// FISH is on the forward part of it, which shows over the middle thwart.
+const lidPanel = (K, D) => K.panel(D.P(0, D.Ls * 0.40, 0.0042), [1, 0, 0], D.u);
 // The cleat, and the bulkhead under it that says what it is for.
 const cleatAt = (F) => { const fc = F.LEN * 0.84; return F.H(fc, 0, F.deckZ(fc, 0) + 0.0085); };
 function bulkheadPanel(K, F) {
@@ -281,6 +295,18 @@ function bulkheadPanel(K, F) {
 }
 // The starter cord's handle on the front of the cowl.
 const pullAt = (F) => F.H(F.mot.f1 + 0.003, 0, F.TS.sz + 0.034);
+
+// The switch box, screwed to the aft edge of the middle thwart, its face sloped up at you. Places are the
+// panel's own metres: [across, up] of each control, its name `NAME` under it.
+const BOX = { x: 0.045, hw: 0.235, hh: 0.132, u: norm([0, 0.16, 0.215]) };
+const SWITCH = { ign: [-0.165, 0.072], kill: [-0.055, 0.072], slow: [0.055, 0.072], fast: [0.165, 0.072],
+  choke: [-0.165, -0.046], prime: [-0.055, -0.046], lamp: [0.055, -0.046], dial: [0.165, -0.040] };
+const SWITCH_NAME = { ign: 'START', kill: 'KILL', slow: 'SLOW', fast: 'FAST', choke: 'CHOKE', prime: 'PRIME', lamp: 'LAMP', dial: 'THROTTLE' };
+const NAME_DROP = 0.0475;
+function boxPanel(K, F) {
+  const f = F.S.thwarts[1] * F.LEN - 0.024, [, y, z] = F.H(f, 0, F.G.thwartTop(f + 0.024));
+  return K.panel([BOX.x, y - 0.100, z - 0.115], [1, 0, 0], BOX.u);
+}
 
 // ── THE HOTSPOTS ─────────────────────────────────────────────────────────────
 // 'click' acts once on press; 'hold' holds its key while pressed (boat-view.js HOLD_KEY).
@@ -294,6 +320,9 @@ export function skiffHotspots(P, live) {
     { id: 'kill', p: Hp.pt(...HOUSING.kill, 0.022), r: 0.020, kind: 'click' },
     { id: 'choke', p: Hp.pt(...HOUSING.choke, (L.choke ? 0.030 : 0.013) + 0.003), r: 0.018, kind: 'click' },
   ];
+  // The same seven on the switch box.
+  const Bx = boxPanel(K, F);
+  for (const id of ['ign', 'kill', 'slow', 'fast', 'choke', 'prime', 'lamp']) out.push({ id, p: Bx.pt(...SWITCH[id], 0.014), r: 0.028, kind: id === 'fast' || id === 'slow' ? 'hold' : 'click' });
   const Tp = tankPanel(K, F);
   out.push({ id: 'prime', p: Tp.pt(BULB.a, (BULB.b0 + BULB.b1) / 2, 0.05), r: 0.040, kind: 'click' });
   const c = cleatAt(F);
@@ -301,7 +330,7 @@ export function skiffHotspots(P, live) {
   out.push({ id: 'cleat', p: bulkheadPanel(K, F).pt(0, 0, 0.004), r: 0.11, kind: 'click' });
   out.push({ id: 'lamp', p: lampPanel(K, F).pt(0, 0.008, 0.028), r: 0.030, kind: 'click' });
   const D = lidAt(F, L);
-  out.push({ id: 'box', p: L.boxOpen ? D.P(0, D.Ls * 0.56, -0.001) : lidPanel(K, D).pt(0, 0, 0.004), r: 0.12, kind: 'click' });
+  out.push({ id: 'box', p: L.boxOpen ? D.P(0, D.Ls * 0.56, -0.001) : lidPanel(K, D).pt(0, 0.05, 0.045), r: 0.12, kind: 'click' });
   const R = rodAt(F);
   out.push({ id: 'rod', p: rodPanel(K, R).pt(0, 0, 0.004), r: 0.045, kind: 'click' });
   out.push({ id: 'rod', p: R.top, r: 0.045, kind: 'click' });
@@ -444,8 +473,8 @@ function hullParts(K, F) {
     // A fan from the middle of the sole edge. The outline turns in at the top of each wall, so it is
     // not convex, but every corner can be seen from there.
     const c = H(f, 0, sole);
-    for (let i = 1; i < ring.length - 1; i++) {
-      const p = ring[i], q = ring[i + 1];
+    for (let i = 1; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
       K.face([c, H(f, p[0], p[1]), H(f, q[0], q[1])], [0, facing, 0], 'dash', 0.1, SK.hull);
     }
     // A lip along its top, where the deck plating turns down.
@@ -459,7 +488,11 @@ function hullParts(K, F) {
   (Array.isArray(F.S.thwarts) ? F.S.thwarts : []).forEach((u, ti) => {
     const f = u * LEN, top = G.thwartTop(f), zb = top - 0.006, ge = F.thwartEnd(f, zb);
     K.box(...H(f - 0.024, -ge, zb), ...H(f + 0.024, ge, top), 'dash', 0.05, SK.alu);
-    for (const d of [-1, 1]) K.box(...H(f + d * 0.0235, -ge, zb - 0.004), ...H(f + d * 0.0225, ge, zb), 'dash', -0.05, SK.alu);
+    for (const d of [-1, 1]) {
+      K.box(...H(f + d * 0.0235, -ge, zb - 0.004), ...H(f + d * 0.0225, ge, zb), 'dash', -0.05, SK.edge);
+      const e = f + d * 0.0241;
+      K.face([H(e, -ge, zb), H(e, ge, zb), H(e, ge, top), H(e, -ge, top)], [0, d, 0], 'dash', 0.05, SK.edge);
+    }
     for (const d of [-0.016, 0.016]) K.box(...H(f + d - 0.0028, -ge * 0.97, top), ...H(f + d + 0.0028, ge * 0.97, top + 0.0011), 'dash', 0.15, SK.press);
     if (ti < 2) K.box(...H(f - 0.0105, -ge * 0.6, top), ...H(f + 0.0105, ge * 0.6, top + 0.0028), 'dash', 0.1, SK.plank);
     for (const s of [-1, 1]) {
@@ -473,6 +506,7 @@ function hullParts(K, F) {
 // ── THE FITTINGS THAT DO NOT MOVE ────────────────────────────────────────────
 function fixedParts(K, F) {
   const { H, G, LEN, TS, mot, xC, deckZ, S, E, m } = F;
+  switchBox(K, F);
   // The outboard: the clamp bracket over the transom, the pan and the cowl, lofted in plan as the
   // exterior's is, and the stripe round it.
   K.box(...H(TS.f - 0.004, -mot.hw * 0.72, TS.sz - 0.004), ...H(TS.f + 0.007, mot.hw * 0.72, TS.sz + 0.004), 'dash', 0.1, SK.cowlDk);
@@ -493,7 +527,7 @@ function fixedParts(K, F) {
   }
   // PULL on the cowl top, near its front, read turned round to face aft.
   const cowlTop = K.panel(H(mot.f1 - 0.024, 0, mot.z1 + 0.0004), [-1, 0, 0], [0, -1, 0]);
-  cowlTop.rect(-0.07, -0.03, 0.07, 0.03, SK.plate, 0, 0.001);
+  cowlTop.rect(-0.07, -0.03, 0.07, 0.03, SK.tag, 0, 0.001);
   cowlTop.text('PULL', 0, 0, 0.040, SK.ink, 0.05, 0.0034);
   // The lamp pole on the starboard quarter, its foot on the transom deck.
   const fl = TS.f + 0.03, gl = TS.sw * 0.7, zb = deckZ(fl, gl), zt = TS.sz + (S.lampPole ?? 0.07);
@@ -512,13 +546,14 @@ function fixedParts(K, F) {
   K.box(R.clip[0] - 0.012, R.clip[1] - 0.014, R.clip[2] - 0.024, R.clip[0] + 0.012, R.clip[1] + 0.014, R.clip[2] - 0.008, 'dash', 0.2, SK.alu);
   K.box(R.tag[0] + 0.0005, R.tag[1] - 0.052, R.tag[2] - 0.030, R.tag[0] + 0.006, R.tag[1] + 0.052, R.tag[2] + 0.030, 'dash', 0.2, SK.alu);
   const Rp = rodPanel(K, R);
-  Rp.rect(-0.05, -0.028, 0.05, 0.028, SK.plate, 0, 0.001);
-  Rp.text('ROD', 0, 0, 0.036, SK.ink, 0.05, 0.0034);
+  // White on black for the two that stand in their own shade: ink on a light plate went dark on dark there.
+  Rp.rect(-0.05, -0.028, 0.05, 0.028, SK.cowlDk, 0, 0.001);
+  Rp.text('ROD', 0, 0, 0.036, SK.white, 0.25, 0.0034);
   for (const a of [-0.042, 0.042]) Rp.disc(a, 0.019, 0.004, SK.rivet, 0, 0.002, 6);
   // ANCHOR, painted on the forward bulkhead under the cleat.
   const Bp = bulkheadPanel(K, F);
-  Bp.rect(-0.17, -0.036, 0.17, 0.036, SK.plate, 0, 0.001);
-  Bp.text('ANCHOR', 0, 0, 0.050, SK.ink, 0.05, 0.0034);
+  Bp.rect(-0.17, -0.036, 0.17, 0.036, SK.cowlDk, 0, 0.001);
+  Bp.text('ANCHOR', 0, 0, 0.050, SK.white, 0.25, 0.0034);
   // The cleat on the foredeck, lying fore and aft as the exterior's does.
   const fc = LEN * 0.84, dzc = deckZ(fc, 0);
   K.box(...H(fc - 0.008, -0.003, dzc), ...H(fc + 0.008, 0.003, dzc + 0.005), 'dash', 0.2, SK.alu);
@@ -564,18 +599,67 @@ function fixedParts(K, F) {
     return K.panel(add(lerp3(lo, hi, 0.5), mul(n, s > 0 ? 0.016 : -0.016)), r, u);
   };
   {
-    const Pc = plateOn(1, 1.02), Pb = plateOn(-1, 1.02);
-    for (const P of [Pc, Pb]) {
-      P.rect(-0.165, -0.098, 0.165, 0.098, SK.plate, 0, 0.001);
-      for (const a of [-0.152, 0.152]) for (const b of [-0.086, 0.086]) P.disc(a, b, 0.006, SK.rivet, 0, 0.002, 6);
+    const ft = S.thwarts[1] * LEN;
+    const Pc = plateOn(1, 0.90), Pb = K.panel(add(H(ft, F.thwartEnd(ft, G.thwartTop(ft)), G.thwartTop(ft) + 0.0024), [-0.142, 0, 0]), [1, 0, 0], [0, 1, 0]);
+    for (const [P, w, h] of [[Pc, 0.165, 0.098], [Pb, 0.122, 0.145]]) {
+      P.rect(-w, -h, w, h, P === Pb ? SK.tag : SK.plate, 0, 0.001);
+      for (const a of [-w + 0.013, w - 0.013]) for (const b of [-h + 0.012, h - 0.012]) P.disc(a, b, 0.006, SK.rivet, 0, 0.002, 6);
     }
     Pc.text('MAX 3 PERSONS', 0, 0.054, 0.024, SK.ink, 0.05, 0.0034);
     Pc.text('MAX 15 HP', 0, 0.002, 0.024, SK.ink, 0.05, 0.0034);
     Pc.text('MAX 360 KG', 0, -0.050, 0.024, SK.ink, 0.05, 0.0034);
-    Pb.text('KEEL MK 1', 0, 0.054, 0.030, SK.ink, 0.05, 0.0034);
-    Pb.text('HULL CW 4471', 0, 0.002, 0.022, SK.ink, 0.05, 0.0034);
-    Pb.text('BUILT COLDWATER', 0, -0.050, 0.020, SK.ink, 0.05, 0.0034);
+    Pb.fitText('KEEL MK 1', 0, 0.076, 0.215, 0.066, SK.ink, 0.05, 0.0034);
+    Pb.fitText('HULL CW 4471', 0, -0.010, 0.215, 0.050, SK.ink, 0.05, 0.0034);
+    Pb.fitText('COLDWATER', 0, -0.092, 0.215, 0.050, SK.ink, 0.05, 0.0034);
   }
+}
+
+// The switch box's case, its plate and lettering, the bracket to the thwart, and the cable aft to the motor.
+function switchBox(K, F) {
+  const { H, G, TS, mot } = F, P = boxPanel(K, F), { hw, hh } = BOX;
+  const t = P.pt(0, hh + 0.010, 0), b = P.pt(0, -hh - 0.010, 0), x0 = P.pt(-hw - 0.010, 0, 0)[0], x1 = P.pt(hw + 0.010, 0, 0)[0];
+  const f = F.S.thwarts[1] * F.LEN - 0.024, yb = H(f, 0, 0)[1] - 0.004, W = (x, p) => [x, p[1], p[2]];
+  K.face([W(x0, b), W(x1, b), W(x1, t), W(x0, t)], P.n, 'dash', 0.2, SK.edge);
+  for (const [x, s] of [[x0, -1], [x1, 1]]) K.face([W(x, b), W(x, t), [x, yb, t[2]], [x, yb, b[2]]], [s, 0, 0], 'dash', 0.1, SK.edge);
+  K.face([W(x0, t), W(x1, t), [x1, yb, t[2]], [x0, yb, t[2]]], [0, 0, 1], 'dash', 0.2, SK.alu);
+  K.face([W(x0, b), W(x1, b), [x1, yb, b[2]], [x0, yb, b[2]]], [0, 0, -1], 'dash', 0, SK.edge);
+  // The face: a light plate, screwed on at the corners, with a dark line between the motor's row and the rest.
+  P.rect(-hw, -hh, hw, hh, SK.tag, 0, 0.0012);
+  for (const a of [-1, 1]) for (const c of [-1, 1]) P.disc(a * (hw - 0.012), c * (hh - 0.012), 0.0065, SK.steel, 0, 0.0022, 8);
+  P.rect(-hw + 0.022, 0.0085, hw - 0.022, 0.0100, SK.ink, 0, 0.0018);
+  for (const [id, name] of Object.entries(SWITCH_NAME)) {
+    const [a, c] = SWITCH[id];
+    P.fitText(name, a, c - NAME_DROP, 0.100, 0.0195, SK.ink, 0.05, 0.0024);
+  }
+  // Sockets for the ones that move: the caps are drawn live, in the room.
+  for (const id of ['ign', 'kill', 'choke', 'prime', 'lamp']) P.disc(...SWITCH[id], 0.030, SK.steel, 0, 0.0018, 16);
+  // The cable: along the sole beside the fuel hose, up the aft bulkhead and over to the motor.
+  const sz = F.floor + 0.028, xc = x0 + 0.05;
+  K.tube([[xc, yb - 0.03, b[2]], [xc, yb - 0.035, sz + 0.03], [xc + 0.03, yb - 0.10, sz], [0.36, 0.30, sz], [0.36, -0.10, sz]], 0.008, 'dash', 0.1, SK.rubber, 0, { sides: 6 });
+  line(K, [[0.36, -0.10, sz], H(F.cpF0 + 0.004, 0.006, F.sole + 0.004), H(F.cpF0 + 0.002, 0.006, G.atF(F.cpF0).sz - 0.004), H(TS.f + 0.004, 0.006, TS.sz + 0.004), H(mot.f1 + 0.001, 0.006, TS.sz + 0.004)], 0.007, SK.rubber);
+}
+// What moves on it: the buttons, the choke's knob, the lamp's switch and the throttle's gauge.
+function switchLive(K, F, L) {
+  const P = boxPanel(K, F), at = (id) => SWITCH[id], held = (id) => L.press === id;
+  domeButton(K, P, ...at('ign'), held('ign') ? 0.010 : 0.015, 0.024, SK.start, L.running ? 0.5 : 0.08, false);
+  domeButton(K, P, ...at('kill'), held('kill') ? 0.010 : 0.017, 0.025, SK.red, 0.06, false);
+  // SLOW and FAST: rubber pads with the way it goes on each.
+  for (const [id, d] of [['slow', -1], ['fast', 1]]) {
+    const [a, c] = at(id), h = held(id) ? 0.004 : 0.010;
+    P.stud(a, c, 0.030, 0.026, h, SK.rubber, 0, 0.0014);
+    P.plate([[a - 0.017, c - d * 0.011], [a + 0.017, c - d * 0.011], [a, c + d * 0.014]], SK.white, 0.15, h + 0.0026);
+  }
+  P.knob(...at('choke'), 0.011, 0.012 + (L.choke ? 0.022 : 0), SK.steel, 0);
+  K.rod(P.pt(...at('choke'), 0.010 + (L.choke ? 0.022 : 0)), P.pt(...at('choke'), 0.022 + (L.choke ? 0.022 : 0)), 0.022, 'dash', 0.2, SK.choke, 0, 16);
+  // A rubber boot you squeeze, as the bulb on the tank is.
+  domeButton(K, P, ...at('prime'), 0.020 * (1 - 0.5 * clamp(L.prime || 0, 0, 1)), 0.025, SK.rubber, 0, false);
+  {
+    const [a, c] = at('lamp'), on = !!L.lamp;
+    K.rod(P.pt(a, c, 0.002), P.pt(a, c, 0.008), 0.014, 'dash', 0.3, SK.steel, 0.05, 6);
+    K.rod(P.pt(a, c, 0.006), P.pt(a, c + (on ? 0.016 : -0.016), 0.028), 0.0055, 'dash', 0.3, C.chrome, 0.1, 8);
+    P.disc(a + 0.036, c + 0.018, 0.006, on ? SK.lensOn : SK.steel, on ? 1 : 0, 0.0022, 10);
+  }
+  P.dial(...at('dial'), 0.029, clamp(L.throttle || 0, 0, 1), { ticks: 8, major: 4, face: C.white, tick: C.black, needle: C.red, bezel: SK.cowlDk });
 }
 
 // ── WHAT'S LYING ABOUT IN HER ────────────────────────────────────────────────
@@ -628,7 +712,11 @@ function netParts(K, F) {
   K.rod(b, n, 0.012, 'dash', 0.2, SK.alu, 0, 6);
   const d = norm(sub(h, n)), e = norm(cross(d, [0, 0, 1]));
   K.torus(h, d, e, r, 0.009, 16, 'dash', 0.2, SK.alu);
-  K.face(Array.from({ length: 14 }, (_, i) => { const t = (i / 14) * Math.PI * 2; return add(add(h, [0, 0, -0.012]), add(mul(d, Math.cos(t) * r), mul(e, Math.sin(t) * r))); }), [0, 0, 1], 'dash', -0.1, SK.hood);
+  // Its mesh, slack on the sole: cords both ways across the hoop, on the slant.
+  for (const [p, q] of [[add(d, e), sub(d, e)], [sub(d, e), add(d, e)]].map(([a, b]) => [norm(a), norm(b)])) for (let i = -4; i <= 4; i++) {
+    const o = i * r * 0.215, l = Math.sqrt(r * r - o * o), c = add(add(h, [0, 0, -0.010]), mul(q, o));
+    K.rod(sub(c, mul(p, l)), add(c, mul(p, l)), 0.0022, 'dash', 0.1, SK.webbing, 0, 4, false);
+  }
 }
 // The rod, while it's in the holder.
 function rodParts(K, F) {
@@ -689,6 +777,7 @@ export function skiffRoom(P, live, push) {
     Lp.text('LAMP', 0, -0.022, 0.022, SK.ink, 0.05, 0.0034);
     for (const a of [-0.040, 0.040]) for (const b of [-0.030, 0.030]) Lp.disc(a, b, 0.0035, SK.rivet, 0, 0.002, 6);
   }
+  switchLive(K, F, L);
   // The fish finder's screen, drawn from the cells the seat hands it. A run of one level on a row is
   // one rect, so a frame costs a few dozen faces. Dark when it's off.
   {
@@ -751,8 +840,10 @@ export function skiffRoom(P, live, push) {
     if (!L.boxOpen) {
       const Dp = lidPanel(K, D);
       Dp.text('FISH', 0, 0, 0.078, SK.white, 0.05, 0.0034);
-      for (const a of [-0.21, 0.21]) Dp.rect(a - 0.02, -0.22, a + 0.02, 0.22, SK.boxRib, 0, 0.0016);
+      for (const a of [-0.21, 0.21]) Dp.rect(a - 0.02, -0.31, a + 0.02, 0.20, SK.boxRib, 0, 0.0016);
     }
+    // A carry strap standing up off the middle of the lid, ahead of the word.
+    K.tube([[-0.0150, 0], [-0.0135, 0.0050], [-0.0085, 0.0072], [0.0085, 0.0072], [0.0135, 0.0050], [0.0150, 0]].map(([g, t]) => D.P(g, D.Ls * 0.20, 0.004 + t)), 0.010, 'dash', 0.1, SK.cowlDk, 0, { sides: 8 });
     // The handle across the aft edge, and the two hinges forward.
     const h0 = D.P(-0.012, D.Ls - 0.006, 0.004), h1 = D.P(0.012, D.Ls - 0.006, 0.004);
     line(K, [h0, D.P(-0.012, D.Ls - 0.006, 0.009), D.P(0.012, D.Ls - 0.006, 0.009), h1], 0.007, SK.cowlDk, 4);
@@ -789,7 +880,7 @@ export function skiffRoom(P, live, push) {
     K.rod(at(aH + 0.07, 0, 0), at(Lt - GRIP, 0, 0), 0.017, 'dash', 0.2, SK.cowl, 0, 8);
     K.obox(at(aH, 0, 0.0055), T.A, T.N, T.S, 0.072, 0.0275, 0.050, 'dash', 0.2, SK.cowl);
     const Hp = housingPanel(K, T);
-    Hp.rect(-0.068, -0.046, 0.068, 0.046, SK.plate, 0, 0.001);
+    Hp.rect(-0.068, -0.046, 0.068, 0.046, SK.tag, 0, 0.001);
     // The kill switch: a red cap with the cord's clip on it, and the cord down to the thwart.
     const [ku, kv] = HOUSING.kill;
     Hp.stud(ku, kv, 0.015, 0.010, 0.010, SK.red, 0.05, 0.001);

@@ -22,7 +22,7 @@
 //
 // Every reader below has a resting value, so the gate can build any seat with no live object at
 // all and a seat whose sim has not sent a field yet shows a parked control rather than NaN.
-import { makeKit, C, clamp, roundWheel, pedal, richSeat, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, roundWheel, pedal, richSeat, TEXTURE, SHINY, xfTurn } from './interior-kit.js';
 // The clickable switch row and the grab points, shared with every craft cockpit.
 import { craftControls } from './interior-fit-craft.js';
 import { memoPart } from './interior-memo.js';
@@ -373,7 +373,7 @@ function barrowStack(S) {
 
 function courierStack(S) {
   const { K, P, L, on, mph, heads, dome, braking } = S;
-  const St = K.panel([0.62, P.dashY - 0.004, -0.655], [1, 0, 0], [0, 0, 1]);   // under the switch bank
+  const St = K.panel([0.62, P.dashY - 0.004, -0.632], [1, 0, 0], [0, 0, 1]);   // under the switch bank
   St.rect(-0.19, -0.19, 0.19, 0.17, [26, 28, 32], 0, 0);
   St.rect(-0.17, 0.07, 0.17, 0.155, [14, 15, 18], 0, 0.002);
   St.digits(-0.07, 0.093, 0.035, on ? '1071' : '    ', C.lcd);
@@ -385,7 +385,10 @@ function courierStack(S) {
     St.stud(a, 0.018, 0.003, 0.01, 0.024, C.white, 0.4);
   });
   const rn = ['HEAD', 'TAIL', 'DOME', 'BCN', 'DIFF', 'PTO'];
-  [heads, heads, dome, !!L.beacon, false, false].forEach((st, i) => St.rocker(-0.125 + i * 0.05, -0.075, st, C.black, rn[i]));
+  [heads, heads, dome, !!L.beacon, false, false].forEach((st, i) => {
+    St.rocker(-0.1375 + i * 0.055, -0.07, st, C.black);
+    St.fitText(rn[i], -0.1375 + i * 0.055, -0.098, 0.05, 0.0135, C.white, 0.5, 0.004);
+  });
   St.rect(-0.17, -0.175, 0.05, -0.125, [10, 11, 13], 0, 0.002);
   St.digits(-0.155, -0.165, 0.028, '0842', C.lcd, false);
   St.stud(0.12, -0.15, 0.022, 0.022, braking ? 0.06 : 0.03, C.yellow, 0.1);
@@ -1420,128 +1423,250 @@ function boatLockers(K, P) {
 
 // ── THE ECHELON'S WHEELHOUSE ─────────────────────────────────────────────────
 //
-// A yacht's bridge: a raked console across the front carrying the radar and the chartplotter
-// either side of the engine and rudder gauges, a stainless wheel on a pedestal, twin throttle
-// levers, repeaters hung under the header, mullions between the big screens, a VHF with its
-// handset, a chart table to port with a chart and dividers on it, a clock and barometer on the
-// after bulkhead, a bench to starboard and a teak sole. You sit in a pedestal chair on the
-// centreline, because that is where the helm of a yacht this size is.
+// A yacht owner's bridge, in teak, walnut, navy and cream hide and brass: a raked lectern carrying the radar and the chart
+// either side of the engine and rudder dials, a ship's wheel on a brass column under them, twin throttle levers, her
+// name and the heading and speed on the beam over the screens, a compass in a binnacle on the capping, a VHF, a chart
+// table to port, a clock and barometer on the after bulkhead, a bench to starboard and a teak sole. You sit in a
+// pedestal chair on the centreline, because that is where the helm of a yacht this size is.
+//
+// ⚠ EVERY READING HERE IS ONE THE HELM SENDS (helm-view.js `instr`: hdg, speed, rudder, throttle, t). Twelve rockers and
+// two repeaters that always said 042 and 018 came out: nothing in the game works them. The wheel stands low enough that
+// the whole of every dial shows over its rim.
 //
 // ⚠ THE RADAR SWEEP IS `live.t`, NEVER A CLOCK READ HERE — this file is pure, so the time arrives
 // as an argument like every other live value.
+// The wheelhouse's own colours, stated once so each keeps its material (TEXTURE goes by the array).
+const BR = {
+  teak: [150, 100, 58], teakDk: [112, 72, 42], deckA: [134, 94, 58], deckB: [120, 84, 52],
+  walnut: [104, 66, 42], navy: [48, 64, 96], navyDk: [30, 42, 66], cream: [198, 188, 164], liner: [204, 198, 182],
+  lacquer: [186, 178, 158], brass: [196, 158, 82], brassDk: [128, 100, 50], dial: [208, 202, 184], bay: [22, 24, 28],
+  ink: [30, 24, 18], letter: [240, 214, 150], cord: [214, 206, 186], port: [186, 42, 34], stbd: [38, 138, 78],
+  sea: [22, 52, 88], land: [196, 176, 120], tube: [6, 20, 12], ring: [40, 140, 80], sweep: [120, 255, 160], echo: [150, 255, 170],
+  course: [255, 90, 200], downlight: [255, 236, 200],
+};
+for (const [k, t] of [['teak', 'wood'], ['teakDk', 'wood'], ['deckA', 'wood'], ['deckB', 'wood'], ['walnut', 'wood'], ['navy', 'leather'], ['navyDk', 'leather'],
+  ['cream', 'leather'], ['liner', 'headliner'], ['lacquer', 'leather'], ['brass', 'brushed'], ['brassDk', 'brushed'], ['bay', 'plastic'], ['cord', 'fabric'], ['port', 'paint'], ['stbd', 'paint']]) TEXTURE.set(BR[k], t);
+for (const k of ['teak', 'teakDk', 'walnut']) SHINY.set(BR[k], { spec: 0.4, pow: 40, coat: 0.4 });
+SHINY.set(BR.brass, { spec: 0.9, pow: 30, ramp: [[150, 114, 52], [252, 226, 160]], glint: 0.35, albedo: [240, 202, 118], envK: 0.45 });
+SHINY.set(BR.brassDk, { spec: 0.6, pow: 24, ramp: [[104, 78, 36], [206, 174, 108]], glint: 0.2, albedo: [190, 154, 86], envK: 0.4 });
+// The lectern: every instrument is set in its face. Its own metres are across from the centreline and up its slope.
+const BR_HW = 0.95, BR_HH = 0.17, BR_WHEEL = { c: [0, 0.455, -0.60], u: [0, 0.53, 0.848], R: 0.205 };
+// A ball, as one tube whose radius swells and closes.
+const brBall = (K, c, r, rgb) => K.tube([-1, -0.92, -0.7, -0.38, 0, 0.38, 0.7, 0.92, 1].map((v) => [c[0] + v * r, c[1], c[2]]),
+  (i) => r * [0.04, 0.39, 0.71, 0.92, 1, 0.92, 0.71, 0.39, 0.04][i], 'dash', 0.2, rgb, 0, { sides: 14 });
+// The room over the plain shell: teak and hide where it was bare grey, all of it a skin a centimetre inside the walls.
+function bridgeRoom(K, P) {
+  const xL = P.xCentre - P.halfW, xR = P.xCentre + P.halfW, [wy0, wy1] = P.winY, [wz0, wz1] = P.winZ;
+  const planks = 24;
+  for (let i = 0; i < planks; i++) {
+    const x0 = xL + (xR - xL) * (i / planks), x1 = xL + (xR - xL) * ((i + 1) / planks);
+    K.box(x0 + 0.003, P.back, P.floor, x1 - 0.003, P.front, P.floor + 0.006, 'floor', 0.1, i % 2 ? BR.deckB : BR.deckA);
+  }
+  // The deckhead: a cream lining between teak battens, with brass downlights in it.
+  const zc = P.roof - 0.012, yf = P.front - 0.10;
+  K.box(xL + 0.002, P.back + 0.002, zc, xR - 0.002, yf, P.roof - 0.002, 'hdr', 0.2, BR.liner);
+  for (const x of [-1.85, -1.11, -0.37, 0.37, 1.11, 1.85]) K.box(Math.max(xL + 0.002, x - 0.03), P.back + 0.002, zc - 0.02, Math.min(xR - 0.002, x + 0.03), yf, zc, 'hdr', 0.1, BR.teak);
+  for (const y of [0.86, -0.4, -1.5]) for (const x of [-0.74, 0, 0.74]) {
+    const L = K.panel([x, y, zc - 0.001], [1, 0, 0], [0, 1, 0], 'hdr', 0.1);
+    L.annulus(0, 0, 0.034, 0.048, BR.brass, 0.05, 0.004, 18);
+    L.disc(0, 0, 0.034, BR.downlight, 0.75, 0.003, 18);
+  }
+  // The beam over the screens, in walnut with a teak edge, and her name on it.
+  K.box(xL + 0.002, yf - 0.012, P.headerZ - 0.004, xR - 0.002, P.front - 0.04, zc, 'hdr', 0.2, BR.walnut);
+  K.box(xL + 0.002, yf - 0.026, P.headerZ - 0.012, xR - 0.002, yf - 0.010, P.headerZ + 0.024, 'hdr', 0.2, BR.teak);
+  const N = K.panel([0, yf - 0.0125, P.headerZ + 0.150], [1, 0, 0], [0, 0, 1], 'hdr', 0.2);
+  N.rect(-0.27, -0.052, 0.27, 0.052, BR.brassDk, 0.03, 0.002);
+  N.rect(-0.262, -0.044, 0.262, 0.044, BR.navyDk, 0, 0.004);
+  N.fitText('ECHELON', 0, 0, 0.46, 0.058, BR.letter, 0.35, 0.006);
+  // The mullions and the corner posts between the screens.
+  for (const mx of [-1.25, -0.62, 0.62, 1.25]) K.box(mx - 0.032, P.front - 0.08, P.dashZ, mx + 0.032, P.front - 0.002, P.headerZ, 'pil', 0.2, BR.teak);
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? xL : xR, i0 = Math.min(x + s * -0.002, x - s * 0.014), i1 = Math.max(x + s * -0.002, x - s * 0.014), side = (y0, z0, y1, z1, rgb) => K.box(i0, y0, z0, i1, y1, z1, 'pil', 0.1, rgb);
+    K.box(Math.min(x - s * 0.002, x - s * 0.108), P.front - 0.108, P.dashZ, Math.max(x - s * 0.002, x - s * 0.108), P.front - 0.002, P.headerZ, 'pil', 0.2, BR.teak);
+    // Teak to the sill with a hide panel let into it, hide over the windows, teak between.
+    side(P.back, P.floor, P.front, wz0, BR.teakDk);
+    for (let y = P.back + 0.12; y < P.dashY - 0.3; y += 0.62) K.box(x - s * 0.020, y, P.floor + 0.18, x - s * 0.012, y + 0.54, wz0 - 0.10, 'pil', 0.1, BR.cream);
+    side(P.back, wz1, P.front, zc, BR.cream);
+    side(P.back, wz0, wy0, wz1, BR.teak); side(wy1, wz0, P.front, wz1, BR.teak);
+    K.tube([[x - s * 0.022, P.back + 0.02, wz0 - 0.004], [x - s * 0.022, P.front - 0.12, wz0 - 0.004]], 0.018, 'pil', 0.2, BR.teak, 0, { sides: 10 });
+  }
+  // The shelf under the screens, in navy hide with two stitched seams, and a brass fiddle rail along its near edge.
+  K.box(xL + 0.016, P.dashY - 0.004, P.dashZ - 0.066, xR - 0.016, P.front - 0.002, P.dashZ + 0.006, 'dash', 0.3, BR.navyDk);
+  const Sh = K.panel([0, (P.dashY + P.front) / 2, P.dashZ + 0.006], [1, 0, 0], [0, 1, 0]);
+  for (const x of [-1.25, -0.62, 0.62, 1.25]) for (let i = 0; i < 12; i++) Sh.rect(x - 0.0012, -0.21 + i * 0.036, x + 0.0012, -0.19 + i * 0.036, BR.cord, 0, 0.001);
+  for (const s of [-1, 1]) {
+    K.tube([[s * 0.16, P.dashY + 0.03, P.dashZ + 0.028], [s * (P.halfW - 0.06), P.dashY + 0.03, P.dashZ + 0.028]], 0.007, 'dash', 0.3, BR.brass, 0.03, { sides: 10 });
+    for (const x of [0.18, 0.62, 1.05, 1.48]) K.rod([s * x, P.dashY + 0.03, P.dashZ + 0.005], [s * x, P.dashY + 0.03, P.dashZ + 0.028], 0.005, 'dash', 0.3, BR.brass, 0.03, 8);
+    // Teak either side of the console, down to the sole.
+    K.box(Math.min(s * BR_HW, s * (P.halfW - 0.016)), P.dashY - 0.008, P.floor + 0.006, Math.max(s * BR_HW, s * (P.halfW - 0.016)), P.dashY - 0.002, P.dashZ - 0.066, 'dash', 0, BR.teakDk);
+  }
+}
+// The console: a lectern in navy hide on a cream body, the bays and bezels in its face, the binnacle and the throttles' plate.
+const bridgeLectern = (K, P) => K.panel([0, P.dashY - 0.09, P.dashZ - 0.10], [1, 0, 0], [0, 0.55, 0.83]);
+const BR_SCOPE = { a: -0.67, b: 0.018, R: 0.112 }, BR_PLOT = { a: 0.67, w: 0.20, b0: -0.098, b1: 0.136 };
+const BR_DIALS = [[-0.19, 0.082, 0.060, 'PORT'], [0, 0.082, 0.060, 'RUDDER'], [0.19, 0.082, 0.060, 'STBD']];
+const BR_THR = { a: 0.352, b: -0.035 };
+function bridgeConsole(K, P) {
+  const Cn = bridgeLectern(K, P), HW = BR_HW, HH = BR_HH, foot = Cn.pt(0, -HH, 0);
+  K.box(-HW, P.dashY - 0.186, P.floor + 0.006, HW, P.dashY - 0.004, foot[2], 'dash', 0, BR.lacquer);
+  for (const x of [-0.70, 0.70]) {
+    const F = K.panel([x, P.dashY - 0.1865, -0.98], [1, 0, 0], [0, 0, 1]);
+    F.rect(-0.21, -0.28, 0.21, 0.28, BR.teakDk, 0, 0.002);
+    F.rect(-0.195, -0.265, 0.195, 0.265, BR.lacquer, 0, 0.004);
+  }
+  // Its face is navy hide, stitched round the edge: wood here as well as round the screens was all grain and no rest.
+  Cn.rect(-HW, -HH, HW, HH, BR.navy, 0, 0);
+  for (let i = 0; i < 48; i++) for (const v of [-0.138, 0.158]) if (Math.abs(v) < 0.15 || i > 0) { const x = -0.92 + i * 0.0385; if (Math.abs(x) < 0.44 && !(v > 0 && Math.abs(x) < 0.09) && !(Math.abs(x - BR_THR.a) < 0.07)) Cn.rect(x, v - 0.0011, x + 0.024, v + 0.0011, BR.cord, 0, 0.001); }
+  // Teak along the near edge and up the two ends, as one capping rail.
+  K.tube([Cn.pt(-HW, HH, 0.012), Cn.pt(-HW, -HH + 0.02, 0.012), Cn.pt(-HW + 0.02, -HH, 0.012), Cn.pt(HW - 0.02, -HH, 0.012), Cn.pt(HW, -HH + 0.02, 0.012), Cn.pt(HW, HH, 0.012)],
+    0.021, 'dash', 0.2, BR.teak, 0, { sides: 12, up: Cn.n });
+  // A bay for each screen: black, in a brass frame with a screw at each corner, its name on a brass tag.
+  for (const [a, name] of [[BR_SCOPE.a, 'RADAR'], [BR_PLOT.a, 'CHART']]) {
+    Cn.rect(a - 0.222, -0.150, a + 0.222, 0.156, BR.brass, 0.03, 0.002);
+    Cn.rect(a - 0.212, -0.140, a + 0.212, 0.146, BR.bay, 0, 0.004);
+    Cn.fitText(name, a, -0.119, 0.16, 0.024, BR.letter, 0.4, 0.006);
+    for (const x of [-0.217, 0.217]) for (const y of [-0.145, 0.151]) Cn.disc(a + x, y, 0.0042, BR.brassDk, 0, 0.0035, 8);
+  }
+  Cn.disc(BR_SCOPE.a, BR_SCOPE.b, BR_SCOPE.R, BR.tube, 0.35, 0.006, 28);
+  Cn.torus(BR_SCOPE.a, BR_SCOPE.b, BR_SCOPE.R, BR_SCOPE.R + 0.012, BR.brassDk, 0.03, 0.007, 32, 3);
+  for (const k of [0.037, 0.074]) Cn.annulus(BR_SCOPE.a, BR_SCOPE.b, k, k + 0.0018, BR.ring, 0.6, 0.008, 24);
+  // The dials' bezels are turned brass, proud of the hide.
+  for (const [a, b, R] of BR_DIALS) Cn.torus(a, b, R * 1.0, R * 1.22, BR.brass, 0.03, 0.007, 32, 4);
+  // The compass binnacle on the capping, dead ahead of the helm and under the sight line: a brass drum on a teak
+  // foot, a hood over the card, and an iron ball each side painted for the side it's on.
+  const cb = Cn.pt(0, HH, 0.03), c = [0, cb[1] + 0.012, cb[2] + 0.034];
+  K.box(-0.062, cb[1] + 0.004, P.dashZ + 0.004, 0.062, cb[1] + 0.11, cb[2] - 0.004, 'dash', 0.2, BR.teak);
+  K.rod([0, c[1], c[2]], [0, c[1] + 0.085, c[2]], 0.052, 'dash', 0.2, BR.brass, 0.03, 24);
+  K.torus([0, c[1] - 0.004, c[2]], [1, 0, 0], [0, 0, 1], 0.050, 0.006, 24, 'dash', 0.3, BR.brass, 0.04);
+  for (const s of [-1, 1]) {
+    K.rod([s * 0.05, c[1] + 0.04, c[2]], [s * 0.085, c[1] + 0.04, c[2]], 0.008, 'dash', 0.2, BR.brass, 0.03, 10);
+    brBall(K, [s * 0.102, c[1] + 0.04, c[2]], 0.026, s < 0 ? BR.port : BR.stbd);
+  }
+  // The throttles' plate: two slots, STOP toward you and FULL ahead.
+  const { a, b } = BR_THR;
+  Cn.rect(a - 0.052, -0.146, a + 0.052, 0.146, BR.brass, 0.03, 0.002);
+  Cn.rect(a - 0.046, -0.140, a + 0.046, 0.140, BR.bay, 0, 0.004);
+  for (const s of [-1, 1]) Cn.rect(a + s * 0.021 - 0.004, b - 0.052, a + s * 0.021 + 0.004, b + 0.052, C.black, 0, 0.0055);
+  for (let i = 0; i <= 4; i++) Cn.rect(a - 0.008, b - 0.044 + i * 0.022 - 0.0012, a + 0.008, b - 0.044 + i * 0.022 + 0.0012, BR.letter, 0.3, 0.0055);
+  Cn.fitText('FULL', a, 0.118, 0.080, 0.026, BR.letter, 0.4, 0.006);
+  Cn.fitText('STOP', a, -0.121, 0.080, 0.026, BR.letter, 0.4, 0.006);
+  // The column the wheel turns on, and the VHF let into the console's front.
+  const W = BR_WHEEL, wn = [0, W.u[2], -W.u[1]];
+  K.tube([[0, P.dashY - 0.19, W.c[2] - 0.045], add3(W.c, [0, wn[1] * 0.045, wn[2] * 0.045]), add3(W.c, [0, wn[1] * 0.022, wn[2] * 0.022])], (i) => [0.050, 0.036, 0.040][i], 'dash', 0.2, BR.brass, 0.03, { sides: 16 });
+  const V = K.panel([-0.62, P.dashY - 0.192, -0.66], [1, 0, 0], [0, 0, 1]);
+  V.rect(-0.15, -0.055, 0.15, 0.055, BR.brass, 0.03, 0.004);
+  V.rect(-0.144, -0.049, 0.144, 0.049, BR.bay, 0, 0.006);
+  V.fitText('VHF', -0.095, 0, 0.07, 0.030, BR.letter, 0.4, 0.008);
+  V.digits(-0.02, -0.02, 0.040, '16', C.amber);
+  V.knob(0.105, 0, 0.020, 0.018, BR.brass, 0.03);
+}
+// The wheel, at rest: a teak rim in one piece, eight turned spokes running through it to a handle each, a brass ring
+// and boss, and a turk's head of white cord on the king spoke, which stands straight up when the rudder is amidships.
+function bridgeWheel(K) {
+  const { c, u, R } = BR_WHEEL, at = (t, d) => [c[0] + Math.cos(t) * d, c[1] + u[1] * Math.sin(t) * d, c[2] + u[2] * Math.sin(t) * d];
+  const n = [0, -u[2], u[1]], N = 48;
+  K.tube(Array.from({ length: N }, (_, i) => at((i / N) * Math.PI * 2, R)), 0.0165, 'dash', 0.2, BR.teak, 0, { sides: 14, closed: true, up: n });
+  for (const s of [-1, 1]) K.tube(Array.from({ length: N }, (_, i) => { const p = at((i / N) * Math.PI * 2, R); return add3(p, mul3(n, s * 0.0155)); }), 0.0038, 'dash', 0.3, BR.brass, 0.03, { sides: 6, closed: true, up: n });
+  K.tube(Array.from({ length: 36 }, (_, i) => at((i / 36) * Math.PI * 2, R * 0.60)), 0.0060, 'dash', 0.3, BR.brass, 0.03, { sides: 8, closed: true, up: n });
+  const D = [0.036, 0.052, 0.070, 0.095, 0.112, 0.135, 0.165, 0.188, 0.222, 0.230, 0.245, 0.262, 0.276, 0.284];
+  const T = [0.0110, 0.0085, 0.0120, 0.0090, 0.0075, 0.0095, 0.0120, 0.0085, 0.0085, 0.0070, 0.0110, 0.0125, 0.0100, 0.0040];
+  for (let i = 0; i < 8; i++) {
+    const t = Math.PI / 2 + i * Math.PI / 4;
+    K.tube(D.map((d) => at(t, d)), (j) => T[j], 'dash', 0.2, BR.teak, 0, { sides: 12, up: n });
+  }
+  for (const d of [0.226, 0.2335, 0.241]) K.tube([at(Math.PI / 2, d - 0.0034), at(Math.PI / 2, d), at(Math.PI / 2, d + 0.0034)], (j) => (j === 1 ? 0.0142 : 0.0125), 'dash', 0.1, BR.cord, 0, { sides: 12, up: n });
+  K.tube([add3(c, mul3(n, -0.020)), add3(c, mul3(n, 0.010)), add3(c, mul3(n, 0.022)), add3(c, mul3(n, 0.029))], (j) => [0.046, 0.046, 0.036, 0.016][j], 'dash', 0.3, BR.brass, 0.03, { sides: 24, up: u });
+}
+// One throttle lever at rest: a brass shaft and a painted ball, red to port and green to starboard.
+function bridgeLever(K, foot, n, s) {
+  K.tube([foot, add3(foot, mul3(n, 0.03)), add3(foot, mul3(n, 0.075))], (i) => [0.0075, 0.0055, 0.0050][i], 'dash', 0.2, BR.brass, 0.03, { sides: 10 });
+  brBall(K, add3(foot, mul3(n, 0.084)), 0.0165, s < 0 ? BR.port : BR.stbd);
+}
+// Aft: the chart table, the bench, the clock and the glass, and the owner's chair.
+function bridgeAft(K, P) {
+  const xL = P.xCentre - P.halfW, xR = P.xCentre + P.halfW, yb = P.back;
+  // The bulkhead in teak panels, and the shelf's own lip.
+  K.box(xL + 0.016, yb + 0.002, P.floor + 0.006, xR - 0.016, yb + 0.010, P.roof - 0.014, 'post', 0.1, BR.teakDk);
+  for (const x of [-1.45, -0.70, 0.05, 0.80]) K.box(x, yb + 0.010, -1.15, x + 0.60, yb + 0.016, 0.02, 'post', 0.1, BR.cream);
+  K.box(xL + 0.016, yb + 0.010, 0.096, xR - 0.016, yb + 0.224, 0.204, 'hdr', 0.1, BR.teak);
+  const tx0 = xL + 0.05, tx1 = xL + 0.75, ty0 = yb + 0.3, ty1 = yb + 1.2, tz = -0.55;
+  K.box(tx0, ty0, P.floor + 0.006, tx1, ty1, tz, 'dash', 0, BR.teak);
+  K.box(tx0 + 0.05, ty0 + 0.05, tz, tx1 - 0.05, ty1 - 0.05, tz + 0.004, 'dash', 0.2, C.paper);
+  K.box(tx0 + 0.15, ty0 + 0.3, tz + 0.004, tx0 + 0.35, ty0 + 0.5, tz + 0.006, 'dash', 0.2, C.sky);
+  for (const q of [[0.45, 0.45], [0.42, 0.70]]) K.rod([tx0 + 0.3, ty0 + 0.6, tz + 0.012], [tx0 + q[0], ty0 + q[1], tz + 0.012], 0.004, 'dash', 0, BR.brass, 0.05, 6);
+  K.box(xR - 0.55, yb + 0.05, P.floor + 0.006, xR - 0.05, yb + 1.6, -0.99, 'seat', 0, BR.teakDk);
+  K.box(xR - 0.55, yb + 0.05, -0.99, xR - 0.05, yb + 1.6, -0.90, 'seat', 0.1, BR.navy);
+  K.box(xR - 0.20, yb + 0.05, -0.90, xR - 0.05, yb + 1.6, -0.42, 'seat', 0, BR.navy);
+  for (let i = 1; i < 4; i++) K.box(xR - 0.552, yb + 0.05 + i * 0.3875 - 0.004, -0.985, xR - 0.196, yb + 0.05 + i * 0.3875 + 0.004, -0.896, 'seat', -0.1, BR.navyDk);
+  // The clock and the glass, read turned round: across is -x (docs/reference/cockpit-lettering.md rule 7).
+  const Ab = K.panel([-0.35, yb + 0.012, 0.36], [-1, 0, 0], [0, 0, 1], 'post', -0.1);
+  Ab.dial(0, 0, 0.09, 0.35, { a0: Math.PI / 2, sweep: Math.PI * 2, ticks: 12, major: 3, bezel: BR.brass, face: BR.dial, tick: BR.ink, needle: C.black, frac2: 0.8, name: 'CLOCK' });
+  Ab.dial(-0.30, 0, 0.09, 0.58, { ticks: 10, major: 5, bezel: BR.brass, face: BR.dial, tick: BR.ink, needle: C.black, name: 'BARO' });
+  // The chair: cream hide over the plain seat, piped in navy, on a brass pedestal with a footrest ring.
+  const sy = (P.seatY[0] + P.seatY[1]) / 2, h = P.seatHalf + 0.004, [y0, y1] = P.seatY;
+  K.box(-h, y0 - 0.002, P.seatZ - 0.164, h, y1 + 0.004, P.seatZ + 0.004, 'seat', 0.1, BR.cream);
+  K.box(-h, y0 - 0.164, P.seatZ - 0.02, h, y0 + 0.004, P.backZ + 0.004, 'seat', 0, BR.cream);
+  K.tube([[-h, y0, P.seatZ + 0.004], [-h, y1 + 0.004, P.seatZ + 0.004], [h, y1 + 0.004, P.seatZ + 0.004], [h, y0, P.seatZ + 0.004]], 0.007, 'seat', 0, BR.navy, 0, { sides: 8 });
+  K.rod([0, sy, P.floor], [0, sy, P.seatZ - 0.16], 0.05, 'dash', 0, BR.brass, 0.05, 16);
+  K.torus([0, sy, P.floor + 0.35], [1, 0, 0], [0, 1, 0], 0.22, 0.012, 24, 'dash', 0.1, BR.brass, 0.05);
+  for (const s of [-1, 1]) K.box(s * (P.seatHalf + 0.06) - 0.04, y0, P.seatZ + 0.12, s * (P.seatHalf + 0.06) + 0.04, y1 - 0.05, P.seatZ + 0.17, 'seat', 0.05, BR.teak);
+  richSeat(K, 0, P, BR.cream, false);
+}
+// Lamps for after dark: one over the lectern's middle, one over each screen's bay, and one down on the chair.
+const BRIDGE_FLOODS = [{ p: [0, 0.60, -0.14], r: 0.42 }, { p: [-0.67, 0.62, -0.16], r: 0.34 }, { p: [0.67, 0.62, -0.16], r: 0.34 }, { p: [0, 0.35, 0.42], r: 0.8 }];
+
 export function bridgeFit(P, live, push) {
   const K = makeKit(push);
   const L = live || {};
-  const xL = P.xCentre - P.halfW, xR = P.xCentre + P.halfW;
   const hdg = num(L.hdg), kn = Math.max(0, num(L.speed)), rud = clamp(num(L.rudder), -1, 1);
   const thr = clamp(num(L.throttle), 0, 1), t = num(L.t);
+  // The wheelhouse is the only room on the plain shell with no lamps of its own.
+  if (!P.floods) P.floods = BRIDGE_FLOODS;
+  K.group('brRoom', bridgeRoom, P);
+  K.group('brConsole', bridgeConsole, P);
+  K.group('brAft', bridgeAft, P);
+  const Cn = bridgeLectern(K, P), deg = (h) => ((h % 360) + 360) % 360;
 
-  // ── THE SOLE ───────────────────────────────────────────────────────────────
-  const planks = 16;
-  for (let i = 0; i < planks; i++) {
-    const x0 = xL + (xR - xL) * (i / planks), x1 = xL + (xR - xL) * ((i + 1) / planks);
-    K.box(x0 + 0.004, P.back, P.floor, x1 - 0.004, P.front, P.floor + 0.006, 'floor', 0.1, i % 2 ? [120, 84, 52] : [134, 94, 58]);
-  }
-  // ── THE CONSOLE ────────────────────────────────────────────────────────────
-  const Cn = K.panel([0, P.dashY - 0.09, P.dashZ - 0.10], [1, 0, 0], [0, 0.55, 0.83]);
-  const HW = 0.95, HH = 0.17;
-  Cn.rect(-HW, -HH, HW, HH, [26, 30, 34], 0, 0);
-  // A teak capping rail along the console's leading edge.
-  K.rod(Cn.pt(-HW, -HH, 0.02), Cn.pt(HW, -HH, 0.02), 0.022, 'dash', 0.1, C.wood, 0, 6);
-  // The body below the lectern, down to the sole.
-  K.box(-HW, P.dashY - 0.20, P.floor, HW, P.dashY, Cn.pt(0, -HH, 0)[2], 'dash', -0.1);
-  // Radar, to port: a round scope with range rings, a sweep and the returns it has painted.
-  const rx = -0.60;
-  Cn.rect(rx - 0.20, -0.15, rx + 0.20, 0.15, [16, 18, 20], 0, 0.002);
-  Cn.disc(rx, 0, 0.13, [6, 20, 12], 0.35, 0.004, 24);
-  for (const k of [0.045, 0.09]) Cn.annulus(rx, 0, k, k + 0.002, [40, 140, 80], 0.6, 0.006, 20);
-  const sw = (t * 1.2) % (Math.PI * 2);
-  Cn.spoke(rx, 0, Math.PI / 2 - sw, 0, 0.13, 0.002, [120, 255, 160], 0.95, 0.008);
+  // ── THE RADAR ── The returns are painted as the sweep passes and fade behind it.
+  const { a: ra, b: rb, R: rR } = BR_SCOPE, sw = (t * 1.2) % (Math.PI * 2);
+  Cn.spoke(ra, rb, Math.PI / 2 - sw, 0, rR, 0.002, BR.sweep, 0.95, 0.010);
   for (let i = 0; i < 9; i++) {
-    const a = (i * 2.399) % (Math.PI * 2), r = 0.03 + ((i * 37) % 10) / 10 * 0.09;
-    Cn.disc(rx + Math.cos(a) * r, Math.sin(a) * r, 0.004, [150, 255, 170], 0.9, 0.007, 6);
+    const a = (i * 2.399) % (Math.PI * 2), r = 0.026 + ((i * 37) % 10) / 10 * 0.078;
+    const age = ((sw - (Math.PI / 2 - a)) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2), q = Math.round((1 - age * 0.75) * 8) / 8;
+    Cn.disc(ra + Math.cos(a) * r, rb + Math.sin(a) * r, 0.004, BR.echo.map((v) => v * q), 0.9 * q, 0.009, 6);
   }
-  // Chartplotter, to starboard: a coastline, a track and the ship.
-  const cxp = 0.60;
-  Cn.rect(cxp - 0.22, -0.15, cxp + 0.22, 0.15, [16, 18, 20], 0, 0.002);
-  Cn.rect(cxp - 0.20, -0.13, cxp + 0.20, 0.13, [22, 52, 88], 0.4, 0.004);
-  Cn.plate([[cxp - 0.20, 0.13], [cxp - 0.20, -0.02], [cxp - 0.12, 0.01], [cxp - 0.07, 0.07], [cxp - 0.02, 0.13]], [196, 176, 120], 0.4, 0.006);
-  Cn.plate([[cxp + 0.08, -0.13], [cxp + 0.20, -0.13], [cxp + 0.20, 0.02], [cxp + 0.13, -0.05]], [196, 176, 120], 0.4, 0.006);
-  Cn.spoke(cxp, 0, Math.PI / 2, 0, 0.09, 0.0015, [255, 90, 200], 0.9, 0.007);
-  Cn.plate([[cxp, 0.012], [cxp + 0.008, -0.01], [cxp - 0.008, -0.01]], C.lampOn, 0.95, 0.008);
-  // In the middle: the rudder indicator over two engine tachos and a heading readout.
-  Cn.dial(0, 0.07, 0.07, 0.5 + rud * 0.5, { a0: Math.PI * 0.75, sweep: Math.PI * 0.5, ticks: 6, major: 3, arcs: [[0, 0.5, C.red], [0.5, 1, C.green]], name: 'RUDDER' });
-  Cn.dial(-0.22, -0.05, 0.055, clamp(0.15 + thr * 0.75, 0, 1), { ticks: 8, major: 2, red: 0.88, name: 'PORT' });
-  Cn.dial(0.22, -0.05, 0.055, clamp(0.15 + thr * 0.74, 0, 1), { ticks: 8, major: 2, red: 0.88, name: 'STBD' });
-  Cn.digits(-0.06, -0.12, 0.04, String(Math.round(((hdg % 360) + 360) % 360)).padStart(3, '0'), C.amber);
-  // Switch banks either side of the wheel: navigation lights, horn, wipers, pumps, searchlight.
-  const swL = ['NAV', 'ANC', 'DCK', 'HRN', 'WPR', 'WSH'], swR = ['BLG', 'PMP', 'FW', 'SRH', 'SPT', 'FAN'];
-  for (let i = 0; i < 6; i++) { Cn.rocker(-0.36 + i * 0.03, -0.14, i % 3 !== 2, C.black, swL[i]); Cn.rocker(0.21 + i * 0.03, -0.14, i % 2 === 0, C.black, swR[i]); }
-  // The compass binnacle on the capping, dead ahead of the helm but below the sight line.
-  const cb = Cn.pt(0, HH, 0.03);
-  K.box(cb[0] - 0.06, cb[1], cb[2] - 0.02, cb[0] + 0.06, cb[1] + 0.10, cb[2] + 0.07, 'dash', 0.1, C.brass, 0.05);
-  const Bp = K.panel([cb[0], cb[1] - 0.001, cb[2] + 0.025], [1, 0, 0], [0, 0, 1]);
-  Bp.compass(0, 0, 0.038, hdg);
-
-  // ── THE WHEEL ──────────────────────────────────────────────────────────────
-  const hub = [0, P.dashY - 0.34, -0.48];
-  K.rod([0, P.dashY - 0.20, -0.62], hub, 0.04, 'dash', 0, C.chrome, 0.1, 8);
-  roundWheel(K, hub, 1.15, 0.24, rud, 180, C.chrome, [0, 60, 120, 180, 240, 300], C.wood);
-  // The six turned handles round the rim — a yacht's wheel, not a car's.
-  const up = [0, Math.sin(1.15), Math.cos(1.15)];
-  for (let i = 0; i < 6; i++) {
-    const a = rud * Math.PI + i * Math.PI / 3;
-    const dir = [Math.cos(a), up[1] * Math.sin(a), up[2] * Math.sin(a)];
-    K.rod(add3(hub, mul3(dir, 0.25)), add3(hub, mul3(dir, 0.32)), 0.014, 'dash', 0.1, C.wood, 0, 6);
+  // ── THE CHART ── North up, her ship in the middle of it and her course line running the way she heads.
+  const { a: pa, w: pw, b0: p0, b1: p1 } = BR_PLOT, pb = (p0 + p1) / 2, h = deg(hdg) * Math.PI / 180;
+  Cn.rect(pa - pw, p0, pa + pw, p1, BR.sea, 0.4, 0.006);
+  Cn.plate([[pa - pw, p1], [pa - pw, pb - 0.02], [pa - 0.12, pb + 0.01], [pa - 0.07, pb + 0.06], [pa - 0.02, p1]], BR.land, 0.4, 0.008);
+  Cn.plate([[pa + 0.08, p0], [pa + pw, p0], [pa + pw, pb + 0.02], [pa + 0.13, pb - 0.045]], BR.land, 0.4, 0.008);
+  Cn.spoke(pa, pb, Math.PI / 2 - h, 0, 0.09, 0.0015, BR.course, 0.9, 0.009);
+  const ship = (x, y) => [pa + x * Math.cos(h) + y * Math.sin(h), pb - x * Math.sin(h) + y * Math.cos(h)];
+  Cn.plate([ship(0, 0.014), ship(0.008, -0.010), ship(-0.008, -0.010)], C.lampOn, 0.95, 0.010);
+  // ── THE DIALS ── The two engines either side of the rudder, all three over the wheel's rim.
+  const face = { bezel: BR.brass, face: BR.dial, tick: BR.ink, label: BR.ink, needle: C.black, nameH: 0.0165 };
+  const [dp, dr, ds] = BR_DIALS;
+  Cn.dial(dp[0], dp[1], dp[2], clamp(0.15 + thr * 0.75, 0, 1), { ...face, ticks: 8, major: 2, red: 0.88, name: dp[3] });
+  Cn.dial(dr[0], dr[1], dr[2], 0.5 + rud * 0.5, { ...face, a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 6, major: 3, arcs: [[0, 0.5, BR.port], [0.5, 1, BR.stbd]], name: dr[3] });
+  Cn.dial(ds[0], ds[1], ds[2], clamp(0.15 + thr * 0.74, 0, 1), { ...face, ticks: 8, major: 2, red: 0.88, name: ds[3] });
+  // ── THE COMPASS ── in the binnacle's front.
+  const cb = Cn.pt(0, BR_HH, 0.03);
+  K.panel([0, cb[1] + 0.011, cb[2] + 0.034], [1, 0, 0], [0, 0, 1]).compass(0, 0, 0.040, hdg);
+  // ── THE REPEATERS ── on the beam either side of her name, clear of the screens: they hung in front of them.
+  for (const [x, name, val, rgb] of [[-0.62, 'HEADING', String(Math.round(deg(hdg)) % 360).padStart(3, '0'), C.amber], [0.62, 'KNOTS', String(Math.round(kn)).padStart(3, ' '), C.lcd]]) {
+    const Rp = K.panel([x, P.front - 0.114, P.headerZ + 0.150], [1, 0, 0], [0, 0, 1], 'hdr', 0.2);
+    Rp.rect(-0.15, -0.064, 0.15, 0.064, BR.brass, 0.03, 0.002);
+    Rp.rect(-0.143, -0.057, 0.143, 0.057, BR.bay, 0, 0.004);
+    Rp.fitText(name, 0, 0.036, 0.22, 0.026, BR.letter, 0.5, 0.006);
+    Rp.digits(-0.072, -0.044, 0.056, val, rgb, false);
   }
-  // ── THE THROTTLES ──────────────────────────────────────────────────────────
-  const tb = [0.42, P.dashY - 0.22, -0.52];
-  K.box(tb[0] - 0.08, tb[1] - 0.08, tb[2] - 0.05, tb[0] + 0.08, tb[1] + 0.08, tb[2], 'dash', 0.1, [30, 32, 36]);
+  // ── THE WHEEL AND THE THROTTLES ── posed, so a turn moves them and builds nothing.
+  const W = BR_WHEEL;
+  K.posed('brWheel', xfTurn(W.c, [0, -W.u[2], W.u[1]], -rud * Math.PI), () => bridgeWheel(K));
   for (const s of [-1, 1]) {
-    const a = -0.6 + thr * 1.2;
-    const top = add3(tb, [s * 0.035, Math.sin(a) * 0.16, Math.cos(a) * 0.16]);
-    K.rod(add3(tb, [s * 0.035, 0, 0]), top, 0.007, 'dash', 0, C.chrome, 0.1, 5);
-    K.rod(top, add3(top, [s * 0.03, 0, 0]), 0.018, 'dash', 0.1, s < 0 ? C.red : C.green, 0.2, 8);
+    const foot = Cn.pt(BR_THR.a + s * 0.021, BR_THR.b, 0);
+    K.posed('brLever' + s, xfTurn(foot, [1, 0, 0], -(-0.5 + thr * 1.0)), () => bridgeLever(K, foot, Cn.n, s));
   }
-  // ── THE VHF ────────────────────────────────────────────────────────────────
-  const V = K.panel([-0.95, P.dashY - 0.20 - 0.004, -0.75], [1, 0, 0], [0, 0, 1]);
-  V.rect(-0.14, -0.05, 0.14, 0.05, [16, 18, 22], 0, 0.002);
-  V.digits(-0.05, -0.02, 0.035, '16', C.amber);
-  V.knob(0.09, 0, 0.016, 0.016, C.black, 0);
-
-  // ── THE SCREENS' FRAME: mullions, and the repeaters hung under the header ────
-  for (const mx of [-1.25, -0.62, 0.62, 1.25]) {
-    K.box(mx - 0.035, P.front - 0.08, P.dashZ, mx + 0.035, P.front, P.headerZ, 'pil', 0.2);
-  }
-  const reps = [String(Math.round(((hdg % 360) + 360) % 360)).padStart(3, '0'), String(Math.round(kn)).padStart(3, ' '), '042', '018'];
-  reps.forEach((val, i) => {
-    const x = -0.75 + i * 0.5;
-    const Rp = K.panel([x, P.front - 0.22, P.headerZ - 0.08], [1, 0, 0], [0, 0.6, 0.8], 'hdr', -0.2);
-    K.obox(Rp.pt(0, 0, -0.03), Rp.r, Rp.u, Rp.n, 0.13, 0.07, 0.03, 'dash', -0.1, [20, 22, 26]);
-    Rp.digits(-0.07, -0.03, 0.055, val, i === 0 ? C.amber : C.lcd);
-    K.rod([x, P.front - 0.18, P.headerZ - 0.02], [x, P.front - 0.14, P.roof - 0.012], 0.01, 'dash', 0, C.chrome, 0.1, 5);
-  });
-
-  // ── AFT: THE CHART TABLE, THE BENCH, THE CLOCK AND THE GLASS ───────────────
-  const tx0 = xL + 0.05, tx1 = xL + 0.75, ty0 = P.back + 0.3, ty1 = P.back + 1.2, tz = -0.55;
-  K.box(tx0, ty0, P.floor, tx1, ty1, tz, 'dash', -0.05, C.wood);
-  K.box(tx0 + 0.05, ty0 + 0.05, tz, tx1 - 0.05, ty1 - 0.05, tz + 0.004, 'dash', 0.4, C.paper, 0.1);
-  K.box(tx0 + 0.15, ty0 + 0.3, tz + 0.004, tx0 + 0.35, ty0 + 0.5, tz + 0.006, 'dash', 0.4, [120, 170, 200], 0.1);
-  K.rod([tx0 + 0.3, ty0 + 0.6, tz + 0.01], [tx0 + 0.45, ty0 + 0.45, tz + 0.01], 0.004, 'dash', 0, C.chrome, 0.1, 4);
-  K.rod([tx0 + 0.3, ty0 + 0.6, tz + 0.01], [tx0 + 0.42, ty0 + 0.7, tz + 0.01], 0.004, 'dash', 0, C.chrome, 0.1, 4);
-  K.box(xR - 0.55, P.back + 0.05, P.floor, xR - 0.05, P.back + 1.6, -0.95, 'seat', 0.05, [58, 70, 96]);
-  K.box(xR - 0.20, P.back + 0.05, -0.95, xR - 0.05, P.back + 1.6, -0.40, 'seat', -0.05, [58, 70, 96]);
-  // The aft bulkhead, read turned round: across is −x (docs/reference/cockpit-lettering.md rule 7).
-  // With +x the names read mirrored and the clock ran backwards.
-  const Ab = K.panel([-0.35, P.back + 0.001, 0.25], [-1, 0, 0], [0, 0, 1], 'post', -0.1);
-  Ab.dial(0, 0, 0.09, 0.35, { a0: Math.PI / 2, sweep: Math.PI * 2, ticks: 12, major: 3, bezel: C.brass, face: C.white, tick: C.black, needle: C.black, frac2: 0.8, name: 'CLOCK' });
-  Ab.dial(-0.30, 0, 0.09, 0.58, { ticks: 10, major: 5, bezel: C.brass, face: C.white, tick: C.black, needle: C.black, name: 'BARO' });
-  // The chair: a pedestal, a footrest ring round it, and armrests.
-  const sy = (P.seatY[0] + P.seatY[1]) / 2;
-  K.rod([0, sy, P.floor], [0, sy, P.seatZ - 0.16], 0.05, 'dash', 0, C.chrome, 0.1, 8);
-  K.torus([0, sy, P.floor + 0.35], [1, 0, 0], [0, 1, 0], 0.22, 0.012, 12, 'dash', 0.1, C.chrome, 0.1);
-  for (const s of [-1, 1]) K.box(s * (P.seatHalf + 0.06) - 0.04, P.seatY[0], P.seatZ + 0.12, s * (P.seatHalf + 0.06) + 0.04, P.seatY[1] - 0.05, P.seatZ + 0.17, 'seat', 0.05, C.wood);
-  richSeat(K, 0, P, [196, 186, 160], false);
 }
 
 // ── THE TRINKETS, IN THE ROUND ───────────────────────────────────────────────

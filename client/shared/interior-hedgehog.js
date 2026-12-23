@@ -11,19 +11,31 @@
 // (interior-swift.js): `bikeSeatProfile` with the bike's own pod, eye height and ink.
 //
 // Pure: no clock, no camera, no DOM. `live` arrives as an argument.
-import { makeKit } from './interior-kit.js';
+import { makeKit, TEXTURE, SHINY } from './interior-kit.js';
 import { readings, driveWord, driveLights, fancyText } from './interior-hovercar-kit.js';
 import { hudTint, hotspotHalo } from './interior-cockpit-kit.js';
 
 // Metres about the eye: +x right, +y forward, +z up.
-const POD = { y: 0.5, z: -0.5, hw: 0.12, hh: 0.075, lean: 0.5 };   // the HUD pod on the clamp
+// ⚠ WHERE THE MESH IS, IN THESE METRES. The bike is drawn at its contact size and this at the seats' own metre
+// (windshield.js SEAT_EYE_TILES / EYE_M), so a unit of the Hedgehog's mesh is 2.82 m here, not its true 2.78, and
+// with hover-bikes.js seatSlide 0.01 and seatEye 0.087:  y = (f + 0.01) * 2.82,  z = h * 2.82 - 1.046.
+// The crossbar is at y 0.324, z -0.266, and its lower edge is what the keys have to clear. Move the eye and both move.
+const POD = { y: 0.5, z: -0.5, hw: 0.12, hh: 0.075, lean: 0.5 };   // the default pod, for a bike that names none
+// The Hedgehog's own: a binnacle carried ahead of the bar on two brackets, all of it over the bar and none of it
+// over the nose, so it reads against the bodywork and leaves the road alone.
+const HEDGE_POD = { y: 0.4, z: -0.236, hw: 0.116, hh: 0.042, lean: 0.52, skin: 'brakk', stay: [0.324, -0.262] };
+// Its keys are on a plate bolted to the riser just under the bar, square to the eye.
+const HEDGE_KEYS = { y: 0.275, z: -0.2805, w: 0.066, skin: 'brakk' };
 const EYE_M = 1.85;                                     // eye over the ground at rest: saddle plus a seated rider
 
 const T = {
   pod: [30, 32, 36], bezel: [70, 74, 80], screen: [8, 12, 16], ink: [214, 232, 255], dim: [70, 90, 110],
-  amber: [255, 176, 64], red: [235, 60, 48],
+  amber: [255, 176, 64], red: [235, 60, 48], cap: [150, 170, 190], track: [38, 48, 58],
+  drab: [84, 90, 58], steel: [132, 136, 138],
   plate: [22, 24, 28], capInk: [18, 18, 22], start: [214, 58, 48], hover: [236, 196, 70], boost: [238, 84, 26],
 };
+TEXTURE.set(T.pod, 'cast'); TEXTURE.set(T.bezel, 'brushed'); TEXTURE.set(T.drab, 'paint'); TEXTURE.set(T.steel, 'brushed');
+SHINY.set(T.steel, { spec: 0.35, pow: 20 }); SHINY.set(T.drab, { spec: 0.12, pow: 14 });
 
 // ── THE KEYS: START, HOVER and BOOST, the hover cars' own (cockpit.js 'ck:master', 'ck:hover',
 // 'ck:boost'), so a click from the seat does what I, K and Space do. Three controls told apart three ways
@@ -41,6 +53,9 @@ const SKINS = {
   corvane: { font: 'michroma', housing: [15, 15, 18], face: [14, 14, 18], cap: [30, 30, 34], label: [206, 208, 220], ramp: [0, -0.09, -0.045] },
   brakk: { font: 'alfaslab', housing: [52, 56, 36], face: [28, 30, 28], cap: null, label: [226, 228, 214], bolt: [150, 152, 150], hazard: [212, 164, 34] },
 };
+TEXTURE.set(SKINS.corvane.housing, 'carbon'); SHINY.set(SKINS.corvane.housing, { spec: 0.5, pow: 50, coat: 0.4 });
+TEXTURE.set(SKINS.corvane.cap, 'rubber'); TEXTURE.set(SKINS.brakk.housing, 'paint'); TEXTURE.set(SKINS.brakk.face, 'plastic');
+TEXTURE.set(SKINS.brakk.bolt, 'brushed'); TEXTURE.set(SKINS.brakk.hazard, 'paint');
 function keyConsole(pod, keys) {
   const C = keys || { y: pod.y - 0.03, z: pod.z - 0.16, w: 0.125, skin: 'brakk' };
   const d = Math.hypot(C.y, C.z), w = C.w;
@@ -186,6 +201,8 @@ export function bikePod(K, live, P = POD, own = T.ink, box = true) {
   const ink = !on ? T.dim : live.hudTint ? hudTint(live.hudTint) : own;
   const c = Math.cos(P.lean), sn = Math.sin(P.lean);
   const o = [0, P.y, P.z];
+  // `lean` tips a maker's binnacle back, its face up at the rider; the plain pod below leans the other way, as it always has.
+  if (P.skin) { binnacle(K, K.panel(o, [1, 0, 0], [0, sn, c], 'dash', 0.3), P, R, ink, on); return; }
   const Pn = K.panel(o, [1, 0, 0], [0, -sn, c], 'dash', 0.3);
   if (box) {
     Pn.rect(-P.hw - 0.012, -P.hh - 0.012, P.hw + 0.012, P.hh + 0.012, T.pod, 0, 0);
@@ -214,6 +231,58 @@ export function bikePod(K, live, P = POD, own = T.ink, box = true) {
   }
 }
 
+// ── A MAKER'S BINNACLE (`P.skin`) ────────────────────────────────────────────────────────────────────────
+// A wide display in a housing of the maker's own: Brakk's is drab plate with a rolled hood, bolts and two stays to
+// the bar (`P.stay`, the bar's y and z); Corvane's is a carbon shell with a thin light line, on the pod the mesh has.
+// The speed is the big number, the mode, height and heading are a column beside it, and charge and hull are the bars
+// at the two ends, each with its name under it.
+function binnacle(K, Pn, P, R, ink, on) {
+  const { hw: W, hh: H } = P, m = H * 0.2, brakk = P.skin === 'brakk';
+  const shell = brakk ? T.drab : SKINS.corvane.housing;
+  K.obox(Pn.pt(0, 0, -H * 0.42), Pn.r, Pn.u, Pn.n, W + m, H + m, H * 0.4, 'dash', 0.3, shell, 0);
+  if (brakk) {
+    // The hood: a lip over the top edge that keeps the sun off the glass, and a cheek down each side.
+    Pn.stud(0, H + m * 0.75, W + m, m * 0.25, H * 0.34, shell, 0, 0);
+    for (const s of [-1, 1]) Pn.stud(s * (W + m * 0.8), m * 0.2, m * 0.2, H + m * 0.6, H * 0.2, shell, 0, 0);
+    for (const x of [-0.94, -0.32, 0.32, 0.94]) Pn.disc(x * W, -H - m * 0.55, m * 0.27, T.steel, 0.05, 0.001, 6);
+  } else {
+    Pn.plate(octagon(W + m * 0.45, H + m * 0.45, m * 1.1), on ? ink : ink.map((v) => v * 0.25), on ? 0.9 : 0, 0.0008);
+  }
+  Pn.plate(octagon(W + m * 0.2, H + m * 0.2, m), T.pod, 0, 0.0014);
+  Pn.plate(octagon(W, H, m * 0.8), T.screen, on ? 0.3 : 0, 0.002);
+  if (P.stay) {
+    for (const s of [-1, 1]) {
+      const x = s * W * 0.62, a = Pn.pt(x, -H * 0.55, -H * 0.8), b = [x, P.stay[0], P.stay[1]];
+      K.rod(a, b, 0.0075, 'dash', 0.2, T.steel, 0.02, 8);
+      // Its clamp round the bar, and the bolt in the clamp.
+      K.obox(b, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.008, 0.0225, 0.0225, 'dash', 0.25, T.bezel, 0);
+      K.rod([x, b[1] - 0.0225, b[2]], [x, b[1] - 0.026, b[2]], 0.0055, 'dash', 0.3, T.steel, 0.02, 6);
+    }
+  }
+  if (!on) return;
+  const tone = (f) => (f < 0.15 ? T.red : f < 0.35 ? T.amber : ink), font = SKINS[P.skin].font;
+  // The number and its unit, right-aligned so a rising speed doesn't slide.
+  const dh = H * 0.98, dw = 3 * dh * 0.7 - dh * 0.18, dx = -W * 0.76;
+  Pn.digits(dx, -H * 0.24, dh, String(Math.round(R.ias)).padStart(3, ' '), ink, false);
+  Pn.text('KT', dx + dw * 0.5, -H * 0.62, H * 0.3, T.cap, 1, 0.005);
+  // The column: the mode over its rule, then height and heading, name on the left and number on the right.
+  const x0 = W * 0.08, x1 = W * 0.72, xm = (x0 + x1) / 2;
+  fancyText(Pn, driveWord(R) || 'READY', xm, H * 0.62, H * 0.3, ink, 1, 0.005, font, x1 - x0);
+  Pn.rect(x0, H * 0.33, x1, H * 0.36, ink, 0.6, 0.004);
+  const row = (name, val, b) => {
+    fancyText(Pn, name, x0, b, H * 0.27, T.cap, 0.9, 0.005, null, W * 0.25, 'l');
+    fancyText(Pn, val, x1, b, H * 0.33, ink, 1, 0.005, null, W * 0.34, 'r');
+  };
+  row('FT', String(Math.round(R.alt)), H * 0.06);
+  row('HDG', String(Math.round(((R.hdg % 360) + 360) % 360)).padStart(3, '0'), -H * 0.42);
+  for (const [s, f, name] of [[-1, R.fuel, 'CHG'], [1, R.hull, 'HULL']]) {
+    const x = s * W * 0.875, bw = W * 0.032, b0 = -H * 0.45, b1 = H * 0.76;
+    Pn.rect(x - bw, b0, x + bw, b1, T.track, 0.25, 0.004);
+    Pn.rect(x - bw, b0, x + bw, b0 + (b1 - b0) * f, tone(f), 1, 0.005);
+    Pn.text(name, x, -H * 0.68, H * 0.21, T.cap, 0.9, 0.005);
+  }
+}
+
 function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
 
 // A bike's seat: `label`, its pod (POD's keys), the eye over the ground at rest `eyeM`, the maker's ink and
@@ -239,4 +308,4 @@ export function bikeSeatProfile({ label, pod = POD, eyeM = EYE_M, ink = T.ink, b
   };
 }
 
-export const hedgehogProfile = () => bikeSeatProfile({ label: 'Brakk Hedgehog' });
+export const hedgehogProfile = () => bikeSeatProfile({ label: 'Brakk Hedgehog', pod: HEDGE_POD, keys: HEDGE_KEYS });

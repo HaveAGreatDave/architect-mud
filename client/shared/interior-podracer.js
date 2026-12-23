@@ -22,7 +22,7 @@
 // arcing between the turbines in the binder's own colour, the binder, pod, fuel, whip and boost, and
 // five soft-keys along its foot), two turned turbine dials with a heat needle each, LED ladders for
 // the cables, a row of tell-tales, a G-meter, the nameplate along its foot and a light line along
-// the top. The levers are T-grips that twist as you steer.
+// the top. The levers are T-grips that twist as you steer, one on the console at each hand.
 //
 // THE KIT SHOWS. What the yard has fitted (`live.kit`, podracer lot.js) is in the pod where it would
 // be: injector bottles racked by the right wall (one more per tier), a coolant reservoir and extra
@@ -38,7 +38,7 @@
 // yard's flatbed (TOW) and climb out (EXIT). Small labels are the legend face; the nameplate is display lettering
 // (docs/reference/cockpit-lettering.md).
 //
-// The tub, the cowl and the quadrant read nothing live and are built once (`K.group`); the dash and
+// The tub, the cowl and the levers' gates read nothing live and are built once (`K.group`); the dash and
 // the levers are rebuilt as their readings move.
 
 import { makeKit, C, SHINY, PANE, TEXTURE, clamp } from './interior-kit.js';
@@ -59,7 +59,7 @@ export const POD = {
   rivet: [168, 174, 184],      // domed rivet heads
   copper: [190, 108, 60],      // the coolant lines
   loom: [34, 34, 40],          // a braided wiring loom
-  carbon: [30, 32, 38],        // the dash and the quadrant: carbon weave under lacquer
+  carbon: [30, 32, 38],        // the dash: carbon weave under lacquer
   billet: [190, 196, 204],     // machined aluminium: bezels, frames, levers, treads
   anod: [178, 30, 26],         // red anodising: the thumb buttons, the boost cover
   black: [20, 18, 18],         // black anodising: the nameplate the gold is cut into
@@ -103,7 +103,7 @@ SHINY.set(POD.rib, { spec: 0.8, pow: 24, ramp: [[50, 54, 62], [214, 220, 228]], 
 SHINY.set(POD.rivet, { spec: 1, pow: 30, ramp: [[70, 74, 82], [246, 248, 252]], glint: 0.5, albedo: [236, 240, 246], envK: 0.7 });
 SHINY.set(POD.copper, { spec: 1, pow: 28, ramp: [[96, 44, 20], [255, 190, 140]], glint: 0.45, albedo: [240, 150, 96], envK: 0.7 }); TEXTURE.set(POD.copper, 'brushed');
 SHINY.set(POD.loom, { spec: 0.2, pow: 10 }); TEXTURE.set(POD.loom, 'fabric');
-SHINY.set(POD.carbon, { spec: 0.6, pow: 46, coat: 0.5 }); TEXTURE.set(POD.carbon, 'fabric');
+SHINY.set(POD.carbon, { spec: 0.6, pow: 46, coat: 0.5 }); TEXTURE.set(POD.carbon, 'carbon');
 SHINY.set(POD.billet, { spec: 0.9, pow: 26, ramp: [[64, 68, 76], [240, 244, 250]], glint: 0.35, albedo: [236, 240, 246], envK: 0.8 });
 TEXTURE.set(POD.billet, 'brushed');
 SHINY.set(POD.anod, { spec: 0.6, pow: 40, coat: 0.4 }); SHINY.set(POD.black, { spec: 0.55, pow: 40, coat: 0.4 });
@@ -178,12 +178,12 @@ const plus = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 // ── The room's numbers ────────────────────────────────────────────────────────
 const RIM = -0.31, FLOOR = -0.98, WALL = 0.60, AFT = -1.25, FWD = 0.76;
-// The throttle quadrant between your knees, low enough that a full lever stays under the dash's
-// readouts from the seat. A lever is a billet arm in a slot ending in a T-grip.
-const Q = { y: 0.33, z: -0.74, slot: 0.07, len: 0.19, idle: -28, full: 28 };
+// The two thrust levers, one on the console at each hand. They were on a quadrant between your knees, which you had to
+// look down to see. The travel ends short of the dash's foot, and the arm stands clear of the sector plate outboard.
+const Q = { x: 0.492, y: 0.55, z: -0.708, len: 0.245, idle: -15, full: 19, gate: 0.533 };
 const leverTip = (side, v) => {
   const t = (Q.idle + (Q.full - Q.idle) * clamp(v || 0, 0, 1)) * Math.PI / 180;
-  const x = side * Q.slot;
+  const x = side * Q.x;
   return { base: [x, Q.y, Q.z], tip: [x, Q.y + Math.sin(t) * Q.len, Q.z + Math.cos(t) * Q.len] };
 };
 // The nose cowl you look over: candy, in two strakes forward and down to the nose.
@@ -225,8 +225,10 @@ function strap(K, a, b, w, rgb, side, th = 0.003, tone = 'seat') {
 
 // The dash: a panel under the cowl's aft edge, its top leaning away so it faces up at the eye.
 function dashPanel(K) { return K.panel([0, 0.70, -0.52], [1, 0, 0], [0, 0.3, 0.95]); }
-// The quadrant's top plate, read looking down.
-function quadPanel(K) { return K.panel([0, Q.y, Q.z + 0.001], [1, 0, 0], [0, 1, 0]); }
+// A lever's sector plate, read from inboard: its `right` runs the way it reads from the seat.
+function gatePanel(K, s) { return K.panel([s * (Q.gate - 0.003), Q.y, Q.z + 0.1], [0, -s, 0], [0, 0, 1]); }
+// A point on it, from its place in the seat's metres.
+const gateAt = (s) => (y, z) => [-s * (y - Q.y), z - Q.z - 0.1];
 const BTN = { ign: [0.42, -0.165], brake: [0.32, -0.165], boost: [0.20, -0.165] };
 // The dash's raised slab, chamfered (see `bevel`): its face, in the dash's own coordinates.
 const SLAB = [-0.50, -0.215, 0.50, 0.205], SLAB_D = 0.012, SLAB_CH = 0.01;
@@ -403,7 +405,7 @@ function sideConsole(K, s) {
 // The console's inboard face, which the eye looks down at: lettered, or a vent.
 const consoleFace = (K, s) => K.panel([s * CON.xi - s * 0.0005, (CON.y0 + CON.y1) / 2, (FLOOR + CON.top) / 2], [0, -s, 0], [0, 0, 1], 'pil', 0.2);
 
-// The footrests either side of the quadrant: drilled billet plates sloped up to the toes, a heel cup
+// The footrests, one for each heel: drilled billet plates sloped up to the toes, a heel cup
 // behind each and a hazard band along its top.
 function footrests(K) {
   const R = [1, 0, 0], U = unit([0, 0.6, 0.8]), N = cross(R, U);
@@ -552,7 +554,7 @@ function cowl(K) {
   }
 }
 
-// ── The dash's carcass and the quadrant box, built once ─────────────────────
+// ── The dash's carcass and the levers' gates, built once ─────────────────────
 function dashBody(K, dashId = 'carbon') {
   const DSH = INSIDE.dash[dashId] || POD.carbon;
   const D = dashPanel(K);
@@ -582,15 +584,24 @@ function dashBody(K, dashId = 'carbon') {
   // The buttons' rings and the boost's cover hinge.
   for (const p of [BTN.ign, BTN.brake, BTN.boost]) S.torus(p[0], p[1], 0.024, 0.031, POD.billet, 0.05, 0.004, 24, 3);
 
-  // The throttle quadrant: a carbon box with billet edges; two slots; FULL forward, IDLE aft.
-  const qx = 0.17, qy0 = Q.y - 0.10, qy1 = Q.y + 0.10, qz0 = Q.z - 0.14;
-  K.box(-qx, qy0, qz0, qx, qy1, Q.z, 'dash', 0.3, DSH, 0);
-  for (const [a, b] of [[[-qx, qy0, Q.z], [qx, qy0, Q.z]], [[-qx, qy1, Q.z], [qx, qy1, Q.z]], [[-qx, qy0, Q.z], [-qx, qy1, Q.z]], [[qx, qy0, Q.z], [qx, qy1, Q.z]]]) {
-    K.rod(a, b, 0.006, 'dash', 0.2, POD.billet, 0.05, 8);
+  // Each lever's gate: a cast pedestal bolted to the console with the pivot through it, and a black sector plate up its
+  // outboard side with a stop at each end of the travel. IDLE and FULL are lettered on it (levers).
+  for (const s of [-1, 1]) {
+    const x = s * Q.x, xg = s * Q.gate;
+    K.box(x - 0.022, Q.y - 0.052, CON.top, x + 0.022, Q.y + 0.052, Q.z - 0.004, 'dash', 0.3, POD.gun, 0);
+    K.rod([x - 0.03, Q.y, Q.z], [x + 0.03, Q.y, Q.z], 0.014, 'dash', 0.3, POD.billet, 0.05, 14);
+    const y0 = 0.44, y1 = 0.646, z1 = -0.505;
+    K.box(xg - 0.003, y0, CON.top, xg + 0.003, y1, z1, 'dash', 0.3, POD.black, 0.02);
+    const G = gatePanel(K, s), at = gateAt(s);
+    // The billet edge, and the scale: a tick each tenth, the ends longer.
+    K.rod([xg - s * 0.001, y0, z1], [xg - s * 0.001, y1, z1], 0.0045, 'dash', 0.3, POD.billet, 0.05, 8);
+    K.rod([xg - s * 0.001, y0, CON.top], [xg - s * 0.001, y0, z1], 0.0045, 'dash', 0.3, POD.billet, 0.05, 8);
+    for (let k = 0; k <= 10; k++) {
+      const [a, b] = at(0.478 + k * 0.0134, -0.512), h = k % 10 ? 0.0028 : 0.0042;
+      G.rect(a - 0.0009, b - h, a + 0.0009, b + h, k > 8 ? POD.hazard : POD.ink, 0.15, 0.0012);
+    }
+    contactShadow(K, [x, Q.y, CON.top], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.05, 0.075);
   }
-  const T = quadPanel(K);
-  for (const s of [-1, 1]) T.rect(s * Q.slot - 0.008, -0.085, s * Q.slot + 0.008, 0.085, C.black, 0, 0.002);
-  contactShadow(K, [0, Q.y, qz0], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.22, 0.14);
 }
 
 // ── What the kit puts in the pod, built once per fit ────────────────────────
@@ -629,8 +640,9 @@ function kitParts(K, engine, boost, cooling) {
       B.text('INJ', 0, 0.012, 0.012, POD.black, 0.1, 0.0008);
       B.text(String(boost), 0, -0.012, 0.016, POD.anod, 0.2, 0.0008);
     }
-    K.rod([man[0], CON.y0 + 0.11, man[2]], [man[0], 0.60, man[2]], 0.007, 'pil', 0.2, POD.loom, 0, 6);
-    K.rod([man[0], 0.60, man[2]], [0.40, 0.64, -0.76], 0.007, 'pil', 0.2, POD.loom, 0, 6);
+    K.rod([man[0], CON.y0 + 0.11, man[2]], [0.452, 0.32, man[2]], 0.007, 'pil', 0.2, POD.loom, 0, 6);
+    K.rod([0.452, 0.32, man[2]], [0.452, 0.60, man[2]], 0.007, 'pil', 0.2, POD.loom, 0, 6);
+    K.rod([0.452, 0.60, man[2]], [0.40, 0.64, -0.76], 0.007, 'pil', 0.2, POD.loom, 0, 6);
     const F = consoleFace(K, 1);
     F.fitText('INJECTORS', 0, 0.018, 0.30, 0.026, POD.ink, 0.15, 0.0008);
     F.fitText(KIT_TIERS[boost], 0, -0.022, 0.30, 0.022, C.amber, 0.4, 0.0008);
@@ -661,12 +673,13 @@ function kitParts(K, engine, boost, cooling) {
     const F = consoleFace(K, -1);
     F.grille(-0.18, -0.06, 0.18, 0.06, 7, POD.black);
   }
-  // ── The tuner: a black box on the left console, its stage on its lid, a green light and a loom
-  // forward under the dash.
+  // ── The tuner: a black box on the left console aft of the reservoir, its stage on its lid, a green light and a
+  // loom forward under the dash, round the lever's pedestal.
   if (engine > 0) {
-    K.box(-0.56, 0.42, CON.top, -0.46, 0.54, CON.top + 0.035, 'pil', 0.2, POD.black, 0.02);
-    K.rod([-0.47, 0.54, CON.top + 0.018], [-0.40, 0.64, -0.76], 0.006, 'pil', 0.2, POD.loom, 0, 6);
-    const T = flatLabel(K, [-0.51, 0.48, CON.top + 0.0355]);
+    K.box(-0.56, 0.15, CON.top, -0.46, 0.27, CON.top + 0.035, 'pil', 0.2, POD.black, 0.02);
+    K.rod([-0.462, 0.25, CON.top + 0.012], [-0.452, 0.60, CON.top + 0.012], 0.006, 'pil', 0.2, POD.loom, 0, 6);
+    K.rod([-0.452, 0.60, CON.top + 0.012], [-0.40, 0.64, -0.76], 0.006, 'pil', 0.2, POD.loom, 0, 6);
+    const T = flatLabel(K, [-0.51, 0.21, CON.top + 0.0355]);
     T.fitText('STAGE ' + engine, 0, 0.012, 0.085, 0.015, POD.gold, 0.3, 0.0005);
     T.fitText('TURBINE TUNE', 0, -0.012, 0.085, 0.0095, POD.ink, 0.15, 0.0005);
     T.disc(0.038, 0.012, 0.005, POD.led, 0.9, 0.0008, 8);
@@ -879,9 +892,9 @@ function headingTape(S, L, on) {
   }
   S.plate([[-0.0055, b0 - 0.0005], [0.0055, b0 - 0.0005], [0, b0 + 0.008]], C.amber, on ? 1 : 0.3, l + 0.0012);
   stroke(S, 0, b1 - 0.0045, 0, b1 + 0.0005, 0.0018, C.amber, on ? 1 : 0.3, l + 0.0012);
-  // The readout: the heading in three digits, HDG over it.
-  S.text('HDG', (HDG.a0 + HDG.a1) / 2, HDG.b1 - 0.0075, 0.0075, on ? POD.inkLit : POD.ink, on ? 0.6 : 0.2, 0.003);
-  S.digits(HDG.a0 + 0.0125, HDG.b0 + 0.0055, 0.019, on ? pad3(Math.round(hdg) % 360) : '---', on ? POD.phos : POD.phosDim, true);
+  // The readout: HDG, and the heading in three digits after it.
+  S.text('HDG', HDG.a0 + 0.0155, (HDG.b0 + HDG.b1) / 2, 0.009, on ? POD.inkLit : POD.ink, on ? 0.6 : 0.2, 0.003);
+  S.digits(HDG.a0 + 0.0285, HDG.b0 + 0.0095, 0.017, on ? pad3(Math.round(hdg) % 360) : '---', on ? POD.phos : POD.phosDim, true);
 }
 
 // ── The G-meter, live ───────────────────────────────────────────────────────
@@ -926,11 +939,13 @@ function dashLive(K, L, on) {
   [[-1, 'L TURB', 0], [1, 'R TURB', 1]].forEach(([s, name, i]) => {
     const a = s * DIAL.a, b = DIAL.b, R = DIAL.R;
     S.dial(a, b, R, clamp(rpm[i] || 0, 0, 1), {
-      ticks: 10, major: 2, red: 0.9, name, bezel: POD.billet, face: on ? [30, 24, 20] : C.face, tick: ink, label: ink,
+      ticks: 10, major: 2, red: 0.9, bezel: POD.billet, face: on ? [30, 24, 20] : C.face, tick: ink,
       arcs: [[0.7, 0.9, [130, 90, 40]]],
       frac2: clamp(heat[i] || 0, 0, 1), needle2: (heat[i] || 0) > 0.85 ? C.red : C.amber,
       needle: eng[i] > 0 ? C.lampOn : C.red,
     });
+    // Its name is under the bezel, where the needles never cross it.
+    S.text(name, a, b - R * 1.24 - 0.0125, 0.0125, ink, glow, 0.004);
     if (on) S.disc(a, b, R * 0.96, POD.glow, 1, 0.0035, 20);
     S.annulus(a, b, R * 0.55, R * 1.0, POD.glint, 1, 0.016, 8, Math.PI * 0.55, Math.PI * 0.95);
   });
@@ -990,32 +1005,24 @@ function dashLive(K, L, on) {
 
 // ── The levers: T-grips that twist as you steer ─────────────────────────────
 function levers(K, L, on) {
-  const ink = on ? POD.inkLit : POD.ink, glow = on ? 0.8 : 0.15;
-  const T = quadPanel(K);
-  T.text('FULL', 0, 0.07, 0.014, ink, glow, 0.003);
-  T.text('IDLE', 0, -0.075, 0.014, ink, glow, 0.003);
-  T.text('L', -0.135, 0, 0.018, ink, glow, 0.003);
-  T.text('R', 0.135, 0, 0.018, ink, glow, 0.003);
+  const ink = on ? POD.inkLit : POD.ink, glow = on ? 0.8 : 0.3;
   const lev = L.lever || [0, 0], steer = clamp(L.steer || 0, -1, 1);
-  [[-1, 0], [1, 1]].forEach(([s, i]) => {
-    const { base, tip } = leverTip(s, lev[i]);
-    K.rod(base, tip, 0.011, 'dash', 0.2, POD.billet, 0.05, 10);
-    // A billet collar where the grip meets the arm.
-    K.rod([tip[0], tip[1], tip[2] - 0.008], [tip[0], tip[1], tip[2] + 0.012], 0.019, 'dash', 0.2, POD.billet, 0.05, 14);
-    // The grip runs outboard and twists with the steer: a right turn pushes the left grip forward
-    // and pulls the right one back, as the split vanes go over.
-    const tw = -s * steer * 0.045;
-    const g0 = [tip[0] + s * 0.012, tip[1], tip[2] + 0.004];
-    const g1 = [tip[0] + s * 0.11, tip[1] + tw, tip[2] + 0.018];
-    K.rod(g0, g1, 0.019, 'dash', 0.2, POD.grip, 0, 14);
-    for (const u of [0.25, 0.5, 0.75]) {
-      const c = lerp3(g0, g1, u), d = unit(sub(g1, g0));
-      K.rod([c[0] - d[0] * 0.003, c[1] - d[1] * 0.003, c[2] - d[2] * 0.003], [c[0] + d[0] * 0.003, c[1] + d[1] * 0.003, c[2] + d[2] * 0.003], 0.0205, 'dash', 0.2, POD.billet, 0.05, 12);
-    }
-    K.rod(g1, lerp3(g0, g1, 1.12), 0.021, 'dash', 0.3, POD.anod, 0.1, 12);
-    // A red thumb button on top of the grip, by the collar.
-    const tb = lerp3(g0, g1, 0.18);
-    K.rod([tb[0], tb[1], tb[2] + 0.016], [tb[0], tb[1], tb[2] + 0.026], 0.008, 'dash', 0.3, POD.anod, L.boosting ? 0.9 : 0.1, 8);
+  [[-1, 'L'], [1, 'R']].forEach(([s, name], i) => {
+    // The sector's lettering. The arm crosses between IDLE and FULL as you see it, and never stops on either.
+    const G = gatePanel(K, s), at = gateAt(s);
+    G.text('IDLE', ...at(0.484, -0.526), 0.0155, ink, glow, 0.0012);
+    G.text('FULL', ...at(0.612, -0.526), 0.0155, ink, glow, 0.0012);
+    G.text(name, ...at(0.613, -0.561), 0.022, POD.gold, on ? 0.7 : 0.35, 0.0012);
+    const { base, tip } = leverTip(s, lev[i]), arm = unit(sub(tip, base)), ahead = [0, arm[2], -arm[1]];
+    // The arm: a flat billet blade, drilled, in a collar under the grip.
+    K.obox(lerp3(base, tip, 0.5), [1, 0, 0], arm, ahead, 0.006, Q.len / 2, 0.0135, 'dash', 0.2, POD.billet, 0.04);
+    K.rod(plus(tip, scale(arm, -0.03)), plus(tip, scale(arm, -0.012)), 0.0165, 'dash', 0.2, POD.billet, 0.05, 14);
+    // The grip lies across the arm and twists with the steer: a right turn pushes the left grip's outboard end
+    // forward and pulls the right one's back, as the split vanes go over. One tube, a little fuller in the middle.
+    const tw = -s * steer * 0.02, end = (k) => [tip[0] + s * (0.013 + k * 0.042), tip[1] + tw * k, tip[2]];
+    K.tube([-1, -0.6, 0, 0.6, 1].map(end), 0.0185, 'dash', 0.2, POD.grip, 0, { sides: 14 });
+    for (const k of [-0.62, 0.62]) K.rod(end(k - 0.05), end(k + 0.05), 0.0195, 'dash', 0.2, POD.rib, 0.03, 14);
+    for (const k of [-1, 1]) K.rod(end(k), end(k * 1.14), 0.0195, 'dash', 0.3, POD.anod, 0.08, 14);
   });
 }
 
@@ -1061,7 +1068,7 @@ export function podracerProfile() {
     seats: 1, centrePost: 0,
     eyeM: 1.2,
     normalLit: true,
-    floods: [{ p: [0, 0.62, -0.40], r: 0.4 }, { p: [0, 0.35, -0.62], r: 0.3 }],
+    floods: [{ p: [0, 0.62, -0.40], r: 0.4 }, { p: [-0.46, 0.5, -0.44], r: 0.2 }, { p: [0.46, 0.5, -0.44], r: 0.2 }],
     room: (P, live, push) => podracerRoom(P, live, push),
     hotspots(live) { return podracerHotspots(live); },
   };
