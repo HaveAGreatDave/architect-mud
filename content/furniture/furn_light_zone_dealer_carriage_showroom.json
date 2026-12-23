@@ -1,0 +1,11 @@
+{
+  "description": "Eight brass lamps with green shades, hung off the oak beams on thin rods.",
+  "flags": {},
+  "id": "furn_light_zone_dealer_carriage_showroom",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the showroom lights",
+  "object_type": "light",
+  "power_draw_kw": 0.03,
+  "zone_id": "zone_dealer_carriage_showroom"
+}

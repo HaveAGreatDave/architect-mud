@@ -1,0 +1,20 @@
+{
+  "blurb": "Cream with a green line and a green saddle. Popular for weddings, and for leaving them.",
+  "default": false,
+  "exterior": {
+    "base": "#e8e0cc",
+    "finish": "pearl",
+    "pattern": "factory",
+    "trim": "#163e2c",
+    "variant": "ivory"
+  },
+  "id": "ivory",
+  "interior": {
+    "cabin": "#1a3c2c",
+    "uphol": "leather"
+  },
+  "kind": "aircraft",
+  "model": "courser",
+  "name": "Ivory",
+  "unlock": null
+}

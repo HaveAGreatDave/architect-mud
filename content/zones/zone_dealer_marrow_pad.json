@@ -15,7 +15,7 @@
     "always_lit": true,
     "building_name": "Higher Purchase",
     "floor": "metal",
-    "hangar_ramp": "zone_district_912_908",
+    "hangar_ramp": "zone_district_912_919",
     "is_building": true,
     "is_interior": true,
     "open_sky": true,
@@ -37,9 +37,9 @@
         "rug": false
       },
       "doors": {
-        "in": 0.2
+        "in": -0.2
       },
-      "face": 180,
+      "face": 270,
       "finish": "fine",
       "ground": "rubber",
       "h": 3,
@@ -65,7 +65,7 @@
       "w": 11.4,
       "windowless": true
     },
-    "world_exit_zone": "zone_district_912_908"
+    "world_exit_zone": "zone_district_912_919"
   },
   "grid_x": 0,
   "grid_y": 0,
@@ -73,5 +73,5 @@
   "id": "zone_dealer_marrow_pad",
   "map_id": "map_int_dealer_marrow",
   "name": "Higher Purchase Sky Pad",
-  "parent_zone": "zone_district_912_908"
+  "parent_zone": "zone_district_912_919"
 }

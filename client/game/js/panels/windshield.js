@@ -13295,6 +13295,9 @@ const BLDG_TYPE_3D = {
   // department store, which is the only thing on the street with four floors.
   dept_store:       { a: 'citycore',    h: 0.30 }, // Adequate! — the strip's anchor
   vtol_dealer:      { a: 'citycore',    h: 0.42 }, // a hover car dealership: its arm is in tile units, and this is its roof slab
+  vtol_salon:       { a: 'citycore',    h: 0.42 }, // the arms maker's one, on two tiles: its deck, and the plate it climbs from
+  vtol_salon_wing:  { a: 'citycore',    h: 0.26 },
+  vtol_coachhouse:  { a: 'citycore',    h: 0.42 }, // the coachbuilder's one: its roof deck, the keep stands over it
   hardware:         { a: 'citycore',    h: 0.13 }, // Nuts to That, stock under the awning
   bathhouse:        { a: 'citycore',    h: 0.14 }, // Lather & Lye, venting steam
   noodle_bar:       { a: 'oldcoldwater', h: 0.09 }, // Nico's Noodle Bar, one storey, open front
@@ -35994,7 +35997,7 @@ const CONTACT_VS = 1.6;          // vertical exaggeration so the projected model
 // hulls, the rig and the racer keep 1.6: the sea, the road and the boat-ride gate
 // (scripts/shapes/boatride.mjs) are tuned to it. Every height that has to agree with the drawn model
 // (ground drop, mid-height, bounds, the guns, the GL ship matrix) asks vsOf, never CONTACT_VS.
-const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift']);
+const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift', 'courser']);
 // ── HULLS DRAWN AT TRUE SIZE ──────────────────────────────────────────────────
 // The Keel is drawn in the chase view at the scale the helm seats you in her: her own `mPerUnit`
 // over the sea's tile, which is the ruler, at true height: 4.3 m is 0.24 tiles, beside a one-tile
@@ -39733,6 +39736,15 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
           const vx = (cam.ex || 0) - W0[0], vy = (cam.ey || 0) - W0[1], vz = (cam.EH || 0) - W0[2];
           const d = (nx * vx + ny * vy + nz * vz) / (Math.hypot(nx, ny, nz) * Math.hypot(vx, vy, vz) || 1);
           if (d < 0.5) continue;
+        }
+        // 'glow': light spilling from under the bodywork, soft and with no lens to see (the Courser's wings).
+        if (L.kind === 'glow') {
+          const lp = [at[0] + n[0] * 0.02, at[1] + n[1] * 0.02, at[2] + n[2] * 0.02], r = clamp(3.2 / a.f, 1, 8) * big * 2, al = 0.3 * nb;
+          if (lampGL) { const w = pushedBack(lp, a); pushLight(w[0], w[1], w[2], r, L.rgb, al * fade, false, true, false, true); continue; }
+          const q = P(lp), rg = ctx.createRadialGradient(q.sx, q.sy, 0, q.sx, q.sy, r);
+          rg.addColorStop(0, `rgba(${L.rgb},${al})`); rg.addColorStop(1, `rgba(${L.rgb},0)`);
+          ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(q.sx, q.sy, r, 0, 7); ctx.fill();
+          continue;
         }
         const lit = L.kind === 'strobe' ? strobe : L.kind === 'beacon' ? beac : 1;
         lamp([at[0] + n[0] * 0.012, at[1] + n[1] * 0.012, at[2] + n[2] * 0.012], L.rgb, lit);
@@ -53799,7 +53811,7 @@ const SIGN_HANZI = {
   garage: '修車', fuel_yard: '加油', truck_depot: '貨運', freight_office: '貨運',
   freight_forwarder: '貨運', forwarder: '貨運', warehouse: '倉庫', container_yard: '倉庫',
   hardware: '五金', gun_shop: '槍械', blade_shop: '刀具', comic_shop: '書店', archive: '檔案',
-  vtol_dealer: '飛車',
+  vtol_dealer: '飛車', vtol_salon: '飛車', vtol_coachhouse: '飛車',
   chrome: '義體', asc_vats: '義體', asc_weave: '義體',   // 義體 — a prosthetic body, which is what an Ascendant clinic sells
   church: '廟', undertaker: '殯儀',   // ⚠ NO police AND NO civic: a station and a city hall do not hang a lit trade blade on the corner
   studio: '電視', greenhouse: '花圃', junkyard: '廢料',
@@ -53842,7 +53854,7 @@ const SIGN_WORD = {
   garage: 'GARAGE', fuel_yard: 'FUEL', truck_depot: 'FREIGHT', freight_office: 'FREIGHT',
   freight_forwarder: 'FREIGHT', forwarder: 'FREIGHT', warehouse: 'STORAGE', container_yard: 'STORAGE',
   hardware: 'HARDWARE', gun_shop: 'GUNSMITH', blade_shop: 'CUTLERY', comic_shop: 'BOOKS', archive: 'ARCHIVE',
-  vtol_dealer: 'HOVER CARS',
+  vtol_dealer: 'HOVER CARS', vtol_salon: 'HOVER CARS', vtol_coachhouse: 'HOVER CARS',
   chrome: 'PROSTHETICS', asc_vats: 'PROSTHETICS', asc_weave: 'PROSTHETICS',
   undertaker: 'UNDERTAKER',
   studio: 'BROADCAST', greenhouse: 'NURSERY', junkyard: 'SALVAGE',
@@ -54784,7 +54796,7 @@ export { setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds
 // file lands rather than the day somebody remembers this list.
 export const VEHICLE_PARAM_TABLE = { prop: 'fw', heavy: 'fw', gunship: 'fw', divebomber: 'fw', locust: 'fw', hydro: 'boat',
   ...Object.fromEntries(vehicleParamIds('boat').map((id) => [id, 'boat'])) };
-export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift', 'podracer', 'column',
+export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift', 'courser', 'podracer', 'column',
   ...vehicleParamIds('boat').filter((id) => id !== 'hydro')];
 // Framing derived from the subject, exactly as a building's is derived from its roof. These
 // craft differ in size by seven times — CONTACT_SIZE runs 0.030 for a rig to 0.21 for the
@@ -57966,7 +57978,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // whole of dusk the windows were flat unlit rectangles on a darkening wall, which is exactly
     // when a lit window is most visible in life. Dropped to 0.18 and strengthened; the bloom's own
     // `night` factor still fades it out toward day, so this widens the band rather than flattening it.
-    if (decoNear && night > 0.18) drawCityBloom(ctx, cam, it.dx, it.dy, h, night, alpha);
+    // `noBloom` on the model's row: a building with no lit windows for the bloom to stand in for.
+    if (decoNear && night > 0.18 && !(m && m.noBloom)) drawCityBloom(ctx, cam, it.dx, it.dy, h, night, alpha);
     // ⚠ EVERYTHING BELOW THIS LINE IS THE PLAYER'S LIGHT, NOT THE BUILDING'S — the headlight wash
     // on the frontage and the roof pad's guidance column both come off the machine you are sitting
     // in, and a blackout must not reach either. See setTilePower.

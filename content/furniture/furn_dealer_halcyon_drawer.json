@@ -1,0 +1,13 @@
+{
+  "description": "A locked drawer in the sales desk, for deposits and spare keys.",
+  "flags": {
+    "aliases": "drawer,desk drawer,cash drawer",
+    "hack_difficulty": 5,
+    "vendor_npc_id": "npc_maren_lomax",
+    "vendor_safe": true
+  },
+  "id": "furn_dealer_halcyon_drawer",
+  "name": "the desk drawer",
+  "object_type": "fixture",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

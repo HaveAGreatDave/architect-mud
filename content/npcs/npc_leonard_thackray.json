@@ -1,0 +1,266 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "runs a thumb along the edge of the turntable, checking for dents",
+    "\"That dash is one piece of walnut. Took me nine days.\"",
+    "\"If it squeaks, bring it in. It shouldn't squeak.\"",
+    "wipes a fingerprint off the coupe with his sleeve",
+    "\"I'm only out here because it's warm.\""
+  ],
+  "description": "A small man with a leather apron over his shirt and sawdust on his sleeves. He does the wood and the hides, and he fixes the fans as well because nobody else will. He has a plaster on one thumb.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"Right you are.\""
+    },
+    "fix": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Should do. Land it on the roof and ask at the desk. <b>repair</b> does the body and <b>refuel</b> charges it.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "Can you fix mine?",
+          "next": "fix"
+        },
+        {
+          "label": "What do you make here?",
+          "next": "work"
+        },
+        {
+          "label": "What happened to your thumb?",
+          "next": "thumb"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Nothing, thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": [
+        "\"Beatrix does the selling.\"",
+        "\"Hello. What's it doing?\""
+      ],
+      "text_by_relation": {
+        "familiar": "\"All right? Bring it in, I'll have a look.\"",
+        "first": "\"I'm Leonard, I'm in the workshop. You want Beatrix if you're buying.\"",
+        "known": "\"Hello again. Is it running all right?\""
+      }
+    },
+    "thumb": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Chisel.\""
+    },
+    "work": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Seats and dashboards, mostly. The rest comes from the works. I cut the saddles for the bikes too, so I have to measure people. I don't enjoy it and neither do they.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a long brown leather apron",
+      "a blue work shirt with the sleeves rolled up",
+      "grey canvas trousers",
+      "old brown work boots",
+      "grey boxers"
+    ],
+    "personality": "gruff"
+  },
+  "home_activities": [],
+  "home_zone": "zone_corbett_u3_4",
+  "hp": 26,
+  "hp_max": 26,
+  "id": "npc_leonard_thackray",
+  "name": "Leonard Thackray",
+  "npc_type": "vendor",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "mon": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sat": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sun": [
+      {
+        "from": 9,
+        "to": 17
+      }
+    ],
+    "thu": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "tue": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "wed": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ]
+  },
+  "vendor_shop_name": "The Carriage House",
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_dealer_carriage_showroom"
+}

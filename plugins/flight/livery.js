@@ -47,6 +47,12 @@ export const TRIMS = {
     { id: 'ivory', label: 'Ivory · cream, green line' },
     { id: 'midnight', label: 'Midnight · dark blue, silver line' },
   ],
+  // The Courser's, in the same four Castellan colours (mesh_courser.json 'schemes').
+  courser: [    { id: 'racing', label: 'Racing · green, cream line' },
+    { id: 'claret', label: 'Claret · deep red, cream line' },
+    { id: 'ivory', label: 'Ivory · cream, green line' },
+    { id: 'midnight', label: 'Midnight · dark blue, silver line' },
+  ],
   // The Wolverine's four factory paint jobs (mesh_wolverine.json 'schemes').
   wolverine: [    { id: 'orange', label: 'Orange · black stripes' },
     { id: 'black', label: 'Black · orange stripes' },

@@ -1,0 +1,10 @@
+{
+  "description": "A Castellan Courser, a hover bike in Castellan green with a tan hide saddle and brass round the lamp. It sits low and looks comfortable. The card says the saddle is cut to fit you.",
+  "flags": {
+    "aliases": "courser,bike,hover bike,saddle"
+  },
+  "id": "furn_dealer_carriage_bay_b",
+  "name": "the Courser",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

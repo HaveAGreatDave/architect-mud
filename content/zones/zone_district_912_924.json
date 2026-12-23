@@ -5,9 +5,8 @@
   ],
   "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "The south end of the cylinder dock. A forklift with no forks is parked against the wall. The concrete is cracked from the cold, and black ice fills the cracks. Empty cylinders lie on their sides on a rack, waiting to go back in.",
+  "description": "What's left of the Frosthouse's loading dock, behind the Brakk showroom. Steel cryo-cylinders stand chained in rows along the works wall with frost round every valve, and a forklift with no forks is parked beside them. Black ice fills the cracks in the concrete.",
   "exits": {
-    "north": "zone_district_912_919",
     "south": "zone_district_912_925",
     "west": "zone_district_911_926"
   },

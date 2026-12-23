@@ -23,7 +23,7 @@ export const SKY_BANDS = { low: 300, cruise: 750, high: 2000 };
 
 // Cruise speed by class, m/s. A Hornet is quicker than a Wolverine; a light aircraft cruises fast
 // and never lands on a city pad, so lanes only give it to rim-to-rim runs.
-export const SKY_SPEED = { merlin: 42, regent: 44, wolverine: 38, hornet: 48, hedgehog: 50, swift: 54 };
+export const SKY_SPEED = { merlin: 42, regent: 44, wolverine: 38, hornet: 48, hedgehog: 50, swift: 54, courser: 47 };
 
 // How much of a lane's traffic flies at each game hour, 0..1. Rush hours at 08 and 18, a floor in
 // the small hours. One curve for every lane; a lane's own `busy` scales it.

@@ -387,10 +387,10 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     }
     if (s < hi) { wallBox(wall, s, hi, 0, WT); runs.push([s, hi]); }
   }
-  // the fence's handrail, bronze, along the top of each run of glass
+  // the fence's handrail, bronze or the room's own metal (tone.metal), along the top of each run of glass
   for (const [wall, a, b] of fence) {
     const r = 0.035, [u0, u1, v0, v1] = wall === 'front' ? [a, b, -r, r] : wall === 'back' ? [a, b, D - r, D + r] : wall === 'left' ? [-hu - r, -hu + r, a, b] : [hu - r, hu + r, a, b];
-    box(u0, u1, v0, v1, PAR, PAR + 0.05, '#9a7a44', 1.1, null, METAL);
+    box(u0, u1, v0, v1, PAR, PAR + 0.05, tone.metal || '#9a7a44', 1.1, null, METAL);
   }
 
   // the skirting round what's solid, and (in a plain room) the coving; a fine room's walls stop in a
@@ -2112,6 +2112,7 @@ function drawPane(K, q, { hu, D, trim, fine }) {
     if (!q.mirror) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
     return null;   // an inside pane lets no daylight in: it's no window to the room's light
   }
+  else if (q.kind === 'curtain' && q.bare) glass(-0.06);   // the glass alone: the room's own pieces are its joinery
   else if (q.kind === 'curtain') {
     // ⚠ PROUD OF THE WALL. The strips of wall over and under the glass end at -0.14, and a frame ending
     // there too fights them for the same pixels, which flickers along the deck
@@ -3901,19 +3902,19 @@ function drawCar(K, L, { DH, doorways }) {
 // lifted out of the room's batches for liftDoorBatch to slide. Open, each leaf sits inside the wall
 // either side, past the jamb, where nobody sees it.
 function liftLeaves(K, L, { DH, doorways }) {
-  const leaves = [];
+  const leaves = [], own = L.spec?.tone?.metal, line = L.spec?.tone?.accent || own;   // the car's own metal (tone.metal), or bronze
   for (const o of doorways) {
     const m = (o.a + o.b) / 2, half = (o.b - o.a) / 2;
     for (const side of [-1, 1]) {
       const batches = [K.solid, ...K.textured.values()], was = new Map(batches.map((x) => [x, x.n]));
       const a0 = side < 0 ? o.a - 0.01 : m + 0.002, a1 = side < 0 ? m - 0.002 : o.b + 0.01;
-      onWall(K, L, o.wall, a0, a1, -0.1, -0.06, 0.004, DH, '#a07c52', 1.1, null, MATTE);   // matte: a metal leaf showed the lamps' highlight as a round spot sliding over it
+      onWall(K, L, o.wall, a0, a1, -0.1, -0.06, 0.004, DH, own || '#a07c52', 1.1, null, MATTE);   // matte: a metal leaf showed the lamps' highlight as a round spot sliding over it
       // a kick plate, a dark seam at the meeting edge and a thin bright stile
-      onWall(K, L, o.wall, a0 + 0.02, a1 - 0.02, -0.062, -0.058, 0.02, 0.24, '#6a5032', 1, null, METAL);
+      onWall(K, L, o.wall, a0 + 0.02, a1 - 0.02, -0.062, -0.058, 0.02, 0.24, own ? '#16161a' : '#6a5032', 1, null, METAL);
       const edge = side < 0 ? a1 : a0;
       onWall(K, L, o.wall, edge - 0.004, edge + 0.004, -0.062, -0.057, 0.004, DH, '#1a1410', 1, null, METAL);
       const st = side < 0 ? a1 - 0.05 : a0 + 0.04;
-      onWall(K, L, o.wall, st, st + 0.01, -0.0615, -0.0575, 0.3, DH - 0.06, '#d8b47c', 1.2, null, METAL);
+      onWall(K, L, o.wall, st, st + 0.01, -0.0615, -0.0575, 0.3, DH - 0.06, own ? line : '#d8b47c', 1.2, null, METAL);
       const parts = [];
       for (const x of batches) { const n0 = was.get(x) ?? 0; parts.push(x.data.slice(n0 * STRIDE, x.n * STRIDE)); x.n = n0; }
       const rest = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
@@ -3991,13 +3992,14 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
         }
       } else if (o.lift || o.door === 'mech') {
         // a lift's bronze pair, or a mechanical street pair (kind 'mech') the same way in steel
-        const a0 = side < 0 ? o.a - 0.01 : m + 0.002, a1 = side < 0 ? m - 0.002 : o.b + 0.01;
-        onWall(K, L, o.wall, a0, a1, -0.1, -0.06, 0.004, DH, o.lift ? '#a07c52' : '#8a9096', 1.1, null, METAL);
-        onWall(K, L, o.wall, a0 + 0.02, a1 - 0.02, -0.058, -0.054, 0.02, 0.24, '#6a5032', 1, null, MATTE);
+        // or in the room's own metal (spec.tone.metal), with the stile in its accent
+        const own = o.lift && L.spec?.tone?.metal, a0 = side < 0 ? o.a - 0.01 : m + 0.002, a1 = side < 0 ? m - 0.002 : o.b + 0.01;
+        onWall(K, L, o.wall, a0, a1, -0.1, -0.06, 0.004, DH, own || (o.lift ? '#a07c52' : '#8a9096'), 1.1, null, METAL);
+        onWall(K, L, o.wall, a0 + 0.02, a1 - 0.02, -0.058, -0.054, 0.02, 0.24, own ? '#16161a' : '#6a5032', 1, null, MATTE);
         const edge = side < 0 ? a1 : a0;
         onWall(K, L, o.wall, edge - 0.004, edge + 0.004, -0.058, -0.053, 0.004, DH, '#1a1410', 1, null, METAL);
         const st = side < 0 ? a1 - 0.05 : a0 + 0.04;
-        onWall(K, L, o.wall, st, st + 0.01, -0.0575, -0.0535, 0.3, DH - 0.06, '#d8b47c', 1.2, null, METAL);
+        onWall(K, L, o.wall, st, st + 0.01, -0.0575, -0.0535, 0.3, DH - 0.06, own ? L.spec.tone.accent || '#9a9aa6' : '#d8b47c', 1.2, null, METAL);
       } else {
       const a0 = side < 0 || o.balcony ? o.a : m + 0.004, a1 = o.balcony || one ? o.b : side < 0 ? m - 0.004 : o.b, d0 = -0.1, d1 = -0.06;
       // a balcony leaf is framed in black, to match its jambs and head; in a plain room, in the room's painted trim

@@ -56,7 +56,9 @@ Flagged onto fitting zones (the `zones.flags.airfield_id` pattern):
 | Buzzard Field | `buzzard_field` | `zone_the_reach_870_1958` (910,986) | charter only · **lawless** · dust strip |
 | **Solenne Sky Pad** | `af_solenne` | `zone_district_914_908` (915,908) | **private** — residents only · charge/hydrogen/jet · **VTOL-only** |
 | **Stacked Deck** | `af_stackeddeck` | `zone_seam_914_908` (913,908) | public VTOL parking, free · a carousel under the roof pad, ticket per craft · charge · **VTOL-only** |
-| **Higher Purchase** | `af_dealer_marrow` | `zone_district_912_908` (912,908) | the hover car dealership: buy · hire · charge · **VTOL-only**, and only hover cars (`flags.dealer_stock`, [vtol-dealership.md](proposals/vtol-dealership.md)) |
+| **Higher Purchase** | `af_dealer_marrow` | `zone_district_912_919` (912,919) | the Brakk dealership: buy · hire · charge · **VTOL-only**, and only Brakk's hover cars and bikes (`flags.dealer_maker`, [vtol-dealership.md](proposals/vtol-dealership.md)) |
+| **The Carriage House** | `af_dealer_carriage` | `zone_district_912_908` (912,908) | the Castellan dealership: buy · hire · charge · **VTOL-only**, and only Castellan's ([carriage-house.md](proposals/carriage-house.md)) |
+| **Strike Price** | `af_dealer_halcyon` | `zone_district_898_909` (898,909) | the Corvane dealership: buy · hire · charge · **VTOL-only**, and only Corvane's hover cars and bikes (`flags.dealer_maker`, [corvane-dealership.md](proposals/corvane-dealership.md)) |
 
 **Fuels (2026-11-01).** The fleet is 2070s equipment (docs/story.md), so it runs on 2070s fuel. The
 ids and the words the pumps use are in `client/shared/fuels.js`, read by the server and the hangar.

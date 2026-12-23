@@ -1,0 +1,66 @@
+{
+  "ambient_events": [
+    "The car goes up without a sound and stops."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#0e0e12",
+  "color": "#c8c2ff",
+  "description": "A black lift car with one violet line round it at waist height and two buttons, G for the showroom and R for the roof pad. Step <b>out</b> when the doors open.",
+  "exits": {
+    "out": "zone_dealer_halcyon_showroom",
+    "up": [
+      "zone_dealer_halcyon_pad"
+    ]
+  },
+  "flags": {
+    "building_name": "Strike Price",
+    "elevator": true,
+    "elevator_floors": [
+      {
+        "label": "Ground floor: Showroom",
+        "n": 1,
+        "zone": "zone_dealer_halcyon_showroom"
+      },
+      {
+        "label": "Roof: Pad",
+        "n": 2,
+        "zone": "zone_dealer_halcyon_pad"
+      }
+    ],
+    "floor": "metal",
+    "hide_exits": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "car": {
+        "glow": "#a096ff",
+        "metal": "#3a3a42",
+        "metal_dark": "#141417",
+        "mirror": "#1c1c21",
+        "panel": "#101013",
+        "trim": "#a096ff"
+      },
+      "d": 2.2,
+      "face": 270,
+      "finish": "fine",
+      "h": 2.7,
+      "studio": false,
+      "tone": {
+        "accent": "#a096ff",
+        "ceiling": "#131316",
+        "metal": "#4a4a54",
+        "trim": "#2c2c33",
+        "wall": "#17171b"
+      },
+      "w": 2.2,
+      "windowless": true
+    }
+  },
+  "grid_x": 1,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_dealer_halcyon_lift",
+  "map_id": "map_int_dealer_halcyon",
+  "name": "Strike Price Lift",
+  "parent_zone": "zone_district_898_909"
+}

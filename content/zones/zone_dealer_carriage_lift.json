@@ -1,0 +1,66 @@
+{
+  "ambient_events": [
+    "The lift gives a small jolt and goes up."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#141c18",
+  "color": "#ecd9a4",
+  "description": "A small lift panelled in green with a brass rail round it and two brass buttons, G for the showroom and R for the roof pad. Step <b>out</b> when the doors open.",
+  "exits": {
+    "out": "zone_dealer_carriage_showroom",
+    "up": [
+      "zone_dealer_carriage_pad"
+    ]
+  },
+  "flags": {
+    "building_name": "The Carriage House",
+    "elevator": true,
+    "elevator_floors": [
+      {
+        "label": "Ground floor: Showroom",
+        "n": 1,
+        "zone": "zone_dealer_carriage_showroom"
+      },
+      {
+        "label": "Roof: Pad",
+        "n": 2,
+        "zone": "zone_dealer_carriage_pad"
+      }
+    ],
+    "floor": "metal",
+    "hide_exits": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "car": {
+        "glow": "#ffe2ae",
+        "metal": "#c49c52",
+        "metal_dark": "#4e321d",
+        "mirror": "#2a3a32",
+        "panel": "#1a4230",
+        "trim": "#c49c52"
+      },
+      "d": 2.2,
+      "face": 180,
+      "finish": "fine",
+      "h": 2.7,
+      "studio": false,
+      "tone": {
+        "accent": "#c49c52",
+        "ceiling": "#cfc3a6",
+        "metal": "#c49c52",
+        "trim": "#c49c52",
+        "wall": "#9c8b71"
+      },
+      "w": 2.2,
+      "windowless": true
+    }
+  },
+  "grid_x": 0,
+  "grid_y": -1,
+  "grid_z": 0,
+  "id": "zone_dealer_carriage_lift",
+  "map_id": "map_int_dealer_carriage",
+  "name": "The Carriage House Lift",
+  "parent_zone": "zone_district_912_908"
+}

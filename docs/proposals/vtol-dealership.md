@@ -1,16 +1,25 @@
 # The hover car dealership
 
-**Status: built (2026-11-22; redesigned 2026-12-09, and the building and show floor redrawn as a Brakk flagship 2026-12-22). Higher Purchase stands at 912,908 on Marrow Street with its showroom, staff and stock; Adequate! moved to 912,913 on Foundry Way. Since 2026-12-09 the showroom puts Brakk on display (a Wolverine and a Hedgehog under a Brakk badge), the street door is glass you see through, you walk in as you walk into any room, and the lift goes up to the dealer's own Sky Pad. Section 8 lists what was checked and what is left.**
+**Status: built (2026-11-22; redesigned 2026-12-09, the building and show floor redrawn as a Brakk flagship and the whole of it moved, 2026-12-22). Higher Purchase stands at 912,919, on the corner of Meltwater Row and Clinker Street, with its showroom, staff and stock; Adequate! moved to 912,913 on Foundry Way. Since 2026-12-09 the showroom puts Brakk on display (a Wolverine and a Hedgehog under a Brakk badge), the street door is glass you see through, you walk in as you walk into any room, and the lift goes up to the dealer's own Sky Pad. Section 8 lists what was checked and what is left.**
 
 A showroom that sells mini VTOLs, the two-seat flying sports cars the Corvane Merlin started
-([road-vtol.md](road-vtol.md)). The first one is on Marrow Street at 912,908, beside Marrow Street
-Parking. More will follow in other places, so the building type, its sign and its sales rule carry
+([road-vtol.md](road-vtol.md)). The first one opened on Marrow Street at 912,908 and moved to
+912,919, by the Frosthouse, on 2026-12-22. More will follow in other places, so the building type, its sign and its sales rule carry
 nothing of Coldwater's: this branch's name, site and staff are content.
 
 Higher Purchase is a Brakk dealer: it shows Brakk (`DEALER_FEATURE`) and, since 2026-12-22, sells and hires nothing
 else (`flags.dealer_maker`). The other makes are sold at the airport. A dealership with no `dealer_maker` sells every maker. The cars and the three new makers are in [hover-cars.md](hover-cars.md).
 
 ## 1. The site
+
+**It moved on 2026-12-22, from 912,908 to 912,919.** Brakk builds freight machines and David wanted it in a more
+industrial part of town, with [Castellan's dealership](carriage-house.md) on the plot it left. The new plot is a corner
+too, with its door west onto Meltwater Row, its glass side on Clinker Street and its plain wall to the Frosthouse. It
+took the north half of the Frosthouse's cylinder dock ([the-works.md](the-works.md)). `vtol-dealership.mjs` turned the rooms round and kept
+every id, so the zones, the field and the furniture still say `marrow`. Where sections 3 and 4 say Marrow Street, read
+Meltwater Row, and where they say Meltwater Row, read Clinker Street.
+
+The rest of this section is how the first plot was made.
 
 | tile | was | is |
 |---|---|---|
@@ -114,11 +123,11 @@ into the room as into any other, and the desk and the computer are where you buy
 
 ![The showroom in ROOM](img/vtol-dealership-showroom.png)
 
-![From Marrow Street](img/vtol-dealership-front.png)
+![From Marrow Street, before it moved](img/vtol-dealership-front.png)
 
 **Staff.** Two people on the floor, both with plain names and plain speech
 ([house-voice.md](../reference/house-voice.md)): Lucian Varney, the sales manager, behind the desk, and Marlowe Dax,
-the technician, who talks about charge and fans. They share The Flute 7B. Neither sells through a shop panel:
+the technician, who talks about charge and fans. They share The Flute 7B, which is still their home. Neither sells through a shop panel:
 the desk opens the dealer's counter.
 
 **The showroom computer** stands beside the sales desk (`flags.room.kiosk`, a pedestal with a glass screen). From across
@@ -159,7 +168,7 @@ and a hover car is an aircraft row. So the dealership is a field:
 - **To the depot standard** ([depot-shell.md](../reference/depot-shell.md)) by inheritance: the
   counter is `hangar-bay.js` on the shared shell, a card seats you (`hangaract launch`), the bay
   overlay services the car on the pad, selling is held, and a purchase ends with the Fly her key.
-- **Parking is next door.** The Sky Pad holds the car you just bought; Marrow Street Parking's
+- **Parking is up Meltwater Row.** The Sky Pad holds the car you just bought; Marrow Street Parking's
   carousel is where you keep it, free, with `garage park` and a ticket. The sales manager says so.
 
 What this leaves out is in section 7.
@@ -183,6 +192,10 @@ What this leaves out is in section 7.
 - Finance. The name is a joke about it; you pay in full.
 
 ## 8. Where it stands (2026-11-22)
+
+After the move (2026-12-22) the building was looked at in the Modelshop from its two streets, the corner and the air, by day
+and night, and the floor and the Sky Pad in the Room Lab. A thin white line lies across the Sky Pad's deck there. It's
+one of the model's own light lines showing through, and it isn't fixed.
 
 - **Checked by eye:** the arm in the Modelshop by day and night, from the street, the corner and the air; the showroom in the Room Lab with all four cars; the street door, which fits the model's own doorway (`street-doors.mjs --list`: 1.6 m wide, 2.1 m high).
 - **Not checked by eye:** the building in the game itself, beside the garage and The Flute, and Adequate! on its new plot.

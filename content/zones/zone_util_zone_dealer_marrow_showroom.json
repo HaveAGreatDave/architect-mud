@@ -6,7 +6,7 @@
   "flags": {
     "floor": "concrete",
     "is_interior": true,
-    "world_exit_zone": "zone_district_912_908"
+    "world_exit_zone": "zone_district_912_919"
   },
   "grid_x": 0,
   "grid_y": 0,
@@ -14,5 +14,5 @@
   "id": "zone_util_zone_dealer_marrow_showroom",
   "map_id": "map_int_dealer_marrow",
   "name": "Higher Purchase Plant Room",
-  "parent_zone": "zone_district_912_908"
+  "parent_zone": "zone_district_912_919"
 }

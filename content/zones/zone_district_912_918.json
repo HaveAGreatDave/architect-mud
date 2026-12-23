@@ -5,11 +5,10 @@
   ],
   "ambient_theme": "city",
   "color": "#8ba36a",
-  "description": "The west end of Clinker Street, where it leaves Meltwater Row. Grit and cinders are ground into the paving. To the south-east the Frosthouse stands blank and grey behind its pipes, and the Slagworks stacks rise over everything further on.",
+  "description": "The west end of Clinker Street, where it leaves Meltwater Row. Grit and cinders are ground into the paving. The Brakk showroom is on the south corner, all glass and orange steel. Behind it the Frosthouse stands blank and grey, and the Slagworks stacks rise over everything further on.",
   "exits": {
     "east": "zone_district_913_918",
     "north": "zone_district_912_917",
-    "south": "zone_district_912_919",
     "west": "zone_district_911_924"
   },
   "flags": {

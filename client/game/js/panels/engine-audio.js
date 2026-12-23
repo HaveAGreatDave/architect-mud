@@ -21,6 +21,7 @@ const CLASS_AUDIO = {
   heli:       { idle: [40, 80],  power: [92, 150],  wave: 'triangle', nm: 0.42, wind: 0.9, sub: 1 },
   prop:       { idle: [52, 84],  power: [120, 190], wave: 'sawtooth', nm: 0.5, wind: 1.0 },
   locust:     { idle: [40, 66],  power: [96, 156],  wave: 'sawtooth', nm: 0.6, wind: 1.0, chug: 6 },   // big crop-duster radial: low, lumpy lope
+  courser:    { idle: [31, 62],  power: [52, 104],  wave: 'sawtooth', nm: 0.5, wind: 1.0, fs: 0.6, chug: 7 },   // Castellan's twin running down
   heavy:      { idle: [36, 68],  power: [110, 215], wave: 'sawtooth', nm: 0.72, wind: 1.35, whine: 1 },
   gunship:    { idle: [58, 116], power: [165, 300], wave: 'square',   nm: 0.8, wind: 1.35, whine: 1 },
   divebomber: { idle: [34, 62],  power: [86, 148],  wave: 'sawtooth', nm: 0.7, wind: 1.2, whine: 1, chug: 5 },   // one big turbine on a big slow prop: low blade whomp under a turbine edge
@@ -100,6 +101,11 @@ const FE_VOICE = {
   // higher and smoother than the Merlin's and barely beats: a turbine hum where the Merlin shimmers.
   regent:     { coreB: 44, coreS: 26, wave: 'triangle', pulseB: 0.5, pulseS: 0, pDep: [0.02, 0.02], biteB: 1200, biteS: 1900, biteM: 0.4, subB: 28, subM: 1.4, lpB: 230, lpS: 460, crk: 0, det: 1.002, mas: 1.0,
     fan: { bpfB: 250, bpfS: 820, beat: [1, 1.0028, 0.9975, 1.0052], motorB: 1300, motorS: 3000, roar: 0.8, rev: 0.12 } },
+  // THE COURSER. The one bike with an engine you hear: Castellan's twin, a slow uneven lope (a low core under a
+  // deep, slow pulse) with some crackle from the fishtails. The two repulsors under it are close in speed and
+  // quiet, so they're a hum behind the twin and not a whine over it.
+  courser:    { coreB: 31, coreS: 40, wave: 'sawtooth', pulseB: 6.5, pulseS: 19, pDep: [0.46, 0.2], biteB: 900, biteS: 1100, biteM: 0.2, subB: 24, subM: 1.8, lpB: 210, lpS: 640, crk: 1.1, det: 1.006, mas: 0.66,
+    fan: { bpfB: 190, bpfS: 520, beat: [1, 1.0024], motorB: 1000, motorS: 1900, roar: 0.5, rev: 0.2 } },
   truck:      { coreB: 17, coreS: 34, wave: 'sawtooth', pulseB: 9,  pulseS: 16, pDep: [0.44, 0.52], biteB: 320,  biteS: 180,  biteM: 0.25, subB: 11, subM: 2.2, lpB: 150, lpS: 620,  crk: 1.8,  det: 1.019, mas: 1.1 },
 };
 
@@ -136,7 +142,7 @@ export const FLYBY_LOUD = {
   ultralight: { ref: 1.0, hear: 22 }, wreck: { ref: 1.8, hear: 30 }, prop: { ref: 2.2, hear: 36 },
   locust: { ref: 2.6, hear: 40 }, divebomber: { ref: 3.2, hear: 48 }, heli: { ref: 5.0, hear: 70 },
   merlin: { ref: 3.0, hear: 50 }, hornet: { ref: 2.4, hear: 40 }, wolverine: { ref: 3.4, hear: 56 }, regent: { ref: 2.8, hear: 46 },
-  hedgehog: { ref: 2.2, hear: 40 },
+  hedgehog: { ref: 2.2, hear: 40 }, courser: { ref: 2.4, hear: 42 },
   // a heavy at cruise is 10 km up and still a faint rumble, so it's heard a very long way
   gunship: { ref: 5.0, hear: 120 }, heavy: { ref: 6.5, hear: 700 },
 };
@@ -177,6 +183,17 @@ export function flybyCue(cls, { muffled = false } = {}) {
       { waveform: 'sawtooth', freq: 74, filter: { type: 'lowpass', freq: muffled ? 300 : 620, q: 1.4 }, tremolo: { rate: 17, depth: 0.45 }, adsr: A, gain: 0.07 },
       { waveform: 'noise', noiseMix: 1, noise: 'pink', filter: { type: 'bandpass', freq: muffled ? 700 : 1800, q: 1 }, adsr: A, gain: 0.05 },
       ...(muffled ? [] : [{ waveform: 'sine', freq: 3400, vibrato: { rate: 9, depth: 14 }, adsr: A, gain: 0.01 }]),
+    ];
+  }
+  if (c === 'courser') {
+    // The Courser going over: the twin's lope first, its exhaust chopped on the same beat, and the pair of
+    // repulsors humming together behind it.
+    const V = FE_VOICE.courser, beat = V.pulseB + 0.6 * V.pulseS, core = V.coreB + 0.6 * V.coreS, bpf = V.fan.bpfB + 0.6 * V.fan.bpfS;
+    return [
+      { waveform: 'sawtooth', freq: core, filter: { type: 'lowpass', freq: muffled ? 240 : 560, q: 1.3 }, tremolo: { rate: beat, depth: 0.7 }, adsr: A, gain: 0.13 },
+      { waveform: 'sawtooth', freq: core * V.det, filter: { type: 'lowpass', freq: muffled ? 220 : 480, q: 1.2 }, tremolo: { rate: beat / 2, depth: 0.4 }, adsr: A, gain: 0.06 },
+      { waveform: 'noise', noiseMix: 1, noise: 'pink', filter: { type: 'bandpass', freq: muffled ? 320 : 640, q: 1 }, tremolo: { rate: beat, depth: 0.8 }, adsr: A, gain: 0.05 },
+      ...V.fan.beat.map((k) => ({ waveform: 'triangle', freq: bpf * k, filter: { type: 'bandpass', freq: bpf * k * 1.2, q: 2 }, adsr: A, gain: muffled ? 0.02 : 0.035 })),
     ];
   }
   if (FE_VOICE[c]?.fan) {
@@ -694,6 +711,14 @@ const SPOOL_UP = {
     { waveform: 'sine', freq: 520, delay: 0.2, pitchBend: { to: 1900, time: 2.5 }, vibrato: { rate: 5, depth: 4 }, adsr: { a: 0.5, d: 0, s: 1, r: 0.5 }, gain: 0.022 },
     { waveform: 'noise', noiseMix: 1, delay: 0.7, filter: { type: 'bandpass', freq: 900, q: 0.8 }, adsr: { a: 1.6, d: 0, s: 1, r: 0.6 }, gain: 0.04 },
     { waveform: 'sine', freq: 26, delay: 0.4, pitchBend: { to: 48, time: 2.0 }, adsr: { a: 0.9, d: 0, s: 1, r: 0.5 }, gain: 0.05 } ] },
+  // Courser: one contactor, the twin kicked over twice, then it catches and settles to its lope while the two
+  // repulsors come up under it.
+  courser: { duration: 2.6, layers: [
+    { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 1400, q: 1.4 }, adsr: { a: 0.002, d: 0.06, s: 0, r: 0.03 }, gain: 0.07 },
+    { waveform: 'sawtooth', freq: 30, delay: 0.18, tremolo: { rate: 6, depth: 0.85 }, filter: { type: 'lowpass', freq: 320, q: 1.2 }, adsr: { a: 0.02, d: 0.55, s: 0, r: 0.1 }, gain: 0.12 },
+    { waveform: 'sawtooth', freq: 34, delay: 0.75, pitchBend: { to: 46, time: 0.5 }, tremolo: { rate: 9, depth: 0.7 }, filter: { type: 'lowpass', freq: 620, q: 1.2 }, adsr: { a: 0.03, d: 0.9, s: 0.6, r: 0.4 }, gain: 0.14 },
+    { waveform: 'noise', noiseMix: 1, noise: 'pink', delay: 0.75, tremolo: { rate: 9, depth: 0.8 }, filter: { type: 'bandpass', freq: 560, q: 0.9 }, adsr: { a: 0.02, d: 0.8, s: 0.35, r: 0.4 }, gain: 0.07 },
+    { waveform: 'triangle', freq: 80, delay: 0.5, pitchBend: { to: 300, time: 1.8 }, filter: { type: 'bandpass', freq: 460, q: 2 }, adsr: { a: 0.5, d: 0, s: 1, r: 0.4 }, gain: 0.045 } ] },
   // Wolverine: three heavy contactors, then the fans drag themselves up out of a growl, well apart.
   wolverine: { duration: 3.0, layers: [
     { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 1100, q: 1.2 }, adsr: { a: 0.002, d: 0.08, s: 0, r: 0.04 }, gain: 0.13 },

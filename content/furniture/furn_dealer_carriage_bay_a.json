@@ -1,0 +1,10 @@
+{
+  "description": "A Castellan coupe in racing green with cream lines, on an oak turntable with a brass rim. It has two seats in tan hide and a wooden dash. The card gives the price and says to allow a year for any colour not shown.",
+  "flags": {
+    "aliases": "coupe,car,hover car,castellan,turntable,racing green"
+  },
+  "id": "furn_dealer_carriage_bay_a",
+  "name": "the coupe",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

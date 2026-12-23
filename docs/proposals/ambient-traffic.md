@@ -37,7 +37,8 @@ Starting lanes, all over Coldwater:
 
 | Lane | From | To | Band |
 |---|---|---|---|
-| Marrow run | Higher Purchase (`af_dealer_marrow`) | Coldwater Regional (`af_regional`) | low |
+| Marrow run | The Carriage House (`af_dealer_carriage`) | Coldwater Regional (`af_regional`) | low |
+| Clinker run | Higher Purchase (`af_dealer_marrow`) | Coldwater Regional | low |
 | Solenne commute | Solenne Sky Pad (`af_solenne`) | Stacked Deck (`af_stackeddeck`) | low |
 | Threshold shuttle | Threshold Helipad (`af_helipad`) | Coldwater Regional | cruise |
 | Basin crossing | Echelon helipad side | east rim | cruise |

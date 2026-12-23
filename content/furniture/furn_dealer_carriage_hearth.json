@@ -1,0 +1,10 @@
+{
+  "description": "A stone fireplace with a fire burning in it and the Castellan shield over it in brass. The logs are real. There is a framed letter at one end of the mantelpiece.",
+  "flags": {
+    "aliases": "fireplace,fire,hearth,chimney,mantelpiece,mantel,logs,shield"
+  },
+  "id": "furn_dealer_carriage_hearth",
+  "name": "the fireplace",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

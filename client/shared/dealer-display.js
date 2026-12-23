@@ -11,13 +11,21 @@
 //    (the fan, the crane, the plinths, the panels) as plain polygons, and both draw that list. A piece
 //    moved here moves in both. Never draw one in the arm or the room alone.
 //
+// ⚠ ONE ENTRY PER DEALERSHIP (`DEALERSHIPS`, at the end). Each has its maker, plan, bays and set of pieces, and an
+//    arm or a room asks for its own by key with `dealership(key)`: a model's registry row carries `dealer`, and a
+//    room's `flags.room.display` rows carry `dealer`. No key is 'brakk', the first one built. Corvane's is
+//    laid out in dealer-corvane.js and Castellan's in dealer-castellan.js. The names without a key below (DEALER_PLAN, dealerSet and the
+//    rest) are Brakk's, which its arm and scripts/content/vtol-dealership.mjs read.
+//
 // ⚠ THE MAKER LIVES HERE AND NOWHERE ELSE. The arm and the room take the emblem, the lettering and the
-//    paint from DEALER_STYLE[DEALER_FEATURE], so a dealership for another maker is another row.
+//    paint from the entry, so a dealership for another maker is another row.
 //
 // Nothing here is a price or a stock list. What a dealership sells is worked out on the server
 // (plugins/flight/state.js `acquirableTypes`). This file is only what's drawn.
 
 import { HOVER_EMBLEMS } from './hover-car-emblems.js';
+import { CORVANE, CORVANE_ROOF } from './dealer-corvane.js';
+import { CASTELLAN, CASTELLAN_ROOF } from './dealer-castellan.js';
 
 // A livery is what `liveryPalette` (panels/aircraft3d.js) takes: the row's `exterior`.
 export const DEALER_CARS = {
@@ -238,3 +246,21 @@ export function dealerSet() {
   }
   return (_set = B.list);
 }
+
+// ── THE DEALERSHIPS ─────────────────────────────────────────────────────────────────────────
+// key: { maker, plan, bays, cars, style, set() }. `plan` is in tile units in the arm's frame and has tileM, x0, x1,
+// yFront, floor and `tables` (the plinths a `flags.room.display` row names by `bay`). `hung` in it is what hangs
+// from the roof: one, or a list, each { bay, at, z (its lowest point), nose, pitch, roll }. `set()` is every fixed
+// piece of the floor, made once.
+export const DEALERSHIPS = {
+  brakk: { maker: DEALER_FEATURE, plan: DEALER_PLAN, bays: DEALER_BAYS, cars: DEALER_CARS, style: DEALER_STYLE.Brakk, set: dealerSet },
+  corvane: { ...CORVANE, set: once(() => CORVANE.build(dealerPieces(), dealerEmblem(CORVANE.maker.split(' ')[0]))) },
+  corvane_roof: { ...CORVANE_ROOF, set: once(() => CORVANE_ROOF.build(dealerPieces())) },   // its roof pad: pieces and no cars
+  castellan: { ...CASTELLAN, set: once(() => CASTELLAN.build(dealerPieces(), dealerEmblem(CASTELLAN.maker.split(' ')[0]))) },
+  castellan_roof: { ...CASTELLAN_ROOF, set: once(() => CASTELLAN_ROOF.build(dealerPieces())) },
+};
+function once(make) { let v = null; return () => v || (v = make()); }
+export const dealership = (key) => DEALERSHIPS[key] || DEALERSHIPS.brakk;
+export const bayOf = (D, where) => D.bays.find((b) => b.where === where) || null;
+export const carOf = (D, where) => D.cars[bayOf(D, where)?.car] || Object.values(D.cars)[0];
+export const hungOf = (D) => [].concat(D.plan.hung || []);

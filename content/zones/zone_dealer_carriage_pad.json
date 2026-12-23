@@ -1,0 +1,92 @@
+{
+  "ambient_events": [
+    "The lamps round the landing circle brighten and dim together.",
+    "Smoke from the chimney blows across the pad and clears.",
+    "Pigeons walk along the top of the tower."
+  ],
+  "ambient_theme": "urban",
+  "bg_color": "#141c18",
+  "color": "#ecd9a4",
+  "description": "The flat roof of The Carriage House, with a landing circle in the middle of it and a stone wall round the edge. The tower stands on the corner, two storeys higher than the roof. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.",
+  "exits": {
+    "in": "zone_dealer_carriage_lift"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Carriage House",
+    "floor": "metal",
+    "hangar_ramp": "zone_district_912_908",
+    "is_building": true,
+    "is_interior": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 10.2,
+      "decor": {
+        "downlights": false,
+        "pad": {
+          "at": [
+            1.84,
+            6.96
+          ],
+          "hex": "#ece2cc",
+          "lamp": "#e8bc78",
+          "line": "#e8bc78",
+          "r": 3
+        },
+        "rug": false
+      },
+      "display": [
+        {
+          "at": [
+            1.84,
+            6.96
+          ],
+          "bay": "none",
+          "dealer": "castellan_roof",
+          "h": 0.04,
+          "r": 3,
+          "turn": 0
+        }
+      ],
+      "doors": {
+        "in": 3.56
+      },
+      "face": 180,
+      "finish": "fine",
+      "ground": "rubber",
+      "h": 3,
+      "open": true,
+      "parapet": 1,
+      "slab": 0.8,
+      "stand": {
+        "at": [
+          1.84,
+          6.96
+        ],
+        "face": "front",
+        "from": "below",
+        "kind": "aircraft",
+        "len": 5.2,
+        "wid": 3
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#e8bc78",
+        "metal": "#c49c52",
+        "trim": "#cec8ba",
+        "wall": "#9c8b71"
+      },
+      "w": 11.66,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_district_912_908"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_dealer_carriage_pad",
+  "map_id": "map_int_dealer_carriage",
+  "name": "The Carriage House Roof Pad",
+  "parent_zone": "zone_district_912_908"
+}

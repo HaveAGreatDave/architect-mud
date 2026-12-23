@@ -1,0 +1,9 @@
+{
+  "a": "zone_dealer_carriage_showroom",
+  "b": "zone_dealer_carriage_lift",
+  "blocked": true,
+  "dir": "north",
+  "id": "conn_dealer_carriage_showroom_north",
+  "lockable": false,
+  "one_way": false
+}

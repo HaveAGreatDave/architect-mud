@@ -901,6 +901,33 @@
       },
       "port": 3210,
       "autoPort": false
+    },
+    {
+      "name": "modelshop-corvane",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5641"
+      ],
+      "port": 5641
+    },
+    {
+      "name": "modelshop-castellan-bike",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5683"
+      ],
+      "port": 5683
+    },
+    {
+      "name": "modelshop-carriage",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5697"
+      ],
+      "port": 5697
     }
   ]
 }

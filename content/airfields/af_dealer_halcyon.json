@@ -1,0 +1,16 @@
+{
+  "charter": false,
+  "charter_vtol_only": false,
+  "dealer": true,
+  "fuels": [
+    "charge"
+  ],
+  "id": "af_dealer_halcyon",
+  "lawless": false,
+  "name": "Strike Price",
+  "rental": true,
+  "residents_only": null,
+  "surface": null,
+  "theme": null,
+  "vtol_only": true
+}

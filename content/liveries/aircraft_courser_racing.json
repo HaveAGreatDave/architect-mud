@@ -1,0 +1,20 @@
+{
+  "blurb": "Racing green, cream coachline, tan saddle. The colour people picture when they hear the name.",
+  "default": true,
+  "exterior": {
+    "base": "#163e2c",
+    "finish": "metallic",
+    "pattern": "factory",
+    "trim": "#ece2cc",
+    "variant": "racing"
+  },
+  "id": "racing",
+  "interior": {
+    "cabin": "#a47a4e",
+    "uphol": "leather"
+  },
+  "kind": "aircraft",
+  "model": "courser",
+  "name": "Racing",
+  "unlock": null
+}
