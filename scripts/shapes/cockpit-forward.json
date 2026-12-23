@@ -1,31 +1,25 @@
 {
   "drake": {
-    "outside": 11,
+    "outside": 12,
     "covered": 3,
     "overlap": 1,
     "label": 1
   },
   "drake-noir": {
-    "outside": 11,
+    "outside": 12,
     "covered": 3,
     "overlap": 1,
     "label": 1
   },
   "drake-quackhawk": {
-    "outside": 11,
+    "outside": 12,
     "covered": 3,
     "overlap": 1,
     "label": 1
   },
   "drake-2076": {
-    "outside": 1,
+    "outside": 2,
     "overlap": 10
-  },
-  "wolverine": {
-    "outside": 1,
-    "covered": 2,
-    "overlap": 2,
-    "label": 4
   },
   "wraith": {
     "covered": 5,
@@ -33,8 +27,7 @@
     "label": 1
   },
   "mule": {
-    "outside": 4,
-    "covered": 1,
+    "outside": 7,
     "label": 2
   },
   "mule-2076": {
@@ -109,18 +102,6 @@
   },
   "viper-2076": {
     "outside": 2
-  },
-  "hydro": {
-    "covered": 2,
-    "label": 3
-  },
-  "gamecock": {
-    "covered": 2,
-    "label": 6
-  },
-  "spur": {
-    "covered": 2,
-    "label": 3
   },
   "skiff": {
     "outside": 9,

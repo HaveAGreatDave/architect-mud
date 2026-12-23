@@ -78,7 +78,8 @@ const WHEEL_REST = wheelAt({ ail: 0, elev: 0 });
 // ── THE LIFT LEVER ───────────────────────────────────────────────────────────
 // A pistol grip on a steel shaft through a slotted plate on the tunnel: back is no lift, forward is
 // all of it. Its place is one function, read by the drawing and the hotspot both.
-const LEVER = { y: 0.2, len: 0.26, back: -0.5, fore: 0.5 };
+// ⚠ SHORT, AND WELL FORWARD: from the seat the grip has to stay on the frame at idle and under the switches at full.
+const LEVER = { y: 0.47, len: 0.115, back: -0.56, fore: 0.56 };
 function leverAt(P, R) {
   const pivot = [P.xCentre, LEVER.y, P.hc.zF + 0.27], th = lerp(LEVER.back, LEVER.fore, R.thr);
   const dir = [0, Math.sin(th), Math.cos(th)];
@@ -107,14 +108,17 @@ const RIBBON = { v: 0.172, hw: 0.125, hh: 0.02, max: 240 };
 // The block sits left of the chart, clear of the wheel: in front of the driver the rim hides it
 // (scripts/shapes/cockpit-hovercar-lib.mjs (f) holds it).
 const DRIVE = (xC) => [
-  { id: 'hover', name: 'HOVER', x: xC - 0.14, v: 0.142 }, { id: 'lock', name: 'LOCK', x: xC - 0.086, v: 0.142 },
-  { id: 'boost', name: 'BOOST', x: xC - 0.14, v: 0.086 }, { id: 'pit', name: 'PIT', x: xC - 0.086, v: 0.086 },
+  { id: 'hover', name: 'HOVER', x: xC - 0.164, v: 0.158 }, { id: 'lock', name: 'LOCK', x: xC - 0.108, v: 0.158 },
+  { id: 'boost', name: 'BOOST', x: xC - 0.164, v: 0.1 }, { id: 'pit', name: 'PIT', x: xC - 0.108, v: 0.1 },
 ];
-const ROCKERS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.17 + i * 0.054 }));
-const V_ROCK = 0.052, V_CHART = 0.15, CHART = { hw: 0.056, hh: 0.042 }, HUD = { x: 0.2, v: 0.1 };
+const ROCKERS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.232 + i * 0.06 }));
+const V_ROCK = 0.036, V_CHART = 0.15, X_CHART = -0.018, CHART = { hw: 0.056, hh: 0.042 };
+// Past the rim on the right, up in the corner where the wheel leaves it clear.
+const HUD = { x: 0.276, v: 0.176 };
 // The tachometer on top of the dash, leaning back at the driver.
 function tachAt(P) {
-  const D = dashOf(P), c = D.curve(D.sOf(0)), o = [0, c.p[1] + 0.012, DASH.z0 + DASH.h + 0.058];
+  // Right of the wheel's crown, where a drag car straps it: dead ahead it was behind the rim.
+  const D = dashOf(P), x = 0.16, c = D.curve(D.sOf(x)), o = [x, c.p[1] + 0.012, DASH.z0 + DASH.h + 0.058];
   const u = norm([0, 0.18, 1]), r = [1, 0, 0], n = norm(cross(r, u));
   return { o, r, u, n: n[1] < 0 ? n : mul(n, -1), rad: 0.043 };
 }
@@ -123,7 +127,7 @@ function wolverineHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), D = dashOf(P), xC = P.xCentre, out = [];
   for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, d.v).pt(0, 0, 0.012), r: 0.023, kind: 'click' });
   for (const t of ROCKERS(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_ROCK).pt(0, 0, 0.012), r: 0.021, kind: 'click' });
-  out.push(gpsHotspot(D.at(K, xC, V_CHART, 0.008), 0, 0, 0.046));
+  out.push(gpsHotspot(D.at(K, xC + X_CHART, V_CHART, 0.008), 0, 0, 0.046));
   out.push({ id: 'ck:hud', p: D.at(K, HUD.x, HUD.v).pt(0, 0, 0.026), r: 0.026, kind: 'click' });
   const Wh = wheelAt(R);
   out.push({ id: 'yoke', p: Wh.P(WHEEL.r * 0.94, WHEEL.r * 0.2, 0.01), r: 0.05, kind: 'yoke' });
@@ -141,7 +145,7 @@ function wolverineGlows(P, live) {
   if (up <= 0) return [];
   const tc = tachAt(P);
   return [
-    { p: D.at(K, P.xCentre, V_CHART).pt(0, 0, 0.05), r: 0.2, rgb: T.glow, k: up * 0.6 },
+    { p: D.at(K, P.xCentre + X_CHART, V_CHART).pt(0, 0, 0.05), r: 0.2, rgb: T.glow, k: up * 0.6 },
     { p: D.at(K, 0, RIBBON.v).pt(0, 0, 0.05), r: 0.26, rgb: T.ink, k: up * (panelOn(R) ? 0.6 : 0.15) },
     { p: add(tc.o, mul(tc.n, 0.05)), r: 0.12, rgb: T.ink, k: up * (panelOn(R) ? 0.5 : 0.1) },
     { p: D.at(K, HUD.x, HUD.v).pt(0, 0, 0.05), r: 0.09, rgb: hudTint(R.L.hudTint).line, k: 0.8 },
@@ -263,15 +267,15 @@ function wolverineFit(P, live, push) {
     // The struts under it.
     for (const x of [xC - 0.32, xC + 0.32]) K.rod(D.F.P(D.sOf(x), 0.02, -0.03), [x, DASH.yMid - 0.02, zF + 0.03], 0.016, 'dash', 0.1, T.steelDk, 0, 6);
     // The passenger's side: a grab bar on two stanchions and the car's name stamped in a plate.
-    const Pg = D.at(K, 2 * xC - 0.02, 0.11, 0.004);
+    const Pg = D.at(K, 2 * xC - 0.075, 0.11, 0.004);
     Pg.rect(-0.12, -0.03, 0.12, 0.03, T.steel, 0.03, 0.001);
     for (const [a, b] of [[-0.11, -0.022], [0.11, -0.022], [-0.11, 0.022], [0.11, 0.022]]) Pg.disc(a, b, 0.004, T.steelDk, 0, 0.002, 6);
     fancyText(Pg, 'WOLVERINE', 0, 0, 0.024, T.bezelBlk, S.panel ? 0.05 : 0, 0.003, F_SLAB, 0.2);
     const g0 = Pg.pt(-0.11, -0.07, 0.045), g1 = Pg.pt(0.11, -0.07, 0.045);
     K.rod(g0, g1, 0.011, 'dash', 0.3, T.steel, 0, 8);
     for (const [q, a] of [[g0, -0.11], [g1, 0.11]]) K.rod(q, Pg.pt(a, -0.07, 0), 0.008, 'dash', 0.3, T.steelDk, 0, 6);
-    // Two slotted vents at the board's ends.
-    for (const x of [D.xL + 0.07, D.xR - 0.05]) {
+    // A slotted vent at the board's far end.
+    for (const x of [D.xL + 0.07]) {   // the HUD knob has the other end
       const Pv = D.at(K, x, 0.17, 0.004);
       Pv.rect(-0.034, -0.02, 0.034, 0.02, [8, 8, 10], 0, 0.0005);
       for (let i = -2; i <= 2; i++) Pv.rect(-0.03, i * 0.008 - 0.0022, 0.03, i * 0.008 + 0.0022, T.steelDk, 0, 0.002);
@@ -285,7 +289,7 @@ function wolverineFit(P, live, push) {
       Pr.rect(x - (big ? 0.0012 : 0.0007), RIBBON.hh - (big ? 0.016 : 0.01), x + (big ? 0.0012 : 0.0007), RIBBON.hh, kt >= 220 ? T.red : T.ink, S.panel ? 0.7 : 0.3, 0.002);
       if (big) Pr.fitText(String(kt), x, -RIBBON.hh - 0.006, 0.03, 0.0085, kt >= 220 ? T.red : T.ink, S.panel ? 0.7 : 0.35, 0.002);
     }
-    for (const [x, v, hw2, hh2] of [[-0.187, 0.114, 0.058, 0.062], [xC - 0.031, V_ROCK, 0.115, 0.036], [0, 0.074, 0.126, 0.05]]) {
+    for (const [x, v, hw2, hh2] of [[xC - 0.142, V_ROCK, 0.122, 0.034], [0, 0.074, 0.126, 0.05]]) {
       const Pq = D.at(K, x, v, 0.003);
       Pq.rect(-hw2, -hh2, hw2, hh2, T.steelDk, 0.02, 0.0005);
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) Pq.disc(a * (hw2 - 0.007), b * (hh2 - 0.007), 0.0032, T.steel, 0, 0.0015, 6);
@@ -298,7 +302,7 @@ function wolverineFit(P, live, push) {
     const fr = on ? clamp(R.ias / RIBBON.max, 0, 1) : 0, x = lerp(-RIBBON.hw, RIBBON.hw, fr);
     if (fr > 0.002) Pn.rect(-RIBBON.hw, -RIBBON.hh + 0.004, x, RIBBON.hh - 0.018, R.ias >= 220 ? T.red : T.paint, on ? 0.95 : 0.2, 0.0015);
     Pn.rect(x - 0.0015, -RIBBON.hh + 0.002, x + 0.0015, RIBBON.hh - 0.014, T.ink, on ? 1 : 0.2, 0.002);
-    Pn.fitText('KNOTS', -RIBBON.hw + 0.02, RIBBON.hh + 0.0, 0.05, 0.0085, T.ink, inkK, 0.003);
+    Pn.fitText('KNOTS', -RIBBON.hw + 0.04, RIBBON.hh + 0.0, 0.05, 0.0085, T.ink, inkK, 0.003);
   }
   // ── UNDER IT: the height counter, the charge and lift bars, the warnings, the drive word ──
   {
@@ -306,8 +310,8 @@ function wolverineFit(P, live, push) {
     Pn.rect(-0.128, -0.006, -0.05, 0.03, T.face, 0, 0.001);
     if (on) fancyDigits(Pn, -0.125, 0.0, 0.022, String(Math.min(99999, Math.round(R.alt))).padStart(5, ' '), T.ink, 0.95, -0.053, 'orbitron');
     Pn.fitText('FEET', -0.089, -0.02, 0.05, 0.0088, T.ink, inkK, 0.003);
-    Pn.bar(-0.022, -0.012, 0.034, 0.012, on ? R.fuel : 0, R.fuel < 0.15 ? T.red : T.ink, 'CHG');
-    Pn.bar(0.014, -0.012, 0.034, 0.012, on ? R.thr : 0, T.paint, 'LIFT');
+    Pn.bar(-0.022, 0.012, 0.026, 0.012, on ? R.fuel : 0, R.fuel < 0.15 ? T.red : T.ink, 'CHG');
+    Pn.bar(0.014, 0.012, 0.026, 0.012, on ? R.thr : 0, T.paint, 'LIFT');
     const lamps = [['STALL', lit && R.stall, T.amber], ['HULL', lit && R.hull < 0.3, T.red], ['LOW CHG', caution, T.red]];
     lamps.forEach(([name, lampOn, rgb], i) => lensLamp(Pn, 0.088, 0.028 - i * 0.025, 0.056, 0.018, lampOn && reveal(boot, 0.5) >= 1, rgb, name));
     const word = driveWord(R);
@@ -317,7 +321,7 @@ function wolverineFit(P, live, push) {
   part('tachpod', {}, (K) => {
     const tc = tachAt(P);
     K.rod(add(tc.o, mul(tc.n, -0.004)), add(tc.o, mul(tc.n, -0.07)), tc.rad * 1.2, 'dash', 0.2, T.steelDk, 0, 16);
-    K.rod(add(add(tc.o, mul(tc.n, -0.03)), [0, 0, -tc.rad]), [0, tc.o[1] - 0.02, DASH.z0 + DASH.h + 0.02], 0.01, 'dash', 0.3, T.steel, 0, 6);
+    K.rod(add(add(tc.o, mul(tc.n, -0.03)), [0, 0, -tc.rad]), [tc.o[0], tc.o[1] - 0.02, DASH.z0 + DASH.h + 0.02], 0.01, 'dash', 0.3, T.steel, 0, 6);
   });
   {
     const tc = tachAt(P), Pn = K.panel(tc.o, tc.r, tc.u, 'dash', 0.3), on = lit && reveal(boot, 0.15) >= 1;
@@ -325,7 +329,7 @@ function wolverineFit(P, live, push) {
   }
   // ── THE CHART: the kit's moving map in a steel frame, the screen you click for the GPS ──
   {
-    const Pn = D.at(K, xC, V_CHART, 0.006);
+    const Pn = D.at(K, xC + X_CHART, V_CHART, 0.006);
     Pn.rect(-CHART.hw - 0.007, -CHART.hh - 0.007, CHART.hw + 0.007, CHART.hh + 0.007, T.steel, 0.03, 0.0008);
     Pn.rect(-CHART.hw - 0.002, -CHART.hh - 0.002, CHART.hw + 0.002, CHART.hh + 0.002, T.bezelBlk, 0, 0.0015);
     if (lit && reveal(boot, 0.3) >= 1) {
@@ -397,12 +401,12 @@ function wolverineFit(P, live, push) {
       lightLine(K, [[xC + s * 0.09, y0, tz + 0.001], [xC + s * 0.09, y1, tz + 0.001]], 0.003, T.weld, 0);
     }
     // The gate: a steel plate with a slot, lettered at its ends.
-    K.box(xC - 0.05, LEVER.y - 0.15, tz, xC + 0.05, LEVER.y + 0.15, tz + 0.006, 'dash', 0.2, T.steel);
-    K.box(xC - 0.008, LEVER.y - 0.12, tz + 0.006, xC + 0.008, LEVER.y + 0.12, tz + 0.007, 'dash', -0.3, T.bezelBlk);
+    K.box(xC - 0.05, LEVER.y - 0.12, tz, xC + 0.05, LEVER.y + 0.12, tz + 0.006, 'dash', 0.2, T.steel);
+    K.box(xC - 0.008, LEVER.y - 0.085, tz + 0.006, xC + 0.008, LEVER.y + 0.085, tz + 0.007, 'dash', -0.3, T.bezelBlk);
     const Pg = K.panel([xC, LEVER.y, tz + 0.0075], [1, 0, 0], [0, 1, 0], 'dash', 0.2);
     Pg.fitText('LIFT', 0.03, 0.0, 0.03, 0.011, T.bezelBlk, 0, 0.0005);
-    Pg.fitText('MAX', -0.03, 0.115, 0.03, 0.01, T.bezelBlk, 0, 0.0005);
-    Pg.fitText('OFF', -0.03, -0.115, 0.03, 0.01, T.bezelBlk, 0, 0.0005);
+    Pg.fitText('MAX', 0.03, 0.09, 0.03, 0.01, T.bezelBlk, 0, 0.0005);
+    Pg.fitText('OFF', 0.03, -0.085, 0.03, 0.01, T.bezelBlk, 0, 0.0005);
     // The passenger's foot rest: a chequer plate.
     K.obox([2 * xC, 0.66, zF + 0.08], [1, 0, 0], norm([0, -0.6, 0.8]), norm([0, 0.8, 0.6]), 0.14, 0.08, 0.008, 'dash', 0.1, T.steel);
   });

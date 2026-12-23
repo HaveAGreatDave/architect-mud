@@ -526,7 +526,7 @@ for (const hullId of Object.keys(BOAT_ROWS)) {
       G.soleZ - zz,                                          // through the bottom
       G.roof.rf0 - ff,                                       // out the back
       ff - G.hF1);                                           // out the front
-    if (over > 1e-6) { outside++; if (over > worst) { worst = over; worstWhy = f.tone; } }
+    if (over > 1e-6) { outside++; if (over > worst) { worst = over; worstWhy = f.tone + ' at ' + q.map((n) => n.toFixed(3)); } }
   }
   okH(outside === 0, outside + ' interior vertices are outside the house they are inside — worst '
      + (worst * m).toFixed(3) + ' m on a ' + worstWhy + ' face');

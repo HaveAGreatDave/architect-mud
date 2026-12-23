@@ -71,6 +71,8 @@ export function measureSeat(seat, live = REST) {
   // Twice: the Drake records where its levers landed while it draws them, and a memo needs a second go to settle.
   try { shellFaces(P, live, { rich: true }); faces = freezeFaces(shellFaces(P, live, { rich: true })); } finally { LEGEND_TRACE.label = was; }
   const hot = (typeof P.hotspots === 'function' ? P.hotspots(live) : seat.cls === 'drake' ? drakeHotspots(live) : []) || [];
+  const at = (t) => (typeof P.hotspots === 'function' ? P.hotspots({ ...live, throttle: t }) : seat.cls === 'drake' ? drakeHotspots({ ...live, throttle: t }) : []) || [];
+  const stops = [...at(0), ...at(1)];
   // Everything solid, as triangles with a bounding sphere. Glass and light you look through cover nothing.
   const tris = [];
   for (const f of faces) {
@@ -98,6 +100,12 @@ export function measureSeat(seat, live = REST) {
       if (!s || s[0] < 0 || s[0] > FRAME.W || s[1] < 0 || s[1] > FRAME.H) off++;
       const l = Math.hypot(...q), t = nearer(near, [q[0] / l, q[1] / l, q[2] / l], l - slack);
       if (t) { hit++; by = L - t; }
+    }
+    // A lever is judged where it stands at idle and at full as well: at half way it can be on the frame and never be again.
+    if (h.kind === 'throttle') for (const q of stops.filter((s) => s.id === h.id)) {
+      const s = project(q.p, fm), rim = s && project([q.p[0] + R, q.p[1], q.p[2]], fm), rx = s && rim ? rim[0] - s[0] : 0, ry = rx * VERT / LAT;
+      const out = !s || s[0] - rx < 0 || s[0] + rx > FRAME.W || s[1] - ry < 0 || s[1] + ry > FRAME.H;
+      if (out) off = Math.max(off, 1);
     }
     return { id: h.id, kind: h.kind, p: h.p, r: h.r, at: c, px, covered: hit / DISC.length, off: off / DISC.length, by, exempt: exempt(h) };
   });

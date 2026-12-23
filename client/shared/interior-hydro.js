@@ -25,6 +25,7 @@ import { hotspotHalo } from './interior-cockpit-kit.js';
 
 export const HY = {
   carbon: [40, 44, 52],        // gloss carbon twill: the pod, the wheel, the console
+  suede: [40, 42, 47],         // the wheel's grips
   billet: [188, 194, 202],     // machined aluminium: bezels, frames, the throttle arm
   anod: [184, 34, 30],         // red anodising: the throttle knob, the badge
   ink: [232, 236, 240],        // the legends' white fill
@@ -35,9 +36,10 @@ export const HY = {
   glow: [255, 170, 90],        // the backlight's pool over a lit dial, see-through
   tick: [240, 232, 214],       // a lit dial's numerals
 };
-SHINY.set(HY.carbon, { spec: 0.6, pow: 46, coat: 0.5 }); TEXTURE.set(HY.carbon, 'fabric');
-SHINY.set(HY.billet, { spec: 0.9, pow: 26, ramp: [[64, 68, 76], [238, 242, 248]], glint: 0.35, albedo: [236, 240, 246], envK: 0.8 });
-TEXTURE.set(HY.billet, 'brushed');
+SHINY.set(HY.carbon, { spec: 0.6, pow: 46, coat: 0.5 }); TEXTURE.set(HY.carbon, 'carbon');
+// Satin, not mirror: with a mirror's share of the room in it, billet drew the brown of the cabin and read as wood.
+SHINY.set(HY.billet, { spec: 0.7, pow: 26 });
+TEXTURE.set(HY.billet, 'brushed'); TEXTURE.set(HY.suede, 'suede');
 SHINY.set(HY.anod, { spec: 0.6, pow: 40, coat: 0.4 });
 PANE.set(HY.shade, 0.22); PANE.set(HY.glint, 0.2); PANE.set(HY.glow, 0.16);
 
@@ -97,12 +99,16 @@ export const HYDRO_SWITCHES = [
   { id: 'dials', label: 'DIALS', lamp: C.amber },
   { id: 'stab', label: 'STAB', lamp: C.green },
 ];
-const SW_U = (i) => -0.565 + i * 0.066, SW_V = 0.075;   // clear of the wheel's port grip from the seat
+// Both slabs stand wholly outside the wheel's grips from the seat (scripts/shapes/cockpit-forward.mjs holds it).
+const SLAB = [0.325, 0.645];
+// The middle of the fascia, hung off the dash's own top: a canopy boat's dash is 10 cm lower than the Rooster's.
+export const fasciaZ = (P) => (P.dashZ ?? -0.305) - 0.195;
+const SW_U = (i) => -0.612 + i * 0.0635, SW_V = 0.075;
 function fasciaPanels(K, P) {
   const cx = P.instr?.cx != null ? P.instr.cx : P.xCentre;
-  const F = K.panel([cx, P.dashY - 0.002, -0.5], [1, 0, 0], [0, 0, 1]);
-  const Lp = bevel(K, F, -0.60, -0.03, -0.26, 0.20, 0.012, 0.008, HY.carbon);
-  const Rt = bevel(K, F, 0.26, -0.03, 0.60, 0.20, 0.012, 0.008, HY.carbon);
+  const F = K.panel([cx, P.dashY - 0.002, fasciaZ(P)], [1, 0, 0], [0, 0, 1]);
+  const Lp = bevel(K, F, -SLAB[1], -0.03, -SLAB[0], 0.20, 0.012, 0.008, HY.carbon);
+  const Rt = bevel(K, F, SLAB[0], -0.03, SLAB[1], 0.20, 0.012, 0.008, HY.carbon);
   return { F, Lp, Rt };
 }
 // ⚠ THE CONSOLE'S SPAN, ONCE, FOR BOTH FILES THAT DRAW IT. `boatConsole` (interior-fit.js) builds the
@@ -138,7 +144,7 @@ export function hydroHotspots(P) {
 // ⚠ EVERY CONTROL IS ON THE FORWARD FASCIA, reachable from the seat looking ahead. The key, the kill,
 // the bottle and the tabs sat on the side console, where you had to turn your head to find the one
 // switch a dead boat needs first. Starboard slab: two small gauges, then the controls.
-const RT_CTRL = { tabUp: [0.29, 0.030], tabDown: [0.335, 0.030], arm: [0.415, 0.030], ign: [0.505, 0.115], kill: [0.565, 0.115] };
+const RT_CTRL = { tabUp: [0.362, 0.030], tabDown: [0.410, 0.030], arm: [0.480, 0.030], ign: [0.554, 0.115], kill: [0.610, 0.115] };
 
 export function hydroDetail(P, live, push) {
   const K = makeKit(push);
@@ -177,7 +183,8 @@ export function hydroDetail(P, live, push) {
   frame(K, Pn, 0.170 - 0.012, PH * 0.18 - 0.012, HW - 0.008, PH * 0.92 + 0.012, 0.004, 0.008);
   // The three bars, named by their initial: there is no room under a 3 cm column for a word.
   // Named in full: the legend face carries a four-letter word in a 3 cm column at 9 mm.
-  [['FUEL', 0.042], ['HULL', 0.086], ['N2O', 0.130]].forEach(([s, u]) => label(Pn, s, u, 0.062, 0.009));
+  // Over their columns: under them they were behind the rim of the wheel.
+  [['FUEL', 0.042], ['HULL', 0.086], ['N2O', 0.130]].forEach(([s, u]) => label(Pn, s, u, PH - 0.017, 0.009));
   // Where the pod stands on the dash: a soft shadow on the dash top just aft of it.
   const zd = zB - 0.018;
   for (const [w, d] of [[0.03, 0.06], [0.012, 0.03]]) {
@@ -195,8 +202,8 @@ export function hydroDetail(P, live, push) {
   // strip that used to sit behind the wheel moved here). Starboard: oil and water, on white faces
   // in billet bezels.
   // The badge is the hull's own name, the way a builder letters the helm of what it built.
-  Lp.rect(-0.55, 0.145, -0.31, 0.185, HY.anod, 0.05, 0.002);
-  label(Lp, HULL_BADGE[P.hull] || 'OFFSHORE', -0.43, 0.165, (HULL_BADGE[P.hull] || '').length > 7 ? 0.017 : 0.020, 0.004);
+  Lp.rect(-0.605, 0.145, -0.365, 0.185, HY.anod, 0.05, 0.002);
+  label(Lp, HULL_BADGE[P.hull] || 'OFFSHORE', -0.485, 0.165, (HULL_BADGE[P.hull] || '').length > 7 ? 0.017 : 0.020, 0.004);
   HYDRO_SWITCHES.forEach((sw, i) => {
     const a = SW_U(i), st = switchOn(sw.id, L);
     // The horn is a push button (held, like the truck's cord); the rest are toggles with a lamp over
@@ -209,11 +216,11 @@ export function hydroDetail(P, live, push) {
     label(Lp, sw.label, a, 0.026, 0.013, 0.002);
   });
   const oil = on ? 0.62 : 0, temp = on ? 0.48 : 0.1;
-  [['OIL', 0.31, oil], ['TEMP', 0.41, temp]].forEach(([s, a, fr]) => {
-    Rt.dial(a, 0.135, 0.036, fr, { ticks: 8, major: 2, red: 0.85, face: lit ? [255, 238, 206] : C.white, tick: C.black, needle: C.red, bezel: HY.billet });
-    if (lit) Rt.disc(a, 0.135, 0.036, HY.glow, 1, 0.0035, 18);
-    Rt.torus(a, 0.135, 0.036, 0.045, HY.billet, 0.05, 0.005, 20, 3);
-    Rt.annulus(a, 0.135, 0.019, 0.034, HY.glint, 1, 0.012, 6, Math.PI * 0.55, Math.PI * 0.95);
+  [['OIL', 0.379, oil], ['TEMP', 0.473, temp]].forEach(([s, a, fr]) => {
+    Rt.dial(a, 0.135, 0.034, fr, { ticks: 8, major: 2, red: 0.85, face: lit ? [255, 238, 206] : C.white, tick: C.black, needle: C.red, bezel: HY.billet });
+    if (lit) Rt.disc(a, 0.135, 0.034, HY.glow, 1, 0.0035, 18);
+    Rt.torus(a, 0.135, 0.034, 0.042, HY.billet, 0.05, 0.005, 20, 3);
+    Rt.annulus(a, 0.135, 0.019, 0.032, HY.glint, 1, 0.012, 6, Math.PI * 0.55, Math.PI * 0.95);
     label(Rt, s, a, 0.080, 0.011, 0.002);
   });
   // The tabs and the bottle, along the bottom of the slab.
@@ -253,7 +260,7 @@ export function hydroDetail(P, live, push) {
     label(Q, 'AHEAD', -0.065 * side, -0.030, 0.012, 0.002);
   }
   // The panel lights' own pool: a soft warm wash across each slab when the dials are lit.
-  if (lit) for (const Pp of [Lp, Rt]) Pp.rect(Pp === Lp ? -0.59 : 0.27, -0.02, Pp === Lp ? -0.27 : 0.59, 0.19, HY.glow, 1, 0.0012);
+  if (lit) for (const Pp of [Lp, Rt]) Pp.rect(Pp === Lp ? 0.01 - SLAB[1] : SLAB[0] + 0.01, -0.02, Pp === Lp ? -0.01 - SLAB[0] : SLAB[1] - 0.01, 0.19, HY.glow, 1, 0.0012);
 
   // ── THE SIDE CONSOLE ───────────────────────────────────────────────────────
   const { x0, y0, y1, zt, T, S } = consolePanels(K, P);

@@ -997,7 +997,7 @@ function instrumentFaces(P, live, push) {
   // bottom quarter disappears behind the dash lip — so a row of horizontal bars across the bottom
   // is a row of bars you cannot see. Measured: with them there, the bottom 24% of the cluster was
   // below the visible dash edge. Everything lays out LEFT TO RIGHT for the same reason.
-  const bw = 0.016, bv0 = 0.085, bv1 = PH - 0.010;
+  const bw = 0.016, bv0 = 0.085, bv1 = PH - 0.030;   // the names stand over them (interior-hydro.js)
   const bar = (bu, frac, rgb) => {
     rect(bu - bw, bv0, bu + bw, bv1, [12, 14, 18], 0, 0.006);
     const f = clampN(frac, 0, 1);
@@ -1083,20 +1083,22 @@ function wheelFaces(P, live, push) {
   for (const s of [-1, 1]) {
     // The spokes from the plate out to each grip, carbon, a little thinner than the plate.
     K.obox(at(s * R * 0.72, R * 0.06), across, up, N, R * 0.24, R * 0.10, 0.008, 'dash', 0.2, CARBON);
-    // The grip: three rubber segments bowing outboard, fat, standing proud on both faces.
-    const gp = [[s * (R - 0.018), -R * 0.50], [s * (R + 0.004), -R * 0.16], [s * (R + 0.004), R * 0.18], [s * (R - 0.018), R * 0.50]];
-    for (let i = 0; i < gp.length - 1; i++) K.rod(at(gp[i][0], gp[i][1]), at(gp[i + 1][0], gp[i + 1][1]), 0.021, 'dash', 0.1, KC.grip, 0, 8);
     // The thumb rest at the top of each grip, and the shift paddle behind it.
     K.obox(at(s * (R - 0.030), R * 0.40, 0.004), across, up, N, 0.016, 0.014, 0.016, 'dash', 0.1, KC.black);
     K.obox(at(s * (R - 0.02), R * 0.18, -0.03), across, up, N, 0.034, 0.022, 0.004, 'dash', 0.2, KC.chrome);
   }
-  // The flattened top rim and the shorter bottom bar, as tubes so they read edge-on too, each meeting
-  // its grips at the corners.
-  const topR = [[-(R - 0.018), R * 0.50], [-R * 0.45, R * 0.60], [R * 0.45, R * 0.60], [R - 0.018, R * 0.50]];
-  for (let i = 0; i < topR.length - 1; i++) K.rod(at(topR[i][0], topR[i][1]), at(topR[i + 1][0], topR[i + 1][1]), 0.012, 'dash', 0.1, RIM, 0, 6);
-  K.rod(at(-(R - 0.018), -R * 0.50), at(-R * 0.40, -R * 0.56), 0.011, 'dash', 0.1, RIM, 0, 6);
-  K.rod(at(-R * 0.40, -R * 0.56), at(R * 0.40, -R * 0.56), 0.011, 'dash', 0.1, RIM, 0, 6);
-  K.rod(at(R * 0.40, -R * 0.56), at(R - 0.018, -R * 0.50), 0.011, 'dash', 0.1, RIM, 0, 6);
+  // The rim: one unbroken tube all the way round, fat suede where a hand closes on it and slim billet across the
+  // top and the foot. The grips bow outboard, the corners are rounded, and the change of material is a clean band.
+  const NRIM = 56, rim = [], fat = [];
+  for (let i = 0; i < NRIM; i++) {
+    // A squared-off oval: the power rounds the corners without flattening the grips.
+    const t = (i / NRIM) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), pw = 0.62;
+    const u = Math.sign(c) * Math.abs(c) ** pw * (R + 0.002), v = Math.sign(s) * Math.abs(s) ** pw * R * (s > 0 ? 0.60 : 0.56);
+    rim.push(at(u, v));
+    fat.push(Math.abs(u) > R * 0.80);
+  }
+  const wide = fat.map((_, i) => [-2, -1, 0, 1, 2].reduce((w, d) => w + (fat[(i + d + NRIM) % NRIM] ? 0.019 : 0.0115), 0) / 5);
+  K.tube(rim, (i) => wide[(i + NRIM) % NRIM], 'dash', 0.1, (i) => (fat[(i + NRIM) % NRIM] ? HY.suede : RIM), 0, { sides: 12, closed: true, up: N });
   // And the plate's own stem down to the bottom bar, so the face is carried and not floating.
   K.obox(at(0, -R * 0.40), across, up, N, R * 0.10, R * 0.15, 0.008, 'dash', 0.2, CARBON);
   // The face: a screen with the speed on it, a row of buttons and two rotaries.

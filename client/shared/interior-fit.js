@@ -26,7 +26,7 @@ import { makeKit, C, clamp, roundWheel, pedal, richSeat } from './interior-kit.j
 // The clickable switch row and the grab points, shared with every craft cockpit.
 import { craftControls } from './interior-fit-craft.js';
 import { memoPart } from './interior-memo.js';
-import { hydroDetail, consoleSpan, HY } from './interior-hydro.js';
+import { hydroDetail, consoleSpan, fasciaZ, HY } from './interior-hydro.js';
 import { MPH_KMH } from './world-scale.js';
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -1192,7 +1192,7 @@ export function boatFit(P, live, push) {
   K.rod([exX, P.back + 0.25, P.floor], [exX, P.back + 0.25, P.floor + 0.30], 0.04, 'dash', 0.1, C.fireRed, 0.05, 10);
   // A grab rail across the passenger's side of the dash.
   const px = 2 * P.xCentre - cx;
-  if (Math.abs(px - cx) > 0.3) {
+  if (Math.abs(px - cx) > 0.9) {
     K.rod([px - 0.2, yB + 0.02, zB + 0.02], [px + 0.2, yB + 0.02, zB + 0.02], 0.013, 'dash', 0.1, C.chrome, 0.1, 6);
     for (const s of [-0.2, 0.2]) K.rod([px + s, yB + 0.02, zB + 0.02], [px + s, yB + 0.08, zB - 0.02], 0.011, 'dash', 0.1, C.chrome, 0.1, 5);
   }
@@ -1222,25 +1222,27 @@ function boatCowl(push, cx) {
 // speaker each side and the co-driver's glovebox. The fascia is the loft's own plane at `dashY`.
 function boatFascia(K, push, P, cx, px, on) {
   const y = P.dashY - 0.002, n = () => [0, -1, 0];
-  const F = K.panel([cx, y, -0.5], [1, 0, 0], [0, 0, 1]);
+  const fz = fasciaZ(P);
+  const F = K.panel([cx, y, fz], [1, 0, 0], [0, 0, 1]);
   // The knee pad: a raised hide panel with its cheeks, and stitching round the face.
-  const yp = y - 0.03, x0 = cx - 0.30, x1 = cx + 0.30, z0 = -0.64, z1 = -0.42;
+  const yp = y - 0.03, x0 = cx - 0.30, x1 = cx + 0.30, z0 = fz - 0.14, z1 = fz + 0.08;
   quadSub(push, [x0, yp, z0], [x1, yp, z0], [x1, yp, z1], [x0, yp, z1], 4, 2, 'dash', 0.05, true, BOAT_MAT.hide);
   for (const [a, b] of [[[x0, y, z1], [x1, y, z1]], [[x0, y, z0], [x1, y, z0]]]) {
     const zz = a[2];
-    faceEye(push, [[a[0], y, zz], [b[0], y, zz], [b[0], yp, zz], [a[0], yp, zz]], 'dash', zz > -0.5 ? 0.25 : -0.2, true, null, 0, BOAT_MAT.hide);
+    faceEye(push, [[a[0], y, zz], [b[0], y, zz], [b[0], yp, zz], [a[0], yp, zz]], 'dash', zz > fz ? 0.25 : -0.2, true, null, 0, BOAT_MAT.hide);
   }
   for (const xx of [x0, x1]) faceEye(push, [[xx, y, z0], [xx, y, z1], [xx, yp, z1], [xx, yp, z0]], 'dash', 0, true, null, 0, BOAT_MAT.hide);
   seam(push, [[x0 + 0.02, yp, z1 - 0.02], [x1 - 0.02, yp, z1 - 0.02], [x1 - 0.02, yp, z0 + 0.02], [x0 + 0.02, yp, z0 + 0.02], [x0 + 0.02, yp, z1 - 0.02]], n, { stitch: true, w: 0.003 });
   // The footwell under it.
-  F.rect(-0.26, P.floor + 0.52, 0.26, -0.70 + 0.5, [8, 9, 11], 0, 0.001);
+  F.rect(-0.26, P.floor + 0.02 - fz, 0.26, -0.20, [8, 9, 11], 0, 0.001);
   // (The switch strip that stood here, behind the wheel where nobody could see it, moved to the
   // port panel in interior-hydro.js.)
   // How far either way the fascia runs at this height before it meets the wall, about the helm.
   const wl = P.wallAt ? P.wallAt(y, -0.40) : { port: cx - 0.9, stbd: cx + 0.9 };
   const reachS = wl.stbd - cx - 0.07, reachP = cx - wl.port - 0.07;
   // Eyeball vents either side of the pod.
-  for (const vx of [-Math.min(0.70, reachP), Math.min(0.70, reachS)]) {
+  for (const vx of [-Math.min(0.73, reachP), Math.min(0.73, reachS)]) {
+    if (Math.abs(vx) < 0.69) continue;   // under a canopy the switch slabs reach the wall
     F.annulus(vx, 0.12, 0.035, 0.045, C.chrome, 0.05, 0.003, 16);
     F.disc(vx, 0.12, 0.035, [14, 15, 18], 0, 0.002, 16);
     F.grille(vx - 0.022, 0.10, vx + 0.022, 0.14, 4);
@@ -1248,11 +1250,12 @@ function boatFascia(K, push, P, cx, px, on) {
   // A speaker each side, low.
   for (const vx of [-Math.min(0.55, reachP - 0.02), Math.min(0.52, reachS - 0.04)]) { F.annulus(vx, -0.10, 0.05, 0.058, [30, 32, 36], 0, 0.002, 18); F.disc(vx, -0.10, 0.05, [16, 17, 20], 0, 0.001, 18); F.disc(vx, -0.10, 0.014, [40, 42, 48], 0, 0.003, 10); }
   // The co-driver's glovebox, and its latch — narrower where the wall comes in on her side.
-  const gw = Math.max(0.12, Math.min(0.24, px - wl.port - 0.06));
-  const G = K.panel([px, y, -0.52], [1, 0, 0], [0, 0, 1]);
+  const gw = Math.min(0.24, px - wl.port - 0.06, cx - 0.66 - px);
+  if (gw < 0.12) return;   // in a canopy the switch slab stands where it would go
+  const G = K.panel([px, y, fz - 0.02], [1, 0, 0], [0, 0, 1]);
   G.rect(-gw, -0.10, gw, 0.10, [34, 37, 43], 0, 0.003);
   G.stud(0, 0.07, 0.04, 0.008, 0.01, C.chrome, 0.1);
-  seam(push, [[px - gw, y - 0.004, -0.42], [px + gw, y - 0.004, -0.42], [px + gw, y - 0.004, -0.62], [px - gw, y - 0.004, -0.62], [px - gw, y - 0.004, -0.42]], n, { w: 0.004 });
+  seam(push, [[px - gw, y - 0.004, fz + 0.08], [px + gw, y - 0.004, fz + 0.08], [px + gw, y - 0.004, fz - 0.12], [px - gw, y - 0.004, fz - 0.12], [px - gw, y - 0.004, fz + 0.08]], n, { w: 0.004 });
 }
 
 // THE PLOTTER: a chart on a stalk to the right of the pod. The chart is the one screen a race boat
@@ -1261,6 +1264,8 @@ function boatPlotter(K, L, cx, on, P) {
   // On its stalk to the right of the pod, and in from the wall where the screen's corner closes in.
   const y = 0.83, z = -0.15;
   const x = Math.min(cx + 0.66, (P && P.wallAt ? P.wallAt(y, z).stbd : Infinity) - 0.19);
+  // Under a canopy there's no room for it outside the pod, and it stood in front of the pod's own chart.
+  if (x - 0.15 < cx + (P?.instr?.panelHW ?? 0.42) - 0.03) return;
   K.rod([x, y + 0.02, z - 0.08], [x, y + 0.05, -0.30], 0.014, 'dash', 0.1, C.black, 0, 6);
   const tu = [0, Math.sin(0.466), Math.cos(0.466)], tn = [0, Math.cos(0.466), -Math.sin(0.466)];
   K.obox([x, y + 0.012, z], [1, 0, 0], tu, tn, 0.15, 0.10, 0.012, 'dash', 0.1, C.black);

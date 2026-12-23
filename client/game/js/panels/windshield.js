@@ -18601,6 +18601,10 @@ function cabWorldPoints(rec) {
   rec._p = out; rec._pf = X.id;
   return out;
 }
+// What a polished part has behind it to reflect. The numbers in the shader are the Drake's walnut and hide, and every
+// other cab was showing them too, so chrome in a carbon boat came out brown: any room that isn't his is plain grey.
+const PLAIN_CABIN_ENV = { back: [40, 41, 45], low: [62, 64, 70], high: [196, 199, 206] };
+const cabEnvOf = (P, v) => P.cabinEnv || (v.cls === 'drake' ? null : PLAIN_CABIN_ENV);
 function pushInteriorShell(cam, v) {
   INTERIOR_NV = null;
   CAB_STREET = null;
@@ -19016,7 +19020,7 @@ function pushInteriorShell(cam, v) {
           env = mix(env, [255, 252, 240], band * 0.6);
           env = mix(mul3c(env, 0.06), env, day);
           // Toward the back of the aperture the view goes into the cabin.
-          env = mix(P.cabinEnv ? P.cabinEnv.back : [46, 28, 16], env, clamp((rr[1] + 0.15) * 4, 0, 1));
+          env = mix(cabEnvOf(P, v)?.back || [46, 28, 16], env, clamp((rr[1] + 0.15) * 4, 0, 1));
         } else {
           // Back into the cabin: walnut and leather, lit by what comes in the windows.
           // Wood low, the pale headliner and the canopy's light high: a real cabin behind a bezel is
@@ -19024,7 +19028,7 @@ function pushInteriorShell(cam, v) {
           // A profile whose room is not wood says what it is instead (`cabinEnv`: back, low, high);
           // INT_LIT is keyed on the profile, so a cached colour never crosses from one room to another.
           const up = clamp(rr[2] * 0.6 + 0.5, 0, 1);
-          env = P.cabinEnv ? mix(P.cabinEnv.low, P.cabinEnv.high, up * up) : mix([70, 44, 24], [214, 196, 168], up * up);
+          env = cabEnvOf(P, v) ? mix(cabEnvOf(P, v).low, cabEnvOf(P, v).high, up * up) : mix([70, 44, 24], [214, 196, 168], up * up);
           env = mix(env, [248, 244, 232], Math.exp(-((rr[2] - 0.55) ** 2) / 0.01) * 0.45);
           env = mix(mul3c(env, 0.4), env, day);
         }
@@ -19185,7 +19189,7 @@ function pushInteriorShell(cam, v) {
         glowRgb.push(g.rgb[0] * k, g.rgb[1] * k, g.rgb[2] * k);
       }
     }
-    const ce = P.cabinEnv, c01 = (a) => [a[0] / 255, a[1] / 255, a[2] / 255];
+    const ce = cabEnvOf(P, v), c01 = (a) => [a[0] / 255, a[1] / 255, a[2] / 255];
     OWNSHIP_SINK.interiorLight = CAB_LIGHT_LAST = {
       key: c01(KEY), up: UP, outK, amb, box: [P.back, P.front, P.floor, P.roof], normalLit: P.open ? 2 : !!P.normalLit,
       floodRgb, floodK, floods, glows, glowRgb,
