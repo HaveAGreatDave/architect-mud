@@ -88,12 +88,13 @@ const REST = { powered: true, ias: 180, alt: 2400, hdg: 40, rpm: 0.7, throttle: 
 // Where each control's hardware is, as [x0, y0, z0, x1, y1, z1] in metres about the eye.
 const PANEL = [-0.40, 0.36, -0.66, 0.40, 0.62, -0.08];
 const WHERE = {
-  stickX: [-0.15, 0.2, -1.2, 0.15, 0.5, -0.3], stickY: [-0.15, 0.2, -1.2, 0.15, 0.5, -0.3],
-  rudder: [-0.3, 0.7, -1.2, 0.3, 1.0, -0.6], throttle: [-0.44, -0.2, -0.62, -0.30, 0.4, -0.25],
-  flapNotch: [-0.60, -0.2, -0.62, -0.45, 0.3, -0.3], gearDown: [-0.40, 0.45, -0.55, -0.26, 0.62, -0.35],
-  trim: [-0.15, 0.2, -0.6, 0.15, 0.5, -0.3], armed: [-0.40, 0.45, -0.37, -0.15, 0.62, -0.12],
-  landingLight: [-0.30, 0.45, -0.62, -0.24, 0.62, -0.52], dome: [-0.5, -0.4, -0.5, -0.3, -0.2, -0.3],
-  hour: [-0.16, 0.45, -0.58, -0.09, 0.62, -0.50],
+  stickX: [-0.15, 0.2, -1.2, 0.15, 0.545, -0.3], stickY: [-0.15, 0.2, -1.2, 0.15, 0.545, -0.3],
+  rudder: [-0.3, 0.7, -1.2, 0.3, 1.0, -0.6], throttle: [-0.44, 0.38, -0.44, -0.31, 0.53, -0.25],
+  // The gear's is the handle's own slot, clear of its three lamps, which change with the gear on their own.
+  flapNotch: [-0.32, 0.29, -0.44, -0.24, 0.42, -0.3], gearDown: [-0.355, 0.45, -0.52, -0.295, 0.555, -0.37],
+  trim: [-0.05, 0.2, -0.6, 0.05, 0.5, -0.3], armed: [-0.40, 0.45, -0.37, -0.15, 0.62, -0.12],
+  landingLight: [-0.23, 0.45, -0.56, -0.18, 0.62, -0.48], dome: [-0.5, -0.4, -0.5, -0.3, -0.2, -0.3],
+  hour: [-0.16, 0.45, -0.47, -0.085, 0.62, -0.40],
 };
 for (const k of ['pitch', 'bank', 'hdg', 'ias', 'alt', 'vsi', 'rpm', 'fuel', 'hull']) WHERE[k] = PANEL;
 const STOPS = [

@@ -3,8 +3,8 @@
 // The game calls it a cheap trainer you'll wreck, and that is what a 172 is: the aeroplane half the
 // world learned in, a steel-grey panel with six round gauges in front of you, a radio stack in the
 // middle, two chrome yokes coming out of the panel, a black throttle and a red mixture you push and
-// pull, a flap lever with four stops, a trim wheel on the pedestal between your knees and the fuel
-// selector on the floor behind it. None of it is clever and all of it is in reach.
+// pull, a flap lever with four stops, a row of rockers under your yoke and a trim wheel on the pedestal's
+// cheek. None of it is clever and all of it is in reach.
 //
 // Sources read for the layout (the 172S steam panel, the one most trainers still fly):
 //   https://www.pilotmall.com/blogs/news/breaking-down-everything-in-the-cessna-172-cockpit
@@ -14,8 +14,9 @@
 // From them: the six-pack in front of the pilot in two rows of three (ASI, AI, ALT / TC, HI, VSI),
 // the avionics stack in the middle, the engine gauges as dual needles down the left edge, the split
 // red master and the light rockers along the bottom left, throttle (black) and mixture (red, ribbed)
-// side by side under the stack, the flap lever to their right, trim wheel and fuel selector on the
-// pedestal between the seats, the whiskey compass on the windscreen's centre strip.
+// side by side under the stack, the flap lever to their right, the trim wheel on the pedestal between
+// the seats, the whiskey compass on the windscreen's centre strip. ⚠ A real 172 has a fuel selector and
+// a shutoff on the floor, dimmers, cabin heat and air; the sim reads none of them, so they aren't drawn.
 //
 // ── ⚠ THE ROOM IS THE EXTERIOR'S FUSELAGE, NEVER A SECOND DESCRIPTION OF IT ──
 //
@@ -44,9 +45,9 @@
 // Pure, like the rest of the interior: no clock, no camera, no DOM. `live` arrives as an argument,
 // and every control's position is a function of it, so the gate can drive each to both stops.
 import { nightAt } from './sky-keys.js';
-import { makeKit, C, clamp, lerp, pedal, richSeat, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, lerp, pedal, richSeat, SHINY, PANE, TEXTURE, xfTurn } from './interior-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
-import { eased, pressPulse, hotspotHalo } from './interior-cockpit-kit.js';
+import { eased, pressPulse, hotspotHalo, lensLamp } from './interior-cockpit-kit.js';
 
 const TAU = Math.PI * 2;
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -70,14 +71,14 @@ const SKIN_M = 0.028;                              // the cabin skin plus its li
 // ── THE 172'S OWN COLOURS ────────────────────────────────────────────────────
 // Authored here for the Drake's reason: this is the aircraft's trim, not a truck colourway.
 export const MAYFLY_TRIM = {
-  panel: [66, 70, 76], panelDk: [44, 47, 52], shield: [24, 25, 28], stack: [18, 19, 22],
+  panel: [82, 88, 96], panelDk: [50, 54, 60], shield: [24, 25, 28], stack: [18, 19, 22],
   lining: [150, 144, 132], liningDk: [126, 120, 110], liningTop: [92, 88, 80], headliner: [192, 188, 176], carpet: [56, 56, 62],
   firewall: [70, 70, 74], seat: [98, 90, 80], seatDk: [74, 68, 60], seatSide: [60, 56, 52],
-  frame: [70, 67, 62], yoke: [26, 26, 30], column: [196, 200, 206], placard: [226, 224, 216],
-  throttle: [18, 18, 20], mixture: [190, 34, 32], cutoff: [206, 40, 36], bezel: [58, 60, 66],
+  frame: [96, 92, 84], yoke: [40, 40, 44], grip: [54, 38, 30], column: [196, 200, 206], placard: [226, 224, 216],
+  throttle: [34, 34, 37], mixture: [190, 34, 32], cutoff: [206, 40, 36], bezel: [58, 60, 66],
   face: [18, 19, 22], lcd: [110, 236, 150], lcdBg: [10, 22, 16], amber: [255, 176, 64],
   gps: [18, 40, 34], magenta: [230, 90, 220], belt: [44, 48, 60], buckle: [168, 172, 178],
-  visor: [70, 88, 70], green: [110, 236, 160], post: [255, 210, 150],
+  visor: [150, 142, 126], glove: [112, 84, 56], green: [110, 236, 160], post: [255, 210, 150],
 };
 const T = MAYFLY_TRIM;
 SHINY.set(T.column, { spec: 0.8, pow: 24, ramp: [[70, 72, 78], [236, 238, 242]], glint: 0.3, albedo: [236, 238, 242], envK: 0.8 });
@@ -89,10 +90,10 @@ SHINY.set(T.shield, { spec: 0.05, pow: 8 });
 // What each surface is made of, for the GL pass's per-pixel texture. Lit colours, dial faces, glass
 // and screens are left out on purpose: they are light, not material.
 for (const [k, tex] of [['panel', 'paint'], ['panelDk', 'paint'], ['shield', 'plastic'], ['stack', 'plastic'],
-  ['lining', 'plastic'], ['liningDk', 'plastic'], ['liningTop', 'plastic'], ['headliner', 'fabric'], ['carpet', 'carpet'], ['firewall', 'paint'],
+  ['lining', 'suede'], ['liningDk', 'suede'], ['liningTop', 'headliner'], ['headliner', 'headliner'], ['carpet', 'carpet'], ['firewall', 'paint'],
   ['seat', 'fabric'], ['seatDk', 'leather'], ['seatSide', 'fabric'], ['frame', 'paint'], ['yoke', 'plastic'],
   ['column', 'brushed'], ['placard', 'paint'], ['throttle', 'plastic'], ['mixture', 'plastic'], ['cutoff', 'plastic'],
-  ['bezel', 'cast'], ['belt', 'fabric'], ['buckle', 'brushed'], ['visor', 'plastic']]) TEXTURE.set(T[k], tex);
+  ['bezel', 'cast'], ['belt', 'fabric'], ['buckle', 'brushed'], ['visor', 'leather'], ['grip', 'leather'], ['glove', 'leather']]) TEXTURE.set(T[k], tex);
 // Each gauge's glass catches a sliver of window light.
 const GLINT = [255, 252, 244];
 PANE.set(GLINT, 0.16);
@@ -444,30 +445,31 @@ function layout(P) {
   return {
     xC, y, top,
     six: { dx: 0.092, R: 0.038, z: [top - 0.070, top - 0.170] },
-    eng: { x: -0.176, z: [top - 0.040, top - 0.100, top - 0.160, top - 0.220], R: 0.020 },
+    eng: { x: -0.180, z: [top - 0.052, top - 0.112, top - 0.172, top - 0.232], R: 0.020 },
     cdi: { x: 0.170, z: [top - 0.070, top - 0.170], R: 0.034 },
-    tach: { x: 0.098, z: top - 0.265, R: 0.036 },
-    clock: { x: -0.092, z: top - 0.262, R: 0.024 },
-    stack: { x: xC + 0.02, w: 0.088, z0: top - 0.30, z1: top - 0.012 },
+    tach: { x: 0.108, z: top - 0.265, R: 0.036 },
+    clock: { x: -0.106, z: top - 0.262, R: 0.026 },
+    stack: { x: xC + 0.02, w: 0.088, z0: top - 0.288, z1: top - 0.012 },
     // The rocker row: the split master, then the panel lights, landing, taxi and dome, each a circuit
     // cockpit.js switches (MAYFLY_SW). A 172 also has avionics, beacon, nav and strobe rockers here;
     // the sim has no circuit for them, so they aren't drawn (docs/reference/cockpit-lettering.md).
-    sw: { z: top - 0.360, x: [-0.190, -0.145, -0.100, -0.055, -0.010] },
-    mags: [-0.180, top - 0.290],
-    throttle: [xC - 0.045, top - 0.335], mixture: [xC + 0.045, top - 0.335],
-    flap: [xC + 0.165, top - 0.290],
-    yoke: (x, elev) => [x, y - 0.24 - clamp(elev, -1, 1) * 0.07, top - 0.21],
-    column: top - 0.225,
-    pedestal: { x: xC, hw: 0.055, y0: 0.26, y1: y },
-    trim: [xC - 0.058, 0.42, 0],       // z filled in from the floor
-    fuel: [xC, 0.27, 0],
+    // ⚠ UNDER THE YOKE, along the bottom edge: any higher and it hides them (cockpit-forward.mjs).
+    sw: { z: top - 0.483, x: [-0.216, -0.158, -0.100, -0.042, 0.016] },
+    mags: [-0.216, top - 0.300],
+    throttle: [xC - 0.043, top - 0.333], mixture: [xC + 0.047, top - 0.333],
+    flap: [xC + 0.165, top - 0.310],
+    yoke: (x, elev) => [x, y - 0.18 - clamp(elev, -1, 1) * 0.07, top - 0.247],
+    column: top - 0.268,
+    pedestal: { x: xC, hw: 0.062, y0: 0.46, y1: y, z: top - 0.392 },
+    // The trim wheel stands out of the pedestal's left cheek, just under the throttle.
+    trim: [xC - 0.076, 0.56, -0.532], trimR: 0.06,
   };
 }
 
 // The GPS screen in the stack, the one control the Mayfly takes clicks on until its pass wires the
 // rest. Centred on the screen mayflyFit draws (gz0..gz1 there), on the same panel frame.
 export function mayflyGpsHotspot(P) {
-  const Y = layout(P), st = Y.stack, gz1 = st.z1 - 0.034;
+  const Y = layout(P), st = Y.stack, gz1 = st.z1 - 0.036;
   return { id: 'ck:gps', p: [st.x, P.dashY - 0.01, gz1 - 0.0425], r: 0.045, kind: 'click' };
 }
 
@@ -475,8 +477,7 @@ export function mayflyGpsHotspot(P) {
 const MAYFLY_SW = [['ck:master', 'MASTER'], ['ck:panel', 'PANEL'], ['ck:land', 'LAND'], ['ck:taxi', 'TAXI'], ['ck:dome', 'DOME']];
 // Where a hand grabs each live control, read by both the drawing and the hotspots.
 const throttleTip = (Y, py, thr) => { const [x, z] = Y.throttle; return [x, py - 0.02 - (1 - thr) * 0.075 - 0.011, z]; };
-const flapGrip = (Y, py, flap) => { const [fx, fz] = Y.flap; return [fx, py - 0.043, fz - flap * 0.025]; };
-const trimHub = (Y, zFloor) => [Y.trim[0] - 0.008, Y.trim[1], zFloor + 0.22];
+const flapGrip = (Y, py, flap) => { const [fx, fz] = Y.flap; return [fx, py - 0.030, fz - flap * 0.025]; };
 
 // Every control the Mayfly takes a click or a drag on.
 export function mayflyHotspots(P, live) {
@@ -486,10 +487,10 @@ export function mayflyHotspots(P, live) {
     { id: 'yoke', p: Y.yoke(0, elev), r: 0.09, kind: 'yoke' },
     { id: 'throttle', p: throttleTip(Y, py, thr), r: 0.03, kind: 'throttle' },
     { id: 'ck:flaps', p: flapGrip(Y, py, flap), r: 0.025, kind: 'click' },
-    { id: 'trim', p: trimHub(Y, P.mayfly.zFloor), r: 0.07, kind: 'trim' },
+    { id: 'trim', p: Y.trim, r: 0.06, kind: 'trim' },
     mayflyGpsHotspot(P),
   ];
-  MAYFLY_SW.forEach(([id], i) => out.push({ id, p: [Y.sw.x[i], py - 0.012, Y.sw.z], r: 0.018, kind: 'click' }));
+  MAYFLY_SW.forEach(([id], i) => out.push({ id, p: [Y.sw.x[i], py - 0.012, Y.sw.z], r: 0.0175, kind: 'click' }));
   return out;
 }
 
@@ -503,9 +504,12 @@ function fixedFit(P, push) {
 
   // ── THE FRAME: door posts and the windscreen's seams, painted cabin grey ──
   // Each rod is pulled in by its own radius at both ends, so a cap never pokes through the firewall.
-  for (const [a, b] of D.frames) {
-    const d = norm(sub(b, a)), r = 0.012;
-    K.rod(add(a, mul(d, r)), sub(b, mul(d, r)), r, 'pil', 0.1, T.frame, 0, 6);
+  // ⚠ ONE TUBE A RUN. The members arrive a facet at a time; as a rod each they left a gap at every bend
+  // of the windscreen's header, so ends that meet are joined up first.
+  for (const run of joinRuns(D.frames)) {
+    const r = 0.015, n = run.length, closed = near3(run[0], run[n - 1]) && n > 3;
+    const pts = closed ? run.slice(0, -1) : [add(run[0], mul(norm(sub(run[1], run[0])), r)), ...run.slice(1, -1), sub(run[n - 1], mul(norm(sub(run[n - 1], run[n - 2])), r))];
+    K.tube(pts, r, 'pil', 0.1, T.frame, 0, { sides: 8, closed });
   }
 
   // ── THE PANEL: a steel board the width of the cabin, its sides following the wall ──
@@ -532,17 +536,20 @@ function fixedFit(P, push) {
   // The avionics bay: black, recessed look.
   const st = Y.stack;
   Pn.rect(st.x - st.w, st.z0, st.x + st.w, st.z1, T.stack, 0, 0.002);
-  // The copilot's side: a glovebox lid, the hour meter and a row of circuit breakers under the stack.
-  const gx = 2 * Y.xC + 0.02;
-  Pn.rect(gx - 0.13, zBot + 0.03, gx + 0.13, zBot + 0.13, T.panelDk, 0, 0.002);
-  Pn.rect(gx - 0.02, zBot + 0.11, gx + 0.02, zBot + 0.118, C.chrome, 0.05, 0.004);
+  // The copilot's side: a hide-faced map box with a latch, the hour meter and a row of circuit
+  // breakers. It was a bare board with a dark patch on it.
+  const gx = 2 * Y.xC + 0.02, gz = Y.top - 0.115;
+  Pn.stud(gx, gz, 0.148, 0.066, 0.004, T.panelDk, 0, 0.001);
+  Pn.stud(gx, gz, 0.140, 0.058, 0.010, T.glove, 0, 0.002);
+  Pn.stud(gx, gz + 0.040, 0.024, 0.0075, 0.005, C.chrome, 0.02, 0.012);
+  Pn.fitText('MAPS', gx, gz - 0.034, 0.08, 0.014, T.placard, 0.1, 0.0135);
   for (let i = 0; i < 10; i++) {
-    const x = st.x - 0.08 + i * 0.018;
-    Pn.disc(x, zBot + 0.045, 0.0055, C.black, 0, 0.003, 8);
-    Pn.disc(x, zBot + 0.045, 0.0035, [220, 220, 214], 0.05, 0.007, 6);
+    const x = gx - 0.081 + i * 0.018;
+    Pn.disc(x, gz - 0.108, 0.0062, C.black, 0, 0.003, 10);
+    Pn.knob(x, gz - 0.108, 0.0042, 0.007, [214, 212, 204], 0);
   }
-  // Placards over the switches and the gauges' post-light hoods (little brows over each bezel).
-  for (const x of Y.sw.x) Pn.rect(x - 0.012, Y.sw.z + 0.02, x + 0.012, Y.sw.z + 0.026, T.placard, 0.05, 0.002);
+  Pn.fitText('BREAKERS', gx, gz - 0.127, 0.09, 0.0085, C.tick, 0.3, 0.003);
+  // The gauges' post-light hoods (little brows over each bezel).
   const brow = (x, z, R) => Pn.stud(x, z + R * 1.22, R * 0.35, 0.003, 0.010, T.panelDk, 0, 0.001);
   const sx = (i) => (i - 1) * Y.six.dx;
   for (const z of Y.six.z) for (let i = 0; i < 3; i++) brow(sx(i), z, Y.six.R);
@@ -551,31 +558,28 @@ function fixedFit(P, push) {
   const [mx, mz] = Y.mags;
   Pn.disc(mx, mz, 0.022, C.black, 0, 0.002, 18);
   for (let i = 0; i < 5; i++) Pn.spoke(mx, mz, Math.PI * (0.85 - i * 0.18), 0.018, 0.024, 0.0012, T.placard, 0.1, 0.004);
-  // The friction lock between throttle and mixture, and their bezels.
-  for (const [x, z] of [Y.throttle, Y.mixture]) Pn.disc(x, z, 0.016, C.black, 0, 0.002, 14);
-  Pn.knob((Y.throttle[0] + Y.mixture[0]) / 2, Y.throttle[1] - 0.03, 0.008, 0.012, [60, 60, 66], 0);
+  // The throttle's and the mixture's bezels, their names over them.
+  for (const [x, z] of [Y.throttle, Y.mixture]) { Pn.disc(x, z, 0.016, C.black, 0, 0.002, 14); Pn.torus(x, z, 0.015, 0.020, C.chrome, 0.02, 0.002, 18, 3); }
+  Pn.fitText('THROTTLE', Y.throttle[0], Y.throttle[1] + 0.030, 0.078, 0.0095, C.tick, 0.35, 0.003);
+  Pn.fitText('MIXTURE', Y.mixture[0], Y.mixture[1] + 0.030, 0.078, 0.0095, C.tick, 0.35, 0.003);
   // The flap lever's slot and its 0-10-20-30 detent marks.
   const [fx, fz] = Y.flap;
   Pn.rect(fx - 0.004, fz - 0.085, fx + 0.004, fz + 0.012, C.black, 0, 0.002);
-  for (let i = 0; i < 4; i++) Pn.rect(fx + 0.008, fz - i * 0.025 - 0.001, fx + 0.020, fz - i * 0.025 + 0.001, T.placard, 0.1, 0.003);
-  Pn.rect(fx + 0.030, fz - 0.085, fx + 0.034, fz + 0.012, C.black, 0, 0.002);   // the position indicator's slot
+  for (let i = 0; i < 4; i++) Pn.rect(fx - 0.014, fz - i * 0.025 - 0.001, fx - 0.006, fz - i * 0.025 + 0.001, T.placard, 0.1, 0.003);
+  // Its name over it, and the degrees at each stop, on the side the handle doesn't lean across from the seat.
+  Pn.fitText('FLAPS', fx - 0.008, fz + 0.026, 0.06, 0.0095, C.tick, 0.35, 0.003);
+  ['UP', '10', '20', '30'].forEach((d, i) => Pn.fitText(d, fx - 0.026, fz - i * 0.025, 0.02, 0.0085, C.tick, 0.35, 0.003));
 
-  // ── THE PEDESTAL: down from the panel between the seats, the trim wheel on its left cheek ──
+  // ── THE PEDESTAL: down from the panel between the seats, the trim wheel in its left cheek ──
   const pd = Y.pedestal, zP = zFloor;
-  K.box(pd.x - pd.hw, pd.y0 + 0.14, zP, pd.x + pd.hw, pd.y1, zBot + 0.02, 'dash', 0.0, T.panelDk);
-  // Its aft face slopes down to the floor, where the fuel selector sits.
-  const sl = [[pd.x - pd.hw, pd.y0 + 0.14, zBot - 0.08], [pd.x + pd.hw, pd.y0 + 0.14, zBot - 0.08], [pd.x + pd.hw, pd.y0, zP + 0.10], [pd.x - pd.hw, pd.y0, zP + 0.10]];
-  push([{ p: sl, n: norm([0, -0.9, 0.44]) }], 'dash', 0.05, true, T.panelDk, 0);
-  K.box(pd.x - pd.hw, pd.y0, zP, pd.x + pd.hw, pd.y0 + 0.14, zP + 0.10, 'dash', 0.0, T.panelDk);
-  // The trim wheel's slot in the cheek.
-  const tz = zFloor + 0.22;
-  K.box(pd.x - pd.hw - 0.002, Y.trim[1] - 0.075, tz - 0.075, pd.x - pd.hw, Y.trim[1] + 0.075, tz + 0.075, 'dash', -0.3, C.black);
-  // The fuel selector's placard plate on the floor: LEFT, BOTH, RIGHT.
-  const fs = [Y.fuel[0], Y.fuel[1], zP + 0.10];
-  const Fp = K.panel(add(fs, [0, 0, 0.001]), [1, 0, 0], [0, 1, 0], 'dash', 0.1);
-  Fp.disc(0, 0, 0.045, T.placard, 0.05, 0, 20);
-  Fp.disc(0, 0, 0.036, [36, 36, 40], 0, 0.001, 20);
-  for (const a of [Math.PI, Math.PI / 2, 0]) Fp.spoke(0, 0, a, 0.036, 0.044, 0.002, C.red, 0.1, 0.002);
+  // Its shoulder slopes out from under the throttle, then it goes straight down to the floor.
+  const zS = zBot - 0.02, xa0 = pd.x - pd.hw, xb0 = pd.x + pd.hw;
+  push([{ p: [[xa0, pd.y1, pd.z], [xb0, pd.y1, pd.z], [xb0, pd.y0 + 0.05, zS], [xa0, pd.y0 + 0.05, zS]], n: norm([0, pd.z - zS, pd.y1 - pd.y0 - 0.05]).map((v, i) => (i === 1 ? -Math.abs(v) : v)) }], 'dash', 0.05, true, T.panel, 0);
+  for (const [x, sd] of [[xa0, -1], [xb0, 1]]) push([{ p: [[x, pd.y1, pd.z], [x, pd.y0 + 0.05, zS], [x, pd.y1, zS]], n: [sd, 0, 0] }], 'dash', 0, true, T.panel, 0);
+  K.box(xa0, pd.y0 + 0.05, zP, xb0, pd.y1, zS, 'dash', 0.0, T.panel);
+  // The trim wheel's axle, and its name beside it.
+  const [tcx, tcy, tcz] = Y.trim;
+  K.rod([tcx - 0.010, tcy, tcz], [xa0 + 0.004, tcy, tcz], 0.010, 'dash', 0.2, T.column, 0, 10);
 
   // ── THE SEATS: two fronts on rails and a bench behind ──
   const rgbSeat = T.seat;
@@ -606,18 +610,9 @@ function fixedFit(P, push) {
       K.rod(add(c, [-P.seatHalf + 0.06, 0, 0]), add(c, [P.seatHalf - 0.06, 0, 0]), 0.009, 'seat', 0.0, T.seatDk, 0, 6);
     }
   }
-  // Under the right of the panel: CABIN HEAT and CABIN AIR, two push-pull knobs, and the hour meter.
-  for (const [dx, rgb] of [[0.08, C.red], [0.13, C.blue]]) {
-    const x = 2 * Y.xC + dx, z = zBot + 0.02;
-    Pn.disc(x, z, 0.012, C.black, 0, 0.002, 12);
-    K.rod([x, py, z], [x, py - 0.02, z], 0.004, 'dash', 0.3, C.chrome, 0.05, 5);
-    K.rod([x, py - 0.02, z], [x, py - 0.034, z], 0.011, 'dash', 0.2, [26, 26, 30], 0, 10);
-    Pn.rect(x - 0.012, z + 0.016, x + 0.012, z + 0.022, rgb, 0.1, 0.002);
-  }
-  Pn.digits(gx - 0.10, zBot + 0.155, 0.012, '1482', C.white, true);
-  // The instrument-light dimmers and the alternate static, low on the pilot's side.
-  for (const x of [-0.19, -0.16]) { Pn.disc(x, zBot + 0.05, 0.010, C.black, 0, 0.002, 10); Pn.knob(x, zBot + 0.05, 0.008, 0.014, [50, 50, 56], 0); }
-  Pn.stud(-0.13, zBot + 0.05, 0.010, 0.006, 0.012, C.red, 0.05, 0.002);
+  // The hour meter under the breakers.
+  Pn.digits(gx + 0.02, gz - 0.090, 0.012, '1482', C.white, true);
+  Pn.fitText('HOURS', gx - 0.030, gz - 0.084, 0.06, 0.0085, C.tick, 0.3, 0.003);
   // Screw heads at the panel's corners and along its top.
   for (let i = 0; i < 9; i++) Pn.disc(lerp(Lp[6][0] + 0.02, Rp[6][0] - 0.02, i / 8), zTop - 0.008, 0.0028, C.chrome, 0.05, 0.002, 6);
   // The speaker grille in the headliner over the front seats.
@@ -660,12 +655,13 @@ function fixedFit(P, push) {
   const roofZ = P.roof;
   const vy = Math.min(P.front - 0.06, 0.56);
   for (const s of [-1, 1]) {
-    const cx = s < 0 ? 0 : 2 * Y.xC;
     // Folded up flat against the headliner, as they stow on a 172: hung down in tinted plastic they
     // read as two plates floating in the windscreen.
-    const vz = roofZ - 0.012;
-    K.rod([cx - 0.20, vy, vz], [cx + 0.20, vy, vz], 0.005, 'hdr', 0.3, C.chrome, 0.05, 5);
-    K.obox([cx, vy - 0.07, vz - 0.004], [1, 0, 0], [0, 1, 0], [0, 0, -1], 0.19, 0.07, 0.004, 'hdr', 0.0, [196, 192, 180], 0);
+    // ⚠ INSIDE THE ROOF: the crown falls away outboard, and a visor 40 cm wide stuck out through it on
+    // your side as a white slab in the sky.
+    const vz = roofZ - 0.014, vx0 = Y.xC + s * 0.17;
+    K.rod([vx0 - 0.13, vy - 0.02, vz], [vx0 + 0.13, vy - 0.02, vz], 0.005, 'hdr', 0.3, C.chrome, 0.05, 6);
+    K.obox([vx0, vy - 0.09, vz - 0.004], [1, 0, 0], [0, 1, 0], [0, 0, -1], 0.125, 0.065, 0.005, 'hdr', 0.0, T.visor, 0);
     // The ram-air vent at the wing root: a chrome tube you pull down to open.
     const vx = wallX(0.10, roofZ - 0.06, s) - s * 0.06;
     K.rod([vx, 0.12, roofZ - 0.004], [vx, 0.12, roofZ - 0.05], 0.022, 'hdr', 0.3, [196, 196, 200], 0.05, 10);
@@ -683,6 +679,28 @@ function fixedFit(P, push) {
   // The rear baggage bulkhead's tie-down rails.
   const by = P.back + 0.02;
   for (const z of [zFloor + 0.3, zFloor + 0.6]) K.rod([wallX(by + 0.02, z, -1) + 0.05, by, z], [wallX(by + 0.02, z, 1) - 0.05, by, z], 0.006, 'post', 0.2, C.steel, 0, 4);
+}
+
+// Lengths that share an end, joined into the longest lines they make. Where three meet, the two that run
+// straightest go on as one and the third butts into them.
+const near3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.004;
+function joinRuns(segs) {
+  const left = segs.map(([a, b]) => [a, b]), out = [];
+  while (left.length) {
+    const run = left.shift();
+    for (let grew = true; grew;) {
+      grew = false;
+      const end = run[run.length - 1], dir = norm(sub(end, run[run.length - 2]));
+      let best = -1, bd = 0.55, flip = false;
+      left.forEach(([a, b], i) => {
+        for (const [p, q, f] of [[a, b, false], [b, a, true]]) if (near3(p, end)) { const c = dot(norm(sub(q, p)), dir); if (c > bd) { bd = c; best = i; flip = f; } }
+      });
+      if (best >= 0) { const [s] = left.splice(best, 1); run.push(flip ? s[0] : s[1]); grew = true; }
+      else if (!run.turned) { run.reverse(); run.turned = true; grew = true; }
+    }
+    out.push(run);
+  }
+  return out;
 }
 
 // The panel outline: one convex polygon, left edge top to bottom then right edge bottom to top.
@@ -771,24 +789,15 @@ export function mayflyFit(P, live, push) {
   dual(e3, powered && running ? 0.3 + rpm * 0.5 : 0, running ? 0.55 : 0, null, [0.4, 0.7], 'EGT VAC');
   dual(e4, powered ? (running ? 0.62 : 0.4) : 0, powered ? 0.5 + (running ? 0.1 : -0.15) : 0, null, [0.4, 0.8], 'AMP VOLT');
 
-  // ── THE ANNUNCIATOR STRIP: top left, above the engine gauges ─────────────
-  const an = [[!!L.bingo || fuel < 0.12, T.amber], [powered && !running, C.red], [powered && !running, T.amber], [hull < 0.3, C.red]];
-  // Each name is on its lens: the engine gauges are directly under the strip.
-  const anN = ['FUEL', 'OIL', 'VOLT', 'HULL'];
-  an.forEach(([on, rgb], i) => {
-    Pn.lamp(-0.215 + i * 0.030, P.dashZ - 0.022, 0.013, 0.006, powered && on, rgb);
-    Pn.fitText(anN[i], -0.215 + i * 0.030, P.dashZ - 0.022, 0.024, 0.0065, powered && on ? [30, 10, 6] : [150, 146, 140], 0, 0.008);
-  });
+  // ── THE ANNUNCIATORS, along the top of the stack ─────────────────────────
+  // ⚠ THEY WERE UNDER THE GLARESHIELD'S LIP over the engine gauges, where the seat can't see them. This
+  // was a row of audio lamps, two of them always lit, which told you nothing.
+  const an = [[!!L.bingo || fuel < 0.12, T.amber, 'FUEL'], [powered && !running, C.red, 'OIL'], [powered && !running, T.amber, 'VOLT'], [hull < 0.3, C.red, 'HULL']];
+  an.forEach(([on, rgb, nm], i) => lensLamp(Pn, Y.stack.x - 0.0615 + i * 0.041, Y.stack.z1 - 0.020, 0.033, 0.0145, powered && on, rgb, nm));
 
-  // ── THE STACK: audio panel, GPS, COM/NAV, transponder ────────────────────
+  // ── THE STACK: GPS, COM/NAV, transponder ────────────────────
   const st = Y.stack;
-  // Lettered here rather than through lamp's name, which allows 70 mm: these are 24 mm apart.
-  ['COM1', 'COM2', 'NAV1', 'NAV2', 'MKR', 'SPKR'].forEach((nm, i) => {
-    const x = st.x - 0.06 + i * 0.024;
-    Pn.lamp(x, st.z1 - 0.018, 0.008, 0.005, powered && (i === 0 || i === 3), T.amber);
-    Pn.fitText(nm, x, st.z1 - 0.0295, 0.02, 0.0055, [200, 200, 196], 0.35, 0.004);
-  });
-  const gz1 = st.z1 - 0.034, gz0 = gz1 - 0.085;
+  const gz1 = st.z1 - 0.036, gz0 = gz1 - 0.085;
   Pn.rect(st.x - st.w + 0.008, gz0, st.x + st.w - 0.008, gz1, powered ? T.gps : [10, 12, 12], powered ? 0.55 : 0, 0.004);
   if (powered) {
     for (let i = 1; i < 4; i++) Pn.rect(st.x - st.w + 0.012, gz0 + i * 0.021, st.x + st.w - 0.012, gz0 + i * 0.021 + 0.0012, [40, 110, 80], 0.8, 0.005);
@@ -806,14 +815,13 @@ export function mayflyFit(P, live, push) {
   unit(gz0 - 0.028, '12280', 'COM');
   unit(gz0 - 0.076, '11340', 'NAV');
   unit(gz0 - 0.124, '1200', 'XPDR');
-  void st;
 
   // ── SWITCHES: the split red master, avionics, then the light rockers ─────
   const swOn = { 'ck:master': powered, 'ck:panel': post, 'ck:land': !!L.landingLight, 'ck:taxi': !!L.landingLight, 'ck:dome': !!(L.dome && powered) };
   MAYFLY_SW.forEach(([id, nm], i) => {
     const x = Y.sw.x[i], on = !!swOn[id];
     const f = eased('mayfly:' + id, on ? 1 : 0, 18) - pressPulse('mayfly:' + id, on) * 0.3, d = (f * 2 - 1) * 0.005;
-    Pn.fitText(nm, x, Y.sw.z - 0.027, 0.043, 0.008, post ? [255, 226, 190] : C.tick, 0.35, 0.004);
+    Pn.fitText(nm, x, Y.sw.z - 0.027, 0.050, 0.0088, post ? [255, 226, 190] : C.tick, 0.35, 0.004);
     if (i === 0) {
       // The master: two red paddles side by side, BAT and ALT, thrown together.
       for (const dx of [-0.007, 0.007]) {
@@ -829,7 +837,7 @@ export function mayflyFit(P, live, push) {
   {
     const [mx, mz] = Y.mags, a = Math.PI / 2 + (running ? -0.55 : 0.72);
     Pn.disc(mx, mz, 0.011, C.chrome, 0.05, 0.004, 12);
-    Pn.fitText('MAG', mx, mz - 0.02, 0.024, 0.0065, post ? [255, 226, 190] : C.tick, 0.35, 0.004);
+    Pn.fitText('MAG', mx, mz - 0.032, 0.034, 0.0085, post ? [255, 226, 190] : C.tick, 0.35, 0.004);
     const d = [Math.cos(a), Math.sin(a)];
     Pn.stud(mx, mz, 0.004, 0.004, 0.014, [60, 60, 64], 0, 0.004);
     Pn.plate([[mx - d[0] * 0.012 - d[1] * 0.003, mz - d[1] * 0.012 + d[0] * 0.003], [mx + d[0] * 0.012 - d[1] * 0.003, mz + d[1] * 0.012 + d[0] * 0.003],
@@ -852,66 +860,67 @@ export function mayflyFit(P, live, push) {
   // ── THE FLAP LEVER, and the indicator beside it ──────────────────────────
   {
     const [fx, fz] = Y.flap, zz = fz - flap * 0.025;
-    K.rod([fx, py, zz], [fx, py - 0.035, zz], 0.004, 'dash', 0.2, C.chrome, 0.05, 5);
+    K.rod([fx, py, zz], [fx, py - 0.022, zz], 0.004, 'dash', 0.2, C.chrome, 0.05, 5);
     // The white airfoil-section handle.
-    K.obox([fx, py - 0.043, zz], [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.016, 0.006, 0.010, 'dash', 0.3, [236, 234, 226], 0);
-    const iz = fz - (flap / 3) * 0.085;
-    Pn.rect(fx + 0.028, iz - 0.002, fx + 0.036, iz + 0.002, C.white, powered ? 0.6 : 0.1, 0.006);
+    K.obox([fx, py - 0.030, zz], [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.016, 0.006, 0.010, 'dash', 0.3, [236, 234, 226], 0);
   }
 
   // ── THE YOKES: chrome shafts out of the panel, black ram's horns on them ──
   // The co-pilot's is linked, so it moves too.
-  const yoke = (x) => {
-    const h = Y.yoke(x, elev), base = [x, py, Y.column];
-    K.rod(base, [x, h[1] + 0.02, h[2] - 0.012], 0.011, 'dash', 0.4, T.column, 0.05, 10);
-    const a = ail * 0.8, c = Math.cos(a), s = Math.sin(a);
-    const P2 = (dx, dz, dy = 0) => [h[0] + dx * c + dz * s, h[1] + dy, h[2] - dx * s + dz * c];
-    // The hub and its placard, then the W: down-and-out arms to the grips, grips standing up.
-    K.obox(P2(0, -0.005, 0.005), [c, 0, -s], [s, 0, c], [0, -1, 0], 0.030, 0.022, 0.012, 'dash', 0.2, T.yoke, 0);
-    K.obox(P2(0, -0.005, -0.008), [c, 0, -s], [s, 0, c], [0, -1, 0], 0.018, 0.010, 0.002, 'dash', 0.3, T.placard, 0.05);
+  // Built at rest and moved as one part: the wheel turns about the shaft and slides in and out on it.
+  const yokeBody = (x) => {
+    const h = Y.yoke(x, 0), W = (dx, dz, dy = 0) => [x + dx, h[1] + dy, h[2] + dz], F = [0, 1, 0];
+    // The hub and its placard, then the W: arms out and down from the hub, turning up into the horns,
+    // one tube with a hide grip on each horn.
+    K.obox(W(0, 0, 0.004), [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.034, 0.022, 0.014, 'dash', 0.2, T.yoke, 0);
+    const Hp = K.panel(W(0, 0, -0.0105), [1, 0, 0], [0, 0, 1], 'dash', 0.2);
+    Hp.rect(-0.029, -0.011, 0.029, 0.011, T.placard, 0.05, 0);
+    Hp.fitText('MAYFLY', 0, 0, 0.052, 0.011, [26, 26, 30], 0, 0.001);
     for (const sd of [-1, 1]) {
-      K.rod(P2(sd * 0.022, -0.012), P2(sd * 0.085, -0.03), 0.010, 'dash', 0.2, T.yoke, 0, 8);
-      K.rod(P2(sd * 0.085, -0.03), P2(sd * 0.105, 0.02), 0.013, 'dash', 0.2, T.yoke, 0, 8);
-      K.rod(P2(sd * 0.105, 0.02), P2(sd * 0.098, 0.065), 0.013, 'dash', 0.2, T.yoke, 0, 8);
+      const pts = [];
+      for (let i = 0; i <= 5; i++) pts.push(W(sd * lerp(0.026, 0.082, i / 5), -0.008 - 0.024 * Math.sin(i / 5 * Math.PI / 2)));
+      for (let i = 1; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(W(sd * (0.082 + Math.sin(a) * 0.026), -0.032 + (1 - Math.cos(a)) * 0.026)); }
+      for (let i = 1; i <= 4; i++) pts.push(W(sd * (0.108 - 0.006 * (i / 4) ** 2), -0.006 + i * 0.0185));
+      K.tube(pts.slice(0, 13), 0.0115, 'dash', 0.2, T.yoke, 0, { sides: 12, up: F });
+      const top = pts[pts.length - 1], up = norm(sub(top, pts[pts.length - 2]));
+      const gp = [...pts.slice(10), add(top, mul(up, 0.005)), add(top, mul(up, 0.008))], gr = [0.0135, 0.0158, 0.0164, 0.0162, 0.0164, 0.0160, 0.0130, 0.0062];
+      K.tube(gp, (i) => gr[Math.min(i, gr.length - 1)], 'dash', 0.2, T.grip, 0, { sides: 14, up: F });
     }
+  };
+  const yoke = (x) => {
+    const h = Y.yoke(x, elev), h0 = Y.yoke(x, 0), base = [x, py, Y.column];
+    K.rod(base, [x, h[1] + 0.02, h[2] - 0.004], 0.011, 'dash', 0.4, T.column, 0.05, 12);
+    K.posed('mayflyYoke', xfTurn(h0, [0, 1, 0], ail * 0.8, h), yokeBody, x);
     // The column's soft shadow on the panel round where it comes out, darkest at the hole.
     const Sh = K.panel([x, py - 0.0015, Y.column - 0.01], [1, 0, 0], [0, 0, 1]);
     Sh.disc(0, 0, 0.034, SHADE, 1, 0, 18);
     Sh.disc(0, 0.004, 0.020, SHADE, 1, 0.0005, 14);
     Sh.disc(0, 0.01, 0.016, [10, 10, 12], 0, 0.001, 12);      // the boot the shaft slides through
-    // The push-to-talk and the map light switch on the left horn.
-    K.rod(P2(-0.100, 0.055, -0.012), P2(-0.100, 0.055, -0.018), 0.004, 'dash', 0.3, C.red, 0.1, 6);
   };
   yoke(0);
   yoke(2 * Y.xC);
 
-  // ── THE TRIM WHEEL: a black wheel in the pedestal's cheek, and the tab beside it ──
+  // ── THE TRIM WHEEL: a black wheel in the pedestal's cheek, and where the tab stands ──
   {
-    const tz = zFloor + 0.22, [tx, ty] = Y.trim, r = 0.07, a = trim * 2.4;
-    const x = tx - 0.004;
-    for (let i = 0; i < 24; i++) {
-      const a0 = (i / 24) * TAU + a, a1 = ((i + 1) / 24) * TAU + a;
-      const p0 = [x, ty + Math.cos(a0) * r, tz + Math.sin(a0) * r], p1 = [x, ty + Math.cos(a1) * r, tz + Math.sin(a1) * r];
-      K.rod(p0, p1, 0.009, 'dash', 0.15, i % 6 === 0 ? [70, 70, 76] : [28, 28, 32], 0, 5, false);
-    }
-    // The white index mark that turns with it, so the trim reads at a glance.
-    K.rod([x - 0.004, ty + Math.cos(a) * (r - 0.01), tz + Math.sin(a) * (r - 0.01)], [x - 0.004, ty + Math.cos(a) * (r + 0.006), tz + Math.sin(a) * (r + 0.006)], 0.004, 'dash', 0.4, C.white, 0.2, 4);
-    // The TAKEOFF tab in its slot above the wheel.
-    const iy = ty + trim * 0.05;
-    K.box(x - 0.006, iy - 0.006, tz + r + 0.012, x, iy + 0.006, tz + r + 0.024, 'dash', 0.3, C.white, 0.1);
-  }
-
-  // ── THE FUEL SELECTOR AND THE SHUTOFF ────────────────────────────────────
-  // No live channel says which tank is selected, so it sits on BOTH, as it does for every flight in a
-  // trainer. The red shutoff knob is pushed in (fuel ON) while the engine turns, pulled when it stops.
-  {
-    const c = [Y.fuel[0], Y.fuel[1], zFloor + 0.10 + 0.004];
-    K.obox(add(c, [0, 0, 0.010]), [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.010, 0.042, 0.010, 'dash', 0.2, [30, 30, 34]);
-    K.obox(add(c, [0, 0.030, 0.014]), [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.004, 0.012, 0.007, 'dash', 0.3, C.white, 0.1);
-    const sk = [Y.fuel[0] + 0.03, Y.fuel[1] + 0.08, zFloor + 0.19];
-    const out = running ? 0 : 0.03;
-    K.rod(sk, add(sk, [0, -0.012 - out, 0.006]), 0.004, 'dash', 0.3, C.chrome, 0.05, 5);
-    K.rod(add(sk, [0, -0.012 - out, 0.006]), add(sk, [0, -0.026 - out, 0.012]), 0.012, 'dash', 0.3, T.cutoff, 0.05, 10);
+    const c = Y.trim, r = Y.trimR, on = (x, a, q) => add(c, [x, Math.cos(a) * q, Math.sin(a) * q]);
+    const body = () => {
+      K.torus(c, [0, 1, 0], [0, 0, 1], r, 0.009, 26, 'dash', 0.15, T.yoke, 0);
+      K.rod(add(c, [-0.003, 0, 0]), add(c, [0.003, 0, 0]), r - 0.004, 'dash', 0.1, T.panelDk, 0, 24);
+      K.rod(add(c, [-0.009, 0, 0]), add(c, [0.009, 0, 0]), 0.012, 'dash', 0.2, T.column, 0, 12);
+      // Finger notches round the rim, and one white mark that turns with it, so the trim reads at a glance.
+      for (let i = 0; i < 12; i++) { const a = i * TAU / 12; K.rod(on(0, a, r - 0.0082), on(0, a, r + 0.0096), i ? 0.003 : 0.005, 'dash', 0.3, i ? T.bezel : T.placard, i ? 0 : 0.1, 6); }
+    };
+    // Trim up rolls the top of the wheel back toward you.
+    K.posed('mayflyTrim', xfTurn(c, [1, 0, 0], trim * 2.4), body);
+    // The tab: a pointer over a lettered strip on the pedestal's face.
+    const pd = Y.pedestal, u = norm([0, pd.y1 - pd.y0 - 0.05, pd.z - (zFloor + 0.32)]);
+    const Tp = K.panel(add([pd.x + 0.008, pd.y1, pd.z], mul(u, -0.052)), [1, 0, 0], u, 'dash', 0.2);
+    Tp.rect(-0.046, -0.008, 0.046, 0.008, T.placard, post ? 0.4 : 0.06, 0.001);
+    Tp.fitText('DN', -0.035, 0, 0.018, 0.0092, [26, 26, 30], 0, 0.002);
+    Tp.fitText('UP', 0.035, 0, 0.018, 0.0092, [26, 26, 30], 0, 0.002);
+    for (const m of [-1, 0, 1]) Tp.rect(m * 0.020 - 0.0006, -0.003, m * 0.020 + 0.0006, 0.006, [26, 26, 30], 0, 0.002);
+    Tp.rect(trim * 0.020 - 0.002, -0.0075, trim * 0.020 + 0.002, 0.0075, T.cutoff, 0.3, 0.003);
+    Tp.fitText('TRIM', 0.006, -0.0195, 0.05, 0.0095, post ? [255, 226, 190] : C.tick, 0.35, 0.002);
   }
 
   // ── THE RUDDER PEDALS, with the toe brakes, both sides ───────────────────

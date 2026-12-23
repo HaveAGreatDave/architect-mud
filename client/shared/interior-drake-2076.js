@@ -35,7 +35,7 @@ import { nightAt } from './sky-keys.js';
 import { makeKit, C, clamp, lerp, PANE } from './interior-kit.js';
 import { facingPanel, eased, pressPulse, HALO, bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand,
   holoFrame, holoProjector, windscreenHud, lensLamp, HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED } from './interior-cockpit-kit.js';
-import { drakeProfile, drakeHotspots } from './interior-drake.js';
+import { drakeProfile, drakeHotspots, drakeThrottleKnob, drakeYokeHub } from './interior-drake.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
@@ -114,7 +114,7 @@ const FRAME = bandFrame(curve, BAND.lean);
 const bandPanel = (K, x, v, lift = 0.005) => FRAME.at(K, sOf(x), v, lift);
 
 // The pages: a lit page each, booting in turn. Pages wider than 0.2 m stand off the curved glass.
-const PAGE_V = 0.18, PAGE_H = 0.06;
+const PAGE_V = 0.188, PAGE_H = 0.06;
 const PAGES = [
   { id: 'status', x: -0.57, w: 0.1, boot: 0.6 },
   { id: 'nav', x: -0.27, w: 0.115, boot: 0.3 },
@@ -127,7 +127,7 @@ const pagePanel = (K, pg) => bandPanel(K, pg.x, PAGE_V, 0.014);
 // ── THE KEYS: glass keys on the band, two rows each side of the yoke ──
 // Each is a stock Drake control id, so DK_ACT and DK_TIP in cockpit.js already act on it and name it.
 const KEY_X = { L: [-0.355, -0.305, -0.255, -0.205], R: [0.205, 0.255, 0.305, 0.355] };
-const ROW = { B: 0.092, A: 0.045 };
+const ROW = { B: 0.081, A: 0.033 };
 const KEYS = [
   { id: 'power', name: 'PWR', x: KEY_X.L[0], v: ROW.B },
   { id: 'lights', name: 'LTS', x: KEY_X.L[1], v: ROW.B },
@@ -149,9 +149,9 @@ const KEY_HW = 0.021, KEY_HH = 0.0185;
 // The trim: a glass rocker in the last slot, dragged up or down like the stock wheel.
 const TRIM_KEY = { x: KEY_X.R[3], v: ROW.A };
 // The nav page's four mode tabs (gps0..gps3) along its foot, and the mode page's four gates.
-const TAB_V = -0.047, TAB_W = 0.05;
+const TAB_V = -0.044, TAB_W = 0.05;
 const tabU = (i) => -0.0825 + i * 0.055;
-const GATE_V = -0.045, GATE_W = 0.05;
+const GATE_V = -0.044, GATE_W = 0.05;
 const gateU = (i) => -0.0825 + i * 0.055;
 
 function keyState(id, R) {
@@ -193,9 +193,9 @@ export function d76Hotspots(P, live) {
   out.push({ id: 'trim', p: bandPanel(K, TRIM_KEY.x, TRIM_KEY.v, 0.004).pt(0, 0, 0.012), r: 0.022, kind: 'trim' });
   const nav = pagePanel(K, PAGES[1]), mode = pagePanel(K, PAGES[3]);
   for (let i = 0; i < 4; i++) out.push({ id: 'gps' + i, p: nav.pt(tabU(i), TAB_V, 0.006), r: 0.022, kind: 'click' });
-  out.push({ id: 'ck:gps', p: nav.pt(0, 0.012, 0.006), r: 0.05, kind: 'click' });
+  out.push({ id: 'ck:gps', p: nav.pt(0, 0.022, 0.006), r: 0.034, kind: 'click' });
   for (let i = 0; i < 4; i++) out.push({ id: 'mode' + i, p: mode.pt(gateU(i), GATE_V, 0.006), r: 0.022, kind: 'click' });
-  for (const h of drakeHotspots(live)) if (KEEP.has(h.id)) out.push(h);
+  for (const h of drakeHotspots(live)) if (KEEP.has(h.id)) out.push(h.id === 'throttle' ? { ...h, p: add(drakeThrottleKnob(clamp(num(live?.throttle), 0, 1), true), [0, 0, 0.015]) } : h);
   return out;
 }
 
@@ -316,10 +316,10 @@ function d76Fit(K, P, live, ctx) {
     const cX = P.xCentre + 0.45, cw = 0.15, y0 = -0.36, y1 = P.dashY, z = -0.615;
     for (const s of [-1, 1]) lightLine(K, [[cX + s * (cw + 0.006), y0, z], [cX + s * (cw + 0.006), y1, z]], 0.0028, al.rgb, lineK(0.7));
     const yk = eased('d76:near:yoke', live && (live.hover === 'yoke' || live.press === 'yoke') ? 1 : 0, 12);
-    const hub = [0, 0.30 - R.elev * 0.02, -0.29], up = norm([0, 0.67, 0.74]);
+    const hub = drakeYokeHub(R.elev), up = norm([0, 0.67, 0.74]);
     K.torus(add(hub, mul(norm([0, -0.74, 0.67]), -0.05)), [1, 0, 0], up, 0.03, 0.003, 18, 'dash', 0.2, al.rgb, lit ? 0.3 + 0.7 * yk : 0);
     const tk = eased('d76:near:throttle', live && (live.hover === 'throttle' || live.press === 'throttle') ? 1 : 0, 12);
-    const a = (-40 + R.thr * 80) * DEG, knob = [0.43, 0.39 + Math.sin(a) * 0.105, -0.40 + Math.cos(a) * 0.105 + 0.002];
+    const knob = drakeThrottleKnob(R.thr, true);
     K.torus(add(knob, [0, 0, -0.004]), [1, 0, 0], [0, 1, 0], 0.017, 0.0025, 16, 'dash', 0.2, al.rgb, lit ? 0.3 + 0.7 * tk : 0);
   }
 

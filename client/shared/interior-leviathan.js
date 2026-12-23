@@ -46,7 +46,7 @@
 //
 // Pure, like the rest of the interior: no clock, no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
-import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE, xfTurn } from './interior-kit.js';
 import { contactShadow, eased, pressPulse, hotspotHalo, panelGps, gpsHotspot, lensLamp } from './interior-cockpit-kit.js';
 import { FW_ROWS } from './vehicle-models.js';
 
@@ -87,7 +87,8 @@ export const LEV_TRIM = {
   seat: [64, 74, 92], seatDk: [48, 56, 72], sheep: [196, 184, 162],             // blue-grey cloth, sheepskin covers
   harness: [44, 58, 40], buckle: [172, 176, 180],
   wood: [118, 84, 52], paper: [222, 214, 190], crt: [18, 44, 26], crtLine: [110, 255, 150],
-  knobW: [226, 224, 214], knobK: [22, 22, 24], leverRed: [196, 40, 32],
+  knobW: [206, 203, 190], knobK: [22, 22, 24], leverRed: [196, 40, 32],
+  hood: [38, 40, 42], plate: [46, 50, 52], quad: [40, 44, 46], horn: [34, 36, 38],                  // the glareshield, its switch plate, the quadrant, the yoke
 };
 const T = LEV_TRIM;
 SHINY.set(T.enamel, { spec: 0.22, pow: 30 }); SHINY.set(T.enamelLt, { spec: 0.22, pow: 30 });
@@ -97,11 +98,12 @@ SHINY.set(T.knobW, { spec: 0.35, pow: 40 });
 // for the lining and the seats, rubber for the runners and the grips, cast for the tread plates.
 // ⚠ Lamps, dial faces and screens are never registered: they are lit, not surfaced.
 T.lever = [168, 172, 178];
-for (const k of ['enamel', 'enamelDk', 'enamelLt', 'enamelTop', 'frame']) TEXTURE.set(T[k], 'paint');
-for (const k of ['lining', 'liningDk']) TEXTURE.set(T[k], 'plastic');
+for (const k of ['enamel', 'enamelDk', 'enamelLt', 'enamelTop', 'frame', 'plate', 'quad', 'horn']) TEXTURE.set(T[k], 'paint');
+TEXTURE.set(T.hood, 'leather');   // the hood is hide over foam, so it's soft-edged and never glares into the screen
+for (const k of ['lining', 'liningDk']) TEXTURE.set(T[k], 'headliner');
 for (const k of ['seat', 'seatDk', 'sheep', 'harness']) TEXTURE.set(T[k], 'fabric');
 for (const k of ['deck', 'mat', 'knobK']) TEXTURE.set(T[k], 'rubber');
-TEXTURE.set(T.tread, 'cast'); TEXTURE.set(T.wood, 'wood'); TEXTURE.set(T.lever, 'brushed'); TEXTURE.set(T.buckle, 'brushed');
+TEXTURE.set(T.tread, 'cast'); TEXTURE.set(T.knobW, 'plastic'); TEXTURE.set(T.wood, 'wood'); TEXTURE.set(T.lever, 'brushed'); TEXTURE.set(T.buckle, 'brushed');
 SHINY.set(T.lever, { spec: 0.7, pow: 24 });
 const GLINT = [255, 252, 240]; PANE.set(GLINT, 0.18);
 const SOFT = [0, 1, 0]; PANE.set(SOFT, 0.18);
@@ -287,7 +289,7 @@ export function leviathanProfile(p = FW_ROWS.heavy) {
     normalLit: true,
     floods: [
       { p: [0.00, 0.60, -0.26], r: 0.55 }, { p: [xCentre, 0.60, -0.26], r: 0.55 }, { p: [2 * xCentre, 0.60, -0.26], r: 0.55 },
-      { p: [xCentre, 0.10, -0.50], r: 0.45 },                                   // the pedestal
+      { p: [xCentre, 0.40, -0.42], r: 0.45 },                                   // the quadrant
       { p: [xCentre + 1.95, -2.30, -0.10], r: 0.70 }, { p: [xCentre - 2.55, -2.30, -0.20], r: 0.60 },   // engineer, navigator
       { p: [xCentre, 0.05, 0.08], r: 0.60 },                                    // under the front of the overhead
     ],
@@ -503,34 +505,57 @@ function staticFit(P, push) {
   // The nosewheel tiller's boss on the captain's console; the wheel turns with the rudder (liveFit).
   K.rod([-0.87, 0.28, -0.62], [-0.87, 0.28, -0.56], 0.02, 'dash', 0, C.steel, 0, 8);
 
-  // THE MAIN PANEL: one board across both pilots, raked back 12°, turquoise-grey enamel.
-  const rk = 12 * Math.PI / 180, up = [0, -Math.sin(rk), Math.cos(rk)];
-  const Mp = K.panel([cx, 0.78, -0.50], [1, 0, 0], up);
+  // THE MAIN PANEL: one board across both pilots, its top leant away so its face is square to the eye.
+  const Mp = mainPanel(K, P);
   // ⚠ ITS WIDTH IS THE HULL'S, measured at its top edge where the nose has closed in most, so the
   // board is exactly as wide as the deck lets it be and a retuned exterior takes the panel with it.
   const HW = panelHW(P);
-  Mp.rect(-HW, -0.30, HW, 0.28, T.enamel, 0, 0);
+  Mp.rect(-HW, -0.30, HW, 0.24, T.enamel, 0, 0);
   // Panel subdivisions: the three boards (captain, centre, F/O) are separate plates with seams.
-  for (const a of [-0.28, 0.28]) Mp.rect(a - 0.006, -0.30, a + 0.006, 0.28, T.enamelDk, 0, 0.002);
+  for (const a of [-0.285, 0.285]) Mp.rect(a - 0.004, -0.30, a + 0.004, 0.24, T.enamelDk, 0, 0.002);
   // The back of the panel and its underside, so it is a solid seen from the jump seat.
-  K.obox(Mp.pt(0, 0, -0.10), Mp.r, Mp.u, Mp.n, HW, 0.29, 0.10, 'dash', -0.2, T.enamelTop, 0);
+  K.obox(Mp.pt(0, -0.03, -0.032), Mp.r, Mp.u, Mp.n, HW, 0.27, 0.03, 'dash', -0.2, T.enamelTop, 0);
   // Knee-well kick panels under the board, down to the deck, either side of the pedestal.
   for (const x of [0, 2 * cx]) {
     K.box(x - 0.42, 0.78, zF, x + 0.42, 0.82, -0.88, 'dash', -0.25, T.enamelDk);
   }
-  // THE GLARESHIELD: a black hood over the whole board, and the autopilot strip along its face.
+  // THE GLARESHIELD: a black hood over the whole board. Its face carries the switches, the warning lights
+  // and the heading and height windows (liveFit).
   const GW = glareHW(P);
-  K.box(cx - GW, 0.66, -0.225, cx + GW, 0.88, -0.19, 'dash', 0.25, [24, 26, 28]);
-  K.box(cx - GW, 0.66, -0.28, cx + GW, 0.70, -0.19, 'dash', 0.1, [30, 32, 34]);
+  K.box(cx - GW, 0.66, -0.225, cx + GW, 0.88, -0.19, 'dash', 0.25, T.hood);
+  K.box(cx - GW, 0.66, -0.28, cx + GW, 0.70, -0.19, 'dash', 0.1, T.hood);
+  {
+    const G = glarePanel(K, cx);
+    G.rect(-0.385 - cx, -0.040, -0.033 - cx, 0.040, T.plate, 0, 0.001);      // the captain's switches
+    G.rect(0.300 - cx, -0.040, 0.800 - cx, 0.040, T.plate, 0, 0.001);        // the heading and height windows
+    for (const x of [-0.378, -0.040, 0.307, 0.793]) for (const z of [-0.033, 0.033]) G.disc(x - cx, z, 0.0028, C.steel, 0.05, 0.002, 6);
+  }
   // THE PEDESTAL between the seats: a sloped box from the deck, running aft under the throttles.
   const pw = 0.24;
   K.box(cx - pw, -0.40, zF, cx + pw, 0.76, -0.66, 'dash', -0.15, T.enamelDk);
   const Ped = pedestalPanel(K, P);
   Ped.rect(-pw, -0.60, pw, 0.55, T.enamelTop, 0, 0);
-  // Lever gates, one slot per thrust lever, and the flap gate on the right.
-  for (let i = 0; i < 4; i++) Ped.rect(-0.135 + i * 0.07 - 0.008, -0.05, -0.135 + i * 0.07 + 0.008, 0.40, [16, 18, 20], 0, 0.002);
-  Ped.rect(0.195 - 0.008, -0.05, 0.195 + 0.008, 0.40, [16, 18, 20], 0, 0.002);
-  for (let n = 0; n < 4; n++) Ped.rect(0.21, 0.35 - n * 0.12 - 0.003, 0.23, 0.35 - n * 0.12 + 0.003, C.white, 0.2, 0.002);
+  // THE QUADRANT: a drum standing out of the pedestal's forward end, under the board, where the levers are
+  // in front of your hand and in the forward view at every stop. Its slots and the near stop of each are on its face.
+  {
+    const c = [0, QUAD.y, QUAD.z], arc = (x0, x1, a0, a1, r, rgb, n, k) => { for (let i = 0; i < n; i++) {
+      const A = lerp(a0, a1, i / n), B = lerp(a0, a1, (i + 1) / n), m = (A + B) / 2, q = (x, a) => [x, c[1] + Math.sin(a) * r, c[2] + Math.cos(a) * r];
+      K.face([q(x0, A), q(x1, A), q(x1, B), q(x0, B)], [0, Math.sin(m), Math.cos(m)], 'dash', k, rgb, 0);
+    } };
+    const D = QUAD.drum, x0 = cx - 0.236, x1 = cx + 0.200, W = 0.86;
+    arc(x0, x1, -W, W, D, T.quad, 12, 0.12);
+    for (const x of [x0, x1]) {
+      const rim = Array.from({ length: 13 }, (_, i) => { const a = lerp(-W, W, i / 12); return [x, c[1] + Math.sin(a) * D, c[2] + Math.cos(a) * D]; });
+      K.face(rim, [x === x0 ? -1 : 1, 0, 0], 'dash', -0.1, T.quad, 0);
+    }
+    const slot = 0.58;
+    for (let i = 0; i < 4; i++) arc(leverX(cx, i) - 0.006, leverX(cx, i) + 0.006, -slot, slot, D + 0.0012, [12, 13, 14], 6, 0);
+    arc(flapX(cx) - 0.006, flapX(cx) + 0.006, -slot, slot, D + 0.0012, [12, 13, 14], 6, 0);
+    // The marks lie on the drum, read looking down at it with the top of the letters forward.
+    const on = (x, a) => K.panel([x, c[1] + Math.sin(a) * (D + 0.001), c[2] + Math.cos(a) * (D + 0.001)], [1, 0, 0], [0, Math.cos(a), -Math.sin(a)]);
+    on(cx + 0.050, -THR_A).text('IDLE', 0, 0, 0.0105, INK, 0.35);
+    on(flapX(cx) + 0.044, flapAng(3)).text('DOWN', 0, 0, 0.0105, INK, 0.35);
+  }
   // The radio heads aft on the pedestal: a frequency window each; their lamps are in liveFit.
   for (let i = 0; i < 2; i++) {
     const v = -0.24 - i * 0.20;
@@ -589,8 +614,15 @@ function staticFit(P, push) {
 // How wide the main panel and the glareshield may be: the lining's half-width about the centreline at
 // the narrowest point each one occupies, less a hand's clearance.
 const halfAt = (P, y, z) => Math.min(P.xCentre - P.lev.wallX(y, z, -1), P.lev.wallX(y, z, 1) - P.xCentre);
-function panelHW(P) { return Math.min(halfAt(P, 0.72, -0.22), halfAt(P, 0.92, -0.22), halfAt(P, 0.80, -0.32), 1.40) - 0.04; }
+function panelHW(P) { return Math.min(halfAt(P, 0.84, -0.26), halfAt(P, 0.92, -0.24), halfAt(P, 0.72, -0.32), 1.40) - 0.04; }
 function glareHW(P) { return Math.min(halfAt(P, 0.88, -0.19), halfAt(P, 0.66, -0.19), 1.45) - 0.04; }
+
+// The main board's own frame, for the drawing and the hotspots. ⚠ ITS TOP LEANS AWAY from you, 12°: it
+// leant toward you until 2026-12-23, which squashed every dial and hid the lower rows behind the yoke.
+const RAKE = 12 * Math.PI / 180;
+const mainPanel = (K, P) => K.panel([P.xCentre, 0.78, -0.50], [1, 0, 0], [0, Math.sin(RAKE), Math.cos(RAKE)]);
+// The glareshield's face, 9 cm tall: across is metres from the centreline, up from its middle.
+const glarePanel = (K, cx) => K.panel([cx, 0.6595, -0.235], [1, 0, 0], [0, 0, 1]);
 
 // The pedestal's top: sloped up toward the panel, in the pedestal's own (across, along) coords.
 function pedestalPanel(K, P) {
@@ -629,25 +661,18 @@ function denseFit(K, P) {
       for (let c = 0; c < 8; c++) Fp.disc(-0.26 + c * 0.09, -0.13 + r * 0.10, 0.012, [20, 20, 22], 0, 0.004, 6);
     }
   }
-  // The kick panels under the main board and the glareshield strips: their backing plates. What is
+  // The kick panels under the main board: their backing plates. What is
   // on them follows the sim, so it is drawn in liveFields.
   for (const x of [0, 2 * cx]) {
     const Kp = K.panel([x, 0.779, -0.95], [1, 0, 0], [0, 0, 1]);
     Kp.rect(-0.36, -0.20, 0.36, 0.06, T.enamelLt, 0, 0.001);
     Kp.rect(-0.36, 0.056, 0.36, 0.06, T.enamelDk, 0, 0.0015);
   }
-  const GW = glareHW(P);
-  const G = K.panel([cx, 0.658, -0.255], [1, 0, 0], [0, 0, 1]);
-  for (const s of [-1, 1]) {
-    const a0 = s < 0 ? -GW + 0.04 : 0.42, a1 = s < 0 ? -0.46 : GW - 0.04;
-    if (a1 - a0 >= 0.08) G.rect(a0, -0.022, a1, 0.022, [40, 44, 46], 0, 0.001);
-  }
 }
 
 // What the density shows, drawn live: every lamp, gauge and readout here is a value the sim has.
 function liveFields(K, P, R, back) {
   const cx = P.xCentre, lit = R.powered;
-  const ink = back ? [250, 244, 226] : INK, inkE = back ? 0.9 : 0.35;
   const dialO = (o) => ({ face: [16, 18, 20], tick: back ? [240, 236, 220] : C.tick, ...o });
   const hydP = lit && R.rpm > 0.1 ? 0.55 + 0.35 * R.hull : 0.05;
   // THE CONSOLE TOPS, inboard of the grilles: three rows each, lettered on the lens, read looking
@@ -672,20 +697,6 @@ function liveFields(K, P, R, back) {
     }
     const g = cap ? [['HYD P', hydP], ['BRK P', lit ? 0.2 + 0.6 * R.hull : 0.1]] : [['OIL T', lit ? 0.3 + 0.5 * R.rpm : 0.1], ['OIL P', lit && R.rpm > 0.1 ? 0.4 + 0.4 * R.hull : 0]];
     g.forEach(([nm, f], i) => Kp.dial(i ? 0.15 : -0.15, -0.13, 0.045, clamp(f, 0, 1), dialO({ ticks: 8, major: 2, name: nm, nameH: 0.014 })));
-  }
-  // THE GLARESHIELD STRIPS either side of the autopilot: readouts of what the sim knows.
-  const GW = glareHW(P);
-  const G = K.panel([cx, 0.659, -0.255], [1, 0, 0], [0, 0, 1]);
-  const pad = (v, n) => String(Math.max(0, Math.round(v))).padStart(n, ' ').slice(-n);
-  for (const s of [-1, 1]) {
-    const a0 = s < 0 ? -GW + 0.04 : 0.42, a1 = s < 0 ? -0.46 : GW - 0.04;
-    if (a1 - a0 < 0.30) continue;
-    const pairs = s < 0 ? [['IAS', pad(R.ias, 3)], ['N1', pad(R.rpm * 100, 3)]] : [['FUEL', pad(R.fuel * 212, 3)], ['FLAP', pad(R.flap * 10, 2)]];
-    pairs.forEach(([nm, v], i) => {
-      const a = a0 + 0.03 + i * (a1 - a0) / 2;
-      G.text(nm, a + 0.035, 0, 0.016, ink, inkE);
-      G.digits(a + 0.08, -0.01, 0.02, v, lit ? C.amber : C.lampOff);
-    });
   }
 }
 
@@ -833,144 +844,177 @@ function readLive(live) {
 }
 
 // Where each moving control is, shared by the drawing and the hotspots.
-const YOKE = (x, R) => [x, 0.42 - R.elev * 0.12, -0.40];
-const LEVER = (P, R, i) => {
-  const piv = [P.xCentre - 0.135 + i * 0.07, 0.17, -0.70];
-  const a = (-32 + 64 * R.thrs[i]) * Math.PI / 180;
-  return { piv, tip: add(piv, [0, Math.sin(a) * 0.26, Math.cos(a) * 0.26]) };
-};
+// The yoke's hub. Its horns pass either side of the round dials and its arms run below them.
+const YOKE = (x, R) => [x, 0.57 - R.elev * 0.09, -0.49];
+// The quadrant: the four levers and the flap lever hinge on one shaft inside the drum.
+const QUAD = { y: 0.575, z: -0.677, drum: 0.095, len: 0.185 };
+const THR_A = 28 * Math.PI / 180;
+const leverX = (cx, i) => cx - 0.200 + i * 0.063, flapX = (cx) => cx + 0.110;
+const flapAng = (n) => (14 - n * 12) * Math.PI / 180;
+const onShaft = (x, a, len) => { const piv = [x, QUAD.y, QUAD.z]; return { piv, a, tip: add(piv, [0, Math.sin(a) * len, Math.cos(a) * len]) }; };
+const LEVER = (P, R, i) => onShaft(leverX(P.xCentre, i), lerp(-THR_A, THR_A, R.thrs[i]), QUAD.len);
 const CROSSBAR = (P, R) => {
-  const y = LEVER(P, { thrs: [R.thr, R.thr, R.thr, R.thr] }, 0).tip, z = R.split ? 0.05 : 0.022;
-  return [add([LEVER(P, R, 0).piv[0], y[1], y[2]], [-0.02, 0, z]), add([LEVER(P, R, 3).piv[0], y[1], y[2]], [0.02, 0, z])];
+  const y = LEVER(P, { thrs: [R.thr, R.thr, R.thr, R.thr] }, 0).tip, z = R.split ? 0.05 : 0.018;
+  return [add([leverX(P.xCentre, 0), y[1], y[2]], [-0.024, 0.017, z]), add([leverX(P.xCentre, 3), y[1], y[2]], [0.024, 0.017, z])];
 };
-const FLAPL = (P, R) => { const piv = [P.xCentre + 0.195, 0.17, -0.70], a = (26 - R.flap * 17) * Math.PI / 180; return { piv, tip: add(piv, [0, Math.sin(a) * 0.20, Math.cos(a) * 0.20]) }; };
-const MAIN = (P) => { const rk = 12 * Math.PI / 180; return makeKit(() => {}).panel([P.xCentre, 0.78, -0.50], [1, 0, 0], [0, -Math.sin(rk), Math.cos(rk)]); };
-// Down is down: the handle sits low on the board with the gear down and high with it up.
-const GEARL = (P, R) => MAIN(P).pt(0.20, R.gear ? -0.28 : -0.19, 0.09);
-// The GPS, on the bare board outboard of the captain's airspeed, high enough to clear the yoke's horn.
-const GPS = { u: -0.90, v: 0.12, hw: 0.08, hh: 0.07 };
+const FLAPL = (P, R) => onShaft(flapX(P.xCentre), flapAng(R.flap), QUAD.len - 0.035);
+const MAIN = (P) => mainPanel(makeKit(() => {}), P);
+// The gear handle's rail, on the centre board. Down is down: the handle sits low with the gear down.
+const GEAR = { u: 0.188, up: 0.064, down: -0.028, out: 0.065 };
+const GEARL = (P, R) => MAIN(P).pt(GEAR.u, R.gear ? GEAR.down : GEAR.up, GEAR.out);
+// The GPS, on the bare board outboard of the captain's airspeed, clear of the yoke's left horn.
+const GPS = { u: -0.878, v: 0.088, hw: 0.070, hh: 0.058 };
+// The working switches, on the glareshield in front of the captain: each is a circuit cockpit.js
+// switches (DK_ACT). They were on the overhead until 2026-12-23, where the forward view never reached them.
+const GLARE_SW = [['ck:master', 'MASTER'], ['ck:panel', 'PANEL'], ['ck:land', 'LAND'], ['ck:taxi', 'TAXI'], ['ck:dome', 'DOME']];
+const glareSwAt = (cx, i) => [-0.345 + i * 0.068 - cx, 0.006];
+
+// A yoke at rest about `c`: one tube bent into the ram's horns, in rubber where your hands go.
+const HORN = [[0.05, -0.034], [0.10, -0.042], [0.150, -0.042], [0.185, -0.030], [0.205, 0.000], [0.210, 0.040], [0.208, 0.076], [0.202, 0.106]];
+const HORNS = [...HORN.map(([u, v]) => [-u, v]).reverse(), ...HORN];
+const hornGrip = (i) => i < 4 || i > HORNS.length - 5;
+const hornRad = (i) => (hornGrip(i) ? 0.0185 : 0.0135);
+const hornHue = (i) => (i < 4 || i > HORNS.length - 6 ? T.knobK : T.horn);
+function yokeBody(K, x) {
+  const c = [x, 0.57, -0.49], at = (u, v, d = 0) => [c[0] + u, c[1] - d, c[2] + v];
+  K.tube(HORNS.map(([u, v]) => at(u, v)), hornRad, 'dash', 0.08, hornHue, 0, { sides: 12, up: [0, -1, 0] });
+  // The hub: a cast body, a bright ring and the enamel badge.
+  K.obox(at(0, -0.044), [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.062, 0.031, 0.030, 'dash', 0.1, T.horn, 0);
+  const H = K.panel(at(0, -0.044, 0.031), [1, 0, 0], [0, 0, 1]);
+  H.annulus(0, 0, 0.022, 0.027, T.buckle, 0.05, 0.002, 20);
+  H.disc(0, 0, 0.022, T.enamel, 0.05, 0.001, 20);
+  H.plate([[-0.019, 0.003], [0, -0.003], [0.019, 0.003], [0, 0.009]], T.buckle, 0.1, 0.003);     // wings
+  H.plate([[-0.003, -0.013], [0.003, -0.013], [0.003, 0.012], [-0.003, 0.012]], T.buckle, 0.1, 0.0035);
+  // A thumb button on each horn.
+  for (const s of [-1, 1]) K.rod(at(s * 0.199, 0.088, 0.012), at(s * 0.197, 0.088, 0.023), 0.008, 'dash', 0.2, T.leverRed, 0, 10);
+}
 
 function liveFit(P, live, push) {
   const K = makeKit(push), R = readLive(live), cx = P.xCentre, zF = P.lev.zF;
   const lit = R.powered, back = lit && R.panel ? 0.55 : 0;       // panel backlighting, on the PANEL switch
-  const rk = 12 * Math.PI / 180, up = [0, -Math.sin(rk), Math.cos(rk)];
-  const Mp = K.panel([cx, 0.78, -0.50], [1, 0, 0], up);
+  const Mp = mainPanel(K, P);
   const dialO = (o) => ({ face: [16, 18, 20], tick: back ? [240, 236, 220] : C.tick, ...o });
-  // ── EACH PILOT'S BOARD: clock, ASI, ADI, altimeter / HSI, VSI below. Mirrored for the F/O. ──
+  // ── EACH PILOT'S BOARD: airspeed, attitude and height over clock, compass and climb. The same for the F/O. ──
+  // ⚠ BOTH ROWS STAND BETWEEN THE GLARESHIELD'S LIP AND THE YOKE'S HUB, inside its horns.
   for (const side of [-1, 1]) {
-    const pc = side * P.xCentre, r = 0.066, dx = 0.17, r1 = 0.10, r2 = -0.12;
+    const pc = side * P.xCentre, r = 0.060, dx = 0.165, r1 = 0.080, r2 = -0.084;
     Mp.dial(pc - dx, r1, r, clamp(R.ias / (R.vne * 1.1), 0, 1), dialO({ ticks: 16, major: 4, arcs: [[0.25, 0.8, C.green], [0.8, 0.9, C.amber]], red: 0.9, name: 'KTS' }));
     Mp.attitude(pc, r1, r * 1.12, R.pitch, R.bank);
     Mp.dial(pc + dx, r1, r, (R.alt % 1000) / 1000, dialO({ a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (R.alt % 10000) / 10000, name: 'ALT' }));
     Mp.compass(pc, r2, r * 1.12, R.hdg);
-    Mp.dial(pc + dx, r2, r * 0.9, clamp(0.5 + R.vsi / 6000, 0, 1), dialO({ a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, name: 'VSI' }));
+    Mp.dial(pc + dx, r2, r * 0.95, clamp(0.5 + R.vsi / 6000, 0, 1), dialO({ a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, name: 'VSI' }));
     // The clock, the hour off the world: two hands on a small face.
     const h = R.hour, cxk = pc - dx, czk = r2;
-    Mp.dial(cxk, czk, r * 0.8, (h % 12) / 12, dialO({ a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, frac2: (h % 1), needle: C.white, needle2: C.white, name: 'CLOCK' }));
+    Mp.dial(cxk, czk, r * 0.95, (h % 12) / 12, dialO({ a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, frac2: (h % 1), needle: C.white, needle2: C.white, name: 'CLOCK' }));
     // The ADI's warning flag, dropped in when the aircraft is dead.
     if (!lit) Mp.rect(pc + 0.03, r1 - 0.05, pc + 0.07, r1 - 0.02, C.red, 0.3, 0.012);
     // A glint across each dial glass.
     for (const [a, b, rr] of [[pc, r1, r * 1.12], [pc, r2, r * 1.12]]) Mp.annulus(a, b, rr * 0.7, rr * 0.84, GLINT, 0.4, 0.011, 6, Math.PI * 0.55, Math.PI * 0.95);
-    // Master warning and caution at the top of the board, lettered on the lens.
-    lensLamp(Mp, pc - 0.06, 0.24, 0.09, 0.03, lit && R.hull < 0.5, C.red, 'WARN');
-    lensLamp(Mp, pc + 0.06, 0.24, 0.09, 0.03, lit && (R.fuel < 0.15 || R.hull < 0.8), C.amber, 'CAUT');
-    // The stab trim indicator: a vertical scale with a pointer.
   }
-  // ── THE CENTRE BOARD: four engines in columns (N1, EGT, fuel flow), then the gear lever. ──
+  // ── THE CENTRE BOARD: the engines in columns (N1, EGT, fuel flow), then flaps, fuel and the gear. ──
   for (let i = 0; i < 4; i++) {
-    const u = -0.195 + i * 0.13, n1 = R.rpms[i];
-    Mp.dial(u, 0.17, 0.048, n1 / 1.05, dialO({ ticks: 10, major: 2, arcs: [[0.2, 0.9, C.green]], red: 0.95, name: 'N1' }));
-    Mp.dial(u, 0.03, 0.042, clamp(0.25 + n1 * 0.6, 0, 1), dialO({ ticks: 8, major: 2, arcs: [[0.3, 0.8, C.green]], red: 0.9, name: 'EGT' }));
-    Mp.bar(u, -0.13, -0.05, 0.012, R.thrs[i] * n1, lit ? C.green : C.lampOff);
-    Mp.text('FF', u + 0.035, -0.09, 0.013, back ? [250, 244, 226] : C.tick, back ? 0.9 : 0.35);
-    Mp.digits(u - 0.03, -0.17, 0.022, String(Math.round(n1 * 100)).padStart(3, ' '), lit ? C.green : C.lampOff);
+    const u = -0.226 + i * 0.1, n1 = R.rpms[i];
+    Mp.dial(u, 0.108, 0.042, n1 / 1.05, dialO({ ticks: 10, major: 2, arcs: [[0.2, 0.9, C.green]], red: 0.95, name: 'N1', nameH: 0.011 }));
+    Mp.dial(u, 0.012, 0.038, clamp(0.25 + n1 * 0.6, 0, 1), dialO({ ticks: 8, major: 2, arcs: [[0.3, 0.8, C.green]], red: 0.9, name: 'EGT', nameH: 0.011 }));
+    Mp.bar(u + 0.002, -0.092, -0.042, 0.010, R.thrs[i] * n1, lit ? C.green : C.lampOff);
+    Mp.text('FF', u + 0.034, -0.067, 0.012, back ? [250, 244, 226] : C.tick, back ? 0.9 : 0.35);
   }
-  // The gear handle: a white wheel-shaped knob on a lever, and the three greens beside it.
+  Mp.dial(0.168, 0.118, 0.030, R.flap / 3, dialO({ a0: Math.PI * 0.9, sweep: Math.PI * 0.9, ticks: 3, major: 1, needle: C.white, name: 'FLAP', nameH: 0.0095 }));
+  Mp.dial(0.242, 0.118, 0.030, R.fuel, dialO({ ticks: 8, major: 2, arcs: [[0, 0.15, C.red]], name: 'FUEL', nameH: 0.0095 }));
+  Mp.dial(-0.905, -0.100, 0.036, clamp(0.5 + R.trim * 0.45, 0, 1), dialO({ a0: Math.PI * 1.25, sweep: Math.PI * 0.5, ticks: 4, major: 2, needle: C.amber, name: 'TRIM', nameH: 0.0105 }));
+  // The gear handle: a white wheel on a lever in its slot, and the three greens beside it.
   {
-    const g = GEARL(P, R), base = Mp.pt(0.20, -0.235, 0);
-    Mp.rect(0.175, -0.295, 0.225, -0.175, [22, 24, 26], 0, 0.002);
-    K.rod(base, g, 0.008, 'dash', 0.1, C.chrome, 0, 6);
-    K.rod(sub(g, [0, 0.02, 0]), add(g, [0, 0.015, 0]), 0.022, 'dash', 0.2, T.knobW, 0, 12);
-    for (let j = 0; j < 3; j++) Mp.lamp(0.145, -0.20 - j * 0.035, 0.010, 0.010, lit, R.gear ? C.green : C.red);
-    Mp.text('GEAR', 0.258, -0.235, 0.013);   // one name, beside the handle and its three lamps
+    const e = eased('lev:gear', R.gear ? 1 : 0, 9), at = (v, l) => Mp.pt(GEAR.u, v, l), v = lerp(GEAR.up, GEAR.down, e), g = at(v, GEAR.out);
+    Mp.rect(GEAR.u - 0.024, GEAR.down - 0.026, GEAR.u + 0.024, GEAR.up + 0.012, T.plate, 0, 0.002);
+    Mp.rect(GEAR.u - 0.005, GEAR.down - 0.018, GEAR.u + 0.005, GEAR.up + 0.004, [10, 11, 12], 0, 0.003);
+    K.rod(at(lerp(v, 0.01, 0.4), 0.003), g, 0.0065, 'dash', 0.1, C.chrome, 0, 8);
+    K.rod(at(v, GEAR.out - 0.008), at(v, GEAR.out + 0.008), 0.022, 'dash', 0.15, T.knobW, 0, 20);
+    K.rod(at(v, GEAR.out + 0.008), at(v, GEAR.out + 0.0095), 0.0105, 'dash', 0.1, C.steel, 0, 14);
+    Mp.text('GEAR', 0.247, 0.060, 0.012, back ? [250, 244, 226] : C.tick, back ? 0.9 : 0.35);
+    for (let j = 0; j < 3; j++) Mp.lamp(0.247, 0.034 - j * 0.032, 0.013, 0.009, lit, R.gear ? C.green : C.red);
   }
   // ── THE YOKES: ram's-horn wheels on floor columns, both moving together. ──
   for (const x of [0, 2 * cx]) {
     const hub = YOKE(x, R), base = [x, 0.70, zF + 0.05];
-    K.box(x - 0.08, 0.64, zF, x + 0.08, 0.76, zF + 0.10, 'dash', -0.1, [30, 32, 34]);
-    K.rod(base, add(hub, [0, 0.06, -0.02]), 0.03, 'dash', 0.05, [44, 46, 48], 0, 8);
-    const a = R.ail * 60 * Math.PI / 180, Rr = [Math.cos(a), 0, -Math.sin(a)], Ur = [Math.sin(a), 0, Math.cos(a)];
-    const at = (u, v) => add(hub, add(mul(Rr, u), mul(Ur, v)));
-    K.obox(hub, Rr, Ur, [0, -1, 0], 0.07, 0.05, 0.035, 'dash', 0.1, [34, 36, 38], 0);
-    for (const s of [-1, 1]) {
-      K.rod(at(s * 0.05, 0), at(s * 0.17, -0.02), 0.018, 'dash', 0.1, [34, 36, 38], 0, 6);
-      K.rod(at(s * 0.17, -0.02), at(s * 0.19, 0.11), 0.024, 'dash', 0.05, T.knobK, 0, 8);      // the horn grip
-      K.obox(at(s * 0.18, 0.10), Rr, Ur, [0, -1, 0], 0.012, 0.012, 0.01, 'dash', 0.3, T.leverRed, 0);   // autopilot disconnect
-    }
-    // The emblem plate in the middle of the wheel.
-    const Hp = K.panel(add(hub, [0, -0.036, 0]), Rr, Ur);
-    Hp.disc(0, 0, 0.03, T.enamelLt, 0.05, 0.001, 12);
+    K.box(x - 0.08, 0.64, zF, x + 0.08, 0.76, zF + 0.10, 'dash', -0.1, T.horn);
+    K.rod(base, add(hub, [0, 0.02, -0.05]), 0.027, 'dash', 0.05, T.horn, 0, 10);
+    // Built at rest and moved (K.posed), so a turn of the yoke rebuilds nothing.
+    K.posed(x ? 'levYokeR' : 'levYokeL', xfTurn([x, 0.57, -0.49], [0, 1, 0], R.ail * 60 * Math.PI / 180, hub), (x1) => yokeBody(K, x1), x);
   }
   // ── THE RUDDER PEDALS, both pairs. ──
   for (const x of [0, 2 * cx]) {
     pedal(K, [x - 0.13, 0.70, -0.86], 0.05, 0.22, Math.max(0, -R.rud), [30, 32, 34]);
     pedal(K, [x + 0.13, 0.70, -0.86], 0.05, 0.22, Math.max(0, R.rud), [30, 32, 34]);
   }
-  // ── THE FOUR THRUST LEVERS and the flap lever on the pedestal. (No spoiler lever: the sim has no spoilers.) ──
+  // ── THE FOUR THRUST LEVERS and the flap lever. (No spoiler lever: the sim has no spoilers.) ──
+  const NU = [0, Math.SQRT1_2, Math.SQRT1_2], numAt = (tip) => add(tip, [0, -0.0135, 0.0135]);
   for (let i = 0; i < 4; i++) {
     const { piv, tip } = LEVER(P, R, i);
-    K.rod(piv, tip, 0.009, 'dash', 0.1, T.lever, 0, 6);
-    K.obox(tip, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.026, 0.02, 0.018, 'dash', 0.15, T.knobW, 0);
-    // The reverser latch on the front of each lever.
-    K.obox(add(tip, [0, 0.03, -0.035]), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.012, 0.01, 0.012, 'dash', 0.1, T.knobK, 0);
+    K.rod(piv, tip, 0.0075, 'dash', 0.1, T.lever, 0, 8);
+    // The grip: a white barrel across the lever with a flat turned up to you, numbered with its engine.
+    K.rod(sub(tip, [0.0235, 0, 0]), add(tip, [0.0235, 0, 0]), 0.0178, 'dash', 0.15, T.knobW, 0, 16);
+    K.obox(add(tip, [0, -0.0085, 0.0085]), [1, 0, 0], NU, [0, -Math.SQRT1_2, Math.SQRT1_2], 0.0200, 0.0125, 0.007, 'dash', 0.15, T.knobW, 0);
+    K.panel(numAt(tip), [1, 0, 0], NU).text(String(i + 1), 0, 0, 0.017, [24, 26, 28], 0, 0.0004);
   }
-  // A crossbar across all four grips when they are together, so one hand moves the set. Split, it
+  // A crossbar behind all four grips when they're together, so one hand moves the set. Split, it
   // rides at the mean, clear of the knobs, and dragging it brings them back together.
-  { const [a, b] = CROSSBAR(P, R); K.rod(a, b, 0.008, 'dash', 0.2, R.split ? T.knobK : C.chrome, 0, 5); }
+  { const [a, b] = CROSSBAR(P, R); K.rod(a, b, 0.007, 'dash', 0.2, R.split ? T.knobK : C.chrome, 0, 8); }
   {
-    const { piv, tip } = FLAPL(P, R);
-    K.rod(piv, tip, 0.008, 'dash', 0.1, T.lever, 0, 6);
-    K.obox(tip, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.022, 0.012, 0.02, 'dash', 0.2, [210, 208, 200], 0);
+    const fa = eased('lev:flap', flapAng(R.flap), 10), { piv, tip } = onShaft(flapX(cx), fa, QUAD.len - 0.035);
+    K.rod(piv, tip, 0.0075, 'dash', 0.1, T.lever, 0, 8);
+    // The flap grip is a flat paddle, so your hand knows it from a thrust lever.
+    K.obox(tip, [1, 0, 0], NU, [0, -Math.SQRT1_2, Math.SQRT1_2], 0.030, 0.018, 0.008, 'dash', 0.2, T.knobK, 0);
+    K.panel(add(tip, [0, -0.0062, 0.0062]), [1, 0, 0], NU).fitText('FLAP', 0, 0, 0.052, 0.015, T.knobW, 0.35, 0.0005);
   }
-  // ── THE GLARESHIELD: the autopilot and the lamps along its face. ──
-  const G = K.panel([cx, 0.659, -0.235], [1, 0, 0], [0, 0, 1]);
-  G.digits(-0.30, -0.012, 0.024, String(Math.round(R.hdg) % 360).padStart(3, '0'), lit ? C.amber : C.lampOff);
-  G.digits(0.10, -0.012, 0.024, String(Math.round(R.alt / 100)).padStart(3, '0'), lit ? C.amber : C.lampOff);
-  const AP_MODE = ['AP', 'AT', 'HDG', 'ALT', 'VS', 'APP'];
-  // The sim has no autopilot, so its modes are dark; APP comes on configured for an approach.
-  const apOn = [false, false, false, false, false, lit && R.gear && R.flap >= 2];
-  for (let i = 0; i < 6; i++) G.lamp(-0.42 + i * 0.07 + (i > 2 ? 0.63 : 0), 0, 0.014, 0.010, apOn[i], C.green, AP_MODE[i]);
-  // ── THE OVERHEAD: the working switches up front, then the systems as lamps that read the sim. ──
-  // Every lamp is lettered on its lens, as an annunciator is; nothing here is a switch but the five
-  // in the front row (OVH_SW), so nothing takes the hand cursor and does nothing.
+  // ── THE GLARESHIELD: the captain's switches, both pilots' warning lights, heading and height. ──
+  {
+    const G = glarePanel(K, cx), ink = back ? [250, 244, 226] : INK, inkE = back ? 0.9 : 0.35;
+    const swOn = { 'ck:master': R.powered, 'ck:panel': R.panel, 'ck:land': R.land, 'ck:taxi': R.land, 'ck:dome': R.dome };
+    // A bat that eases between its stops and gives when it's thrown.
+    GLARE_SW.forEach(([id, nm], i) => {
+      const [u, v] = glareSwAt(cx, i), on = !!swOn[id], red = id === 'ck:master';
+      const f = eased('lev:' + id, on ? 1 : 0, 18) - pressPulse('lev:' + id, on) * 0.3, t = f * 2 - 1;
+      G.disc(u, v, 0.0135, C.steel, 0.1, 0.002, 14);
+      G.disc(u, v, 0.0095, [14, 15, 16], 0, 0.003, 12);
+      const a = G.pt(u, v, 0.002), b = G.pt(u, v + t * 0.016, 0.026);
+      K.rod(a, b, 0.0042, 'dash', 0.15, red ? T.leverRed : C.chrome, 0, 8);
+      K.rod(b, G.pt(u, v + t * 0.0175, 0.029), 0.0062, 'dash', 0.2, red ? T.leverRed : T.knobW, 0, 10);
+      G.fitText(nm, u, -0.030, 0.060, 0.0105, ink, inkE);
+    });
+    // Both pilots' lights: each lamp's name is on its lens.
+    const W = [
+      ['WARN', lit && R.hull < 0.5, C.red], ['CAUT', lit && (R.fuel < 0.15 || R.hull < 0.8), C.amber], ['GEAR', lit && !R.gear, C.red], ['ENG', lit && R.rpm < 0.05, C.amber],
+      ['FUEL', lit && R.fuel < 0.15, C.amber], ['FLAP', lit && R.flap > 0, C.green], ['LAND', lit && R.land, C.green], ['THR', lit && R.thr > 0.95, C.amber],
+    ];
+    for (const x of [0.024, 0.858]) W.forEach(([nm, on, rgb], i) => lensLamp(G, x + (i % 4) * 0.070 - cx, i < 4 ? 0.020 : -0.020, 0.060, 0.029, on, rgb, nm));
+    G.text('HDG', 0.340 - cx, 0, 0.0145, ink, inkE);
+    G.digits(0.372 - cx, -0.015, 0.03, String(Math.round(R.hdg) % 360).padStart(3, '0'), lit ? C.amber : C.lampOff);
+    G.text('ALT', 0.500 - cx, 0, 0.0145, ink, inkE);
+    G.digits(0.532 - cx, -0.015, 0.03, String(Math.round(R.alt)).padStart(5, ' ').slice(-5), lit ? C.amber : C.lampOff);
+    // Set up for the approach: gear down and flaps two or more. (The sim has no autopilot, so no other mode is drawn.)
+    lensLamp(G, 0.735 - cx, 0, 0.070, 0.032, lit && R.gear && R.flap >= 2, C.green, 'APP');
+  }
+  // ── THE OVERHEAD: the systems, as lamps that read the sim. ──
+  // Every lamp is lettered on its lens, as an annunciator is, and none of it is a switch.
   {
     const O = overheadPanel(K, cx, 'hdr', -0.1), hl = OVH.len / 2, hw = OVH.hw;
     O.rect(-hw, -hl, hw, hl, T.enamel, 0, 0);
     const ink = back ? [250, 244, 226] : [226, 230, 224], inkE = back ? 0.9 : 0.35;
     // Section seams across the board, each with the name of the section aft of it just behind it.
-    const SEC = [[-hl + 0.17, 'ELEC'], [-hl + 0.40, 'FUEL'], [-hl + 0.66, 'FIRE'], [-hl + 0.92, 'PRESS']];
+    const SEC = [[-hl + 0.02, 'ELEC'], [-hl + 0.25, 'FUEL'], [-hl + 0.51, 'FIRE'], [-hl + 0.77, 'PRESS']];
     for (const [v, nm] of SEC) {
       O.rect(-hw, v - 0.006, hw, v + 0.006, T.enamelDk, 0, 0.002);
       O.text(nm, 0, v + 0.055, 0.018, ink, inkE);
     }
-    // The working row. A bat that eases between its stops and gives when it is thrown.
-    const swOn = { 'ck:master': R.powered, 'ck:panel': R.panel, 'ck:land': R.land, 'ck:taxi': R.land, 'ck:dome': R.dome };
-    OVH_SW.forEach(([id, nm], i) => {
-      const [u, v] = ovhSwAt(i), on = !!swOn[id];
-      const f = eased('lev:' + id, on ? 1 : 0, 18) - pressPulse('lev:' + id, on) * 0.3;
-      O.rect(u - 0.016, v - 0.028, u + 0.016, v + 0.028, [22, 24, 26], 0, 0.002);
-      O.stud(u, v + (f * 2 - 1) * 0.012, 0.009, 0.012, 0.012, id === 'ck:master' ? T.leverRed : T.knobW, 0, 0.003);
-      O.text(nm, u, v + 0.045, 0.013, ink, inkE);
-    });
     const ann = (u, v, w, on, rgb, nm) => lensLamp(O, u, v, w, 0.028, on, rgb, nm);
     for (let i = 0; i < 4; i++) {
       const u = -0.27 + i * 0.18, run = lit && R.rpm > 0.1;
-      ann(u, -hl + 0.31, 0.11, run, C.green, 'GEN ' + (i + 1));
-      ann(u, -hl + 0.56, 0.11, lit && R.fuel > 0.02, C.green, 'PUMP ' + (i + 1));
-      ann(u, -hl + 0.82, 0.11, lit && R.hull < 0.25, C.red, 'FIRE ' + (i + 1));
+      ann(u, -hl + 0.16, 0.11, run, C.green, 'GEN ' + (i + 1));
+      ann(u, -hl + 0.41, 0.11, lit && R.fuel > 0.02, C.green, 'PUMP ' + (i + 1));
+      ann(u, -hl + 0.67, 0.11, lit && R.hull < 0.25, C.red, 'FIRE ' + (i + 1));
     }
-    ann(0.27, -hl + 0.10, 0.11, lit && R.fuel < 0.15, C.red, 'LO FUEL');
-    ann(0.27, -hl + 0.62, 0.11, lit && R.fuel < 0.15, C.amber, 'XFEED');
+    ann(-0.27, -hl + 0.47, 0.11, lit && R.fuel < 0.15, C.red, 'LO FUEL');
+    ann(0.27, -hl + 0.47, 0.11, lit && R.fuel < 0.15, C.amber, 'XFEED');
     // The cabin pressure dial at the aft end: the cabin climbs a fifth as fast as the aeroplane.
     O.dial(0.0, hl - 0.11, 0.06, clamp(R.alt * 0.2 / 8000, 0, 1), dialO({ ticks: 8, major: 2, name: 'CABIN', nameH: 0.014 }));
   }
@@ -1039,18 +1083,6 @@ function liveFit(P, live, push) {
       lensLamp(Rp, u + 0.044, -0.15, 0.08, 0.05, lit && i === 0, C.amber, 'RX');
     }
   }
-  // ── THE ANNUNCIATOR STRIPS under each pilot's board, and the flap position dial on the centre. ──
-  {
-    const warn = [lit && !R.gear, lit && R.fuel < 0.15, lit && R.hull < 0.5, lit && R.hull < 0.8, lit && R.rpm < 0.05, lit && R.flap > 0, lit && R.land, lit && R.thr > 0.95];
-    const cols = [C.red, C.amber, C.red, C.amber, C.amber, C.green, C.green, C.amber];
-    const names = ['GEAR', 'FUEL', 'HULL', 'CAUT', 'ENG', 'FLAP', 'LAND', 'THR'];
-    for (const side of [-1, 1]) for (let i = 0; i < 8; i++) lensLamp(Mp, side * P.xCentre - 0.21 + i * 0.06, -0.272, 0.054, 0.024, warn[i], cols[i], names[i]);
-    const small = { nameH: 0.012 };
-    Mp.dial(-0.02, -0.235, 0.034, R.flap / 3, dialO({ a0: Math.PI * 0.9, sweep: Math.PI * 0.9, ticks: 3, major: 1, needle: C.white, name: 'FLAP', ...small }));
-    Mp.dial(0.08, -0.235, 0.034, clamp(0.5 + R.trim * 0.45, 0, 1), dialO({ a0: Math.PI * 1.25, sweep: Math.PI * 0.5, ticks: 4, major: 2, needle: C.amber, name: 'TRIM', ...small }));
-    Mp.dial(-0.12, -0.235, 0.034, clamp(R.hull, 0, 1) * 0.9, dialO({ ticks: 6, major: 2, arcs: [[0.6, 1, C.green]], name: 'HYD', ...small }));
-    Mp.dial(-0.22, -0.235, 0.034, R.fuel, dialO({ ticks: 8, major: 2, arcs: [[0, 0.15, C.red]], name: 'FUEL', ...small }));
-  }
   liveFields(K, P, R, back);
   // The radio heads' lamps on the pedestal, and the tiller, turned with the rudder.
   {
@@ -1068,29 +1100,25 @@ function liveFit(P, live, push) {
 // centreline, sloping up from just behind the windscreen header (y0, z0) to over the backs of the
 // seats (y1, z1). You read it by tipping your head back, facing forward, so across is +x and up runs
 // aft (docs/reference/cockpit-lettering.md rule 7); v is −len/2 at the front edge.
-const OVH = { y0: 0.16, z0: 0.15, y1: -0.95, z1: 0.60, hw: 0.40 };
+const OVH = { y0: 0.021, z0: 0.206, y1: -0.95, z1: 0.60, hw: 0.40 };
 OVH.len = Math.hypot(OVH.y1 - OVH.y0, OVH.z1 - OVH.z0);
 const overheadPanel = (K, cx, tone, k) => K.panel([cx, (OVH.y0 + OVH.y1) / 2, (OVH.z0 + OVH.z1) / 2], [1, 0, 0],
   [0, (OVH.y1 - OVH.y0) / OVH.len, (OVH.z1 - OVH.z0) / OVH.len], tone, k);
-// The working switches, front row on the captain's half, where his right hand finds them: each is a
-// circuit cockpit.js switches (DK_ACT), and nothing else on the board is a switch.
-const OVH_SW = [['ck:master', 'MASTER'], ['ck:panel', 'PANEL'], ['ck:land', 'LAND'], ['ck:taxi', 'TAXI'], ['ck:dome', 'DOME']];
-const ovhSwAt = (i) => [-0.33 + i * 0.075, -OVH.len / 2 + 0.085];
-
 // ── THE CONTROLS YOU CAN TOUCH ────────────────────────────────────────────────
 // The same `ck:*` ids cockpit.js already acts on, at the places the drawing puts them.
 export function levHotspots(P, live) {
   const R = readLive(live), cx = P.xCentre;
   const out = [
-    { id: 'yoke', p: YOKE(0, R), r: 0.12, kind: 'yoke' },
+    // The middle of the wheel as it's drawn: the horns stand 13 cm over the hub and the arms hang 6 below it.
+    { id: 'yoke', p: add(YOKE(0, R), [0, 0, 0.03]), r: 0.12, kind: 'yoke' },
     // The crossbar moves the set; each knob moves its own engine and splits them.
     { id: 'throttle', p: (([a, b]) => mul(add(a, b), 0.5))(CROSSBAR(P, R)), r: 0.03, kind: 'throttle' },
-    ...[0, 1, 2, 3].map((i) => ({ id: 'thr' + i, p: LEVER(P, R, i).tip, r: 0.03, kind: 'throttle', engine: i })),
+    ...[0, 1, 2, 3].map((i) => ({ id: 'thr' + i, p: LEVER(P, R, i).tip, r: 0.027, kind: 'throttle', engine: i })),
     { id: 'ck:flaps', p: FLAPL(P, R).tip, r: 0.03, kind: 'click' },
-    { id: 'ck:gear', p: GEARL(P, R), r: 0.03, kind: 'click' },
-    gpsHotspot(MAIN(P), GPS.u, GPS.v, 0.07),
+    { id: 'ck:gear', p: GEARL(P, R), r: 0.024, kind: 'click' },
+    gpsHotspot(MAIN(P), GPS.u, GPS.v, 0.058),
   ];
-  const O = overheadPanel(makeKit(() => {}), cx);
-  OVH_SW.forEach(([id], i) => { const [u, v] = ovhSwAt(i); out.push({ id, p: O.pt(u, v, 0.015), r: 0.03, kind: 'click' }); });
+  const G = glarePanel(makeKit(() => {}), cx);
+  GLARE_SW.forEach(([id], i) => { const [u, v] = glareSwAt(cx, i); out.push({ id, p: G.pt(u, v, 0.015), r: 0.024, kind: 'click' }); });
   return out;
 }

@@ -15,7 +15,8 @@
 //     height in a steep dive, which is when you press the bomb button on the stick;
 //   · a window in the floor between your feet (Bombenzielfenster) so you can find the target
 //     before you roll in; it was usually filmed with oil, and here it is merely tinted;
-//   · the dive brake lever, red, on the left of the panel, beside the throttle quadrant;
+//   · the dive brake lever, red, on the left console under the panel, beside the throttle: it starts
+//     and stops the automatic dive;
 //   · a head armour plate behind you, and beyond it the gunner, facing aft on a strap seat, with
 //     the twin MG 81Z in the lens mount at the back of the glasshouse and his radio on the wall.
 //
@@ -48,7 +49,7 @@
 // Pure: no clock, no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
 import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE } from './interior-kit.js';
-import { contactShadow, hotspotHalo, facingPanel, panelGps, gpsHotspot } from './interior-cockpit-kit.js';
+import { contactShadow, hotspotHalo, facingPanel, panelGps, gpsHotspot, eased } from './interior-cockpit-kit.js';
 import { readings } from './interior-fit-craft.js';
 import { lensLamp } from './interior-cockpit-kit.js';
 import { FW_ROWS } from './vehicle-models.js';
@@ -75,9 +76,9 @@ const WALL = 0.035;                       // skin, stringers and lining, in metr
 // ── THE STYLE ────────────────────────────────────────────────────────────────
 // RLM 66 Schwarzgrau for everything the pilot sees, RLM 02 in the gunner's end, black for the panel.
 const T = {
-  rlm66: [56, 58, 60], rlm66Dk: [42, 44, 46], rlm66Lt: [74, 77, 80],
+  rlm66: [76, 79, 81], rlm66Dk: [62, 65, 67], rlm66Lt: [90, 94, 97],
   rlm02: [104, 106, 88], rlm02Dk: [82, 84, 70],
-  panel: [46, 48, 51], panelEdge: [62, 65, 68], placard: [210, 204, 184],
+  panel: [84, 88, 91], panelEdge: [104, 108, 111], coaming: [66, 68, 70], bakelite: [34, 34, 36], ink: [26, 26, 28], placard: [210, 204, 184],
   leather: [70, 48, 32], leatherDk: [50, 34, 22], webbing: [150, 136, 96], buckle: [168, 170, 172],
   armour: [66, 70, 66], canopyFrame: [72, 76, 74], rubber: [22, 22, 24],
   redHandle: [190, 32, 26], yellow: [214, 176, 36], lumin: [206, 236, 196],
@@ -86,10 +87,11 @@ const T = {
 // Surface texture, by colour identity (interior-kit.js TEXTURE). Painted metal everywhere the RLM
 // paint is, cast for the bare armour and gun steel, leather and canvas where a body touches, rubber
 // on the grips. Nothing lit, glass or a dial face is registered.
-for (const k of ['rlm66', 'rlm66Dk', 'rlm66Lt', 'rlm02', 'rlm02Dk', 'panel', 'panelEdge', 'canopyFrame', 'radio', 'redHandle', 'yellow']) TEXTURE.set(T[k], 'paint');
+for (const k of ['rlm66', 'rlm66Dk', 'rlm66Lt', 'rlm02', 'rlm02Dk', 'panel', 'panelEdge', 'coaming', 'canopyFrame', 'radio', 'redHandle', 'yellow']) TEXTURE.set(T[k], 'paint');
 for (const k of ['armour', 'gun']) TEXTURE.set(T[k], 'cast');
 TEXTURE.set(T.leather, 'leather'); TEXTURE.set(T.leatherDk, 'leather');
-TEXTURE.set(T.webbing, 'fabric'); TEXTURE.set(T.rubber, 'rubber'); TEXTURE.set(T.buckle, 'brushed');
+TEXTURE.set(T.webbing, 'fabric'); TEXTURE.set(T.rubber, 'rubber'); TEXTURE.set(T.buckle, 'brushed'); TEXTURE.set(T.bakelite, 'plastic');
+SHINY.set(T.bakelite, { spec: 0.45, pow: 30 });
 SHINY.set(T.gun, { spec: 0.5, pow: 30 });
 SHINY.set(T.buckle, { spec: 0.8, pow: 26 });
 SHINY.set(T.armour, { spec: 0.25, pow: 14 });
@@ -186,7 +188,7 @@ export function shrikeProfile(row = FW_ROWS.divebomber) {
     // Two UV lamps each side of the panel hood and one on the right console, like the real set.
     // After dark the floods are bright enough to read the panel by (the Drake's 2.2 is the bar).
     floodGain: 1.8, glare: 0.4,
-    floods: [{ p: [-0.19, 0.50, -0.27], r: 0.36 }, { p: [0.19, 0.50, -0.27], r: 0.36 }, { p: [0.36, 0.05, -0.36], r: 0.26 }],
+    floods: [{ p: [-0.19, 0.48, -0.28], r: 0.42 }, { p: [0.19, 0.48, -0.28], r: 0.42 }, { p: [0.36, 0.05, -0.36], r: 0.26 }],
     room: shrikeShell,
     shrike: { ...G, faces: room.faces, room },
     hotspots(live) { return shrikeHotspots(this, live); },
@@ -327,7 +329,7 @@ function buildRoom(G) {
   for (let i = 0; i < 3; i++) {
     const f0 = lerp(fF, fPanel, i / 3), f1 = lerp(fF, fPanel, (i + 1) / 3);
     const b0 = sec(f0).base, b1 = sec(f1).base;
-    put([S(b0), S(mirror(b0)), S(mirror(b1)), S(b1)], [0, 0, 1], 'dash', 0.05, [34, 36, 38]);
+    put([S(b0), S(mirror(b0)), S(mirror(b1)), S(b1)], [0, 0, 1], 'dash', 0.05, T.coaming);
   }
 
   // The end caps below the glass: a fan from the section's middle, so the concave corner where the
@@ -436,7 +438,7 @@ function buildStatic(P) {
   // The canopy's hood rails along the sills, and the opening crank on the starboard one.
   for (const s of [1, -1]) {
     const y0 = 0.40, y1 = -1.00, z = R.sillZ + 0.012;
-    K.rod([s * (G.wallAt(y0, R.sillZ - 0.02) + 0.01), y0, z], [s * (G.wallAt(y1, R.sillZ - 0.02) + 0.01), y1, z], 0.010, 'pil', 0.2, C.steel, 0, 6);
+    K.rod([s * (G.wallAt(y0, R.sillZ - 0.02) + 0.01), y0, z], [s * (G.wallAt(y1, R.sillZ - 0.02) + 0.01), y1, z], 0.010, 'pil', 0.1, T.rlm66Lt, 0, 10);
   }
   {
     const c = [G.wallAt(-0.15, R.sillZ - 0.02) - 0.02, -0.15, R.sillZ - 0.02];
@@ -446,27 +448,33 @@ function buildStatic(P) {
   }
 
   // The glareshield lip over the panel and the panel board.
-  const pz = -0.43, py = P.dashY;
-  K.box(-0.20, py - 0.035, P.dashZ - 0.02, 0.20, py + 0.06, P.dashZ + 0.012, 'dash', 0.1, T.rlm66Dk);
-  const Pn = K.panel([0, py, pz], [1, 0, 0], [0, -0.22, 1], 'dash', 0.25);
+  const py = P.dashY;
+  K.box(-0.24, py - 0.035, P.dashZ - 0.02, 0.24, py + 0.06, P.dashZ + 0.012, 'dash', 0.1, T.coaming);
+  const Pn = K.panel(PANEL_O, PANEL_R, PANEL_U, 'dash', 0.25);
   // ⚠ THE BOARD IS CUT TO THE FUSELAGE, never a rectangle: the section narrows fast toward the crown
   // (0.47 m half-width at the foot of the panel, 0.28 at its top), so a square board puts its top
   // corners through the skin. Strips, each as wide as the wall allows at its own height.
-  const halfAt = (b) => { const q = Pn.pt(0, b, 0); return Math.min(0.40, G.wallAt(q[1], q[2]) - 0.015); };
-  const NB = 10;
+  const halfAt = (b) => { const q = Pn.pt(0, b, 0); return Math.min(0.425, G.wallAt(q[1], q[2]) - 0.012); };
+  const NB = 8, B0 = -0.062, B1 = 0.18;
   for (let i = 0; i < NB; i++) {
-    const b0 = -0.19 + (0.37 * i) / NB, b1 = -0.19 + (0.37 * (i + 1)) / NB, h0 = halfAt(b0), h1 = halfAt(b1);
+    const b0 = lerp(B0, B1, i / NB), b1 = lerp(B0, B1, (i + 1) / NB), h0 = halfAt(b0), h1 = halfAt(b1);
     Pn.plate([[-h0, b0], [h0, b0], [h1, b1], [-h1, b1]], T.panel, 0, 0);
   }
-  Pn.rect(-halfAt(-0.19), -0.195, halfAt(-0.19), -0.185, T.panelEdge, 0, 0.001);
-  for (const b of [0.16, -0.17]) for (const s of [-1, 1]) Pn.disc(s * (halfAt(b) - 0.015), b, 0.006, C.chrome, 0.05, 0.003, 6);
-  // Placards under the gauges.
+  for (const b of [0.150, -0.042]) for (const s of [-1, 1]) Pn.disc(s * (halfAt(b) - 0.015), b, 0.006, T.buckle, 0, 0.003, 10);
   // A rounded, blacked bezel round every gauge, standing proud of the board.
-  for (const g of GAUGES) Pn.torus(g.x, g.z, g.R * 1.10, g.R * 1.30, [34, 35, 37], 0, 0.002, 24, 4);
-  for (const g of GAUGES) Pn.rect(g.x - g.R * 0.6, g.z - g.R * 1.42, g.x + g.R * 0.6, g.z - g.R * 1.28, T.placard, 0.08, 0.002);
-  // The panel's sub-boards under it: magnetos left, fuel cocks right.
-  K.box(-0.40, py - 0.10, -0.66, -0.16, py - 0.02, -0.62, 'dash', 0.05, T.panel);
-  K.box(0.16, py - 0.10, -0.66, 0.40, py - 0.02, -0.62, 'dash', 0.05, T.panel);
+  for (const g of GAUGES) Pn.torus(g.x, g.z, g.R * 1.04, g.R * 1.24, T.bakelite, 0, 0.002, 28, 4);
+  // ── THE LOWER CONSOLES, one each side of the stick, canted up to face you ──
+  // ⚠ CANTED ON PURPOSE. The foot of the board leaned away from the eye, so its bottom 13 cm were a strip
+  // 50 px deep with four rows of parts in it, and the levers hung under it off the frame.
+  for (const s of [-1, 1]) {
+    const Lo = K.panel(LOW_O, [1, 0, 0], LOW_U, 'dash', 0.25), x0 = LOW.x0, x1 = LOW.x1, xm = s * (x0 + x1) / 2, hw = (x1 - x0) / 2;
+    K.obox(Lo.pt(xm, 0, -0.012), Lo.r, Lo.u, Lo.n, hw, LOW.hh, 0.012, 'dash', 0.1, T.panel);
+    // The rolled edge round it, and the web that carries it to the board.
+    const c = [[-hw, -LOW.hh], [hw, -LOW.hh], [hw, LOW.hh], [-hw, LOW.hh]].map(([a, b]) => Lo.pt(xm + a, b, -0.002));
+    K.tube(c, 0.005, 'dash', 0.1, T.panelEdge, 0, { sides: 8, closed: true, up: Lo.n });
+    for (const a of [-hw + 0.010, hw - 0.010]) for (const b of [-LOW.hh + 0.012, LOW.hh - 0.012]) Lo.disc(xm + a, b, 0.0044, T.buckle, 0, 0.0015, 10);
+    for (const x of [x0 + 0.03, x1 - 0.03]) K.obox(Lo.pt(s * x, -0.02, -0.05), Lo.r, Lo.u, Lo.n, 0.006, 0.05, 0.028, 'dash', -0.1, T.rlm66Dk);
+  }
 
   // The Revi on the coaming: a body, a lamp housing, a sun filter, the reflector glass.
   const rv = [0.0, 0.74, P.dashZ + 0.01];
@@ -500,14 +508,22 @@ function buildStatic(P) {
   // FuG remote box further aft on the wall.
   K.box(xr + 0.01, -0.62, -0.40, xr + 0.10, -0.40, -0.30, 'post', 0.0, T.radio);
 
-  // ── THE LEFT CONSOLE: the throttle quadrant's box, the trim wheel's cheeks ──
+  // ── THE LEFT CONSOLE, and the throttle quadrant at its forward end ──
   const xl = -G.wallAt(0.0, -0.40) + 0.02;
   K.box(xl, -0.28, -0.48, xl + 0.09, 0.26, -0.41, 'dash', 0.0, T.rlm66Dk);
-  // Slot plates for the levers.
-  K.box(xl + 0.02, -0.20, -0.409, xl + 0.07, 0.18, -0.405, 'dash', 0.1, [22, 22, 24]);
-  // Trim wheel cheek plates.
-  K.box(xl + 0.005, -0.52, -0.60, xl + 0.012, -0.30, -0.38, 'dash', 0.0, T.rlm66Lt);
-
+  {
+    const pv = THR.pv, x0 = pv[0] - 0.024, x1 = pv[0] + 0.024, R0 = 0.066, N = 10;
+    const arc = []; for (let k = 0; k <= N; k++) { const t = -1.05 + 2.1 * k / N; arc.push([pv[1] + Math.sin(t) * R0, pv[2] + Math.cos(t) * R0]); }
+    for (let k = 0; k < N; k++) {
+      const n = norm([0, arc[k][0] + arc[k + 1][0] - 2 * pv[1], arc[k][1] + arc[k + 1][1] - 2 * pv[2]]);
+      // The drum in three strips, the middle one the slot the lever runs in.
+      for (const [a, b, rgb] of [[x0, pv[0] - 0.005, T.rlm66], [pv[0] - 0.005, pv[0] + 0.005, T.bakelite], [pv[0] + 0.005, x1, T.rlm66]]) {
+        K.face([[a, ...arc[k]], [b, ...arc[k]], [b, ...arc[k + 1]], [a, ...arc[k + 1]]], n, 'dash', 0.1, rgb);
+      }
+    }
+    for (const [x, n] of [[x1, 1], [x0, -1]]) K.face([...arc.map(([y, z]) => [x, y, z]), [x, pv[1] + 0.057, pv[2] - 0.20], [x, pv[1] - 0.057, pv[2] - 0.20]], [n, 0, 0], 'dash', 0, T.rlm66);
+    K.box(x0, pv[1] - 0.06, pv[2] - 0.20, -G.wallAt(pv[1], pv[2] - 0.15) + 0.03, pv[1] + 0.06, pv[2] - 0.16, 'dash', 0, T.rlm66Dk);
+  }
   // ── THE GUNNER'S END ──
   gunnerEnd(K, P);
 
@@ -607,46 +623,73 @@ function gunnerEnd(K, P) {
 // In panel coordinates (x across, z up the board). From the photograph: flight group on the left,
 // the horizon in the middle, engine group on the right, the dive and bomb group along the foot.
 const GAUGES = [
-  { id: 'asi', x: -0.27, z: 0.08, R: 0.042 },
-  { id: 'alt', x: -0.15, z: 0.08, R: 0.042 },
-  { id: 'hor', x: 0.00, z: 0.07, R: 0.052 },
-  { id: 'cmp', x: 0.15, z: 0.08, R: 0.042 },
-  { id: 'rpm', x: 0.27, z: 0.08, R: 0.042 },
-  { id: 'clk', x: -0.33, z: -0.06, R: 0.030 },
-  { id: 'trn', x: -0.21, z: -0.05, R: 0.036 },
-  { id: 'vsi', x: -0.09, z: -0.06, R: 0.036 },
-  { id: 'ata', x: 0.09, z: -0.06, R: 0.036 },
-  { id: 'cool', x: 0.21, z: -0.05, R: 0.030 },
-  { id: 'oil', x: 0.32, z: -0.05, R: 0.030 },
+  { id: 'asi', x: -0.27, z: 0.094, R: 0.042 },
+  { id: 'alt', x: -0.150, z: 0.094, R: 0.042 },
+  { id: 'hor', x: 0.00, z: 0.090, R: 0.048 },
+  { id: 'cmp', x: 0.150, z: 0.094, R: 0.042 },
+  { id: 'rpm', x: 0.27, z: 0.094, R: 0.042 },
+  { id: 'trn', x: -0.319, z: -0.008, R: 0.036 },
+  { id: 'vsi', x: -0.222, z: -0.008, R: 0.036 },
+  { id: 'ata', x: 0.125, z: -0.008, R: 0.036 },
+  { id: 'cool', x: 0.222, z: -0.008, R: 0.036 },
+  { id: 'oil', x: 0.319, z: -0.008, R: 0.036 },
+  { id: 'clk', x: -0.125, z: -0.008, R: 0.036 },
 ];
 const PANEL_O = [0, 0.60, -0.43], PANEL_R = [1, 0, 0], PANEL_U = [0, -0.22, 1];
-// The switch row on the right of the foot: master, landing lamp, nav, dome. Same ids as cockpit.js.
-// ⚠ EVERY ONE IS A CIRCUIT THE SIM HAS. The third was NAV, and the sim has no nav circuit: a switch
-// that took the hand cursor and did nothing. It is the panel lights now, the UV floods on the hood.
-const SWITCHES = [['master', 0.12], ['land', 0.16], ['panel', 0.20], ['dome', 0.24]];
-const SW_Z = -0.155;
-// The GPS: the empty place in the lower row, under the horizon, between the VSI and the boost gauge.
-const GPS = { u: 0, v: -0.055, hw: 0.042, hh: 0.034 };
+// The lower consoles: one plane under the board's foot, square to the eye, cut in two for the stick.
+const LOW_O = [0, 0.5625, -0.545], LOW_U = [0, 0.5, 0.866], LOW = { x0: 0.046, x1: 0.420, hh: 0.075 };
+// The switch row on the right console: master, landing lamp, panel lights, dome, master arm. Same ids as
+// cockpit.js. ⚠ EVERY ONE IS A CIRCUIT THE SIM HAS. The third was NAV, and the sim has no nav circuit: a
+// switch that took the hand cursor and did nothing. It is the panel lights now, the UV floods on the hood.
+const SWITCHES = [['master', 0.082, 'BAT'], ['land', 0.133, 'LAND'], ['panel', 0.184, 'PANEL'], ['dome', 0.235, 'DOME'], ['arm', 0.286, 'ARM']];
+const SW_Z = -0.030;
+// The GPS: the lower row's middle, under the horizon and over the head of the stick.
+const GPS = { u: 0, v: -0.003, hw: 0.050, hh: 0.032 };
 
-// Where the levers are — one table read by the drawing and by the hotspots.
+// Where the levers are, one table read by the drawing and by the hotspots. ⚠ ALL OF IT AHEAD OF YOU: the
+// throttle was level with your hip and the trim wheel behind the seat, so neither was ever in view.
+const THR = { pv: [-0.32, 0.425, -0.48], L: 0.125, a: 0.576 };
+// The trim wheel, at the outer end of the right console: against the left wall the sill rail stood across it.
+const TRIM = { x: 0.360, v: 0.004, R: 0.034 };
+// The two selector levers on the left console, each in its own gate: across, and the knob's travel up it.
+const GATE = { dive: { x: -0.244, a: 0.030, b: -0.030 }, flap: { x: -0.174, a: 0.036, b: -0.036 } };
+const GRIP_L = 0.100;
 function levers(P, live) {
   const G = P.shrike, L = live || {};
-  const xl = -G.wallAt(0.0, -0.40) + 0.02;
-  const qz = -0.41, piv = (y) => [xl + 0.045, y, qz - 0.05];
-  const thr = clamp(num(L.throttle), 0, 1);
-  const ang = (v) => (-40 + 80 * clamp(v, 0, 1)) * Math.PI / 180;       // aft 40°, forward 40°
-  const tip = (pv, v, len) => add(pv, [0, Math.sin(ang(v)) * len, Math.cos(ang(v)) * len]);
+  const thr = clamp(num(L.throttle), 0, 1), t = lerp(-THR.a, THR.a, thr);
+  const Lo = makeKit(() => {}).panel(LOW_O, [1, 0, 0], LOW_U);
+  const flap = clamp(num(L.flapNotch) / 3, 0, 1), brake = clamp(num(L.diveBrake), 0, 1);
+  // The stick: its foot between your heels, its head over the gap between the consoles.
+  const ail = clamp(num(L.stickX), -1, 1), elev = clamp(num(L.stickY), -1, 1);
+  const base = [0, 0.335, G.room.floorZ + 0.02], tip = [ail * 0.07, 0.507 - elev * 0.055, -0.545], dir = norm(sub(tip, base));
   return {
-    xl, piv,
-    throttle: { pv: piv(0.05), v: thr, tip: tip(piv(0.05), thr, 0.16) },
-    pitch: { pv: piv(-0.08), v: clamp(num(L.rpm, 0.8), 0, 1), tip: tip(piv(-0.08), clamp(num(L.rpm, 0.8), 0, 1), 0.13) },
-    trimC: [xl + 0.012, -0.41, -0.49], trimR: 0.085,
-    flap: { v: clamp(num(L.flapNotch) / 3, 0, 1) },
-    brake: { v: clamp(num(L.diveBrake), 0, 1) },
-    stickBase: [0, 0.16, G.room.floorZ + 0.02],
+    throttle: { v: thr, tip: add(THR.pv, [0, Math.sin(t) * THR.L, Math.cos(t) * THR.L]) },
+    flap: { v: flap, p: Lo.pt(GATE.flap.x, lerp(GATE.flap.a, GATE.flap.b, flap), 0.026) },
+    brake: { v: brake, p: Lo.pt(GATE.dive.x, lerp(GATE.dive.a, GATE.dive.b, brake), 0.026) },
+    stick: { base, tip, dir, mid: add(tip, mul(dir, 0.052)), head: add(tip, mul(dir, GRIP_L)) },
   };
 }
+// The safety flap on the stick's head, on its aft face: the master arm, as the ARM switch is.
+const FLAP_AT = [0, -0.019, 0.000];
 
+// A lever's handle: a bar with its name cut in it. ⚠ NEARLY PARALLEL TO THE SCREEN, not turned to the eye:
+// a plate tipped back, off to one side, draws as a leaning sign with italic letters on it.
+function tHandle(K, c, hw, hh, rgb, name, h, glow = 0) {
+  const Q = K.panel(c, [1, 0, 0], norm([0, 0.16, 1]), 'dash', 0.15);
+  K.obox(c, Q.r, Q.u, Q.n, hw, hh, 0.010, 'dash', 0.15, rgb);
+  Q.text(name, 0, 0, h, T.placard, 0.3 + glow, 0.0112);
+}
+// A Kippschalter: a bakelite escutcheon, and a broad lever that lies up when it's on.
+function kipp(K, Pn, u, v, t, rgb) {
+  Pn.stud(u, v, 0.0165, 0.0225, 0.004, T.bakelite, 0, 0);
+  Pn.torus(u, v, 0.0085, 0.0125, T.buckle, 0, 0.004, 14, 3);
+  const a = lerp(-0.62, 0.62, t), d = norm(add(mul(Pn.u, Math.sin(a)), mul(Pn.n, Math.cos(a)))), b = Pn.pt(u, v, 0.003);
+  const tip = add(b, mul(d, 0.026));
+  K.rod(b, tip, 0.0042, 'dash', 0.1, T.buckle, 0, 8);
+  K.obox(add(tip, mul(d, -0.004)), Pn.r, cross(d, Pn.r), d, 0.0085, 0.0048, 0.0075, 'dash', 0.25, rgb);
+}
+
+const UV_LIT = [150, 120, 255], UV_OFF = [58, 56, 74];
 // ── EVERYTHING THAT MOVES ────────────────────────────────────────────────────
 function shrikeShell(P, live, push, rich) {
   const D = P.shrike;
@@ -664,14 +707,14 @@ export function shrikeFit(P, live, push) {
   const night = nightAt(hour);
   // The UV floods are the PANEL switch (cockpit.js 'ck:panel'); a view that sends no switch state, a
   // seat shot, has them on after dark. The luminous paint on every numeral glows under them in the dark.
-  const uv = on && (L.panelLight != null ? !!L.panelLight : night);
+  const uv = on && (L.panelLight != null ? !!L.panelLight : night), glow = uv ? 0.4 : 0;
   const tick = uv && night ? T.lumin : C.tick;
   const lv = levers(P, live);
 
   // ── THE PANEL'S INSTRUMENTS ──
-  const Pn = K.panel(PANEL_O, PANEL_R, PANEL_U, 'dash', 0.25);
+  const Pn = K.panel(PANEL_O, PANEL_R, PANEL_U, 'dash', 0.25), Lo = K.panel(LOW_O, [1, 0, 0], LOW_U, 'dash', 0.25);
   const g = Object.fromEntries(GAUGES.map((x) => [x.id, x]));
-  const dial = (id, frac, o = {}) => Pn.dial(g[id].x, g[id].z, g[id].R, frac, { tick, nameH: 0.0085, ...o });
+  const dial = (id, frac, o = {}) => Pn.dial(g[id].x, g[id].z, g[id].R, frac, { tick, nameH: 0.0098, ...o });
   dial('asi', clamp(R.ias / (R.vne * 1.1), 0, 1), { ticks: 16, major: 4, arcs: [[0.25, 0.8, C.green], [0.8, 0.9, C.amber]], red: 0.9, name: 'KMH' });
   dial('alt', (R.alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (R.alt % 10000) / 10000, name: 'ALT' });
   Pn.attitude(g.hor.x, g.hor.z, g.hor.R, R.pitch, R.bank);
@@ -680,7 +723,7 @@ export function shrikeFit(P, live, push) {
   // The clock, off the game's own hour.
   {
     const c = g.clk, hr = ((hour % 12) + 12) % 12;
-    Pn.dial(c.x, c.z, c.R, (hr % 1), { a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, tick, frac2: hr / 12, needle2: C.white, name: 'CLOCK', nameH: 0.0085 });
+    Pn.dial(c.x, c.z, c.R, (hr % 1), { a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, tick, frac2: hr / 12, needle2: C.white, name: 'CLOCK', nameH: 0.0095 });
   }
   dial('trn', clamp(0.5 + R.bank / 60, 0, 1), { a0: Math.PI * 0.9, sweep: Math.PI * 0.8, ticks: 4, major: 2, needle: C.white, name: 'TURN' });
   dial('vsi', clamp(0.5 + R.vsi / 6000, 0, 1), { a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, name: 'VSI' });
@@ -689,41 +732,40 @@ export function shrikeFit(P, live, push) {
   dial('cool', clamp(0.3 + R.rpm * 0.5, 0, 1), { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 4, major: 2, arcs: [[0.3, 0.8, C.green]], name: 'COOL' });
   dial('oil', clamp(num(L.oilTemp, 0.5), 0, 1), { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 4, major: 2, arcs: [[0.3, 0.8, C.green]], name: 'OIL' });
   panelGps(Pn, GPS.u, GPS.v, GPS.hw, GPS.hh, L);
-  // The foot row: fuel contents (two tanks), flap and trim position, the dive group.
-  Pn.bar(-0.34, -0.17, -0.10, 0.010, R.fuel, R.fuel < 0.15 ? C.red : C.green);
-  Pn.bar(-0.31, -0.17, -0.10, 0.010, R.fuel * 0.96, R.fuel < 0.15 ? C.red : C.green);
-  // The foot row is too tight for a name under each part, so each group gets one line under it.
-  Pn.text('FUEL', -0.325, -0.181, 0.0095, tick, 0.35, 0.004);
-  Pn.text('FLAP', -0.23, -0.181, 0.0095, tick, 0.35, 0.004);
-  Pn.text('TRIM', -0.155, -0.181, 0.0095, tick, 0.35, 0.004);
-  Pn.rect(-0.26, -0.17, -0.20, -0.105, C.face, 0, 0.002);
-  Pn.spoke(-0.23, -0.16, Math.PI / 2 - lv.flap.v * 1.2, 0, 0.05, 0.0025, C.lampOn, 0.8, 0.005);
-  Pn.rect(-0.18, -0.17, -0.13, -0.105, C.face, 0, 0.002);
-  Pn.rect(-0.1575, -0.138 + clamp(num(L.trim), -1, 1) * 0.025, -0.1525, -0.132 + clamp(num(L.trim), -1, 1) * 0.025, C.amber, 0.8, 0.005);
+  // ── THE LEFT CONSOLE: the dive brake and the flaps in their gates, the fuel, the bombs ──
+  const ink = (str, u, v, h) => Lo.text(str, u, v, h, uv && night ? T.lumin : T.placard, 0.35 + glow, 0.003);
+  for (const [id, gt] of Object.entries(GATE)) {
+    Lo.rect(gt.x - 0.0055, gt.b - 0.012, gt.x + 0.0055, gt.a + 0.012, T.ink, 0, 0.0016);
+    const lv0 = id === 'dive' ? lv.brake : lv.flap;
+    K.rod(Lo.pt(gt.x, 0, -0.004), lv0.p, 0.0044, 'dash', 0.1, T.buckle, 0, 8);
+  }
+  // The notches are lettered to the left of each gate, clear of the knob at every stop.
+  ink('IN', GATE.dive.x - 0.053, GATE.dive.a, 0.0085); ink('OUT', GATE.dive.x - 0.053, GATE.dive.b, 0.0085);
+  ['UP', '1', '2', '3'].forEach((q, i) => ink(q, GATE.flap.x + 0.036, lerp(GATE.flap.a, GATE.flap.b, i / 3), 0.0085));
+  tHandle(K, lv.brake.p, 0.026, 0.0125, T.redHandle, 'DIVE', 0.0125, glow);
+  tHandle(K, lv.flap.p, 0.026, 0.0125, T.bakelite, 'FLAP', 0.0125, glow);
+  // Fuel contents, two tanks.
+  for (const [x, f] of [[-0.114, R.fuel], [-0.095, R.fuel * 0.96]]) Lo.bar(x, -0.044, 0.050, 0.0072, f, R.fuel < 0.15 ? C.red : C.green);
+  ink('FUEL', -0.105, -0.058, 0.009);
+  // Bombs on the racks, one lamp each (live.bombs; four when nothing says otherwise), in the order they hang.
+  const bombs = clamp(Math.round(num(L.bombs, 4)), 0, 4);
+  for (let i = 0; i < 4; i++) Lo.lamp(-0.0665, 0.043 - i * 0.026, 0.0082, 0.0082, on && i < bombs, C.amber);
+  ink('BOMB', -0.0665, -0.058, 0.0085);
+
+  // ── THE RIGHT CONSOLE: the lamps in a row, each lettered on its lens, and the switches under them ──
   // The contact altimeter's lamp: lit at the release height in a steep dive.
   const release = on && R.vsi < -2500 && R.alt < 2000;
-  lensLamp(Pn, -0.06, -0.14, 0.036, 0.028, release, C.red, 'REL');
-  // Bombs on the racks, one lamp each (live.bombs; four when nothing says otherwise).
-  const bombs = clamp(Math.round(num(L.bombs, 4)), 0, 4);
-  for (let i = 0; i < 4; i++) Pn.lamp(-0.02 + i * 0.026, -0.14, 0.009, 0.009, on && i < bombs, C.amber);
-  Pn.fitText('BOMBS', 0.019, -0.158, 0.046, 0.0095, tick, 0.35, 0.004);
-  // Weapons armed (live.weaponsArmed): the Zünder-Schalter lamp beside the bomb row.
-  // ARM, STALL and BINGO stacked down the right of the dive group, each lettered on its lens.
-  lensLamp(Pn, 0.085, -0.12, 0.05, 0.02, on && !!L.stall, C.red, 'STALL');
-  lensLamp(Pn, 0.085, -0.145, 0.05, 0.02, on && !!L.bingo, C.amber, 'BINGO');
-  lensLamp(Pn, 0.085, -0.17, 0.05, 0.018, on && !!L.weaponsArmed, C.green, 'ARM');
-  // The siren: lit while the Jericho trumpets wail (live.siren). It was a guarded toggle that took no
-  // hand; the sim sounds the siren in the dive on its own.
-  lensLamp(Pn, 0.03, -0.177, 0.055, 0.019, on && !!L.siren, C.amber, 'SIREN');
-  const st = { master: on, land: !!L.landingLight, panel: uv, dome: !!(L.dome && on) };
-  for (const [id, x] of SWITCHES) {
-    Pn.rect(x - 0.019, SW_Z + 0.016, x + 0.019, SW_Z + 0.028, T.placard, 0.08, 0.002);
-    Pn.fitText(id === 'master' ? 'BAT' : id.toUpperCase(), x, SW_Z + 0.022, 0.038, 0.0085, [24, 24, 26], 0, 0.003);
-    Pn.rect(x - 0.009, SW_Z - 0.014, x + 0.009, SW_Z + 0.014, [14, 14, 16], 0, 0.003);
-    Pn.stud(x, SW_Z + (st[id] ? 0.005 : -0.005), 0.007, 0.008, st[id] ? 0.010 : 0.006, id === 'master' ? [200, 40, 34] : [226, 224, 216], 0, 0.003);
+  // The siren lights while the Jericho trumpets wail (live.siren); the sim sounds it in the dive on its own.
+  [['REL', release, C.red], ['SIREN', on && !!L.siren, C.amber], ['STALL', on && !!L.stall, C.red], ['BINGO', on && !!L.bingo, C.amber], ['ARM', on && !!L.weaponsArmed, C.green]]
+    .forEach(([name, lit, rgb], i) => lensLamp(Lo, SWITCHES[i][1], 0.050, 0.042, 0.021, lit, rgb, name));
+  const st = { master: on, land: !!L.landingLight, panel: uv, dome: !!(L.dome && on), arm: !!L.weaponsArmed };
+  for (const [id, x, name] of SWITCHES) {
+    Lo.rect(x - 0.022, SW_Z + 0.030, x + 0.022, SW_Z + 0.045, T.placard, 0.08 + glow * 0.4, 0.002);
+    Lo.fitText(name, x, SW_Z + 0.0375, 0.040, 0.0098, T.ink, 0, 0.003);
+    kipp(K, Lo, x, SW_Z, eased('shrike:' + id, st[id] ? 1 : 0, 18), id === 'master' || id === 'arm' ? T.redHandle : T.placard);
   }
   // The UV lamps on the panel hood: lit with the PANEL switch.
-  for (const x of [-0.19, 0.19]) K.obox([x, 0.53, -0.265], [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.03, 0.012, 0.02, 'dash', 0.1, uv ? [150, 120, 255] : [40, 40, 46], uv ? 0.9 : 0);
+  for (const x of [-0.19, 0.19]) K.obox([x, 0.555, -0.266], [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.045, 0.006, 0.012, 'dash', 0.1, uv ? UV_LIT : UV_OFF, uv ? 0.9 : 0);
 
   // The Revi's reticle: a ring and a cross on the reflector, lit with the master.
   {
@@ -738,60 +780,45 @@ export function shrikeFit(P, live, push) {
     K.box(-0.042, 0.72, -0.165, 0.042, 0.75, -0.155, 'dash', 0.1, [30, 30, 32]);
   }
 
-  // ── THE STICK: a KG 12 grip, the bomb button on its head, the trigger ──
+  // ── THE STICK: a KG 12 grip, the safety flap on its head, the trigger ──
   {
-    const b = lv.stickBase;
+    const { base: b, tip, dir, head } = lv.stick;
     K.obox([b[0], b[1], b[2] + 0.02], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.06, 0.06, 0.025, 'floor', 0, T.rubber);
-    // A leather boot, in three rings that lean with the stick.
-    const tip = [R.ail * 0.10, b[1] + 0.03 - R.elev * 0.10, -0.40];
-    const dir = norm(sub(tip, b));
-    for (let i = 0; i < 3; i++) {
-      const c = add(b, mul(dir, 0.04 + i * 0.03));
-      K.rod(c, add(c, mul(dir, 0.028)), 0.045 - i * 0.01, 'floor', -0.05, T.leatherDk, 0, 8);
-    }
-    K.rod(b, tip, 0.012, 'dash', 0.05, T.rlm66Lt, 0, 6);
-    const grip = add(tip, mul(dir, 0.12));
-    K.rod(tip, grip, 0.022, 'dash', 0.05, T.rubber, 0, 8);
-    K.obox(add(grip, mul(dir, 0.012)), [1, 0, 0], [0, 1, 0], dir, 0.026, 0.030, 0.012, 'dash', 0.1, T.rubber);
-    // Bomb release (red, on the head) and the gun trigger (forward face).
-    K.rod(add(grip, mul(dir, 0.024)), add(grip, mul(dir, 0.032)), 0.009, 'dash', 0.3, [210, 40, 30], on ? 0.15 : 0, 8);
-    K.obox(add(tip, add(mul(dir, 0.06), [0, 0.024, 0])), [1, 0, 0], dir, [0, 1, 0], 0.008, 0.016, 0.006, 'dash', 0.2, C.steel);
+    // A leather boot at the foot, gathered in rings that lean with the stick.
+    const boot = [0.052, 0.046, 0.049, 0.038, 0.041, 0.028, 0.030, 0.016];
+    K.tube(boot.map((_, i) => add(b, mul(dir, 0.03 + i * 0.016))), (i) => boot[i], 'floor', -0.05, T.leatherDk, 0, { sides: 14, up: [0, 1, 0] });
+    K.tube([b, add(b, mul(sub(tip, b), 0.5)), add(tip, mul(dir, 0.012))], 0.0125, 'dash', 0.05, T.rlm66Lt, 0, { sides: 12, up: [0, 1, 0] });
+    // One moulded grip, ribbed for the fingers.
+    const G = [[0, 0.016], [0.006, 0.024], [0.015, 0.021], [0.028, 0.0188], [0.039, 0.0205], [0.050, 0.0188], [0.061, 0.0205], [0.072, 0.0192], [0.082, 0.0225], [0.090, 0.021]];
+    K.tube(G.map(([z]) => add(tip, mul(dir, z))), (i) => G[i][1], 'dash', 0.1, T.rubber, 0, { sides: 16, up: [0, 1, 0] });
+    K.obox(head, [1, 0, 0], norm(cross(dir, [1, 0, 0])), dir, 0.025, 0.018, 0.012, 'dash', 0.1, T.bakelite);
+    // The red safety flap ('ck:arm'): down over the trigger when safe, folded up when the guns are live.
+    const f = eased('shrike:flap', L.weaponsArmed ? 1 : 0, 14), Fp = K.panel(add(head, FLAP_AT), [1, 0, 0], norm([0, -head[2], head[1]]), 'dash', 0.2);
+    K.obox(Fp.pt(0, f * 0.010, 0.004 + f * 0.004), Fp.r, Fp.u, Fp.n, 0.0125, 0.0105, 0.004, 'dash', 0.2, T.redHandle, on && L.weaponsArmed ? 0.5 : 0);
+    // The trigger, on the forward face.
+    K.obox(add(tip, add(mul(dir, 0.072), [0, 0.024, 0])), [1, 0, 0], dir, [0, 1, 0], 0.008, 0.016, 0.006, 'dash', 0.2, T.buckle);
   }
   // ── THE PEDALS: stirrup pedals with straps, on the rudder ──
   for (const s of [-1, 1]) {
     const press = Math.max(0, s * R.rud);
     pedal(K, [s * 0.14, 0.72, P.shrike.room.floorZ + 0.34], 0.045, 0.24, press, T.rlm66Lt);
   }
-  // ── THE LEFT CONSOLE: throttle and pitch levers, the trim wheel, the dive brake, the flaps ──
-  for (const [lvr, rgb, r] of [[lv.throttle, [22, 22, 24], 0.018], [lv.pitch, [120, 80, 40], 0.014]]) {
-    K.rod(lvr.pv, lvr.tip, 0.006, 'dash', 0.1, C.steel, 0, 5);
-    K.rod(lvr.tip, add(lvr.tip, [0.03, 0, 0]), r, 'dash', 0.1, rgb, 0, 8);
-  }
+  // ── THE THROTTLE, in its quadrant left of the board ──
+  K.rod(THR.pv, lv.throttle.tip, 0.0062, 'dash', 0.1, T.buckle, 0, 8);
+  tHandle(K, lv.throttle.tip, 0.027, 0.0145, T.bakelite, 'THR', 0.0145, glow);
   {
-    // The elevator trim hand-wheel: turns with the trim, a white index on its rim.
-    const c = lv.trimC, a = clamp(num(L.trim), -1, 1) * Math.PI * 1.5;
-    K.torus(c, [0, 1, 0], [0, 0, 1], lv.trimR, 0.009, 16, 'dash', 0.1, [30, 30, 32], 0);
-    for (let i = 0; i < 3; i++) {
-      const t = a + i * TAU / 3;
-      K.rod(c, add(c, [0, Math.cos(t) * lv.trimR, Math.sin(t) * lv.trimR]), 0.005, 'dash', 0.1, [30, 30, 32], 0, 4);
-    }
-    K.obox(add(c, [0.012, Math.cos(a) * lv.trimR, Math.sin(a) * lv.trimR]), [0, 1, 0], [0, 0, 1], [1, 0, 0], 0.008, 0.008, 0.004, 'dash', 0.3, C.white, 0.2);
-    K.rod(add(c, [0.0, Math.cos(a + 0.5) * lv.trimR, Math.sin(a + 0.5) * lv.trimR]), add(c, [0.035, Math.cos(a + 0.5) * lv.trimR, Math.sin(a + 0.5) * lv.trimR]), 0.007, 'dash', 0.1, C.black, 0, 5);
-  }
-  {
-    // The dive brake lever: red, on the panel's left edge, up for IN, down for OUT.
-    const pv = [-0.39, 0.52, -0.52], a = (-30 + 70 * lv.brake.v) * Math.PI / 180;
-    const tip = add(pv, [0, -Math.sin(a) * 0.02 - 0.03, -Math.cos(a) * 0.10 + 0.10 - 0.10 * lv.brake.v]);
-    K.rod(pv, tip, 0.006, 'dash', 0.1, C.steel, 0, 5);
-    K.obox(tip, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.02, 0.012, 0.012, 'dash', 0.15, T.redHandle, 0);
-    // The flap selector: a black lever in a three-notch gate beside it.
-    const fv = [-0.33, 0.52, -0.60], fa = lv.flap.v;
-    const ft = add(fv, [0, -0.03, -0.02 - 0.06 * fa]);
-    K.rod(fv, ft, 0.005, 'dash', 0.1, C.steel, 0, 5);
-    K.obox(ft, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.012, 0.010, 0.010, 'dash', 0.1, C.black, 0);
-    // The jettison handle: yellow and black, under the panel.
-    K.rod([0.18, 0.54, -0.66], [0.18, 0.50, -0.66], 0.006, 'dash', 0.1, C.steel, 0, 5);
-    K.rod([0.15, 0.50, -0.66], [0.21, 0.50, -0.66], 0.010, 'dash', 0.15, T.yellow, 0, 6);
+    // The elevator trim hand-wheel, at the end of the right console: turns with the trim, a white index
+    // on its rim against the neutral mark, a crank pin to wind it by.
+    const { x, v, R: RR } = TRIM, a = Math.PI / 2 - eased('shrike:trim', clamp(num(L.trim), -1, 1), 14) * Math.PI * 0.75;
+    const at = (t, q, l) => Lo.pt(x + Math.cos(t) * q, v + Math.sin(t) * q, l);
+    Lo.disc(x, v, RR + 0.010, T.bakelite, 0, 0.0016, 28);
+    Lo.rect(x - 0.0014, v + RR + 0.0045, x + 0.0014, v + RR + 0.0095, T.placard, 0.3 + glow, 0.0024);
+    K.torus(Lo.pt(x, v, 0.016), Lo.r, Lo.u, RR, 0.0056, 30, 'dash', 0.1, T.bakelite);
+    for (let i = 0; i < 3; i++) K.rod(at(a + i * TAU / 3, 0.008, 0.014), at(a + i * TAU / 3, RR, 0.016), 0.0038, 'dash', 0.1, T.buckle, 0, 8);
+    K.rod(Lo.pt(x, v, 0), Lo.pt(x, v, 0.020), 0.0105, 'dash', 0.1, T.buckle, 0, 18);
+    K.rod(at(a + Math.PI, RR, 0.018), at(a + Math.PI, RR, 0.036), 0.0062, 'dash', 0.1, T.bakelite, 0, 12);
+    K.obox(at(a, RR, 0.0215), Lo.r, Lo.u, Lo.n, 0.0040, 0.0040, 0.0012, 'dash', 0.3, C.white, 0.2);
+    ink('TRIM', x, -0.058, 0.0095);
   }
   // The radio's dial lamps behind the gunner.
   if (on) {
@@ -804,15 +831,17 @@ export function shrikeFit(P, live, push) {
 
 // ── THE CONTROLS YOU CAN TOUCH ───────────────────────────────────────────────
 export function shrikeHotspots(P, live) {
-  const R = readings(live), lv = levers(P, live);
-  const Pn = makeKit(() => {}).panel(PANEL_O, PANEL_R, PANEL_U);
-  const out = SWITCHES.map(([id, x]) => ({ id: 'ck:' + id, p: Pn.pt(x, SW_Z, 0.01), r: 0.013, kind: 'click' }));
-  const tip = [R.ail * 0.10, lv.stickBase[1] + 0.03 - R.elev * 0.10, -0.40];
-  out.push({ id: 'yoke', p: add(tip, [0, 0.01, 0.08]), r: 0.07, kind: 'yoke' });
-  out.push({ id: 'throttle', p: add(lv.throttle.tip, [0.015, 0, 0]), r: 0.035, kind: 'throttle' });
-  out.push({ id: 'trim', p: lv.trimC, r: 0.07, kind: 'trim' });
-  out.push({ id: 'ck:flaps', p: [-0.33, 0.49, -0.64 - 0.06 * lv.flap.v], r: 0.02, kind: 'click' });
-  out.push(gpsHotspot(Pn, GPS.u, GPS.v, 0.04));
+  const lv = levers(P, live), K = makeKit(() => {});
+  const Pn = K.panel(PANEL_O, PANEL_R, PANEL_U), Lo = K.panel(LOW_O, [1, 0, 0], LOW_U);
+  const out = SWITCHES.map(([id, x]) => ({ id: 'ck:' + id, p: Lo.pt(x, SW_Z, 0.012), r: 0.022, kind: 'click' }));
+  out.push({ id: 'yoke', p: lv.stick.mid, r: 0.07, kind: 'yoke' });
+  out.push({ id: 'ck:arm', p: add(lv.stick.head, FLAP_AT), r: 0.013, kind: 'click' });
+  out.push({ id: 'throttle', p: lv.throttle.tip, r: 0.035, kind: 'throttle' });
+  out.push({ id: 'trim', p: Lo.pt(TRIM.x, TRIM.v, 0.016), r: 0.042, kind: 'trim' });
+  out.push({ id: 'ck:flaps', p: lv.flap.p, r: 0.027, kind: 'click' });
+  // The dive brake is the automatic dive's (the B key): she noses over, and the brakes go with it.
+  out.push({ id: 'ck:dive', p: lv.brake.p, r: 0.027, kind: 'click' });
+  out.push(gpsHotspot(Pn, GPS.u, GPS.v, 0.042));
   return out;
 }
 

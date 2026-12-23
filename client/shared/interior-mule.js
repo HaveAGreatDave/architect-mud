@@ -3,9 +3,11 @@
 // The Mule is a freighter that lands on gravel, and its cockpit is a working room: grey lining, a
 // black glareshield, olive webbing, worn tan seats, and a wall of round dials. Four things make it
 // a Twin Otter and not a big Cessna, and every one of them is modelled:
-//   · the power, prop and fuel levers HANG FROM THE ROOF on a console between the pilots, with the
-//     flap lever and the elevator trim wheel up there beside them — the Otter runs its engine
-//     cables the short way, up to the wing, so the quadrant is overhead;
+//   · six engine levers in pairs, POWER, PROP and FUEL, with the flap lever beside them and the
+//     elevator trim wheel on the quadrant's cheek. ⚠ A REAL OTTER HANGS THEM FROM THE ROOF, and
+//     this one did: over your head they were half off the frame and stood in the windscreen, so the
+//     quadrant is on a pedestal under the engine column, where every lever is in the view ahead
+//     (scripts/shapes/cockpit-forward.mjs). What's left in the roof is breakers and the dome lamp;
 //   · the engine instruments are a centre column of PAIRS, left engine and right: torque, prop
 //     rpm, T5, Ng and fuel flow, with the oil gauges under them;
 //   · the control wheels are on columns that come up out of the FLOOR, not out of the panel;
@@ -74,22 +76,23 @@ export const MULE_EYE = [0.55, -0.055, 0.08];
 // ── THE STYLE ────────────────────────────────────────────────────────────────
 // A working freighter, and the Otter's own: grey lining, a black crackle glareshield, tan seats.
 const T = {
-  lining: [96, 98, 96], headliner: [168, 166, 158], noseTop: [206, 208, 210], liningDk: [78, 80, 80], rib: [66, 68, 70], floor: [44, 46, 44], mat: [30, 31, 30],
-  panel: [56, 60, 64], panelDk: [38, 41, 44], shield: [20, 21, 23], stack: [22, 23, 26],
-  bezel: [116, 120, 126], placard: [214, 212, 204], column: [66, 68, 72], yoke: [28, 28, 31],
-  quad: [40, 42, 46], quadDk: [30, 32, 35], webbing: [118, 104, 58], seat: [138, 108, 74], seatDk: [112, 86, 58],
+  lining: [104, 107, 103], headliner: [160, 158, 150], noseTop: [150, 154, 156], liningDk: [84, 87, 85], rib: [78, 81, 80], floor: [44, 46, 44], mat: [30, 31, 30],
+  panel: [84, 93, 94], panelDk: [44, 49, 51], shield: [30, 31, 33], stack: [22, 23, 26],
+  bezel: [116, 120, 126], placard: [214, 212, 204], column: [88, 92, 94], yoke: [40, 40, 43], grip: [48, 40, 34],
+  quad: [72, 80, 82], quadDk: [42, 46, 49], lever: [156, 160, 166], visor: [112, 106, 94], webbing: [118, 104, 58], seat: [138, 108, 74], seatDk: [112, 86, 58],
   harness: [58, 66, 48], buckle: [178, 182, 188], cargo: [124, 96, 60], cargoDk: [96, 72, 44], strap: [196, 150, 40],
-  cowl: [74, 76, 78], cowlDk: [66, 68, 70], frame: [70, 72, 74], seal: [26, 26, 28], nose: [18, 18, 20], bulk: [84, 86, 86], dark: [20, 20, 22],
+  cowl: [50, 52, 53], cowlDk: [44, 46, 47], frame: [92, 96, 95], seal: [26, 26, 28], nose: [18, 18, 20], bulk: [84, 86, 86], dark: [20, 20, 22],
   lcd: [110, 236, 150], lcdBg: [10, 22, 16], amber: [255, 176, 64], red: [236, 60, 48], post: [255, 150, 110],
-  knobPwr: [22, 22, 24], knobProp: [40, 80, 170], knobFuel: [190, 40, 34], knobFlap: [220, 218, 210],
+  knobPwr: [46, 47, 50], knobProp: [46, 86, 168], knobFuel: [186, 44, 38], knobFlap: [220, 218, 210],
 };
 SHINY.set(T.buckle, { spec: 0.8, pow: 24 });
+SHINY.set(T.lever, { spec: 0.6, pow: 26 });
 // Surface texture, by colour identity. Lamps, dial faces, screens and glass are left out on purpose.
 for (const [k, tex] of Object.entries({
-  lining: 'fabric', liningDk: 'fabric', headliner: 'plastic', noseTop: 'paint', rib: 'paint', floor: 'cast', mat: 'rubber', panel: 'paint', panelDk: 'paint',
-  shield: 'fabric', stack: 'plastic', column: 'paint', yoke: 'plastic', quad: 'paint', quadDk: 'paint',
+  lining: 'fabric', liningDk: 'fabric', headliner: 'headliner', noseTop: 'paint', rib: 'paint', floor: 'cast', mat: 'rubber', panel: 'paint', panelDk: 'paint',
+  shield: 'plastic', stack: 'plastic', column: 'paint', yoke: 'plastic', quad: 'paint', quadDk: 'paint', grip: 'leather', lever: 'brushed', visor: 'leather', knobPwr: 'plastic', knobProp: 'plastic', knobFuel: 'plastic', knobFlap: 'plastic',
   webbing: 'fabric', seat: 'fabric', seatDk: 'fabric', harness: 'fabric', buckle: 'brushed', cargo: 'wood',
-  cargoDk: 'wood', strap: 'fabric', cowl: 'paint', cowlDk: 'paint', frame: 'paint', seal: 'rubber',
+  cargoDk: 'wood', strap: 'fabric', cowl: 'rubber', cowlDk: 'rubber', frame: 'paint', seal: 'rubber',
   nose: 'paint', bulk: 'paint', placard: 'paint', bezel: 'cast',
 })) TEXTURE.set(T[k], tex);
 TEXTURE.set(C.chrome, 'brushed'); TEXTURE.set(C.steel, 'brushed'); TEXTURE.set(C.grip, 'rubber');
@@ -223,11 +226,11 @@ export function muleProfile(row = FW_ROWS.prop) {
     dashY: 0.66, dashZ: -0.13, pillarW: 0.05, centrePost: 0.025,
     seatZ: -0.76, seatHalf: 0.24, seatY: [-0.40, 0.08], backZ: 0.14, seats: 2,
     fit: 'mule', craft: 'mule', normalLit: true,
-    // Panel floods under the glareshield lip and one over the quadrant.
+    // Panel floods under the glareshield lip and one over the quadrant's levers.
     // After dark the floods are bright enough to read the panel by (the Drake's 2.2 is the bar).
     floodGain: 1.8, glare: 0.5,
     floods: [{ p: [0.0, 0.60, -0.30], r: 0.42 }, { p: [xCentre, 0.60, -0.30], r: 0.40 },
-      { p: [2 * xCentre, 0.60, -0.30], r: 0.42 }, { p: [xCentre, 0.25, 0.22], r: 0.30 }],
+      { p: [2 * xCentre, 0.60, -0.30], r: 0.42 }, { p: [xCentre, 0.48, -0.44], r: 0.30 }],
     room: muleShell,
     mule: { m, X, Y, Z, toS, Hl, zF, WALL, eye: MULE_EYE, faces: room.faces, glassHoles: room.holes, statics: null },
     hotspots(live) { return muleHotspots(this, live); },
@@ -471,29 +474,33 @@ function layout(P) {
   return {
     xC, y, top, roofIn,
     six: { z: [top - 0.075, top - 0.175], dx: 0.098, R: 0.037 },
-    eng: { x: [xC - 0.040, xC + 0.040], z: [top - 0.055, top - 0.117, top - 0.179, top - 0.241, top - 0.303], R: 0.026 },
-    fuelG: { x: [xC - 0.21, xC - 0.14], z: top - 0.075, R: 0.027 },
+    ann: { x: xC, z: top - 0.025 },
+    eng: { x: [xC - 0.040, xC + 0.040], z: [0, 1, 2, 3, 4].map((i) => top - 0.072 - i * 0.061), R: 0.026 },
+    // The left column, between the wheel's right horn and the engine pairs, top to bottom: the tanks,
+    // the load meter and suction, the two engines' oil, then where the trim and the flaps stand.
+    side: { x: [xC - 0.21, xC - 0.14], fuel: top - 0.075, load: top - 0.175, oil: top - 0.270, trim: top - 0.3135, flap: top - 0.3505, R: 0.027 },
     // The start panel, left of the clock: the ignition key, its two lamps under it, and the two
     // light switches under those. Above the wheel's left horn from the seat; the gate casts to it.
-    start: { x0: -0.425, x1: -0.245, z0: top - 0.250, z1: top - 0.035,
+    start: { x0: -0.425, x1: -0.245, z0: top - 0.258, z1: top - 0.035,
       key: [-0.335, top - 0.108], keyR: 0.021,
       lamp: { z: top - 0.168, x: [-0.375, -0.295] },
-      sw: { z: top - 0.218, x: [-0.375, -0.295] } },
-    radio: { x: xC, w: 0.15, z0: top - 0.50, z1: top - 0.36 },
-    // The GPS, mid-panel between the engine column and the co-pilot's six-pack, under the annunciators.
-    gps: { x: xC + 0.18, z: top - 0.19, hw: 0.07, hh: 0.055 },
-    col: (x) => ({ pivot: [x, 0.62, P.mule.zF + 0.05] }),
-    con: { x0: xC - 0.13, x1: xC + 0.13, y0: -0.36, y1: 0.55, zb: roofIn - 0.12, zt: roofIn - 0.012 },
-    quad: { y: 0.34, xs: [-0.090, -0.064, -0.024, 0.002, 0.042, 0.068] },
-    flap: { x: xC + 0.106, y0: 0.02, y1: 0.20 },
-    trim: { c: [xC - 0.138, 0.06, roofIn - 0.10], r: 0.072 },
-    rtrim: [xC + 0.05, -0.02, roofIn - 0.125],
+      sw: { z: top - 0.210, x: [-0.388, -0.335, -0.282] } },
+    // The GPS and the radios under it, between the engine column and the co-pilot's six-pack.
+    gps: { x: xC + 0.18, z: top - 0.10, hw: 0.07, hh: 0.055 },
+    radio: { x: xC + 0.19, w: 0.10, z0: top - 0.325, z1: top - 0.185 },
+    col: (x) => ({ pivot: [x, 0.64, P.mule.zF + 0.05] }),
+    con: { x0: xC - 0.13, x1: xC + 0.13, y0: -0.36, y1: 0.10, zb: roofIn - 0.12, zt: roofIn - 0.012 },
+    // The quadrant: a drum on a pedestal under the engine column, the levers swinging fore and aft
+    // about its axle. `back` is idle, toward you, and `fore` is all of it.
+    quad: { x0: xC - 0.162, x1: xC + 0.176, y: 0.60, z: -0.64, r: 0.05, len: 0.13, back: -0.70, fore: 0.25,
+      xs: [-0.126, -0.090, -0.032, -0.002, 0.056, 0.086], flap: 0.142 },
+    trim: { c: [xC - 0.180, 0.56, -0.555], r: 0.062 },
     dome: [xC, -0.46, roofIn - 0.01],
   };
 }
-// The two light circuits the sim has, as cockpit.js names them. ⚠ ONLY THESE: the row this replaced
+// The three light circuits the sim has, as cockpit.js names them. ⚠ ONLY THESE: the row this replaced
 // was BAT, GEN L, GEN R, BCN, LAND, TAXI and NAV, and five of the seven did nothing when clicked.
-const SW = [['panel', 'PANEL'], ['land', 'LAND']];
+const SW = [['panel', 'PANEL'], ['land', 'LAND'], ['dome', 'DOME']];
 // The key's three detents, as angles on the panel (0 is to the right, anticlockwise is up).
 const KEY_AT = { off: Math.PI * 5 / 6, on: Math.PI / 2, start: Math.PI / 6 };
 
@@ -504,14 +511,15 @@ export function muleHotspots(P, live) {
   const S = Y.start;
   // The ignition is 'ck:master', the id every kit cockpit's engine master uses (cockpit.js DK_ACT).
   const out = [{ id: 'ck:master', p: at(...S.key), r: 0.026, kind: 'click' }];
-  SW.forEach(([id], i) => out.push({ id: 'ck:' + id, p: at(S.sw.x[i], S.sw.z), r: 0.018, kind: 'click' }));
+  SW.forEach(([id], i) => out.push({ id: 'ck:' + id, p: at(S.sw.x[i], S.sw.z), r: 0.019, kind: 'click' }));
   // Each power lever moves its own engine; a hand between the two paddles moves the pair.
-  const thrs = muleLevers(L), k0 = leverKnob(Y, Y.quad.xs[0] + 0.013, thrs[0]), k1 = leverKnob(Y, Y.quad.xs[1] + 0.013, thrs[1]);
-  out.push({ id: 'throttle', p: k0.map((v, i) => (v + k1[i]) / 2), r: 0.016, kind: 'throttle' });
+  const thrs = muleLevers(L), k0 = leverKnob(Y, Y.quad.xs[0], thrs[0]), k1 = leverKnob(Y, Y.quad.xs[1], thrs[1]);
+  // It's taken at the barrels' near side, where the hand lands, not on the line through their middles.
+  const mid = k0.map((v, i) => (v + k1[i]) / 2);
+  out.push({ id: 'throttle', p: add(mid, mul(norm(mid), -0.012)), r: 0.016, kind: 'throttle' });
   out.push({ id: 'thr0', p: k0, r: 0.03, kind: 'throttle', engine: 0 }, { id: 'thr1', p: k1, r: 0.03, kind: 'throttle', engine: 1 });
-  out.push({ id: 'ck:flaps', p: [Y.flap.x, lerp(Y.flap.y0, Y.flap.y1, clamp(num(L.flapNotch), 0, 3) / 3), Y.con.zb - 0.06], r: 0.025, kind: 'click' });
-  out.push({ id: 'trim', p: add(Y.trim.c, [0, 0, -Y.trim.r]), r: 0.05, kind: 'trim' });
-  out.push({ id: 'ck:dome', p: Y.dome, r: 0.035, kind: 'click' });
+  out.push({ id: 'ck:flaps', p: leverKnob(Y, Y.quad.flap, flapAt(L)), r: 0.025, kind: 'click' });
+  out.push({ id: 'trim', p: Y.trim.c, r: 0.062, kind: 'trim' });
   out.push(gpsHotspot(Pn, Y.gps.x, Y.gps.z, 0.06));
   const yk = yokeFrame(Y, 0, clamp(num(L.stickY), -1, 1));
   out.push({ id: 'yoke', p: yk.hub, r: 0.12, kind: 'yoke' });
@@ -521,16 +529,20 @@ export function muleHotspots(P, live) {
 // The two power levers, left then right: cockpit.js's split, or the ganged lever twice.
 const muleLevers = (L) => [0, 1].map((e) => clamp(num(L.throttles?.[e], num(L.throttle)), 0, 1));
 
-// A lever on the overhead quadrant: pivoting in its slot on the console's underside, forward is
-// more. The knob hangs 0.13 m below the slot and swings ±28°.
+// The flap lever stands forward with the flaps up and comes back a notch at a time.
+const flapAt = (L) => 1 - clamp(num(L.flapNotch), 0, 3) / 3;
+// How far a lever leans, off straight up (forward is +), and where its knob is: read by the drawing and
+// the hotspots both.
+const leverAng = (Y, v) => lerp(Y.quad.back, Y.quad.fore, clamp(v, 0, 1));
 function leverKnob(Y, x, v) {
-  const th = (clamp(v, 0, 1) - 0.5) * 0.98;
-  return [Y.xC + x, Y.quad.y + Math.sin(th) * 0.13, Y.con.zb - Math.cos(th) * 0.13];
+  const q = Y.quad, th = leverAng(Y, v);
+  return [Y.xC + x, q.y + Math.sin(th) * q.len, q.z + Math.cos(th) * q.len];
 }
 // The control column: pivoted at the floor ahead of the seat, leaning back to the wheel. Pulling
 // (stickY +) brings the wheel toward you.
+const COL = { lean: 0.187, swing: 0.14, len: 0.753 };
 function yokeFrame(Y, x, elev) {
-  const piv = Y.col(x).pivot, th = 0.30 + clamp(elev, -1, 1) * 0.16, len = 0.80;
+  const piv = Y.col(x).pivot, th = COL.lean + clamp(elev, -1, 1) * COL.swing, len = COL.len;
   const hub = add(piv, [0, -Math.sin(th) * len, Math.cos(th) * len]);
   return { piv, hub, axis: norm(sub(hub, piv)) };
 }
@@ -579,12 +591,22 @@ function muleStatic(P, push) {
     let n = norm(cross(sub(pa[1], pa[0]), sub(pa[3], pa[0]))); if (n[2] < 0) n = mul(n, -1);
     push([{ p: pa, n }], 'dash', 0.2, true, i & 1 ? T.cowl : T.cowlDk, 0);
   }
-  // ── THE ANNUNCIATOR BOX under the lip, over the engine column ──
-  K.box(xC - 0.13, P.dashY - 0.10, P.dashZ - 0.06, xC + 0.13, P.dashY - 0.06, P.dashZ - 0.035, 'dash', 0.1, T.stack);
   // ── THE RADIO STACK bezel, the breaker panel, the placards ──
+  const ink0 = [24, 24, 26];
   const Pn = K.panel([0, P.dashY, 0], [1, 0, 0], [0, 0, 1], 'dash', 0.2);
   const r = Y.radio;
   Pn.rect(r.x - r.w, r.z0, r.x + r.w, r.z1, T.stack, 0, 0.002);
+  // ⚠ THE ANNUNCIATOR STRIP LIES ON THE PANEL. It was a box standing 10 cm out of it, and from the
+  // seat it covered the top pair of engine dials and both their names.
+  Pn.stud(Y.ann.x, Y.ann.z, 0.164, 0.0125, 0.003, T.stack, 0, 0);
+  // The flight instruments and the engine's stand on darker plates of their own, let into the grey.
+  Pn.stud(0, (Y.six.z[0] + Y.six.z[1]) / 2 - 0.006, 0.142, 0.086, 0.002, T.stack, 0, 0);
+  Pn.stud(xC, (Y.eng.z[0] + Y.eng.z[4]) / 2, 0.076, 0.156, 0.002, T.stack, 0, 0);
+  // Dzus fasteners round the board, quarter-turn slots and all, so it reads as a panel you can take out.
+  for (const x of [-0.45, -0.23, 0.36, 0.545, 0.75]) for (const z of [Y.top - 0.018, Y.top - 0.50]) {
+    Pn.disc(x, z, 0.0048, T.bezel, 0.02, 0.002, 8);
+    Pn.rect(x - 0.0036, z - 0.0007, x + 0.0036, z + 0.0007, ink0, 0, 0.003);
+  }
   for (let row = 0; row < 3; row++) for (let i = 0; i < 12; i++) {
     Pn.disc(1.12 + i * 0.022, Y.top - 0.08 - row * 0.05, 0.006, [24, 24, 26], 0, 0.003, 6);
     Pn.disc(1.12 + i * 0.022, Y.top - 0.08 - row * 0.05, 0.0035, i % 5 === 3 ? T.amber : C.white, 0.05, 0.006, 6);
@@ -606,34 +628,52 @@ function muleStatic(P, push) {
   // ── THE OVERHEAD CONSOLE ─────────────────────────────────────────────────
   const c = Y.con;
   K.box(c.x0, c.y0, c.zb, c.x1, c.y1, c.zt, 'hdr', -0.15, T.quad);
-  // The quadrant's face plate on the underside, with the six slots.
-  const Qp = K.panel([xC, Y.quad.y, c.zb - 0.002], [1, 0, 0], [0, 1, 0], 'hdr', -0.1);
-  Qp.rect(-0.115, -0.17, 0.115, 0.17, T.quadDk, 0, 0.001);
-  for (const x of Y.quad.xs) Qp.rect(x + 0.013 - 0.004, -0.14, x + 0.013 + 0.004, 0.14, [8, 8, 9], 0, 0.002);
-  // POWER · PROP · FUEL legends, one plate over each pair, lettered. ⚠ On their own panel with
-  // letter-up AFT: see the breaker panel in muleFit for why a ceiling is lettered that way round.
-  const Ql = K.panel([xC, Y.quad.y, c.zb - 0.002], [1, 0, 0], [0, -1, 0], 'hdr', -0.1);
-  for (const [x, rgb, nm, fg] of [[-0.077, T.placard, 'POWER', ink], [-0.011, T.knobProp, 'PROP', C.white], [0.055, T.knobFuel, 'FUEL', C.white]]) {
-    Ql.rect(x - 0.02, -0.16, x + 0.02 + 0.026, -0.145, rgb, 0.12, 0.002);
-    Ql.fitText(nm, x + 0.013, -0.1525, 0.058, 0.0105, fg, 0.1, 0.003);
+  // ── THE QUADRANT: a painted pedestal up from the floor, with the levers' drum along its top ──
+  const q = Y.quad, dir = (t) => [0, Math.sin(t), Math.cos(t)], NQ = 12;
+  K.box(q.x0, q.y - q.r, D.zF, q.x1, P.dashY, q.z, 'dash', 0.0, T.quad);
+  const rim = [];
+  for (let i = 0; i <= NQ; i++) rim.push(lerp(-Math.PI / 2, Math.PI / 2, i / NQ));
+  const onDrum = (x, t, rad = q.r) => add([x, q.y, q.z], mul(dir(t), rad));
+  for (let i = 0; i < NQ; i++) {
+    K.face([onDrum(q.x0, rim[i]), onDrum(q.x1, rim[i]), onDrum(q.x1, rim[i + 1]), onDrum(q.x0, rim[i + 1])], dir((rim[i] + rim[i + 1]) / 2), 'dash', 0.1, T.quad, 0);
   }
-  // The flap slot and its detents, aft right, UP aft and FULL forward.
-  const Fp = K.panel([Y.flap.x, (Y.flap.y0 + Y.flap.y1) / 2, c.zb - 0.002], [1, 0, 0], [0, -1, 0], 'hdr', -0.1);
-  Fp.rect(-0.006, -0.10, 0.006, 0.10, [8, 8, 9], 0, 0.002);
-  for (let i = 0; i <= 3; i++) Fp.rect(0.009, 0.09 - i * 0.06 - 0.003, 0.02, 0.09 - i * 0.06 + 0.003, T.placard, 0.15, 0.002);
-  Fp.fitText('UP', 0.034, 0.09, 0.02, 0.0075, C.tick, 0.3, 0.003);
-  Fp.fitText('FULL', 0.038, -0.09, 0.028, 0.0075, C.tick, 0.3, 0.003);
-  // The elevator trim wheel's housing, on the console's left flank.
+  for (const [x, s] of [[q.x0, -1], [q.x1, 1]]) {
+    K.face(rim.map((t) => onDrum(x, t)), [s, 0, 0], 'dash', 0, T.quad, 0);
+    // A turned rim at each end of the drum.
+    K.tube(rim.map((t) => onDrum(x, t)), 0.004, 'dash', 0.2, T.bezel, 0, { sides: 6, up: [1, 0, 0] });
+  }
+  // The slots the levers come up through, each cut round the drum, with a brushed plate either side of it.
+  const strip = (x, hw, t0, t1, lift, rgb) => {
+    for (let i = 0; i < 8; i++) {
+      const a = lerp(t0, t1, i / 8), b = lerp(t0, t1, (i + 1) / 8), R0 = q.r + lift;
+      K.face([onDrum(x - hw, a, R0), onDrum(x + hw, a, R0), onDrum(x + hw, b, R0), onDrum(x - hw, b, R0)], dir((a + b) / 2), 'dash', 0.1, rgb, 0);
+    }
+  };
+  for (const x of [...q.xs, q.flap]) strip(xC + x, 0.0085, q.back - 0.10, q.fore + 0.10, 0.0008, T.quadDk);
+  for (const x of [...q.xs, q.flap]) strip(xC + x, 0.0040, q.back - 0.06, q.fore + 0.06, 0.0016, [8, 8, 9]);
+  // The flaps' four stops, cut beside their slot.
+  for (let i = 0; i <= 3; i++) { const t = leverAng(Y, i / 3); strip(xC + q.flap + 0.0155, 0.005, t - 0.02, t + 0.02, 0.0012, T.placard); }
+  // POWER, PROP, FUEL and FLAPS on the drum's near face, a plate to each, in the levers' own colours.
+  const tL = -1.16, Ql = K.panel(add([xC, q.y, q.z], mul(dir(tL), q.r + 0.0015)), [1, 0, 0], [0, Math.cos(tL), -Math.sin(tL)], 'dash', 0.1);
+  for (const [x, hw, rgb, nm, fg] of [[-0.108, 0.037, T.placard, 'POWER', ink0], [-0.017, 0.032, T.knobProp, 'PROP', C.white], [0.071, 0.032, T.knobFuel, 'FUEL', C.white], [q.flap, 0.030, T.placard, 'FLAPS', ink0]]) {
+    Ql.rect(x - hw, -0.0095, x + hw, 0.0095, rgb, 0.05, 0.001);
+    Ql.fitText(nm, x, 0, hw * 2 - 0.008, 0.012, fg, 0.1, 0.002);
+  }
+  // The trim wheel's axle and its bracket, off the pedestal's left cheek.
   const tc = Y.trim.c;
-  K.box(tc[0] - 0.012, tc[1] - Y.trim.r - 0.02, c.zb - 0.01, tc[0] + 0.012, tc[1] + Y.trim.r + 0.02, c.zb + 0.02, 'hdr', 0, T.quadDk);
+  K.rod([tc[0] - 0.012, tc[1], tc[2]], [q.x0 + 0.004, tc[1], tc[2]], 0.010, 'dash', 0.1, T.lever, 0, 10);
+  K.obox([q.x0 + 0.006, tc[1] + 0.015, (tc[2] + q.z) / 2], [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.006, (tc[2] - q.z) / 2 + 0.02, 0.026, 'dash', 0, T.quad);
   // The dome lamp housing aft of the console.
   K.box(Y.dome[0] - 0.06, Y.dome[1] - 0.06, Y.dome[2] - 0.02, Y.dome[0] + 0.06, Y.dome[1] + 0.06, Y.dome[2], 'hdr', 0.1, [182, 178, 168]);
 
   // ── THE SUN VISORS, folded up under the header, one each side of the centre post ──
-  for (const cx of [0, 2 * xC]) {
-    const vy = D.Y(0.60), vz = P.headerZ + 0.02;
-    K.rod([cx - 0.16, vy, vz + 0.02], [cx + 0.16, vy, vz + 0.02], 0.007, 'hdr', 0.2, C.chrome, 0.05, 5);
-    K.obox([cx, vy - 0.07, vz + 0.02], [1, 0, 0], norm([0, -1, 0.15]), norm([0, 0.15, 1]), 0.15, 0.065, 0.006, 'hdr', -0.1, [52, 70, 60], 0);
+  // ⚠ LAID ALONG THE ROOF'S OWN SLOPE, up to the middle: level, half of each went up through the lining
+  // and the rest showed as a brown triangle over your head.
+  for (const s of [-1, 1]) {
+    const cx = xC + s * xC, vy = 0.530, R = norm([1, 0, -s * 0.108]), c = [cx, vy, Y.con.zt - 0.052];
+    K.rod(add(c, mul(R, -0.15)), add(c, mul(R, 0.15)), 0.006, 'hdr', 0.2, T.lever, 0.05, 8);
+    K.obox(add(c, [0, -0.068, 0]), R, [0, 1, 0], cross([0, 1, 0], R), 0.145, 0.060, 0.006, 'hdr', 0, T.visor, 0);
+    for (const e of [-0.13, 0.13]) K.obox(add(add(c, mul(R, e)), [0, 0, 0.010]), R, [0, 1, 0], cross([0, 1, 0], R), 0.010, 0.012, 0.010, 'hdr', 0, T.panelDk, 0);
   }
   // ── THE HEADSETS, hung on hooks on the bulkhead either side of the opening ──
   const yb = D.Y(0.30) + 0.02;
@@ -666,10 +706,10 @@ function muleStatic(P, push) {
 
   // ── THE SEATS: tan cloth on a frame, on rails, with a five-point harness ──
   for (const [cx, seed] of [[0, 0], [2 * xC, 1]]) muleSeat(K, cx, P, seed);
-  // The seats' shadows on the floor, and the console's on the roof.
+  // The seats' and the pedestal's shadows on the floor.
   contactShadow(K, [0, (P.seatY[0] + P.seatY[1]) / 2 - 0.05, D.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.30, 0.34);
   contactShadow(K, [2 * xC, (P.seatY[0] + P.seatY[1]) / 2 - 0.05, D.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.30, 0.34);
-  contactShadow(K, [xC, P.dashY - 0.002, P.dashZ - 0.07], [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.16, 0.025);
+  contactShadow(K, [xC, q.y, D.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.24, 0.12);
 }
 
 function muleSeat(K, cx, P, seed) {
@@ -744,6 +784,7 @@ function muleFit(P, live, push) {
   const cranking = eng && !!L.starting;
   const dialO = (o) => ({ face: [20, 22, 26], bezel: T.bezel, tick: [232, 232, 226], ...o });
   const Pn = K.panel([0, P.dashY - 0.004, 0], [1, 0, 0], [0, 0, 1], 'dash', 0.2);
+  const ink1 = [24, 24, 26];
   const glint = (x, z, R) => Pn.annulus(x, z, R * 0.82, R * 0.95, DIAL_GLINT, 1, 0.012, 6, 0.35 * Math.PI, 0.75 * Math.PI);
   const postLight = (x, z, R) => { if (glow) Pn.disc(x - R * 0.9, z + R * 0.9, 0.004, T.post, 1, 0.012, 6); };
 
@@ -762,7 +803,8 @@ function muleFit(P, live, push) {
   six(2 * xC);
   // The clock, left of the pilot's six, with its hour and minute hands.
   Pn.dial(-0.19, Y.six.z[0], 0.026, (hour % 12) / 12, dialO({ a0: Math.PI / 2, sweep: TAU, ticks: 12, major: 3, frac2: hour % 1, name: 'CLOCK' }));
-  Pn.dial(-0.19, Y.six.z[1], 0.024, clamp(powered ? 0.55 : 0, 0, 1), dialO({ ticks: 6, major: 3, arcs: [[0.4, 0.7, C.green]], name: 'VAC', nameH: 0.0078 }));   // suction
+  // Suction, beside the load meter: under the clock it was behind the wheel's left horn.
+  Pn.dial(Y.side.x[1], Y.side.load, Y.side.R, clamp(powered ? 0.55 : 0, 0, 1), dialO({ ticks: 6, major: 3, arcs: [[0.4, 0.7, C.green]], name: 'VAC', nameH: 0.0085 }));
 
   // ── THE ENGINE COLUMN: left and right, side by side ──────────────────────
   // Each column reads its own engine: its lever (t) and its spool (r).
@@ -778,23 +820,35 @@ function muleFit(P, live, push) {
     Pn.dial(x, Y.eng.z[row], Y.eng.R, g.v(e), dialO({ ticks: 8, major: 2, ...g.o, name: g.name, nameH: 0.0085 }));
     postLight(x, Y.eng.z[row], Y.eng.R);
   }));
-  // Oil pressure and temperature under the column, a pair of strips per engine.
+  // Oil pressure and temperature, a pair of strips an engine, under the load meter.
   for (let e = 0; e < 2; e++) {
-    const x = Y.eng.x[e], zb = Y.eng.z[4] - 0.075;
-    Pn.bar(x - 0.012, zb, zb + 0.04, 0.006, powered ? 0.35 + run * 0.5 : 0, C.green, 'P');
-    Pn.bar(x + 0.012, zb, zb + 0.04, 0.006, oilT, oilT > 0.85 ? C.red : C.amber, 'T');
-    Pn.text('OIL', x, zb - 0.018, 0.007, C.tick, 0.35, 0.004);
+    const x = Y.side.x[e], zb = Y.side.oil;
+    Pn.bar(x - 0.012, zb, zb + 0.036, 0.006, powered ? 0.35 + run(e) * 0.5 : 0, C.green, 'P');
+    Pn.bar(x + 0.012, zb, zb + 0.036, 0.006, oilT, oilT > 0.85 ? C.red : C.amber, 'T');
+    Pn.text(e ? 'OIL 2' : 'OIL 1', x, zb - 0.0215, 0.0085, C.tick, 0.35 + glow, 0.004);
   }
   // FWD and AFT tank gauges, and the load meter.
   for (let i = 0; i < 2; i++) {
-    const x = Y.fuelG.x[i];
-    Pn.dial(x, Y.fuelG.z, Y.fuelG.R, powered ? clamp(fuel * (i ? 0.96 : 1.04), 0, 1) : 0, dialO({ ticks: 4, major: 1, red: 0.1, a0: Math.PI * 1.1, sweep: Math.PI * 0.8, name: i ? 'AFT' : 'FWD' }));
-    postLight(x, Y.fuelG.z, Y.fuelG.R);
+    const x = Y.side.x[i];
+    Pn.dial(x, Y.side.fuel, Y.side.R, powered ? clamp(fuel * (i ? 0.96 : 1.04), 0, 1) : 0, dialO({ ticks: 4, major: 1, red: 0.1, a0: Math.PI * 1.1, sweep: Math.PI * 0.8, name: i ? 'AFT' : 'FWD', nameH: 0.0085 }));
+    postLight(x, Y.side.fuel, Y.side.R); postLight(x, Y.side.load, Y.side.R);
   }
-  Pn.dial(xC - 0.175, Y.six.z[1], 0.026, powered ? 0.3 + thr * 0.25 : 0, dialO({ ticks: 6, major: 3, name: 'LOAD' }));   // the load meter
+  Pn.dial(Y.side.x[0], Y.side.load, Y.side.R, powered ? 0.3 + thr * 0.25 : 0, dialO({ ticks: 6, major: 3, name: 'LOAD', nameH: 0.0085 }));   // the load meter
+  // Where the trim and the flaps stand, a pointer over a lettered plate each.
+  const xS = (Y.side.x[0] + Y.side.x[1]) / 2;
+  const gauge = (z, a, b, name, fr, marks) => {
+    Pn.rect(xS - 0.056, z - 0.008, xS + 0.056, z + 0.008, T.placard, 0.08 + glow * 0.5, 0.002);
+    for (const m of marks) Pn.rect(xS + m * 0.026 - 0.0006, z - 0.003, xS + m * 0.026 + 0.0006, z + 0.006, ink1, 0, 0.003);
+    Pn.fitText(a, xS - 0.044, z, 0.018, 0.0085, ink1, 0, 0.003);
+    Pn.fitText(b, xS + 0.042, z, 0.024, 0.0085, ink1, 0, 0.003);
+    Pn.rect(xS + fr * 0.026 - 0.0022, z - 0.0075, xS + fr * 0.026 + 0.0022, z + 0.0075, T.red, 0.3 + glow * 0.5, 0.004);
+    Pn.fitText(name, xS, z - 0.0155, 0.09, 0.0085, C.tick, 0.35 + glow, 0.003);
+  };
+  gauge(Y.side.trim, 'DN', 'UP', 'TRIM', trim, [-1, 0, 1]);
+  gauge(Y.side.flap, 'UP', 'FULL', 'FLAPS', flap / 3 * 2 - 1, [-1, -1 / 3, 1 / 3, 1]);
 
   // ── THE ANNUNCIATORS under the glareshield lip ───────────────────────────
-  const An = K.panel([xC, P.dashY - 0.101, P.dashZ - 0.0475], [1, 0, 0], [0, 0, 1], 'dash', 0.1);
+  const An = K.panel([xC, P.dashY - 0.0035, Y.ann.z], [1, 0, 0], [0, 0, 1], 'dash', 0.1);
   const warn = [
     [fuel < 0.12, T.red], [!powered, T.red], [!!L.stall, T.red], [hull < 0.35, T.red],
     [!!L.bingo, T.amber], [powered && rpm < 0.25, T.amber], [flap > 0 && ias > vne * 0.6, T.amber], [oilT > 0.85, T.amber],
@@ -811,7 +865,7 @@ function muleFit(P, live, push) {
     // the power before, which told you nothing.
     const fire = powered && hull < 0.2;
     An.rect(sd * 0.142 - 0.016, -0.009, sd * 0.142 + 0.016, 0.009, fire ? T.red : T.red.map((c) => c * 0.45), fire ? 1 : 0.05, 0.004);
-    An.fitText(sd < 0 ? 'FIRE 1' : 'FIRE 2', sd * 0.142, 0, 0.028, 0.008, [240, 236, 226], 0.2, 0.006);
+    An.fitText(sd < 0 ? 'FIRE 1' : 'FIRE 2', sd * 0.142, 0, 0.0305, 0.0088, [240, 236, 226], 0.2, 0.006);
   }
 
   // ── THE RADIO STACK: COM, NAV, transponder, the altitude readout ──────────
@@ -821,11 +875,11 @@ function muleFit(P, live, push) {
   const unitN = ['COM', 'NAV', 'XPDR'];
   unitZ.forEach((z, i) => {
     Pn.rect(r.x - r.w + 0.006, z - 0.019, r.x + r.w - 0.006, z + 0.019, [34, 36, 40], 0, 0.003);
-    if (powered) Pn.digits(r.x - 0.10, z - 0.008, 0.016, strs[i], T.lcd, true);
-    else Pn.rect(r.x - 0.10, z - 0.009, r.x - 0.01, z + 0.009, T.lcdBg, 0, 0.004);
-    Pn.fitText(unitN[i], r.x + 0.095, z, 0.045, 0.011, [200, 200, 196], 0.4 + glow, 0.004);
+    if (powered) Pn.digits(r.x - 0.088, z - 0.008, 0.016, strs[i], T.lcd, true);
+    else Pn.rect(r.x - 0.088, z - 0.009, r.x - 0.01, z + 0.009, T.lcdBg, 0, 0.004);
+    Pn.fitText(unitN[i], r.x + 0.068, z, 0.042, 0.011, [200, 200, 196], 0.4 + glow, 0.004);
   });
-  if (powered) Pn.digits(r.x + 0.00, unitZ[2] - 0.008, 0.016, String(Math.round(alt / 100) % 1000).padStart(3, '0'), T.amber, false);
+  if (powered) Pn.digits(r.x - 0.012, unitZ[2] - 0.008, 0.016, String(Math.round(alt / 100) % 1000).padStart(3, '0'), T.amber, false);
   panelGps(Pn, Y.gps.x, Y.gps.z, Y.gps.hw, Y.gps.hh, L);
 
   // ── ENGINE START, left of the clock ──────────────────────────────────────
@@ -854,9 +908,14 @@ function muleFit(P, live, push) {
   // START (amber) while the starter turns the engine over; RUN (green) once it has caught.
   Pn.lamp(S.lamp.x[0], S.lamp.z, 0.013, 0.007, cranking, T.amber, 'START');
   Pn.lamp(S.lamp.x[1], S.lamp.z, 0.013, 0.007, eng && !cranking && powered, C.green, 'RUN');
-  // The two light circuits: the post lights and the landing lamps. Both draw off the engine.
-  const swOn = { panel: panelOn, land: powered && !!L.landingLight };
-  SW.forEach(([id, nm], i) => Pn.toggle(S.sw.x[i], S.sw.z, swOn[id], nm));
+  // The light circuits: the post lights, the landing lamps and the dome. They all draw off the engine.
+  const swOn = { panel: panelOn, land: powered && !!L.landingLight, dome: !!(L.dome && powered) };
+  // The names stand clear of the bat: hanging down, it lay across them.
+  SW.forEach(([id, nm], i) => { const e = swOn[id] ? 1 : -1, x = S.sw.x[i], z = S.sw.z;
+    Pn.annulus(x, z, 0.0050, 0.0090, T.bezel, 0.05, 0.004, 14);
+    K.rod(Pn.pt(x, z, 0.003), Pn.pt(x, z + e * 0.007, 0.018), 0.0030, 'dash', 0.2, T.placard, 0.05, 8);
+    K.rod(Pn.pt(x, z + e * 0.006, 0.016), Pn.pt(x, z + e * 0.0095, 0.024), 0.0048, 'dash', 0.2, T.placard, 0.05, 10);
+    Pn.fitText(nm, x, z - 0.0335, 0.044, 0.0085, C.tick, 0.35 + glow, 0.004); });
 
   // ── THE CONTROL WHEELS: columns out of the floor ─────────────────────────
   // Two rigid parts, built at rest and moved (`K.posed`, interior-memo.js memoPosed): the column swings
@@ -865,7 +924,7 @@ function muleFit(P, live, push) {
   // the stick moved.
   const wheel = (x) => {
     const f0 = yokeFrame(Y, x, 0), f = yokeFrame(Y, x, elev);
-    K.posed('muleColumn', xfTurn(f0.piv, [1, 0, 0], clamp(elev, -1, 1) * 0.16), wheelColumn, x);
+    K.posed('muleColumn', xfTurn(f0.piv, [1, 0, 0], clamp(elev, -1, 1) * COL.swing), wheelColumn, x);
     const R0 = [1, 0, 0], U1 = norm([0, -0.15, 1]), Nw = cross(R0, U1);
     K.posed('muleWheel', xfTurn(f0.hub, Nw, ail * 1.1, f.hub), wheelBody, x, glow);
   };
@@ -885,12 +944,19 @@ function muleFit(P, live, push) {
     const R0 = [1, 0, 0], U1 = norm([0, -0.15, 1]), Nw = cross(R0, U1);
     const Rr = R0, Ur = U1;
     const W = (dx, dz) => add(add(f.hub, mul(Rr, dx)), mul(Ur, dz));
-    // The Otter's wheel is a ram's horn: a bar across, two horns up, grips on the horns.
-    const pts = [[-0.14, 0.07], [-0.15, 0.01], [-0.11, -0.03], [0, -0.035], [0.11, -0.03], [0.15, 0.01], [0.14, 0.07]];
-    for (let i = 0; i < pts.length - 1; i++) K.rod(W(...pts[i]), W(...pts[i + 1]), 0.012, 'dash', 0.2, T.yoke, 0, 8);
+    // The Otter's wheel is a ram's horn: a bar across and two horns up, all one bent tube, with a hide
+    // grip whipped round each horn.
+    const at = (t) => {
+      const s = Math.sign(t), a = Math.abs(t);
+      if (a < 0.45) return W(s * a / 0.45 * 0.095, -0.036 + 0.003 * a);
+      if (a < 0.72) { const k = (a - 0.45) / 0.27 * Math.PI / 2; return W(s * (0.095 + Math.sin(k) * 0.050), -0.0346 + (1 - Math.cos(k)) * 0.045); }
+      const k = (a - 0.72) / 0.28; return W(s * (0.145 - 0.006 * k * k), 0.0104 + k * 0.105);
+    };
+    const run2 = (t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => at(lerp(t0, t1, i / n)));
+    K.tube(run2(-0.86, 0.86, 28), 0.0125, 'dash', 0.2, T.yoke, 0, { sides: 10, up: Nw });
     for (const sd of [-1, 1]) {
-      K.rod(W(sd * 0.145, 0.04), W(sd * 0.14, 0.11), 0.017, 'dash', 0.1, C.grip, 0, 8);
-      K.obox(W(sd * 0.14, 0.115), Rr, Ur, Nw, 0.006, 0.006, 0.006, 'dash', 0.3, sd < 0 ? T.red : C.black, 0.1);   // PTT, trim
+      K.tube(run2(sd * 0.735, sd, 9), (i) => [0.0150, 0.0172, 0.0178][Math.min(i, 2)] - (i > 7 ? 0.0025 * (i - 7) : 0), 'dash', 0.1, T.grip, 0, { sides: 10, up: Nw, flat: 1.12 });
+      K.rod(at(sd * 0.725), at(sd * 0.74), 0.0168, 'dash', 0.2, T.lever, 0, 14);
     }
     // The hub: a dark boss where the column meets the bar, with the type's name on a plate. It was a
     // 9 cm tan block with a blank plate on it, which from the seat covered the switch row behind it.
@@ -910,54 +976,49 @@ function muleFit(P, live, push) {
     pedal(K, [cx + s * 0.11, 1.02, P.mule.zF + 0.34], 0.045, 0.22, press, [34, 34, 38]);
   }
 
-  // ── THE OVERHEAD QUADRANT: power, prop, fuel, two of each ────────────────
+  // ── THE QUADRANT: power, prop and fuel, two of each, and the flap lever ─────
+  // Each lever is built standing up and swung as one piece.
   const q = Y.quad, c = Y.con;
-  const levers = [
-    [q.xs[0], thrs[0], T.knobPwr], [q.xs[1], thrs[1], T.knobPwr],
-    [q.xs[2], powered ? 1 : 0.15, T.knobProp], [q.xs[3], powered ? 1 : 0.15, T.knobProp],
-    [q.xs[4], powered ? 1 : 0, T.knobFuel], [q.xs[5], powered ? 1 : 0, T.knobFuel],
-  ];
-  levers.forEach(([x, v, rgb], i) => {
-    const tip = leverKnob(Y, x + 0.013, v), piv = [xC + x + 0.013, q.y, c.zb];
-    K.rod(piv, tip, 0.0055, 'hdr', 0.1, C.chrome, 0.05, 5);
-    // Power levers wear a flat paddle, props a ridged knob, fuel a square cap.
-    if (i < 2) K.obox(tip, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.016, 0.014, 0.009, 'hdr', 0.1, rgb, 0);
-    else K.obox(tip, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.010, 0.013, 0.010, 'hdr', 0.1, rgb, 0.1);
-  });
-  // The friction lock under the power levers.
-  K.rod([xC + q.xs[0] - 0.01, q.y - 0.18, c.zb - 0.01], [xC + q.xs[1] + 0.03, q.y - 0.18, c.zb - 0.01], 0.006, 'hdr', 0.2, C.chrome, 0.05, 5);
+  const lever = (i, x, v, rgb) => K.posed('muleLever', xfTurn([xC + x, q.y, q.z], [1, 0, 0], -leverAng(Y, v)), leverBody, i, x, rgb);
+  const leverBody = (i, x, rgb) => {
+    const tip = [xC + x, q.y, q.z + q.len], X1 = [1, 0, 0], Y1 = [0, 1, 0], Z1 = [0, 0, 1];
+    K.obox([xC + x, q.y, q.z + q.len / 2 + 0.01], X1, Z1, Y1, 0.0028, q.len / 2 - 0.012, 0.007, 'dash', 0.1, T.lever, 0);
+    // By feel: the power levers wear a barrel, the props a fluted knob, the fuel levers a square cap,
+    // and the flap lever a little wing.
+    if (i < 2) {
+      K.rod(add(tip, [-0.015, 0, 0]), add(tip, [0.015, 0, 0]), 0.0145, 'dash', 0.1, rgb, 0, 16);
+      K.rod(add(tip, [-0.0156, 0, 0]), add(tip, [0.0156, 0, 0]), 0.0075, 'dash', 0.2, T.placard, 0.05, 12);
+    } else if (i < 4) {
+      K.rod(add(tip, [0, 0, -0.013]), add(tip, [0, 0, 0.009]), 0.0118, 'dash', 0.1, rgb, 0, 14);
+      K.rod(add(tip, [0, 0, 0.009]), add(tip, [0, 0, 0.014]), 0.0088, 'dash', 0.2, rgb, 0, 14);
+      K.rod(add(tip, [0, 0, -0.004]), add(tip, [0, 0, -0.001]), 0.0126, 'dash', 0.1, T.stack, 0, 14, false);
+    } else if (i < 6) K.obox(tip, X1, Z1, Y1, 0.0115, 0.0125, 0.0115, 'dash', 0.1, rgb, 0);
+    else {
+      K.obox(tip, X1, Z1, Y1, 0.0215, 0.0055, 0.013, 'dash', 0.2, rgb, 0);
+      K.rod(add(tip, [-0.0215, 0.012, 0]), add(tip, [0.0215, 0.012, 0]), 0.0056, 'dash', 0.2, rgb, 0, 10);
+    }
+  };
+  // ⚠ THE PROP AND FUEL LEVERS ONLY SHOW. The sim has no prop pitch or fuel cut-off to give them: they
+  // stand forward while there's power and drop back without it.
+  lever(0, q.xs[0], thrs[0], T.knobPwr); lever(1, q.xs[1], thrs[1], T.knobPwr);
+  lever(2, q.xs[2], powered ? 1 : 0.15, T.knobProp); lever(3, q.xs[3], powered ? 1 : 0.15, T.knobProp);
+  lever(4, q.xs[4], powered ? 1 : 0, T.knobFuel); lever(5, q.xs[5], powered ? 1 : 0, T.knobFuel);
+  lever(6, q.flap, 1 - flap / 3, T.knobFlap);
 
-  // ── THE FLAP LEVER and its indicator, aft right on the console ───────────
-  const fy = lerp(Y.flap.y0 - 0.0, Y.flap.y1, flap / 3);
-  const fp = [Y.flap.x, fy, c.zb];
-  K.rod(fp, add(fp, [0, 0, -0.06]), 0.006, 'hdr', 0.2, C.chrome, 0.05, 5);
-  K.obox(add(fp, [0, 0, -0.07]), [1, 0, 0], [0, 1, 0], [0, 0, -1], 0.016, 0.012, 0.012, 'hdr', 0.2, T.knobFlap, 0.05);
-  const Fi = K.panel([Y.flap.x + 0.004, -0.14, c.zb - 0.003], [1, 0, 0], [0, 1, 0], 'hdr', -0.1);
-  Fi.rect(-0.018, -0.045, 0.018, 0.045, T.placard, 0.1, 0.001);
-  Fi.rect(-0.004, -0.04, 0.004, 0.04, [20, 20, 22], 0, 0.002);
-  Fi.rect(-0.012, 0.035 - flap / 3 * 0.07 - 0.003, 0.012, 0.035 - flap / 3 * 0.07 + 0.003, T.red, 0.3 + glow * 0.5, 0.004);
-  // Its name off its aft end, lettered for a pilot turned to the right to read it (see the breakers).
-  const Fl = K.panel([Y.flap.x + 0.004, -0.14, c.zb - 0.003], [0, -1, 0], [-1, 0, 0], 'hdr', -0.1);
-  Fl.fitText('FLAP', 0.064, 0, 0.03, 0.0085, C.tick, 0.3 + glow, 0.003);
-
-  // ── THE ELEVATOR TRIM WHEEL and its indicator, on the console's flank ────
-  const tw = Y.trim, trA = trim * 3.2;
-  for (let i = 0; i < 20; i++) {
-    const a0 = (i / 20) * TAU + trA, a1 = ((i + 1) / 20) * TAU + trA;
-    K.rod(add(tw.c, [0, Math.cos(a0) * tw.r, Math.sin(a0) * tw.r]), add(tw.c, [0, Math.cos(a1) * tw.r, Math.sin(a1) * tw.r]), 0.009, 'hdr', 0.2, i % 4 ? [30, 30, 34] : [214, 214, 218], 0, 5, false);
-  }
-  for (let i = 0; i < 3; i++) {
-    const a = trA + i * TAU / 3;
-    K.rod(tw.c, add(tw.c, [0, Math.cos(a) * tw.r * 0.95, Math.sin(a) * tw.r * 0.95]), 0.005, 'hdr', 0.2, [40, 40, 44], 0, 4);
-  }
-  const Ti = K.panel([c.x0 + 0.004, 0.06, c.zb + 0.055], [0, 1, 0], [0, 0, 1], 'hdr', -0.05);
-  Ti.rect(-0.05, -0.014, 0.05, 0.014, T.placard, 0.1, 0.001);
-  Ti.rect(-0.002 + trim * 0.042, -0.012, 0.002 + trim * 0.042, 0.012, [20, 20, 22], 0.2, 0.003);
-  // The rudder trim crank, aft. ⚠ There is no rudder-trim channel in `live`, so it turns only if
-  // one is ever sent (`rudderTrim`, -1..1); until then it sits centred.
-  const rtA = clamp(num(L.rudderTrim), -1, 1) * 2;
-  K.rod(Y.rtrim, add(Y.rtrim, [0, 0, -0.02]), 0.02, 'hdr', 0.2, [26, 26, 28], 0, 8);
-  K.rod(add(Y.rtrim, [0, 0, -0.02]), add(Y.rtrim, [Math.cos(rtA) * 0.03, Math.sin(rtA) * 0.03, -0.025]), 0.004, 'hdr', 0.2, C.chrome, 0.05, 4);
+  // ── THE ELEVATOR TRIM WHEEL on the pedestal's left cheek ─────────────────
+  const trimBody = () => {
+    const tw = Y.trim, o = (x, a, r) => add(tw.c, [x, Math.cos(a) * r, Math.sin(a) * r]);
+    K.torus(tw.c, [0, 1, 0], [0, 0, 1], tw.r, 0.0095, 28, 'dash', 0.2, T.yoke, 0);
+    K.rod(add(tw.c, [-0.003, 0, 0]), add(tw.c, [0.003, 0, 0]), tw.r - 0.004, 'dash', 0.1, T.quadDk, 0, 24);
+    K.rod(add(tw.c, [-0.010, 0, 0]), add(tw.c, [0.010, 0, 0]), 0.014, 'dash', 0.2, T.lever, 0, 14);
+    // Five holes in the web, and a white mark on the rim every fifth of a turn, one of them red.
+    for (let i = 0; i < 5; i++) {
+      const a = i * TAU / 5;
+      K.rod(o(-0.0036, a + 0.63, 0.036), o(0.0036, a + 0.63, 0.036), 0.010, 'dash', -0.2, T.dark, 0, 12);
+      K.rod(o(0, a, tw.r - 0.0085), o(0, a, tw.r + 0.0101), 0.0042, 'dash', 0.3, i ? T.placard : T.knobFuel, 0.05, 6);
+    }
+  };
+  K.posed('muleTrim', xfTurn(Y.trim.c, [1, 0, 0], trim * 3.2), trimBody);
 
   // ── THE OVERHEAD BREAKER PANEL aft ───────────────────────────────────────
   // ⚠ BREAKERS, NOT SWITCHES. This was eighteen toggles thrown in a fixed pattern, none of them
@@ -967,8 +1028,6 @@ function muleFit(P, live, push) {
   // across × up points at the eye, which for anything overhead means DOWN; across +x with up +y points
   // up, and every label under the roof read mirrored. This panel is behind your head, so you read it
   // turned round: across is -x and up is forward. The quadrant ahead is the other pair (muleStatic).
-  // ⚠ AND IT STOPS SHORT OF THE FLAP INDICATOR, which hangs from the same console on the right
-  // (across −0.128 to −0.092 here). The toggles this replaced ran under it.
   const Ov = K.panel([xC, -0.18, c.zb - 0.002], [-1, 0, 0], [0, 1, 0], 'hdr', -0.1);
   Ov.rect(-0.084, -0.16, 0.126, 0.105, T.quadDk, 0, 0.001);
   Ov.fitText('CIRCUIT BREAKERS', 0.021, 0.09, 0.19, 0.009, C.tick, 0.3 + glow, 0.003);
@@ -983,15 +1042,15 @@ function muleFit(P, live, push) {
   }
   Ov.lamp(-0.025, -0.13, 0.012, 0.006, cranking, T.amber, 'START 1');
   Ov.lamp(0.07, -0.13, 0.012, 0.006, cranking, T.amber, 'START 2');
-  // The dome lamp's lens.
+  // The dome lamp's lens: its switch is on the panel, by the ignition.
   const dome = !!(L.dome && powered);
   K.box(Y.dome[0] - 0.045, Y.dome[1] - 0.045, Y.dome[2] - 0.026, Y.dome[0] + 0.045, Y.dome[1] + 0.045, Y.dome[2] - 0.02, 'hdr', 0.3, dome ? [255, 238, 200] : [110, 108, 100], dome ? 1 : 0);
   // A red map light on each side of the console, lit at night.
-  for (const s of [-1, 1]) K.box(xC + s * 0.135 - 0.01, 0.46, c.zb + 0.01, xC + s * 0.135 + 0.01, 0.50, c.zb + 0.03, 'hdr', 0.3, night ? [255, 70, 50] : [70, 30, 26], night ? 1 : 0);
+  for (const s of [-1, 1]) K.box(xC + s * 0.135 - 0.01, 0.04, c.zb + 0.01, xC + s * 0.135 + 0.01, 0.08, c.zb + 0.03, 'hdr', 0.3, night ? [255, 70, 50] : [70, 30, 26], night ? 1 : 0);
 
   // Contact shadows for the moving parts that stand on something.
-  contactShadow(K, [0, 0.62 - 0.02, P.mule.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.09);
-  contactShadow(K, [2 * xC, 0.62 - 0.02, P.mule.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.09);
+  contactShadow(K, [0, 0.62, P.mule.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.09);
+  contactShadow(K, [2 * xC, 0.62, P.mule.zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.09);
 
   hotspotHalo(K, muleHotspots(P, L), L);
 }

@@ -9,7 +9,7 @@
 // co-pilot/gunner, who is ahead of you and below. You look forward over his head and the top of his
 // glareshield. Between you is the transparent blast shield. In front of you are two MPDs with the
 // EUFD between them, the three standby instruments with the whet compass on the glareshield above,
-// the keyboard unit low on the left and the armament panel low on the right. The power levers are
+// the electrical switches low on the left and the armament panel low on the right. The power levers are
 // on the left console ahead of the collective, the cyclic is between your knees with the weapons
 // grip on it, and the IHADSS helmet display unit hangs on its stowage hook on the right console.
 //
@@ -55,7 +55,7 @@
 // Pure, like the rest of the interior: no clock, no camera, no DOM, apart from the eased switch
 // throw that interior-cockpit-kit.js keeps for every cockpit. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
-import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE, xfTurn } from './interior-kit.js';
 import { eased, pressPulse, hotspotHalo, contactShadow, panelGps, gpsHotspot, lensLamp } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 
@@ -99,6 +99,7 @@ const V = {
   frame: [20, 21, 23], reveal: [70, 74, 76],
   seat: [66, 70, 58], seatDk: [48, 52, 42], armour: [86, 88, 80], belt: [86, 94, 70], buckle: [168, 172, 178],
   ink: [214, 218, 212], nvis: [150, 226, 170], mpdGlass: [10, 14, 13], mpdBezel: [32, 34, 36],
+  hood: [30, 32, 34], red: [150, 34, 26], ivory: [150, 152, 146], head: [40, 42, 45],
   hazardY: [226, 186, 30], hazardK: [18, 18, 18], lens: [40, 60, 70], visor: [30, 34, 40],
 };
 SHINY.set(V.frame, { spec: 0.35, pow: 30 });
@@ -115,7 +116,8 @@ for (const k of ['wallDk', 'frame', 'armour']) TEXTURE.set(V[k], 'cast');
 for (const k of ['floor', 'tread', 'grip']) TEXTURE.set(V[k], 'rubber');
 for (const k of ['seat', 'seatDk', 'belt']) TEXTURE.set(V[k], 'fabric');
 for (const k of ['steel', 'chrome', 'buckle']) TEXTURE.set(V[k], 'brushed');
-TEXTURE.set(V.key, 'plastic');
+TEXTURE.set(V.key, 'plastic'); for (const k of ['head', 'red', 'ivory']) TEXTURE.set(V[k], 'plastic');
+TEXTURE.set(V.hood, 'suede');        // the glareshield's anti-glare cover
 // A soft sheen laid over each MPD's glass: a translucent pane, so you can still read through it.
 const MPD_GLINT = [210, 230, 240];
 PANE.set(MPD_GLINT, 0.08);
@@ -440,32 +442,37 @@ function viperShell(P, live, push, rich) {
 const PANEL = { o: [0, 0.64, -0.50], u: norm([0, 0.26, 0.97]) };
 const LCON = { x0: -0.93, x1: -0.60, y0: -0.36, y1: 0.46, top: -0.54 };
 const RCON = { x0: 0.60, x1: 0.93, y0: -0.36, y1: 0.46, top: -0.54 };
-const LSW = { o: [-0.765, -0.14, LCON.top + 0.001] };      // the lights/start panel on the left console
+// The electrical switches, on the panel's lower left, and the armament panel to match on its lower right.
+// They were on the left console until 2026-12-23, beside your hip, where the view ahead never reached them.
 // ⚠ EVERY ONE IS CLICKABLE. The fourth was NAV, drawn and never wired, and the sim has no nav circuit;
 // it is the panel lights now, which it has.
-const LSW_IDS = [['ck:master', -0.06], ['ck:land', -0.02], ['ck:dome', 0.02], ['ck:panel', 0.06]];
+const LSW = { a: -0.2875, b: -0.156 };
+const LSW_IDS = [['ck:master', -0.093], ['ck:land', -0.031], ['ck:dome', 0.031], ['ck:panel', 0.093]];
 const QUAD = { x: -0.74, y: 0.26, z: LCON.top };             // the power lever quadrant, ahead of the collective
-const COLL = { pivot: [-0.36, -0.34, -0.86], len: 0.60 };
+// The collective is long enough to put its grip in the view ahead, outboard of the caution lights.
+const COLL = { pivot: [-0.438, -0.32, -0.72], len: 0.80 };
 const CYC = { base: [0, 0.30, -1.05] };
 const PED = { y: 0.60, z: -0.78, x: 0.17 };
-const GPS = { a: 0.485, b: 0.0, hw: 0.075, hh: 0.07 };       // the GPS, on the bare panel outboard of the right display
-const ARM = { a: 0.30, b: -0.13 };                           // the armament panel's master arm, on the front panel
+const MPD_B = 0.020;                                        // the displays' centre line, high enough to clear the switches under them
+const STBY = [-0.094, 0, 0.094], STBY_B = 0.070;             // airspeed, attitude and height, in one row over the cyclic
+const GPS = { a: 0.485, b: MPD_B, hw: 0.075, hh: 0.07 };       // the GPS, on the bare panel outboard of the right display
+const ARM = { a: 0.187, b: -0.156 };                         // the armament panel's master arm
+const LIP_Y = 0.60;                                          // the glareshield's near edge: the panel shows up to b = 0.205 under it
 
 const panelKit = (K) => K.panel(PANEL.o, [1, 0, 0], PANEL.u, 'dash', 0.3);
-const collectiveGrip = (thr) => {
-  // The collective hinges beside your hip and rises as you pull it. 0 to 1 is 0° to 16° up.
-  const a = (2 + clamp(thr, 0, 1) * 16) * Math.PI / 180;
-  return add(COLL.pivot, [0, Math.cos(a) * COLL.len, Math.sin(a) * COLL.len]);
-};
-const cyclicTip = (ail, elev) => [CYC.base[0] + ail * 0.08, CYC.base[1] - elev * 0.09, -0.52];
+// The collective hinges beside your hip and rises as you pull it: 20° at the bottom, 30° at the top.
+const collAng = (thr) => (20 + clamp(thr, 0, 1) * 10) * Math.PI / 180;
+const collectiveGrip = (thr) => { const a = collAng(thr); return add(COLL.pivot, [0, Math.cos(a) * COLL.len, Math.sin(a) * COLL.len]); };
+// The foot of the cyclic's grip. ⚠ The grip's head stays under the standby instruments behind it.
+const CYC_REST = [0, 0.46, -0.50];
+const cyclicTip = (ail, elev) => [ail * 0.08, CYC_REST[1] - elev * 0.09, CYC_REST[2]];
 
 function viperHotspots(P, live) {
   const L = live || {};
   const K = makeKit(() => {});
-  const Sp = K.panel(LSW.o, [1, 0, 0], [0, 1, 0]);
   const Pn = panelKit(K);
-  const out = LSW_IDS.map(([id, b]) => ({ id, p: Sp.pt(0, b, 0.01), r: 0.014, kind: 'click' }));
-  out.push({ id: 'ck:arm', p: Pn.pt(ARM.a, ARM.b, 0.01), r: 0.016, kind: 'click' });
+  const out = LSW_IDS.map(([id, b]) => ({ id, p: Pn.pt(LSW.a + b, LSW.b, 0.012), r: 0.019, kind: 'click' }));
+  out.push({ id: 'ck:arm', p: Pn.pt(ARM.a, ARM.b, 0.012), r: 0.019, kind: 'click' });
   out.push(gpsHotspot(Pn, GPS.a, GPS.b, 0.07));
   const tip = cyclicTip(clamp(num(L.stickX), -1, 1), clamp(num(L.stickY), -1, 1));
   out.push({ id: 'yoke', p: add(tip, [0, 0.01, 0.07]), r: 0.07, kind: 'yoke' });
@@ -519,42 +526,44 @@ function recordFixed(P) {
   K.box(-0.60, 0.70, zP, 0.60, 0.95, -0.25, 'dash', -0.2, V.panel);
   K.box(-0.60, 0.58, zP, 0.60, 0.70, -0.76, 'dash', -0.25, V.panel);
   // The glareshield, with its lip overhanging the displays (the floods hang under it).
-  K.box(-0.60, 0.55, -0.26, 0.60, 0.95, -0.23, 'dash', 0.3, V.panelDk);
-  K.rod([-0.60, 0.55, -0.245], [0.60, 0.55, -0.245], 0.012, 'dash', 0.1, C.rubber, 0, 6);
+  K.box(-0.60, LIP_Y, -0.26, 0.60, 0.95, -0.23, 'dash', 0.2, V.hood);
+  K.tube([[-0.60, LIP_Y, -0.245], [0.60, LIP_Y, -0.245]], 0.0145, 'dash', 0.1, C.rubber, 0, { sides: 12, up: [0, 0, 1] });
   const Pn = panelKit(K);
   Pn.rect(-0.58, -0.25, 0.58, 0.23, V.panel, 0, 0.001);
   for (const sx of [-0.27, 0.27]) {
     // ⚠ NO BEZEL KEYS. The real MPD has thirty round its edge; the sim gives none of them anything to
     // do, so the bezel is plain and the page legends on the glass name what they would be.
-    Pn.rect(sx - 0.125, -0.125, sx + 0.125, 0.125, V.mpdBezel, 0, 0.003);
+    Pn.rect(sx - 0.125, MPD_B - 0.125, sx + 0.125, MPD_B + 0.125, V.mpdBezel, 0, 0.003);
   }
-  // The data panel where the keyboard unit's keys would be: its scratchpad lines are live (viperFit).
-  Pn.rect(-0.56, -0.25, -0.16, -0.155, V.panelDk, 0, 0.002);
-  // The standby cluster's bezels between the displays; the dials themselves are live.
-  Pn.rect(-0.14, -0.25, 0.14, -0.155, V.panelDk, 0, 0.002);
+  // The plates along the foot of the panel: electrical on the left, armament on the right, and the
+  // caution lights' own outboard of the left display, where the GPS stands on the other side.
+  Pn.rect(-0.412, -0.196, -0.163, -0.111, V.panelDk, 0, 0.002);
+  Pn.rect(0.163, -0.196, 0.412, -0.111, V.panelDk, 0, 0.002);
+  Pn.rect(-0.562, MPD_B - 0.080, -0.408, MPD_B + 0.080, V.panelDk, 0, 0.002);
+  for (const [a0, b0, a1, b1] of [[-0.412, -0.196, -0.163, -0.111], [0.163, -0.196, 0.412, -0.111], [-0.562, MPD_B - 0.080, -0.408, MPD_B + 0.080]]) {
+    for (const a of [a0 + 0.007, a1 - 0.007]) for (const b of [b0 + 0.007, b1 - 0.007]) Pn.disc(a, b, 0.0035, V.steel, 0.1, 0.003, 8);
+  }
   // Rounded bezels round the three standby instruments, so each reads as a round-bodied gauge set
   // into the panel rather than a disc painted on it.
-  for (const [a, b, r] of [[-0.065, 0.06, 0.036], [0.065, 0.06, 0.036], [0, -0.055, 0.045]]) Pn.torus(a, b, r * 1.16, r * 1.34, V.mpdBezel, 0, 0.002, 28, 4);
-  // The fire panel along the top of the panel: ENG 1, APU and ENG 2 under guards.
-  for (const a of [-0.07, 0, 0.07]) {
-    Pn.rect(a - 0.024, 0.19, a + 0.024, 0.225, C.black, 0, 0.003);
-  }
+  for (const [a, b, r] of STBY.map((a) => [a, STBY_B, 0.036])) Pn.torus(a, b, r * 1.10, r * 1.27, V.mpdBezel, 0, 0.002, 28, 4);
   // The whet compass on the glareshield, on its bracket.
   K.box(-0.035, 0.70, -0.23, 0.035, 0.76, -0.20, 'dash', 0.1, C.black);
   K.obox([0, 0.72, -0.17], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.03, 0.03, 0.03, 'dash', 0.2, V.panelDk, 0);
-  // The boresight reticle unit on the right of the glareshield, the IHADSS's alignment reference.
-  K.obox([0.36, 0.66, -0.205], [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.04, 0.025, 0.05, 'dash', 0.2, C.black, 0);
-  K.obox([0.36, 0.605, -0.205], [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.018, 0.012, 0.003, 'dash', 0.6, V.lens, 0.1);
 
-  // ── THE BLAST SHIELD'S FRAME: a post each side on the solid frame bay, and its sill ──
+  // ── THE BLAST SHIELD: its jettison handle, on the frame bay ──
   // The shield itself is transparent and has no surface here, for the reason the windscreen has
   // none: it would write depth across the whole forward view.
   {
-    const ys = Y(VIPER_CABIN.shieldF) + 0.01;
-    for (const s of [-1, 1]) {
-      K.box(s * 0.80, ys - 0.03, -0.26, s * 0.86, ys + 0.03, 0.10, 'pil', 0.2, V.frame);
-      // The canopy jettison handle, yellow and black, on the right post.
-      if (s > 0) for (let i = 0; i < 5; i++) K.box(0.785, ys - 0.02, -0.18 + i * 0.04, 0.80, ys + 0.02, -0.14 + i * 0.04, 'pil', 0.2, i & 1 ? V.hazardK : V.hazardY);
+    // The canopy jettison handle, yellow and black, down the right edge of the shield. Its two square
+    // posts stood clear of the hull and read as bricks in the side panes, so the acrylic has no post.
+    const { ringAt, V3, d, m } = P.viper, sf = VIPER_CABIN.shieldF;
+    const hoop = clipHalf(insetRing(ringAt(sf).r, d + 0.03 / m).map((q) => V3(sf, q)), (p) => p[2] - P.dashZ);
+    for (let i = 0; i < hoop.length; i++) {
+      const a = hoop[i], b = hoop[(i + 1) % hoop.length], lo = a[2] < b[2] ? a : b, hi = lo === a ? b : a;
+      if (!(lo[0] > 0 && lo[2] < P.dashZ + 0.01 && hi[2] > P.dashZ + 0.02)) continue;
+      const at = (t, o = 0) => add(add(lo, mul(norm(sub(hi, lo)), 0.012 + t * 0.10)), [o, -0.012, 0]);
+      for (let j = 0; j < 5; j++) K.rod(at(j / 5), at((j + 1) / 5), 0.0095, 'pil', 0.2, j & 1 ? V.hazardK : V.hazardY, 0, 12);
+      for (const t of [0, 1]) K.rod(at(t), at(t, 0.035), 0.0075, 'pil', 0.2, V.steel, 0, 10);
     }
     // The canopy latch on the right sill, which is the side the pilot's door hinges from.
     K.obox([0.84, -0.10, -0.46], [0, 1, 0], [0, 0, 1], [-1, 0, 0], 0.06, 0.012, 0.015, 'pil', 0.2, V.steel, 0);
@@ -585,7 +594,7 @@ function recordFixed(P) {
   contactShadow(K, [0, (P.seatY[0] + P.seatY[1]) / 2 - 0.05, zP], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.30, 0.34);
   contactShadow(K, [CYC.base[0], CYC.base[1], zP], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.09, 0.09);
   contactShadow(K, [QUAD.x, QUAD.y, QUAD.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.12);
-  contactShadow(K, [0, 0.62, -0.23], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.08, 0.05);
+  contactShadow(K, [0, 0.66, -0.23], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.08, 0.05);
   return list;
 }
 
@@ -627,6 +636,33 @@ function armouredSeat(K, cx, sy, sz, zF, bz) {
   K.rod(add(buckle, [0, 0.012, 0]), add(buckle, [0, 0.02, 0]), 0.014, 'seat', 0.3, C.black, 0, 8);
 }
 
+// ── THE TWO GRIPS, at rest ──
+// The collective's, with the lever at half: a moulded handle and the flight-control head on its end,
+// with the searchlight button that lights when the light is on.
+const collectiveHead = (K) => (light) => {
+  const g = collectiveGrip(0.5), dir = norm(sub(g, COLL.pivot)), up = norm(cross([1, 0, 0], dir)), at = (l, h = 0, x = 0) => add(add(add(g, mul(dir, l)), mul(up, h)), [x, 0, 0]);
+  K.tube([at(-0.135), at(-0.125), at(-0.085), at(-0.035), at(0.004)], (i) => [0.017, 0.0225, 0.0205, 0.0225, 0.024][i], 'dash', 0.1, V.grip, 0, { sides: 16, up: [1, 0, 0] });
+  K.obox(at(0.030, 0.004), [1, 0, 0], dir, up, 0.034, 0.029, 0.021, 'dash', 0.1, V.head, 0);
+  K.rod(at(0.040, 0.025, -0.014), at(0.040, 0.031, -0.014), 0.0085, 'dash', 0.3, light ? C.lampOn : V.ivory, light ? 0.8 : 0, 14);   // searchlight
+  K.rod(at(0.036, 0.025, 0.013), at(0.036, 0.034, 0.013), 0.0070, 'dash', 0.2, V.chrome, 0, 12);                                  // cursor hat
+  K.rod(at(0.012, 0.025, 0.013), at(0.012, 0.0295, 0.013), 0.0050, 'dash', 0.2, V.red, 0, 12);                                  // stores jettison
+};
+// The cyclic's: a waisted handle canted to your hand, a square head with the hats and the pickle
+// button, and the trigger forward under its guard.
+const cyclicGrip = (K) => (hot) => {
+  const at = (x, y, z) => [CYC_REST[0] + x, CYC_REST[1] + y, CYC_REST[2] + z];
+  K.tube([at(0, 0, 0), at(0, 0.001, 0.010), at(0, 0.004, 0.040), at(0, 0.008, 0.072), at(0, 0.011, 0.100)], (i) => [0.018, 0.0225, 0.0190, 0.0200, 0.0225][i], 'dash', 0.05, V.grip, 0, { sides: 16, up: [1, 0, 0] });
+  const U = norm([0, 0.90, 0.436]), N = norm([0, -0.436, 0.90]);
+  K.obox(at(0, 0.012, 0.110), [1, 0, 0], U, N, 0.029, 0.021, 0.011, 'dash', 0.1, V.head, 0);
+  const H = K.panel(add(at(0, 0.012, 0.110), mul(N, 0.0112)), [1, 0, 0], U);
+  for (const [u, rgb, r] of [[-0.015, V.steel, 0.0070], [0.003, V.red, 0.0062], [0.019, V.ivory, 0.0052]]) {
+    H.disc(u, 0, r + 0.0022, C.black, 0, 0.0006, 14);
+    K.rod(H.pt(u, 0, 0.0004), H.pt(u, 0, 0.0065), r, 'dash', 0.3, rgb, rgb === V.red && hot ? 0.5 : 0, 12);
+  }
+  K.obox(at(0, 0.034, 0.066), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.0065, 0.014, 0.007, 'dash', 0.2, hot ? C.red : C.black, 0);                                    // trigger
+  K.tube([at(0, 0.026, 0.040), at(0, 0.047, 0.050), at(0, 0.050, 0.078), at(0, 0.030, 0.096)], 0.0026, 'dash', 0.1, V.steel, 0, { sides: 8, up: [1, 0, 0] });   // its guard
+};
+
 // ── THE LIVE FIT-OUT: everything that moves or lights, rebuilt each frame ─────
 export function viperFit(P, live, push) {
   const K = makeKit(push);
@@ -658,128 +694,122 @@ export function viperFit(P, live, push) {
   const G = [70, 236, 130], Gd = [30, 120, 70], BG = [6, 24, 14];
   const weapon = String(L.weapon || (missiles > 0 ? 'missile' : 'gun')).toLowerCase();
   const ammo = Math.max(0, Math.round(num(L.ammo, 1200)));
-  const MW = 0.112;
+  const MW = 0.112, Mp = K.panel(Pn.pt(0, MPD_B), [1, 0, 0], PANEL.u, 'dash', 0.3);
   for (const [sx, page] of [[-0.27, 'eng'], [0.27, 'flt']]) {
-    Pn.rect(sx - MW, -MW, sx + MW, MW, powered ? BG : V.mpdGlass, powered ? 0.85 : 0, 0.004);
+    Mp.rect(sx - MW, -MW, sx + MW, MW, powered ? BG : V.mpdGlass, powered ? 0.85 : 0, 0.004);
     // ⚠ THE GLINT IS LAID LAST, over the page: laid first, the translucent pane took the depth and the
     // page drawn under it never showed, so both screens read as blank green-black.
-    const glint = () => Pn.rect(sx - MW, -MW, sx + MW, MW, MPD_GLINT, 0, 0.0075);
+    const glint = () => Mp.rect(sx - MW, -MW, sx + MW, MW, MPD_GLINT, 0, 0.0075);
     if (!powered) { glint(); continue; }
     // The page frame and its button legends round the edge, which is what makes it read as an MPD.
     const topN = ['TSD', 'FLT', 'WPN', 'FCR', 'COM', 'VID'], botN = ['DMS', 'ENG', 'FUEL', 'UTIL', 'A/C', 'MENU'];
     for (let i = 0; i < 6; i++) {
       const u = sx - 0.075 + i * 0.03;
-      Pn.fitText(topN[i], u, 0.101, 0.022, 0.0065, i === 1 ? G : Gd, 0.9, 0.006);
-      Pn.fitText(botN[i], u, -0.101, 0.022, 0.0065, i === 2 ? G : Gd, 0.9, 0.006);
+      Mp.fitText(topN[i], u, 0.101, 0.022, 0.0065, page === 'flt' && i === 1 ? G : Gd, 0.9, 0.006);
+      Mp.fitText(botN[i], u, -0.101, 0.022, 0.0065, page === 'eng' && i === 1 ? G : Gd, 0.9, 0.006);
     }
     if (page === 'eng') {
       const tq = clamp(thr * 0.9 + 0.1, 0, 1.2);
       const bars = [[-0.075, tq, 'tq', 'TQ1'], [-0.045, tq * 0.98, 'tq', 'TQ2'], [-0.005, rpm, 'nr', 'NR'], [0.025, rpm * 0.99, 'np', 'NP']];
       for (const [a, v, kind, nm] of bars) {
-        Pn.fitText(nm, sx + a, 0.084, 0.024, 0.007, G, 0.9, 0.006);
+        Mp.fitText(nm, sx + a, 0.084, 0.024, 0.007, G, 0.9, 0.006);
         const bad = kind === 'tq' ? v > 1 : v < 0.95;
-        Pn.rect(sx + a - 0.011, -0.07, sx + a + 0.011, 0.075, [14, 40, 24], 0.8, 0.005);
+        Mp.rect(sx + a - 0.011, -0.07, sx + a + 0.011, 0.075, [14, 40, 24], 0.8, 0.005);
         const top = -0.068 + clamp(v / 1.2, 0, 1) * 0.14;
-        Pn.rect(sx + a - 0.009, -0.068, sx + a + 0.009, top, bad ? (kind === 'tq' ? C.red : C.amber) : G, 0.95, 0.006);
-        for (let t = 0; t <= 6; t++) Pn.rect(sx + a + 0.011, -0.068 + t * 0.0233 - 0.0006, sx + a + 0.015, -0.068 + t * 0.0233 + 0.0006, Gd, 0.9, 0.006);
+        Mp.rect(sx + a - 0.009, -0.068, sx + a + 0.009, top, bad ? (kind === 'tq' ? C.red : C.amber) : G, 0.95, 0.006);
+        for (let t = 0; t <= 6; t++) Mp.rect(sx + a + 0.011, -0.068 + t * 0.0233 - 0.0006, sx + a + 0.015, -0.068 + t * 0.0233 + 0.0006, Gd, 0.9, 0.006);
       }
-      Pn.rect(sx - 0.09, 0.0475, sx + 0.04, 0.0495, C.red, 0.9, 0.0065);          // the 100% line
-      // Fuel, big, in the right column, and the caution list under it.
-      Pn.digits(sx + 0.048, 0.045, 0.02, String(Math.round(fuel * 25)).padStart(2, ' '), fuel < 0.15 ? C.amber : G, false);
-      Pn.bar(sx + 0.085, -0.07, 0.035, 0.008, fuel, fuel < 0.15 ? C.amber : G, 'FUEL');
-      const cautions = [fuel < 0.15, hull < 0.6, hull < 0.35, rpm < 0.9];
-      const cautionN = ['FUEL LOW', 'DAMAGE', 'HULL', 'NR LOW'];
-      cautions.forEach((on, i) => {
-        Pn.rect(sx + 0.048, -0.02 - i * 0.014, sx + 0.1, -0.012 - i * 0.014, on ? (i === 2 ? C.red : C.amber) : [18, 48, 30], on ? 1 : 0.7, 0.006);
-        Pn.fitText(cautionN[i], sx + 0.074, -0.016 - i * 0.014, 0.048, 0.006, on ? [10, 10, 8] : Gd, on ? 0 : 0.9, 0.0075);
-      });
-      Pn.digits(sx - 0.085, -0.094, 0.016, String(Math.round(rpm * 101)).padStart(3, ' '), G, false);
+      Mp.rect(sx - 0.09, 0.0475, sx + 0.04, 0.0495, C.red, 0.9, 0.0065);          // the 100% line
+      // Fuel, big, in the right column. The cautions are lights beside the display now, not a list over it.
+      Mp.digits(sx + 0.060, 0.045, 0.02, String(Math.round(fuel * 25)).padStart(2, ' '), fuel < 0.15 ? C.amber : G, false);
+      Mp.bar(sx + 0.075, -0.068, 0.036, 0.011, fuel, fuel < 0.15 ? C.amber : G);
+      Mp.fitText('FUEL', sx + 0.075, 0.084, 0.034, 0.0085, G, 0.9, 0.006);
+      // Torque and rotor speed in figures, under their own bars.
+      Mp.digits(sx - 0.072, -0.0895, 0.0125, String(Math.round(tq * 100)).padStart(3, ' '), tq > 1 ? C.red : G, false);
+      Mp.digits(sx - 0.002, -0.0895, 0.0125, String(Math.round(rpm * 101)).padStart(3, ' '), rpm < 0.95 ? C.amber : G, false);
     } else {
       // The heading tape along the top: ticks every 10° that slide as the nose turns, and the box.
       for (let i = -5; i <= 5; i++) {
         const a = sx + (i - (((hdg % 10) + 10) % 10) / 10) * 0.018;
-        if (Math.abs(a - sx) < 0.095) Pn.rect(a - 0.0012, 0.078, a + 0.0012, 0.088 + (i % 3 === 0 ? 0.004 : 0), G, 0.95, 0.006);
+        if (Math.abs(a - sx) < 0.095) Mp.rect(a - 0.0012, 0.078, a + 0.0012, 0.088 + (i % 3 === 0 ? 0.004 : 0), G, 0.95, 0.006);
       }
-      Pn.digits(sx - 0.018, 0.06, 0.013, String(((Math.round(hdg) % 360) + 360) % 360).padStart(3, '0'), G, false);
-      Pn.attitude(sx, -0.005, 0.058, pitch, bank);
+      Mp.digits(sx - 0.018, 0.06, 0.013, String(((Math.round(hdg) % 360) + 360) % 360).padStart(3, '0'), G, false);
+      Mp.attitude(sx, -0.005, 0.058, pitch, bank);
       // Airspeed box on the left, height box on the right, the climb bar beside it.
-      Pn.rect(sx - 0.108, -0.012, sx - 0.064, 0.016, [0, 0, 0], 0, 0.0055);
-      Pn.digits(sx - 0.104, -0.008, 0.02, String(Math.round(ias)).padStart(3, ' '), G, false);
-      Pn.fitText('KTS', sx - 0.086, 0.024, 0.03, 0.007, Gd, 0.9, 0.006);
-      Pn.fitText('ALT', sx + 0.085, 0.024, 0.03, 0.007, Gd, 0.9, 0.006);
-      Pn.rect(sx + 0.062, -0.012, sx + 0.108, 0.016, [0, 0, 0], 0, 0.0055);
-      Pn.digits(sx + 0.066, -0.008, 0.02, String(Math.round(alt / 10) % 1000).padStart(3, ' '), G, false);
-      Pn.bar(sx + 0.1, -0.075, -0.02, 0.004, clamp(0.5 + vsi / 4000, 0, 1), G, 'VSI');
+      Mp.rect(sx - 0.108, -0.012, sx - 0.064, 0.016, [0, 0, 0], 0, 0.0055);
+      Mp.digits(sx - 0.104, -0.008, 0.02, String(Math.round(ias)).padStart(3, ' '), G, false);
+      Mp.fitText('KTS', sx - 0.086, 0.024, 0.03, 0.007, Gd, 0.9, 0.006);
+      Mp.fitText('ALT', sx + 0.085, 0.024, 0.03, 0.007, Gd, 0.9, 0.006);
+      Mp.rect(sx + 0.062, -0.012, sx + 0.108, 0.016, [0, 0, 0], 0, 0.0055);
+      Mp.digits(sx + 0.066, -0.008, 0.02, String(Math.round(alt / 10) % 1000).padStart(3, ' '), G, false);
+      Mp.bar(sx + 0.085, -0.066, -0.020, 0.006, clamp(0.5 + vsi / 4000, 0, 1), G);
+      Mp.fitText('VSI', sx + 0.085, -0.080, 0.030, 0.007, Gd, 0.9, 0.006);
       // The weapon block along the bottom: GUN / RKT / MSL with the live one boxed, and its count.
       [['gun', 0, 'GUN'], ['rocket', 1, 'RKT'], ['missile', 2, 'MSL']].forEach(([w, i, nm]) => {
         const u = sx - 0.09 + i * 0.03, sel = weapon.startsWith(w.slice(0, 3));
-        Pn.rect(u, -0.09, u + 0.024, -0.078, sel ? (armed ? C.amber : G) : [18, 48, 30], sel ? 1 : 0.7, 0.006);
-        Pn.fitText(nm, u + 0.012, -0.084, 0.02, 0.0065, sel ? [10, 10, 8] : Gd, sel ? 0 : 0.9, 0.0075);
+        Mp.rect(u, -0.09, u + 0.024, -0.078, sel ? (armed ? C.amber : G) : [18, 48, 30], sel ? 1 : 0.7, 0.006);
+        Mp.fitText(nm, u + 0.012, -0.084, 0.02, 0.0065, sel ? [10, 10, 8] : Gd, sel ? 0 : 0.9, 0.0075);
       });
-      Pn.digits(sx + 0.012, -0.094, 0.018, String(weapon.startsWith('gun') ? ammo : missiles).padStart(4, ' '), armed ? C.amber : G, false);
+      Mp.digits(sx + 0.012, -0.094, 0.018, String(weapon.startsWith('gun') ? ammo : missiles).padStart(4, ' '), armed ? C.amber : G, false);
     }
     glint();
   }
   panelGps(Pn, GPS.a, GPS.b, GPS.hw, GPS.hh, L);
-  // The EUFD above the standby cluster: fuel and rotor speed, and the master warning/caution lamps.
-  Pn.rect(-0.13, 0.13, 0.13, 0.18, powered ? [6, 16, 10] : V.mpdGlass, powered ? 0.4 : 0, 0.003);
+  // The EUFD above the standby cluster: fuel and rotor speed.
+  Pn.rect(-0.13, 0.125, 0.13, 0.170, powered ? [6, 16, 10] : V.mpdGlass, powered ? 0.4 : 0, 0.003);
   if (powered) {
-    Pn.digits(-0.12, 0.14, 0.028, String(Math.round(fuel * 100)).padStart(3, ' '), fuel < 0.15 ? C.amber : C.lcd, false);
-    Pn.digits(0.03, 0.14, 0.028, String(Math.round(rpm * 101)).padStart(3, ' '), C.lcd, false);
-    Pn.fitText('FUEL', -0.035, 0.148, 0.03, 0.007, C.lcd, 0.8, 0.004);
-    Pn.fitText('NR', 0.11, 0.148, 0.03, 0.007, C.lcd, 0.8, 0.004);
+    Pn.digits(-0.12, 0.1335, 0.028, String(Math.round(fuel * 100)).padStart(3, ' '), fuel < 0.15 ? C.amber : C.lcd, false);
+    Pn.digits(0.015, 0.1335, 0.028, String(Math.round(rpm * 101)).padStart(3, ' '), C.lcd, false);
+    Pn.fitText('FUEL', -0.034, 0.1475, 0.046, 0.0115, C.lcd, 0.8, 0.004);
+    Pn.fitText('NR', 0.100, 0.1475, 0.030, 0.0115, C.lcd, 0.8, 0.004);
   }
-  Pn.lamp(-0.19, 0.20, 0.022, 0.012, powered && hull < 0.35, C.red, 'WARN');
-  Pn.lamp(0.19, 0.20, 0.022, 0.012, powered && (fuel < 0.15 || hull < 0.6), C.amber, 'CAUTION');
-  // The fire buttons light when their engine is burning; the hull is what the game has for that.
-  // Lettered on the lens: the EUFD's placard is directly under them.
-  for (const [a, nm] of [[-0.07, 'FIRE 1'], [0.07, 'FIRE 2'], [0, 'APU']]) {
-    const on = a !== 0 && powered && hull < 0.2;
-    Pn.lamp(a, 0.207, 0.018, 0.012, on, C.red);
-    Pn.fitText(nm, a, 0.207, 0.03, 0.008, on ? [40, 6, 4] : [200, 120, 110], 0, 0.008);
-  }
-  // The standby cluster: airspeed and altimeter over the attitude indicator.
-  Pn.dial(-0.065, 0.06, 0.036, clamp(ias / (vne * 1.1), 0, 1), { ticks: 12, major: 3, arcs: [[0.1, 0.82, C.green]], red: 0.91, name: 'KTS' });
-  Pn.dial(0.065, 0.06, 0.036, (alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (alt % 10000) / 10000, name: 'ALT' });
-  Pn.attitude(0, -0.055, 0.045, pitch, bank);
-  // The data panel's scratchpad: what the aircraft is carrying and burning, two lines of it.
-  Pn.rect(-0.55, -0.24, -0.17, -0.165, powered ? [6, 16, 10] : V.mpdGlass, powered ? 0.3 : 0, 0.003);
-  if (powered) {
-    const wpn = weapon.startsWith('gun') ? 'GUN ' + ammo : weapon.startsWith('roc') ? 'RKT' : 'MSL ' + missiles;
-    Pn.fitText(wpn, -0.36, -0.183, 0.34, 0.014, armed ? C.amber : C.lcd, 0.9, 0.005);
-    Pn.fitText('FUEL ' + Math.round(fuel * 100) + ' NR ' + Math.round(rpm * 101), -0.36, -0.221, 0.34, 0.014, C.lcd, 0.9, 0.005);
-  }
+  // The master lights and the fire panel, in one row under the glareshield's lip, each lettered on its
+  // lens. The hull is what the game has for an engine burning.
+  const fire = powered && hull < 0.2;
+  for (const [a, w, nm, on, rgb] of [
+    [-0.205, 0.090, 'WARN', powered && hull < 0.35, C.red], [-0.052, 0.096, 'FIRE 1', fire, C.red],
+    [0.052, 0.096, 'FIRE 2', fire, C.red], [0.205, 0.090, 'CAUTION', powered && (fuel < 0.15 || hull < 0.6), C.amber]]) lensLamp(Pn, a, 0.189, w, 0.024, on, rgb, nm);
+  // The caution lights, each its own cause, outboard of the engine page they belong to.
+  [['LO FUEL', fuel < 0.15, C.amber], ['DAMAGE', hull < 0.6, C.amber], ['HULL', hull < 0.35, C.red], ['LOW NR', rpm < 0.9, C.amber]].forEach(([nm, on, rgb], i) => {
+    lensLamp(Pn, -0.485, MPD_B + 0.054 - i * 0.036, 0.126, 0.029, powered && on, rgb, nm);
+  });
+  // The standby cluster: airspeed, attitude and height.
+  Pn.dial(STBY[0], STBY_B, 0.036, clamp(ias / (vne * 1.1), 0, 1), { ticks: 12, major: 3, arcs: [[0.1, 0.82, C.green]], red: 0.91, name: 'KTS' });
+  Pn.attitude(STBY[1], STBY_B, 0.036, pitch, bank);
+  Pn.dial(STBY[2], STBY_B, 0.036, (alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (alt % 10000) / 10000, name: 'ALT' });
   // Standby magnetic compass card, turning in its bowl on the glareshield.
   {
     const Cp = K.panel([0, 0.689, -0.17], [1, 0, 0], [0, 0, 1], 'dash', 0.2);
     Cp.compass(0, 0, 0.022, hdg);
   }
-  // The armament panel: MASTER ARM, and a lamp for each Hellfire rail station.
-  Pn.rect(ARM.a - 0.10, -0.25, ARM.a + 0.18, -0.155, V.panelDk, 0, 0.002);
-  const fArm = eased('viper:arm', armed ? 1 : 0, 18) - pressPulse('viper:arm', armed) * 0.3;
-  Pn.rect(ARM.a - 0.012, ARM.b - 0.02, ARM.a + 0.012, ARM.b + 0.02, C.black, 0, 0.003);
-  K.rod(Pn.pt(ARM.a, ARM.b, 0.004), Pn.pt(ARM.a, ARM.b + (fArm * 2 - 1) * 0.013, 0.024), 0.003, 'dash', 0.2, V.chrome, 0, 5);
-  Pn.lamp(ARM.a + 0.04, ARM.b, 0.012, 0.008, armed && powered, C.red, 'ARMED');
-  Pn.fitText('ARM', ARM.a - 0.028, ARM.b, 0.018, 0.007, lit ? ink : [120, 124, 120], lit, 0.004);
-  for (let i = 0; i < 16; i++) Pn.lamp(ARM.a + 0.075 + (i % 4) * 0.022, -0.18 - (i >> 2) * 0.016, 0.006, 0.005, powered && armed && i < missiles, C.amber);
-  // The placards, edge-lit: a line of lettering under each group, lit when the panel is.
-  // The right MPD's line stops short of MASTER ARM, which stands in it.
-  for (const [a0, a1, b, nm] of [[-0.39, -0.15, -0.135, 'MPD L'], [0.17, 0.25, -0.135, 'MPD R'], [-0.13, 0.13, 0.185, 'EUFD'], [ARM.a - 0.09, ARM.a + 0.17, -0.245, 'ARMAMENT'], [-0.55, -0.17, -0.142, 'DATA']]) {
-    Pn.fitText(nm, (a0 + a1) / 2, b, a1 - a0, 0.0085, lit ? ink : [120, 124, 120], lit, 0.004);
-  }
+  // A switch: a chromed collar and a bat that eases between its stops and gives when it's thrown. Its
+  // name is above it: from your eye a bat hangs over whatever is under it.
+  const inkC = lit ? ink : V.ink, inkE = Math.max(lit, 0.35);
+  const bat = (id, a, b, on, nm, rgb) => {
+    const f = eased('viper:' + id, on ? 1 : 0, 18) - pressPulse('viper:' + id, on) * 0.3, t = f * 2 - 1;
+    Pn.disc(a, b, 0.0125, V.steel, 0.05, 0.003, 16);
+    Pn.disc(a, b, 0.0088, C.black, 0, 0.004, 14);
+    const tip = Pn.pt(a, b + t * 0.012, 0.022);
+    K.rod(Pn.pt(a, b, 0.003), tip, 0.0034, 'dash', 0.2, rgb, 0, 8);
+    K.rod(tip, Pn.pt(a, b + t * 0.0132, 0.025), 0.0052, 'dash', 0.2, rgb === V.chrome ? V.ivory : rgb, 0, 10);
+    Pn.fitText(nm, a, b + 0.030, 0.056, 0.0115, inkC, inkE, 0.004);
+  };
+  const st = { 'ck:master': powered, 'ck:land': !!L.landingLight, 'ck:dome': !!L.dome, 'ck:panel': panelOn };
+  const LSW_NAME = { 'ck:master': 'MASTER', 'ck:land': 'LAND', 'ck:dome': 'DOME', 'ck:panel': 'PANEL' };
+  for (const [id, b] of LSW_IDS) bat(id, LSW.a + b, LSW.b, !!st[id], LSW_NAME[id], id === 'ck:master' ? V.red : V.chrome);
+  // The armament panel: MASTER ARM, its light, and a lamp for each Hellfire on the rails.
+  bat('arm', ARM.a, ARM.b, armed, 'ARM', V.red);
+  lensLamp(Pn, 0.250, -0.153, 0.070, 0.030, armed && powered, C.red, 'ARMED');
+  Pn.fitText('MISSILES', 0.349, -0.126, 0.100, 0.0115, inkC, inkE, 0.004);
+  for (let i = 0; i < 16; i++) Pn.lamp(0.2985 + (i % 8) * 0.0144, -0.149 - (i >> 3) * 0.021, 0.0055, 0.0068, powered && armed && i < missiles, C.amber);
 
-  // ── THE LEFT CONSOLE: lights and start panel, the power levers, the collective ──
+  // ── THE LEFT CONSOLE: the systems lights, the power levers, the collective ──
   {
-    const Sp = K.panel(LSW.o, [1, 0, 0], [0, 1, 0], 'dash', 0.2);
-    const st = { 'ck:master': powered, 'ck:land': !!L.landingLight, 'ck:dome': !!L.dome, 'ck:panel': panelOn };
-    const LSW_NAME = { 'ck:master': 'MASTER', 'ck:land': 'LAND', 'ck:dome': 'DOME', 'ck:panel': 'PANEL' };
-    for (const [id, b] of LSW_IDS) {
-      const on = !!st[id];
-      const f = eased('viper:' + id, on ? 1 : 0, 18) - pressPulse('viper:' + id, on) * 0.3;
-      Sp.rect(-0.012, b - 0.014, 0.012, b + 0.014, C.black, 0, 0.003);
-      K.rod(Sp.pt(0, b, 0.004), Sp.pt((f * 2 - 1) * 0.012, b, 0.022), 0.0028, 'dash', 0.2, id === 'ck:master' ? C.red : V.chrome, 0, 5);
-      Sp.fitText(LSW_NAME[id], 0.05, b, 0.04, 0.0065, lit ? ink : [120, 124, 120], lit, 0.003);
-    }
+    const Sp = K.panel([(LCON.x0 + LCON.x1) / 2, (LCON.y0 + LCON.y1) / 2, LCON.top], [1, 0, 0], [0, 1, 0], 'dash', 0.2);
+    // Lamps, not switches: they light with what the sim runs.
+    [['ENG 1', powered && rpm > 0.05], ['ENG 2', powered && rpm > 0.05], ['HYD', powered && rpm > 0.5], ['GEN', powered && rpm > 0.5]].forEach(([nm, on], i) => {
+      lensLamp(Sp, -0.072 + (i % 2) * 0.144, -0.110 - (i >> 1) * 0.075, 0.12, 0.05, on, C.green, nm);
+    });
     // The power lever quadrant: two levers in a gated slot, OFF, IDLE and FLY. The levers sit at FLY
     // once the engines are up, at IDLE while they wind, and OFF when the aircraft is dead.
     const Q = K.panel([QUAD.x, QUAD.y, QUAD.z + 0.001], [1, 0, 0], [0, 1, 0], 'dash', 0.2);
@@ -795,15 +825,11 @@ export function viperFit(P, live, push) {
     }
     // The collective: a tube from its hinge beside your hip, the friction collar, and the flight grip
     // at the end with its switch box (searchlight, cursor, sight select).
-    const g = collectiveGrip(thr);
+    const g = collectiveGrip(thr), dir = norm(sub(g, COLL.pivot));
     K.obox(COLL.pivot, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.04, 0.05, 0.035, 'dash', 0, C.black, 0);
-    K.rod(COLL.pivot, g, 0.017, 'dash', 0.1, V.steel, 0, 8);
-    const dir = norm(sub(g, COLL.pivot));
-    K.rod(add(COLL.pivot, mul(dir, 0.30)), add(COLL.pivot, mul(dir, 0.34)), 0.024, 'dash', 0.1, C.black, 0, 8);
-    K.rod(add(g, mul(dir, -0.12)), g, 0.023, 'dash', 0.05, V.grip, 0, 8);
-    const box = add(g, mul(dir, 0.04));
-    K.obox(box, [1, 0, 0], dir, norm(cross([1, 0, 0], dir)), 0.035, 0.04, 0.03, 'dash', 0.1, [36, 38, 40], 0);
-    K.obox(add(box, [0, 0, 0.032]), [1, 0, 0], dir, [0, 0, 1], 0.008, 0.008, 0.004, 'dash', 0.3, L.landingLight ? C.lampOn : C.white, L.landingLight && powered ? 0.8 : 0);
+    K.rod(COLL.pivot, add(g, mul(dir, -0.10)), 0.015, 'dash', 0.1, V.steel, 0, 12);
+    // Built at rest and turned about its hinge (K.posed), so pulling it rebuilds nothing.
+    K.posed('viperColl', xfTurn(COLL.pivot, [1, 0, 0], collAng(thr) - collAng(0.5)), collectiveHead(K), !!L.landingLight && powered);
   }
 
   // ── THE RIGHT CONSOLE'S COMMUNICATIONS PANEL: a lamp per radio, lit with the power ──
@@ -823,16 +849,7 @@ export function viperFit(P, live, push) {
     const bootTop = add(base, mul(norm(sub(tip, base)), 0.14));
     K.rod([base[0], base[1], zP + 0.04], bootTop, 0.035, 'dash', 0, C.rubber, 0, 8);
     K.rod(bootTop, tip, 0.013, 'dash', 0.1, C.black, 0, 6);
-    const ax = norm(sub(tip, base));
-    const gTop = add(tip, mul(ax, 0.13));
-    K.rod(tip, gTop, 0.021, 'dash', 0.05, V.grip, 0, 8);
-    // The two-stage weapons trigger forward, its guard, the force-trim button and the hat switches.
-    const fw = norm(cross([1, 0, 0], ax));
-    K.obox(add(add(tip, mul(ax, 0.06)), mul(fw, 0.028)), [1, 0, 0], ax, fw, 0.007, 0.014, 0.008, 'dash', 0.2, armed ? C.red : C.black, 0);
-    K.rod(add(add(tip, mul(ax, 0.03)), mul(fw, 0.022)), add(add(tip, mul(ax, 0.095)), mul(fw, 0.034)), 0.003, 'dash', 0.1, C.black, 0, 4);
-    K.obox(add(gTop, mul(ax, 0.008)), [1, 0, 0], fw, ax, 0.024, 0.02, 0.012, 'dash', 0.1, [38, 40, 42], 0);
-    for (const [s, rgb] of [[-0.012, C.black], [0.012, V.steel]]) K.obox(add(gTop, add(mul(ax, 0.022), [s, 0, 0])), [1, 0, 0], fw, ax, 0.006, 0.006, 0.005, 'dash', 0.2, rgb, 0);
-    K.obox(add(add(gTop, mul(ax, -0.02)), mul(fw, -0.024)), [1, 0, 0], ax, mul(fw, -1), 0.007, 0.007, 0.004, 'dash', 0.3, C.red, 0.1);
+    K.posed('viperCyc', xfTurn(CYC_REST, [0, 1, 0], ail * 0.15, tip), cyclicGrip(K), armed);
   }
 
   // ── THE PEDALS, on their arms under the panel ──

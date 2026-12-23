@@ -2,8 +2,8 @@
 //
 // Tandem, two seats one behind the other in a fuselage 70 cm wide. You sit in the BACK, because the
 // fuel tank is on the firewall and one person in the front seat puts the balance out; so what is
-// in front of you is the empty front seat, its stick moving with yours, and past both of them, two
-// metres away, a panel with five dials on it. The side glass runs from your elbow to your eye the
+// in front of you is a small wooden board of your own, and over its top edge the empty front seat, its
+// stick moving with yours, and the front office two metres away. The side glass runs from your elbow to your eye the
 // full length of the cabin, the skylight is over your head, the right side is a split door, and the
 // fuel gauge is a wire on a cork float standing out of the tank cap ahead of the windscreen.
 //
@@ -16,8 +16,15 @@
 // What they settle: solo from the rear seat; 3 3/4" Stewart Warner tach and 3 1/8" airspeed and
 // altimeter with cream faces, a combined oil pressure/temperature gauge, a B-16 compass; a fuel
 // float wire through the tank cap; the L-4's skylight. The rest (throttle on the left wall at each
-// seat, heel brakes on the rear pedals only, the trim crank overhead on the left, the magneto key
-// and primer on the panel) is the type as every J-3 is flown.
+// seat, heel brakes on the rear pedals only) is the type as every J-3 is flown.
+//
+// ── ⚠ THE REAR BOARD IS OURS ─────────────────────────────────────────────────
+//
+// A J-3 gives the back seat nothing: you read the front board past the front passenger's ears. From
+// here that board is two metres off, its key and its switch were a few pixels wide behind the front
+// seat, and the trim crank was over your shoulder. So everything the sim works is on a board hung
+// across the cabin on the sill longerons in front of your stick, as the dual-instrument trainers and
+// the L-4s had, and the front office is scenery: its compass and its three dials still read true.
 //
 // ── ⚠ THE ROOM IS THE EXTERIOR'S FUSELAGE LOFT, NEVER A SECOND DESCRIPTION OF IT ─
 //
@@ -75,6 +82,7 @@ export const CUB_TRIM = {
   cream: [226, 214, 184], ink: [22, 20, 18],
   seat: [104, 80, 54], seatDk: [80, 60, 40], webbing: [150, 132, 92],
   chrome: [196, 200, 206], knob: [16, 16, 18],
+  board: [70, 41, 26], boardEdge: [50, 29, 18], pad: [58, 42, 32], plate: [198, 186, 154], face: [188, 176, 146],
   cork: [176, 136, 86], bulb: [255, 226, 160], rubber: [24, 24, 26], grip: [34, 30, 28],
 };
 const T = CUB_TRIM;
@@ -82,6 +90,7 @@ SHINY.set(T.chrome, { spec: 0.8, pow: 22, ramp: [[70, 72, 78], [236, 238, 242]],
 SHINY.set(T.tube, { spec: 0.18, pow: 10 });
 SHINY.set(T.panel, { spec: 0.22, pow: 30 });
 SHINY.set(T.knob, { spec: 0.45, pow: 40 });
+SHINY.set(T.board, { spec: 0.3, pow: 26 });
 
 SHINY.set(T.yellow, { spec: 0.25, pow: 18 });
 // The crescent of window light on each dial's glass.
@@ -91,7 +100,11 @@ PANE.set(DIAL_GLINT, 0.2);
 // every material here is its own array; dial faces, the lamp and the glass are left unregistered.
 for (const k of ['fabric', 'fabricDk', 'webbing']) TEXTURE.set(T[k], 'fabric');         // doped fabric, belt webbing
 for (const k of ['lining', 'liningDk', 'seat', 'seatDk']) TEXTURE.set(T[k], 'leather'); // leatherette
-for (const k of ['ply', 'plyDk', 'cork']) TEXTURE.set(T[k], 'wood');                     // floorboards
+for (const k of ['cork', 'board', 'boardEdge']) TEXTURE.set(T[k], 'wood');               // the rear board
+// ⚠ The floorboards are painted, not bare: the wood's grain runs across the cabin on a level face, and
+// the comic line drew it as ripples on water.
+for (const k of ['ply', 'plyDk', 'plate']) TEXTURE.set(T[k], 'paint');
+TEXTURE.set(T.pad, 'leather');
 for (const k of ['tube', 'panel', 'panelEdge', 'yellow', 'yellowDk']) TEXTURE.set(T[k], 'paint');
 TEXTURE.set(T.chrome, 'brushed');
 TEXTURE.set(T.knob, 'plastic');
@@ -272,8 +285,8 @@ export function grasshopperProfile(doc = MESH_ROWS.grasshopper) {
     roofGlass: [Y(skyF[0]), Y(skyF[1])],
     fit: 'grasshopper', craft: 'grasshopper',
     normalLit: true,
-    // A post lamp each side of the panel and the rear map lamp on the left longeron.
-    floods: [{ p: [-0.20, L.panelY - 0.12, L.panelTop + 0.02], r: 0.40 }, { p: [0.20, L.panelY - 0.12, L.panelTop + 0.02], r: 0.40 },
+    // A post lamp over the front board, one over yours, and the map lamp on the left longeron.
+    floods: [{ p: [0, L.panelY - 0.14, L.panelTop + 0.02], r: 0.46 }, { p: [0, BOARD.y - 0.16, BOARD.top + 0.02], r: 0.42 },
       { p: L.mapLamp, r: 0.45 }],
     room: cubShell,
     glass,
@@ -320,18 +333,9 @@ function buildRoom({ H, M, X, Y, Z, toShell, holes, loft, zFloor, WING_SPARS }) 
       if (poly.length < 3) continue;
       const cf = pc.reduce((s, v) => s + v[0], 0) / pc.length, ca = pc.reduce((s, v) => s + v[1], 0) / pc.length;
       const n = inward(cf, ca), up = Math.sin(ca);
-      const odd = (i + (j >> 1)) & 1;
-      // ⚠ THE LINING IS PLEATED, and a whole cell is a pleat: a ridge down its middle, each flank
-      // lit by which way it turns, so the leatherette reads as tuck-and-roll rather than as paint.
-      // A cell the clipper cut (at the floor or an opening) lies flat, so it meets the edge flush.
-      if (up < 0.02 && poly.length === 4 && pc.length === 4) {
-        const r0 = add(mul(add(poly[0], poly[3]), 0.5), mul(n, 0.009)), r1 = add(mul(add(poly[1], poly[2]), 0.5), mul(n, 0.009));
-        for (const q of [[poly[0], poly[1], r1, r0], [r0, r1, poly[2], poly[3]]]) {
-          let fn = norm(cross(sub(q[1], q[0]), sub(q[3], q[0])));
-          if (dot(fn, n) < 0) fn = mul(fn, -1);
-          put(q, fn, 'pil', -0.30 + fn[2] * 0.6 + 0.08, odd ? T.lining : T.liningDk);
-        }
-      } else if (up < 0.02) put(poly, n, 'pil', odd ? -0.10 : -0.16, odd ? T.lining : T.liningDk);
+      // ⚠ THE LINING LIES FLAT. It was pleated a ridge a cell in two browns, and from the seat, looking
+      // down the length of it, that was a solid mass of black ink lines.
+      if (up < 0.02) put(poly, n, 'pil', -0.12, T.lining);
       // Doped fabric above the glass: ONE colour, textured, lit a little through from outside. It was
       // two tones in a checker, which read from the seat as a chessboard for a ceiling.
       // A rib every sixth cell: the fabric is laced to formers and shows where it is pulled down.
@@ -384,8 +388,9 @@ function buildRoom({ H, M, X, Y, Z, toShell, holes, loft, zFloor, WING_SPARS }) 
   const K = makeKit((fs, tone, k, fwd, rgb, emis) => { for (const f of fs) put(f.p, f.n, tone, k, rgb, emis); }, false);
   const TR = 0.011, TI = inset + TR / M;          // the tube lies against the inside of the fabric
   const PT = (f, a) => toShell(H.pt(f, a, TI));
-  const tubeF = (a, fa, fb, n = 10) => { for (let k = 0; k < n; k++) K.rod(PT(lerp(fa, fb, k / n), a), PT(lerp(fa, fb, (k + 1) / n), a), TR, 'post', 0.1, T.tube, 0, 5, false); };
-  const tubeA = (f, aa, ab, n = 8) => { for (let k = 0; k < n; k++) K.rod(PT(f, lerp(aa, ab, k / n)), PT(f, lerp(aa, ab, (k + 1) / n)), TR, 'post', 0.1, T.tube, 0, 5, false); };
+  // The posts are cut fine, or the comic line kinks at every joint down them.
+  const tubeF = (a, fa, fb, n = 10) => K.tube(Array.from({ length: n + 1 }, (_, k) => PT(lerp(fa, fb, k / n), a)), TR, 'post', 0.1, T.tube, 0, { sides: 8, up: [0, 0, 1] });
+  const tubeA = (f, aa, ab, n = 8) => K.tube(Array.from({ length: n + 1 }, (_, k) => PT(f, lerp(aa, ab, k / n))), TR, 'post', 0.1, T.tube, 0, { sides: 8, up: [0, 1, 0] });
   const d30 = Math.PI / 6;
   for (const s of [0, 1]) {
     const aS = s ? Math.PI - 0 : 0, aT = s ? Math.PI - d30 : d30;
@@ -393,7 +398,7 @@ function buildRoom({ H, M, X, Y, Z, toShell, holes, loft, zFloor, WING_SPARS }) 
     tubeF(aS + (s ? -0.02 : 0.02), fB + 0.01, fF - 0.005, 16); // the sill longeron
     const aK = s ? Math.PI - 2 * d30 : 2 * d30;
     tubeF(aK, 0.005, 0.44, 8);                                // the skylight rails
-    for (const f of [0.44, 0.22, -0.20]) tubeA(f, s ? aS - 0.02 : aS + 0.02, aT, 3);   // the window posts
+    for (const f of [0.44, 0.22, -0.20]) tubeA(f, s ? aS - 0.02 : aS + 0.02, aT, 8);   // the window posts
   }
   for (const f of [0.44, 0.22, 0.005]) tubeA(f, d30, Math.PI - d30, 8);   // the cross tubes over the cabin
   // THE WING ROOT: the spar carry-through fittings where the wing bolts to the cabin, one each side
@@ -431,7 +436,6 @@ function buildRoom({ H, M, X, Y, Z, toShell, holes, loft, zFloor, WING_SPARS }) 
     seatZ: zFloor + 0.12, backZ: zFloor + 0.62, zFloor,
     frontY: Y(0.27),
     mapLamp: PT(-0.02, Math.PI - d30 * 1.2),
-    trim: add(PT(-0.05, Math.PI - d30 * 1.5), [0.03, 0, -0.02]),
     wallX: (y, z) => {                                       // the left wall's inner x at shell (y, z)
       const f = y / M + (Y(0) / -M);
       let lo = Math.PI / 2, hi = Math.PI * 1.5;
@@ -459,42 +463,44 @@ function controls(P, L) {
     const tip = [ail * 0.075, y + 0.03 - elev * 0.08, top];
     return { base, tip };
   };
-  // The rear throttle: a lever on the left wall, pivoted low, idle aft and full forward.
-  const tpY = 0.30, tpZ = -0.60, tpX = Lo.wallX(tpY, tpZ) + 0.05;
+  // The rear throttle: a lever on the left sill beside your board, idle aft and full forward.
+  const tpY = 0.52, tpZ = -0.535, tpX = Lo.wallX(tpY, tpZ - 0.03) + 0.052;
   const ta = (-0.55 + thr * 1.1);
-  const tKnob = [tpX, tpY + Math.sin(ta) * 0.16, tpZ + Math.cos(ta) * 0.16];
+  const tKnob = [tpX, tpY + Math.sin(ta) * 0.13, tpZ + Math.cos(ta) * 0.13];
   // The front throttle: a knob on a push rod through the left wall at the front seat, linked.
   const ftY = Lo.frontY + 0.10 + thr * 0.10, ftZ = -0.62;
   const ftX = Lo.wallX(Lo.frontY + 0.15, ftZ) + 0.02;
   return {
     ail, elev, thr, trim, rud,
-    rear: stick(0.44, -0.36), front: stick(Lo.frontY + 0.42, -0.66),   // the J-3's short front stick: grip under the tach from the back seat
+    rear: stick(0.44, -0.44), front: stick(Lo.frontY + 0.42, -0.71),   // both grips stand under the dials they'd cover
     tPivot: [tpX, tpY, tpZ], tKnob, ftKnob: [ftX + 0.05, ftY, ftZ], ftBase: [ftX, Lo.frontY + 0.10, ftZ],
-    trimC: Lo.trim, trimA: trim * TAU * 1.25,
+    trimA: trim * TAU * 1.25,
   };
 }
 
-// Panel coordinates, in metres on the panel face: `u` across, `v` up from its centre.
-const PANEL = { v0: -0.105, v1: 0.0, row: -0.052 };
-const DIALS = { asi: [-0.175, -0.052, 0.040], tach: [0, -0.050, 0.048], alt: [0.175, -0.052, 0.040],
-  oil: [-0.085, -0.128, 0.026], comp: [0, 0.035, 0.030], mag: [-0.215, -0.150],
-  light: [0.140, -0.150] };
-// The GPS, under the tach and over the VNE placard: the one place on the board with room for it.
-// Unlettered, because the placard is where its name would go.
-const GPS = { u: 0, v: -0.135, hw: 0.045, hh: 0.03 };
+// Panel coordinates, in metres on the front board's face: `u` across, `v` up from its top.
+const DIALS = { asi: [-0.175, -0.052, 0.040], tach: [0, -0.050, 0.048], alt: [0.175, -0.052, 0.040], comp: [0, 0.035, 0.030] };
+// YOUR BOARD, in metres about the eye, and what's on it in metres from the middle of its top edge.
+const BOARD = { y: 0.66, top: -0.288, hw: 0.268, h: 0.252 };
+const REAR = {
+  asi: [-0.112, -0.066, 0.045], alt: [0, -0.066, 0.045], tach: [0.112, -0.066, 0.045], oil: [-0.213, -0.066, 0.032],
+  gps: [0.213, -0.060, 0.040, 0.032], vne: [-0.112, -0.1345],
+  mag: [-0.213, -0.182], land: [-0.140, -0.182], dome: [-0.076, -0.182], tab: [0.092, -0.182], crank: [0.196, -0.182],
+};
+const boardPanel = (K, tone, k) => K.panel([0, BOARD.y, BOARD.top], [1, 0, 0], [0, 0, 1], tone, k);
 
 export function grasshopperHotspots(P, live) {
-  const L = live || {}, Q = controls(P, L), Lo = P.cub.L;
-  const Pn = makeKit(() => {}).panel([0, Lo.panelY, Lo.panelTop], [1, 0, 0], [0, 0, 1]);
+  const L = live || {}, Q = controls(P, L);
+  const Pn = boardPanel(makeKit(() => {}));
+  const at = (d, lift = 0.012) => Pn.pt(d[0], d[1], lift);
   return [
-    { id: 'ck:master', p: Pn.pt(DIALS.mag[0], DIALS.mag[1], 0.02), r: 0.03, kind: 'click' },
-    // The toggle lettered LAND, and the landing light is what it shows: it sent 'ck:nav', which nothing acts on.
-    { id: 'ck:land', p: Pn.pt(DIALS.light[0], DIALS.light[1], 0.02), r: 0.02, kind: 'click' },
-    { id: 'ck:dome', p: Lo.mapLamp, r: 0.04, kind: 'click' },
+    { id: 'ck:master', p: at(REAR.mag), r: 0.03, kind: 'click' },
+    { id: 'ck:land', p: at(REAR.land), r: 0.022, kind: 'click' },
+    { id: 'ck:dome', p: at(REAR.dome), r: 0.022, kind: 'click' },
     { id: 'yoke', p: add(Q.rear.tip, [0, 0.01, 0.06]), r: 0.08, kind: 'yoke' },
-    { id: 'throttle', p: Q.tKnob, r: 0.04, kind: 'throttle' },
-    { id: 'trim', p: Q.trimC, r: 0.05, kind: 'trim' },
-    gpsHotspot(Pn, GPS.u, GPS.v, 0.04),
+    { id: 'throttle', p: add(Q.tKnob, [0.014, 0, 0]), r: 0.04, kind: 'throttle' },
+    { id: 'trim', p: at(REAR.crank, 0.02), r: 0.045, kind: 'trim' },
+    gpsHotspot(Pn, REAR.gps[0], REAR.gps[1], 0.04),
   ];
 }
 
@@ -506,7 +512,7 @@ export function grasshopperFit(P, live, push) {
   const hour = num(L.hour, 12), night = clamp(Math.max(0, Math.cos(((hour - 0) / 24) * TAU)) * 1.4 - 0.2, 0, 1);
   const lumi = 0.12 + night * 0.35;                          // radium paint on the numerals
 
-  // ── THE PANEL: a black board across the section under the windscreen, five cream dials ──
+  // ── THE FRONT OFFICE: a black board across the section under the windscreen, three dials and the compass ──
   const Pn = K.panel([0, Lo.panelY, Lo.panelTop], [1, 0, 0], [0, 0, 1], 'dash', 0.2);
   const hw = Lo.panelHW;
   Pn.plate([[-hw, -0.20], [hw, -0.20], [hw, 0.012], [-hw, 0.012]], T.panel, 0, 0.0005);
@@ -523,18 +529,12 @@ export function grasshopperFit(P, live, push) {
   const rpm = clamp(num(L.rpm), 0, 1.05);
   const [tx, ty, tr] = DIALS.tach;
   Pn.dial(tx, ty, tr, rpm, { ...dialO, ticks: 12, major: 2, arcs: [[0.55, 0.88, C.green]], red: 0.92, name: 'RPM', nameH: 0.016 });
-  // The oil gauge: pressure and temperature, two needles on one face (the late J-3's combination).
-  const [ox, oy, orr] = DIALS.oil;
-  const oilT = clamp(num(L.oilTemp, 0.5), 0, 1), oilP = powered ? clamp(0.25 + rpm * 0.55, 0, 1) : 0;
-  Pn.dial(ox, oy, orr, oilP, { ...dialO, a0: Math.PI * 0.9, sweep: Math.PI * 0.8, ticks: 4, major: 2, frac2: oilT, needle2: C.red });
-  // Its name beside it: the face is too small for 15 mm letters, and that's what reads from the back seat.
-  Pn.text('OIL', ox - 0.05, oy, 0.015, T.cream, 0.2 + lumi, 0.004);
   // The compass: a B-16 on top of the coaming, a card in a ball with a lubber line.
   const [cx0, cy0, cr] = DIALS.comp;
   Pn.stud(cx0, cy0 - 0.01, cr * 1.2, cr * 0.9, 0.03, T.knob, 0, 0.004);
   Pn.compass(cx0, cy0, cr, num(L.hdg));
   // The glints on the dial glass.
-  for (const [u, v, r] of [DIALS.asi, DIALS.tach, DIALS.alt, DIALS.oil]) Pn.annulus(u, v, r * 0.78, r * 0.92, DIAL_GLINT, 0.4, 0.011, 6, Math.PI * 0.55, Math.PI * 0.95);
+  for (const [u, v, r] of [DIALS.asi, DIALS.tach, DIALS.alt]) Pn.annulus(u, v, r * 0.78, r * 0.92, DIAL_GLINT, 0.4, 0.011, 6, Math.PI * 0.55, Math.PI * 0.95);
   // Radium on the numerals: small lit dots at the major ticks, glowing more as it gets dark.
   for (const [u, v, r, n] of [[...DIALS.asi, 5], [...DIALS.tach, 6], [...DIALS.alt, 10]]) {
     for (let i = 0; i <= n; i++) {
@@ -542,23 +542,81 @@ export function grasshopperFit(P, live, push) {
       Pn.disc(u + Math.cos(tt) * r * 0.55, v + Math.sin(tt) * r * 0.55, r * 0.05, [150, 240, 170], lumi, 0.006, 5);
     }
   }
-  // The magneto key: OFF L R BOTH, at BOTH while the engine runs.
-  const [mx, my] = DIALS.mag;
+
+  // ── YOUR BOARD ──────────────────────────────────────────────────────────
+  // Varnished mahogany with a hide roll along its top, standing on a cross tube between the sills.
+  const Rb = boardPanel(K, 'dash', 0.2), B0 = BOARD;
+  const oc = 0.034, outline = [];
+  for (const [cu, cv, a0] of [[B0.hw - oc, -oc, 0], [-B0.hw + oc, -oc, 1], [-B0.hw + oc, -B0.h + oc, 2], [B0.hw - oc, -B0.h + oc, 3]]) {
+    for (let i = 0; i <= 4; i++) { const a = (a0 + i / 4) * Math.PI / 2; outline.push([cu + Math.cos(a) * oc, cv + Math.sin(a) * oc]); }
+  }
+  Rb.plate(outline, T.board, 0, 0);
+  for (let i = 0; i < outline.length; i++) {
+    const p = outline[i], q = outline[(i + 1) % outline.length], n = norm([q[1] - p[1], 0, p[0] - q[0]]);
+    K.face([Rb.pt(...p, 0), Rb.pt(...q, 0), Rb.pt(...q, -0.014), Rb.pt(...p, -0.014)], n, 'dash', 0.1, T.boardEdge, 0);
+  }
+  K.tube([[-B0.hw + 0.012, -0.022], [-B0.hw + 0.034, -0.002], [B0.hw - 0.034, -0.002], [B0.hw - 0.012, -0.022]].map((p) => Rb.pt(...p, -0.004)), 0.0125, 'dash', 0.1, T.pad, 0, { sides: 10 });
+  // The cross tube, its two uprights and the clamps that hold them.
+  const cY = B0.y + 0.028, cZ = B0.top - 0.216, cX = -Lo.wallX(cY, cZ - 0.03) - 0.012;
+  K.rod([-cX, cY, cZ], [cX, cY, cZ], 0.011, 'dash', 0.05, T.tube, 0, 8);
+  for (const sd of [-1, 1]) {
+    K.rod([sd * 0.225, cY, cZ], [sd * 0.225, cY, B0.top - 0.05], 0.009, 'dash', 0.05, T.tube, 0, 8);
+    for (const v of [-0.030, -B0.h + 0.020]) { Rb.disc(sd * (B0.hw - 0.020), v, 0.0062, T.chrome, 0.05, 0.002, 10); Rb.rect(sd * (B0.hw - 0.020) - 0.005, v - 0.0008, sd * (B0.hw - 0.020) + 0.005, v + 0.0008, T.ink, 0, 0.003); }
+  }
+  const rO = { ...dialO, bezel: [40, 37, 34], face: T.face };
+  Rb.dial(...REAR.asi, clamp(ias / (vne * 1.15), 0, 1), { ...rO, ticks: 10, major: 2, arcs: [[0.30, 0.72, C.green], [0.72, 0.87, C.yellow]], red: 0.87, name: 'MPH', nameH: 0.0105 });
+  Rb.dial(...REAR.alt, (alt % 1000) / 1000, { ...rO, a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (alt % 10000) / 10000, needle2: [70, 64, 58], name: 'ALT', nameH: 0.0105 });
+  Rb.dial(...REAR.tach, rpm, { ...rO, ticks: 12, major: 2, arcs: [[0.55, 0.88, C.green]], red: 0.92, name: 'RPM', nameH: 0.0105 });
+  // The oil gauge: pressure and temperature, two needles on one face (the late J-3's combination).
+  const oilT = clamp(num(L.oilTemp, 0.5), 0, 1), oilP = powered ? clamp(0.25 + rpm * 0.55, 0, 1) : 0;
+  Rb.dial(...REAR.oil, oilP, { ...rO, a0: Math.PI * 0.9, sweep: Math.PI * 0.8, ticks: 4, major: 2, frac2: oilT, needle2: C.red, name: 'OIL', nameH: 0.010 });
+  for (const [u, v, r] of [REAR.asi, REAR.tach, REAR.alt, REAR.oil]) Rb.annulus(u, v, r * 0.78, r * 0.92, DIAL_GLINT, 0.4, 0.011, 8, Math.PI * 0.55, Math.PI * 0.95);
+  for (const [u, v, r, n] of [[...REAR.asi, 5], [...REAR.tach, 6], [...REAR.alt, 10]]) {
+    for (let i = 0; i <= n; i++) {
+      const tt = (n === 10 ? Math.PI / 2 - (i / n) * TAU : Math.PI * 1.25 - (i / n) * Math.PI * 1.5);
+      Rb.disc(u + Math.cos(tt) * r * 0.60, v + Math.sin(tt) * r * 0.60, r * 0.04, [150, 240, 170], lumi, 0.006, 5);
+    }
+  }
+  const [gu, gv, ghw, ghh] = REAR.gps;
+  panelGps(Rb, gu, gv, ghw, ghh, L, { label: false });
+  // Every name on the board is an engraved cream plate, screwed on.
+  const tag = (str, u, v, w, h = 0.0092) => { Rb.rect(u - w / 2, v - h * 0.86, u + w / 2, v + h * 0.86, T.plate, 0.04 + lumi * 0.5, 0.002); Rb.fitText(str, u, v, w - 0.008, h, T.ink, 0, 0.003); };
+  tag('GPS', gu, gv - ghh - 0.012, 0.040);
+  tag('VNE 122 MPH', ...REAR.vne, 0.092);              // the type's one limit
+  // The magneto key: at BOTH while the engine runs.
+  const [mx, my] = REAR.mag;
   const magOn = eased('cub:mag', powered ? 1 : 0, 14) - pressPulse('cub:mag', powered) * 0.15;
-  Pn.annulus(mx, my, 0.016, 0.024, T.chrome, 0.1, 0.002, 14);
-  Pn.disc(mx, my, 0.016, T.knob, 0, 0.002, 12);
-  Pn.spoke(mx, my, Math.PI / 2 - magOn * 1.2, -0.004, 0.014, 0.004, T.chrome, 0.1, 0.02);
-  Pn.text('MAG', mx, my - 0.036, 0.015, T.cream, 0.2 + lumi, 0.004);
-  for (let i = 0; i < 4; i++) Pn.disc(mx + Math.cos(Math.PI / 2 - i * 0.4) * 0.03, my + Math.sin(Math.PI / 2 - i * 0.4) * 0.03, 0.003, T.cream, lumi, 0.003, 5);
-  // The landing-light toggle. ⚠ NO PRIMER AND NO CARB HEAT: a J-3 has both, as a chrome plunger and a
-  // knob on a cable, but the sim reads neither, so they would be controls that do nothing.
-  const landOn = !!(powered && L.landingLight);
-  Pn.toggle(DIALS.light[0], DIALS.light[1], landOn);
-  Pn.text('LAND', DIALS.light[0], DIALS.light[1] - 0.026, 0.015, T.cream, 0.2 + lumi, 0.004);
-  // A placard: the type's single limit, painted.
-  Pn.rect(-0.078, -0.196, 0.078, -0.172, T.cream, lumi * 0.5, 0.002);
-  Pn.fitText('VNE 122 MPH', 0, -0.184, 0.15, 0.0145, T.ink, 0.1, 0.003);
-  panelGps(Pn, GPS.u, GPS.v, GPS.hw, GPS.hh, L, { label: false });
+  Rb.disc(mx, my, 0.026, T.panel, 0, 0.002, 20);
+  Rb.annulus(mx, my, 0.014, 0.019, T.chrome, 0.1, 0.004, 18);
+  Rb.disc(mx, my, 0.014, T.knob, 0, 0.005, 16);
+  Rb.spoke(mx, my, Math.PI / 2 - magOn * 1.2, -0.012, 0.016, 0.0045, T.chrome, 0.1, 0.018);
+  for (let i = 0; i < 4; i++) Rb.disc(mx + Math.cos(Math.PI / 2 - i * 0.4) * 0.0225, my + Math.sin(Math.PI / 2 - i * 0.4) * 0.0225, 0.0016, T.cream, 0.3 + lumi, 0.004, 5);
+  tag('MAG', mx, my - 0.041, 0.040);
+  // The landing light and the map lamp. ⚠ NO PRIMER AND NO CARB HEAT: a J-3 has both, as a chrome
+  // plunger and a knob on a cable, but the sim reads neither, so they'd be controls that do nothing.
+  for (const [d, on, nm] of [[REAR.land, !!(powered && L.landingLight), 'LAND'], [REAR.dome, !!L.dome, 'MAP']]) {
+    Rb.disc(d[0], d[1], 0.0145, T.panel, 0, 0.002, 18);
+    Rb.annulus(d[0], d[1], 0.0065, 0.0095, T.chrome, 0.1, 0.004, 14);
+    const e = eased('cub:' + nm, on ? 1 : 0, 20) * 2 - 1;
+    K.rod(Rb.pt(d[0], d[1], 0.004), Rb.pt(d[0], d[1] + e * 0.009, 0.020), 0.0034, 'dash', 0.2, T.chrome, 0.05, 8);
+    K.rod(Rb.pt(d[0], d[1] + e * 0.008, 0.018), Rb.pt(d[0], d[1] + e * 0.012, 0.026), 0.0054, 'dash', 0.2, T.plate, 0.05, 10);
+    tag(nm, d[0], d[1] - 0.041, 0.046);
+  }
+  // The trim: a crank you wind, and where the tab stands. ⚠ It was overhead, over your left shoulder.
+  const [kx, ky] = REAR.crank, ca = Math.PI / 2 - Q.trimA;
+  Rb.disc(kx, ky, 0.043, T.panel, 0, 0.002, 26);
+  Rb.annulus(kx, ky, 0.040, 0.044, T.chrome, 0.05, 0.003, 26);
+  K.rod(Rb.pt(kx, ky, 0.003), Rb.pt(kx, ky, 0.022), 0.0095, 'dash', 0.2, T.chrome, 0, 14);
+  const kTip = [kx + Math.cos(ca) * 0.030, ky + Math.sin(ca) * 0.030];
+  K.rod(Rb.pt(kx, ky, 0.018), Rb.pt(...kTip, 0.018), 0.0052, 'dash', 0.2, T.chrome, 0, 10);
+  K.rod(Rb.pt(...kTip, 0.014), Rb.pt(...kTip, 0.046), 0.0088, 'dash', 0.2, T.knob, 0, 14);
+  const [bx, by] = REAR.tab;
+  Rb.rect(bx - 0.046, by - 0.010, bx + 0.046, by + 0.010, T.plate, 0.04 + lumi * 0.5, 0.002);
+  Rb.fitText('DN', bx - 0.036, by, 0.016, 0.0088, T.ink, 0, 0.003);
+  Rb.fitText('UP', bx + 0.036, by, 0.016, 0.0088, T.ink, 0, 0.003);
+  for (const m of [-1, 0, 1]) Rb.rect(bx + m * 0.020 - 0.0006, by - 0.004, bx + m * 0.020 + 0.0006, by + 0.007, T.ink, 0, 0.003);
+  Rb.rect(bx + Q.trim * 0.020 - 0.002, by - 0.009, bx + Q.trim * 0.020 + 0.002, by + 0.009, C.red, 0.15 + lumi * 0.5, 0.004);
+  tag('TRIM', bx, by - 0.041, 0.046);
 
   // ── THE FUEL GAUGE: a wire on a cork float out of the tank cap, ahead of the glass ──
   const fuel = clamp(num(L.fuel, 1) > 1 ? num(L.fuel) / 100 : num(L.fuel, 1), 0, 1);
@@ -572,10 +630,11 @@ export function grasshopperFit(P, live, push) {
     const { base, tip } = s;
     K.obox([base[0], base[1], zF + 0.03], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.045, 0.045, 0.03, 'dash', 0, T.rubber);   // the boot
     contactShadow(K, [base[0], base[1], zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.07, 0.07);
-    K.rod(base, tip, 0.011, 'dash', 0.05, T.tube, 0, 6);
+    K.rod(base, tip, 0.011, 'dash', 0.05, T.tube, 0, 10);
     const grip = add(tip, [0, 0.008, 0.10]);
-    K.rod(tip, grip, 0.018, 'dash', 0.05, which === 'rear' ? T.rubber : T.grip, 0, 8);
-    K.rod(grip, add(grip, [0, 0, 0.008]), 0.020, 'dash', 0.2, T.knob, 0, 8);
+    // One moulded rubber grip, waisted for the hand and domed at the top.
+    const G = [0, 0.06, 0.2, 0.45, 0.7, 0.88, 0.97, 1.03], Gr = [0.012, 0.0165, 0.0172, 0.0152, 0.0168, 0.0185, 0.0150, 0.0070];
+    K.tube(G.map((t) => add(tip, mul(sub(grip, tip), t))), (i) => Gr[i], 'dash', 0.1, which === 'rear' ? T.rubber : T.grip, 0, { sides: 12, up: [0, 1, 0] });
   }
 
   // ── THE RUDDER PEDALS: yours either side of the front seat, with heel brakes; the front pair ──
@@ -587,7 +646,8 @@ export function grasshopperFit(P, live, push) {
     // The heel brake: a small pad hinged at the floor behind the pedal.
     K.obox([s * 0.20, 0.86, zF + 0.035], [1, 0, 0], [0, 0.6, 0.8], norm([0, -0.8, 0.6]), 0.028, 0.02, 0.006, 'dash', 0.1, T.rubber);
     contactShadow(K, [s * 0.20, 0.90, zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.05, 0.08);
-    pedal(K, [s * 0.14, Lo.panelY - 0.20, zF + 0.26], 0.03, 0.18, press, T.tube);
+    // ⚠ Hung low: higher, they stood across the front board's dials.
+    pedal(K, [s * 0.14, Lo.panelY - 0.20, zF + 0.16], 0.03, 0.12, press, T.tube);
   }
   // The cross tube that links the pairs, under the front seat.
   K.rod([-0.20, 0.98, zF + 0.24], [0.20, 0.98, zF + 0.24], 0.009, 'dash', 0, T.tube, 0, 5);
@@ -619,27 +679,34 @@ export function grasshopperFit(P, live, push) {
   for (const s of [-1, 1]) K.rod([s * (sh - 0.02), sy0 + 0.02, sz + 0.03], bk, 0.013, 'seat', 0, T.webbing, 0, 4);
   K.obox(bk, [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.028, 0.02, 0.006, 'dash', 0.3, T.chrome, 0.05);
 
-  // ── THE REAR THROTTLE: a lever in a slotted quadrant on the left wall ──
+  // ── THE REAR THROTTLE: a lever in a slotted block on the left sill ──
   const [px, py, pz] = Q.tPivot;
-  K.obox([px - 0.03, py + 0.02, pz + 0.07], [0, 1, 0], [0, 0, 1], [1, 0, 0], 0.12, 0.10, 0.006, 'pil', 0.1, T.panel);
-  K.rod(Q.tPivot, Q.tKnob, 0.007, 'dash', 0.1, T.chrome, 0.05, 5);
-  K.rod(Q.tKnob, add(Q.tKnob, [0.03, 0, 0]), 0.02, 'dash', 0.2, T.knob, 0, 8);
+  K.box(px - 0.026, py - 0.085, pz - 0.026, px + 0.022, py + 0.085, pz + 0.004, 'dash', 0.1, T.panel);
+  K.box(px - 0.004, py - 0.070, pz + 0.004, px + 0.004, py + 0.070, pz + 0.0052, 'dash', 0, [6, 6, 6]);
+  K.rod([px - 0.012, py, pz + 0.004], [px + 0.012, py, pz + 0.004], 0.011, 'dash', 0.1, T.panelEdge, 0, 12);
+  K.rod(Q.tPivot, Q.tKnob, 0.006, 'dash', 0.1, T.chrome, 0.05, 10);
+  K.rod(add(Q.tKnob, [-0.006, 0, 0]), add(Q.tKnob, [0.034, 0, 0]), 0.0185, 'dash', 0.2, T.knob, 0, 18);
+  K.rod(add(Q.tKnob, [0.034, 0, 0]), add(Q.tKnob, [0.0355, 0, 0]), 0.010, 'dash', 0.2, T.chrome, 0, 14);
+  // Its plate stands off the block's inboard edge, tipped up at you: flat on the wall you'd read it end
+  // on. The lever goes the way the arrows point.
+  {
+    const u = [0, 0.66, 0.75], c = [px + 0.078, py + 0.004, pz], uu = norm(u);
+    const Tp = K.panel(c, [1, 0, 0], uu, 'dash', 0.2);
+    K.obox(add(c, mul(norm(cross([1, 0, 0], uu)), -0.003)), [1, 0, 0], uu, norm(cross([1, 0, 0], uu)), 0.054, 0.022, 0.002, 'dash', 0, T.panelEdge, 0);
+    Tp.rect(-0.052, -0.020, 0.052, 0.020, T.plate, 0.04 + lumi * 0.5, 0);
+    Tp.fitText('THROTTLE', 0, 0.0085, 0.094, 0.0105, T.ink, 0, 0.001);
+    Tp.fitText('OPEN', -0.019, -0.0090, 0.030, 0.0088, T.ink, 0, 0.001);
+    Tp.fitText('SHUT', 0.031, -0.0090, 0.030, 0.0088, T.ink, 0, 0.001);
+    Tp.plate([[-0.045, -0.0125], [-0.038, -0.0125], [-0.0415, -0.0050]], T.ink, 0, 0.001);
+    Tp.plate([[0.0075, -0.0125], [0.011, -0.0050], [0.004, -0.0050]], T.ink, 0, 0.001);
+  }
   // The front throttle: a knob on its push rod out of the wall, sliding with the rear one.
   K.rod(Q.ftBase, Q.ftKnob, 0.005, 'dash', 0.1, T.chrome, 0, 5);
   K.rod(Q.ftKnob, add(Q.ftKnob, [0.018, 0, 0]), 0.017, 'dash', 0.2, T.knob, 0, 8);
   // The pushrod linking them, down the wall.
   K.rod(add(Q.tPivot, [0.005, 0, -0.03]), add(Q.ftBase, [0.005, 0, -0.03]), 0.004, 'pil', 0, T.tube, 0, 4);
 
-  // ── THE TRIM CRANK, overhead on the left: a handle you wind ──
-  const tc = Q.trimC;
-  const cu = [0, 1, 0], cv = norm([0.4, 0, -1]);
-  K.obox(tc, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.025, 0.035, 0.02, 'hdr', 0.1, T.panel);
-  const hub = add(tc, mul(cv, 0.03));
-  const arm = add(hub, add(mul(cu, Math.cos(Q.trimA) * 0.05), mul(cross(cu, cv), Math.sin(Q.trimA) * 0.05)));
-  K.rod(hub, arm, 0.006, 'dash', 0.2, T.chrome, 0, 5);
-  K.rod(arm, add(arm, mul(cv, 0.035)), 0.009, 'dash', 0.2, T.knob, 0, 6);
-
-  // ── THE MAP LAMP on the left longeron, lit by the dome switch ──
+  // ── THE MAP LAMP on the left longeron, lit by the MAP switch on your board ──
   const domeOn = !!L.dome;
   const ml = Lo.mapLamp, dLamp = eased('cub:dome', domeOn ? 1 : 0, 20);
   K.rod(ml, add(ml, [0.03, -0.02, -0.02]), 0.018, 'hdr', 0.1, T.knob, 0, 8);

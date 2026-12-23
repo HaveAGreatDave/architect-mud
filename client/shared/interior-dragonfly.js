@@ -57,7 +57,7 @@
 // Pure: no clock, no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
 import { makeKit, C, clamp, lerp, pedal, SHINY, PANE, TEXTURE } from './interior-kit.js';
-import { contactShadow, hotspotHalo, panelGps, gpsHotspot } from './interior-cockpit-kit.js';
+import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 
 const TAU = Math.PI * 2;
@@ -76,26 +76,28 @@ export const DRAGONFLY_TRIM = {
   cloth: [74, 80, 90], clothDk: [58, 63, 72], piping: [36, 40, 46],
   glassFibre: [208, 206, 198], glassFibreDk: [176, 174, 166],
   carpet: [44, 44, 48], carpetEdge: [30, 30, 34],
-  panel: [26, 27, 30], panelDk: [16, 17, 19],
-  frame: [30, 32, 36], boot: [22, 22, 24],
+  panel: [66, 68, 73], panelDk: [44, 46, 50], rim: [84, 87, 93], rocker: [38, 39, 43], legend: [226, 223, 212],
+  frame: [42, 45, 50], boot: [40, 40, 43],
   harness: [40, 70, 150], buckle: [176, 180, 188],
   seatShell: [60, 62, 68],
-  headliner: [196, 194, 186], reveal: [150, 150, 146], seal: [18, 18, 20],
-  steel: [128, 134, 142], grip: [28, 29, 32],
+  headliner: [196, 194, 186], reveal: [64, 67, 70], seal: [18, 18, 20],
+  steel: [128, 134, 142], grip: [46, 47, 51], collar: [186, 60, 44],
 };
 const T = DRAGONFLY_TRIM;
 // What each surface is made of, for the GL pass's per-pixel grain (interior-kit.js TEXTURE). Lamps,
 // dial faces, digits and glass are left unregistered on purpose: they must stay flat.
-for (const k of ['cloth', 'clothDk', 'piping', 'headliner', 'harness']) TEXTURE.set(T[k], 'fabric');
+for (const k of ['cloth', 'clothDk', 'piping', 'harness']) TEXTURE.set(T[k], 'fabric');
 for (const k of ['glassFibre', 'glassFibreDk', 'reveal', 'frame']) TEXTURE.set(T[k], 'paint');
 for (const k of ['carpet', 'carpetEdge']) TEXTURE.set(T[k], 'carpet');
-for (const k of ['panel', 'panelDk', 'seatShell']) TEXTURE.set(T[k], 'plastic');
+TEXTURE.set(T.headliner, 'headliner');
+for (const k of ['panel', 'panelDk', 'rim', 'rocker', 'collar', 'seatShell']) TEXTURE.set(T[k], 'plastic');
 for (const k of ['boot', 'seal', 'grip']) TEXTURE.set(T[k], 'rubber');
 for (const k of ['buckle', 'steel']) TEXTURE.set(T[k], 'brushed');
 SHINY.set(T.buckle, { spec: 0.8, pow: 40 });
 SHINY.set(T.steel, { spec: 0.5, pow: 24 });
 SHINY.set(T.frame, { spec: 0.25, pow: 18 });
 SHINY.set(T.panel, { spec: 0.15, pow: 10 });
+SHINY.set(T.rocker, { spec: 0.4, pow: 26 });
 // The dial glass catches a crescent of the bubble's light.
 const DIAL_GLINT = [255, 252, 244];
 PANE.set(DIAL_GLINT, 0.2);
@@ -103,8 +105,6 @@ PANE.set(DIAL_GLINT, 0.2);
 const BOWL = [180, 200, 210];
 PANE.set(BOWL, 0.25);
 const LOW_RPM = [255, 60, 44];
-const LENS_INK = [30, 12, 10];   // letters painted on a lamp's lens
-const SW_NAME = { master: 'BAT', clutch: 'CLUTCH', land: 'LAND', panel: 'PANEL', dome: 'DOME' };
 
 // ── THE EXTERIOR, READ ───────────────────────────────────────────────────────
 const findPart = (parts, name) => {
@@ -236,14 +236,14 @@ export function dragonflyProfile(doc = MESH_ROWS.heli) {
     // aft end: the part of the glass beside your knees that the real thing is bought for.
     winY: [1.40, 1.70], winZ: [-0.52, -0.28],
     // ── a person, in metres ──
-    dashY: 0.93, dashZ: -0.40, headerZ: 0.30, pillarW: 0.03,
+    dashY: POD.o[1], dashZ: POD.o[2], headerZ: 0.30, pillarW: 0.03,
     seatZ, seatHalf: 0.22, seatY: [-0.40, 0.08], backZ: -0.08,
     seats: 2, centrePost: 0,
     normalLit: true,
     // Panel floods: under the pod's visor, and a map light on the bulkhead over the tunnel.
-    floods: [{ p: [xCentre * 0.45, 0.86, -0.28], r: 0.40 }, { p: [xCentre, -0.50, 0.05], r: 0.55 }],
+    floods: [{ p: [POD.o[0] - 0.15, 0.50, -0.18], r: 0.42 }, { p: [POD.o[0] + 0.15, 0.50, -0.18], r: 0.42 }, { p: [xCentre, -0.50, 0.05], r: 0.40 }],
     // After dark the floods are bright enough to read the pod by (the Drake's 2.2 is the bar).
-    floodGain: 1.8, glare: 0.3,
+    floodGain: 1.5, glare: 0.3,
     room: dragonflyShell,
     // The glass: every glazed facet of the exterior bubble, and the two door windows. Static, so built
     // once here. NOT part of shellFaces: the renderer lays it over the room as film.
@@ -417,9 +417,15 @@ function buildRoom(G) {
   // point is pushed in toward the section's middle by the wall plus the tube's own radius, which is
   // what keeps it inside the room and off the glass it is holding.
   const frame = [];
-  // ⚠ A TUBE ENDING AT THE NOSE APEX IS CUT BACK TO THE FIRST STATION: forward of it the section is a
-  // cap, not a ring, so there is no middle to pull the tube in toward and it would stand outside.
-  const fTop = S.stations[0].f - 0.01;
+  // ⚠ FORWARD OF THE FIRST STATION THE SECTION IS THE CAP, a cone closing on the apex, so the ring shrinks
+  // with it. The post used to be cut back at that station and hung in mid air ahead of you, joined to nothing.
+  const s0 = S.stations[0], ap = G.apex;
+  const ringAt = (f) => {
+    if (!ap || f <= s0.f) return S.sec(f);
+    const t = (f - s0.f) / (ap[0] - s0.f);
+    return { f, rg: s0.rg * (1 - t), rv: s0.rv * (1 - t), cz: lerp(s0.cz, ap[2], t) };
+  };
+  const fTop = ap ? lerp(s0.f, ap[0], 0.70) : s0.f - 0.01;
   const trim = (pts) => {
     const out = [];
     for (let i = 0; i < pts.length; i++) {
@@ -433,7 +439,7 @@ function buildRoom(G) {
   const tube = (pts0, rad) => {
     const pts = trim(pts0);
     const q = pts.map(([f, g, h]) => {
-      const s = S.sec(f), dg = g, dh = h - s.cz, L = Math.hypot(dg, dh) || 1;
+      const s = ringAt(f), dg = g, dh = h - s.cz, L = Math.hypot(dg, dh) || 1;
       const pull = inset + (rad + 0.006) / G.m;
       return toShell([f, g - (dg / L) * pull, h - (dh / L) * pull]);
     });
@@ -454,11 +460,11 @@ function buildRoom(G) {
   const rimUp = rim.filter((q) => q[2] > zF + 0.02);
   for (let i = 1; i < rim.length; i++) if (rim[i - 1][2] > zF + 0.02 && rim[i][2] > zF + 0.02) K.rod(rim[i - 1], rim[i], 0.02, 'post', 0.15, T.frame, 0, 6);
   // The screws the bubble is held to the frame by, a hand's width apart round the rim.
-  for (let k = 0; k < 80; k++) {
-    const a = -Math.PI / 2 + ((k + 0.5) / 80) * TAU, q = toShell(S.pt(fG + 0.004, a, inset + 0.024 / G.m));
+  for (let k = 0; k < 44; k++) {
+    const a = -Math.PI / 2 + ((k + 0.5) / 44) * TAU, q = toShell(S.pt(fG + 0.004, a, inset + 0.024 / G.m));
     if (q[2] < zF + 0.03) continue;
     const n = inward(fG, a), r = norm(cross(n, [0, 1, 0]));
-    K.obox(add(q, mul(n, 0.018)), r, [0, 1, 0], n, 0.005, 0.005, 0.003, 'post', 0.4, T.buckle);
+    K.obox(add(q, mul(n, 0.018)), r, [0, 1, 0], n, 0.004, 0.004, 0.0015, 'post', 0.1, T.steel);
   }
   frame.push(rimUp);
   return { faces, frame, wins };
@@ -550,12 +556,15 @@ function dragonflyShell(P, live, push, rich) {
 
 // ── THE CONTROLS, WHERE THEY ARE ─────────────────────────────────────────────
 // One place says where each thing you can grab is, and both the drawing and the hotspots read it.
-const CYC = { base: [0, 0.26, 0], len: 0.62, lean: 0.20 };        // base is off the floor, z added
+// The cyclic's foot on the floor, and where its grip starts with the stick centred. ⚠ A LONG STICK ON
+// PURPOSE: the Mini-500's is "mounted high", and at 0.62 m its grip was a foot under the picture.
+const CYC = { base: [0, 0.27, 0], top: [0, 0.425, -0.459], x: 0.07, y: 0.055, grip: 0.112 };
 // ⚠ ON THE TUNNEL, BETWEEN THE SEATS: in a cabin this round the pilot sits 0.29 m off the centreline,
 // and a lever beside the seat on the outboard side of the tunnel would be inside the tunnel. So the
 // collective hinges on the tunnel's top, at the pilot's left hand, which is also where an R22's is.
 const TUNNEL = { hw: 0.075, h: 0.20 };
-const COLL = { pivotY: -0.26, len: 0.50, rise: 0.05 };
+// `lo` and `hi` are its angle up from level, down and right up.
+const COLL = { pivotY: -0.09, len: 0.58, rise: 0.10, lo: 0.565, hi: 0.850 };
 const readings = (live) => {
   const L = live || {};
   return {
@@ -574,54 +583,51 @@ const readings = (live) => {
 // The cyclic: a stick from a boot on the floor, leaning with the disc. Returns the base and grip.
 function cyclicAt(P, R) {
   const base = [CYC.base[0], CYC.base[1], P.dragonfly.zF + 0.05];
-  const dir = norm([R.ail * 0.34, -CYC.lean - R.elev * 0.30, 1]);
-  const top = add(base, mul(dir, CYC.len));
-  return { base, top, dir };
+  const top = add(CYC.top, [R.ail * CYC.x, -R.elev * CYC.y, 0]);
+  return { base, top, dir: norm(sub(top, base)) };
 }
 // The collective: a lever hinged at the seat's front-left corner, raised by the collective (live
 // `throttle` in this sim). Returns the pivot, the end of the lever and its direction.
 function collectiveAt(P, R) {
   const pivot = [P.xCentre + 0.02, COLL.pivotY, P.dragonfly.zF + TUNNEL.h + COLL.rise];
-  const ang = 0.10 + R.thr * 0.36;                          // radians up from horizontal: ~6° to 27°
+  const ang = lerp(COLL.lo, COLL.hi, R.thr);                // 32° to 49° up from level
   const dir = [0, Math.cos(ang), Math.sin(ang)];
   return { pivot, end: add(pivot, mul(dir, COLL.len)), dir, ang };
 }
-// The pod, and the switch row along the bottom of it.
-const POD = { hw: 0.30, hh: 0.14, rake: 0.42 };
-// The GPS: the right-hand end of the pod, under the VSI and outboard of the switch row.
-const GPS = { u: 0.245, v: -0.068, hw: 0.045, hh: 0.048 };
-function podPanel(K, P) {
-  const o = [P.xCentre * 0.45, P.dashY, P.dashZ];
-  return K.panel(o, [1, 0, 0], [0, Math.sin(POD.rake), Math.cos(POD.rake)]);
-}
-// ⚠ EVERY SWITCH BUT THE CLUTCH IS A CIRCUIT THE SIM HAS. NAV and STROBE were here too, and the sim has
-// neither: two switches that took the hand cursor and did nothing. NAV is the panel lights now.
-const SW = { v: -0.118, u0: 0.02, pitch: 0.036, ids: ['master', 'clutch', 'land', 'panel', 'dome'] };
-// The ignition, left of the row: MAG 1, MAG 2 and the start key.
-const IGN_U = [-0.24, -0.20, -0.14];
+// The pod, at arm's length in front of you and a little toward the middle, where the passenger can read it
+// too. ⚠ IT STOOD 0.93 m OFF, further than anybody reaches, with 14 mm switches on it.
+const POD = { o: [-0.070, 0.60, -0.340], hw: 0.335, hh: 0.165, rake: 0.42 };
+// The GPS: the right-hand end of the pod's top row.
+const GPS = { u: 0.232, v: 0.092, hw: 0.078, hh: 0.050 };
+const podPanel = (K) => K.panel(POD.o, [1, 0, 0], [0, Math.sin(POD.rake), Math.cos(POD.rake)]);
+// The row of rockers along the foot of the pod, the ignition key among them, parted where the cyclic's
+// head stands in front of it and stopped short of the collective's.
+// ⚠ EVERY ONE IS A CIRCUIT THE SIM HAS. NAV and STROBE were here too, and the sim has neither. The clutch is
+// a lamp up on the board: the sim engages the rotor itself, so a switch for it would do nothing.
+// ⚠ THE IGNITION IS THE MASTER. The Rotax's magnetos and the start key are what stop and start the engine
+// on a Mini-500, so each is cockpit.js's engine master ('ck:master'), as the BAT switch is.
+const SW = { v: -0.120, row: [['master', -0.139, 'MAGS'], ['key', -0.067, 'START'], ['master', 0.005, 'BAT'], ['land', 0.135, 'LAND'], ['panel', 0.207, 'PANEL'], ['dome', 0.279, 'DOME']] };
 // The panel lights are the PANEL switch (cockpit.js 'ck:panel'); a view that sends no switch state,
 // a seat shot, lights them after dark.
 const panelOn = (R) => R.powered && (R.L.panelLight != null ? !!R.L.panelLight : nightAt(R.hour));
 function switchOn(id, R) {
   if (id === 'master') return R.powered;
-  if (id === 'clutch') return R.powered && R.rpm > 0.2;
   if (id === 'land') return R.land;
   if (id === 'panel') return panelOn(R);
   if (id === 'dome') return R.dome && R.powered;
   return R.powered;
 }
+// The landing light's button, under your thumb on the cyclic's head.
+const THUMB = [0, -0.021, -0.006];
+const cycHead = (c) => add(c.top, mul(c.dir, CYC.grip));
 
 export function dragonflyHotspots(P, live) {
-  const R = readings(live), Pn = podPanel(makeKit(() => {}), P), out = [];
-  SW.ids.forEach((id, i) => { if (id !== 'clutch') out.push({ id: 'ck:' + id, p: Pn.pt(SW.u0 + i * SW.pitch, SW.v, 0.01), r: 0.014, kind: 'click' }); });
-  // ⚠ THE IGNITION IS THE MASTER. The Rotax's two magneto switches and the start key are what stop and
-  // start the engine on a Mini-500, so each is cockpit.js's engine master ('ck:master'), as the BAT
-  // switch is. They were drawn and took no hand.
-  for (const u of IGN_U) out.push({ id: 'ck:master', p: Pn.pt(u, SW.v, 0.01), r: 0.014, kind: 'click' });
-  out.push({ id: 'yoke', p: add(cyclicAt(P, R).top, [0, 0, 0.06]), r: 0.07, kind: 'yoke' });
-  const c = collectiveAt(P, R);
+  const R = readings(live), Pn = podPanel(makeKit(() => {})), cy = cyclicAt(P, R), c = collectiveAt(P, R);
+  const out = SW.row.map(([id, u]) => ({ id: 'ck:' + (id === 'key' ? 'master' : id), p: Pn.pt(u, SW.v, 0.01), r: 0.024, kind: 'click' }));
+  out.push({ id: 'yoke', p: add(cy.top, mul(cy.dir, CYC.grip * 0.5)), r: 0.066, kind: 'yoke' });
+  out.push({ id: 'ck:land', p: add(cycHead(cy), THUMB), r: 0.012, kind: 'click' });
   out.push({ id: 'throttle', p: add(c.end, mul(c.dir, 0.06)), r: 0.04, kind: 'throttle' });
-  out.push(gpsHotspot(Pn, GPS.u, GPS.v, 0.045));
+  out.push(gpsHotspot(Pn, GPS.u, GPS.v, 0.050));
   return out;
 }
 
@@ -665,145 +671,126 @@ export function dragonflyFit(P, live, push) {
   const R = readings(live);
   const zF = P.dragonfly.zF, xC = P.xCentre;
   const lit = R.powered, panel = panelOn(R);
-  // Instrument lighting: the dials' own emission is the kit's; with the panel lights on, the
-  // lettering glows a little more.
-  const glow = panel ? 1 : 0.35;
+  // With the panel lights on, the lettering glows as the dials do.
+  const glow = panel ? 0.55 : 0.2;
 
-  // ── THE POD: the vacu-formed panel on a post off the front of the tunnel ──
-  const Pn = podPanel(K, P);
-  const { hw, hh } = POD;
-  // The post and the pod's body behind the face.
-  const base = [Pn.pt(0, -hh, 0)[0], P.chinY - 0.10, zF + 0.20];
-  K.rod([base[0], P.chinY - 0.10, zF + 0.02], Pn.pt(0, -hh * 0.6, -0.08), 0.035, 'dash', -0.1, T.panelDk, 0, 8);
-  K.obox(Pn.pt(0, 0, -0.06), Pn.r, Pn.u, Pn.n, hw + 0.015, hh + 0.015, 0.06, 'dash', -0.1, T.panel);
-  Pn.rect(-hw, -hh, hw, hh, T.panel, 0, 0.0);
+  // ── THE POD: one vacu-formed moulding on a pedestal off the front of the tunnel ──
+  const Pn = podPanel(K), { hw, hh } = POD;
+  const ink = (str, u, v, h, maxW = 0.066) => Pn.fitText(str, u, v, maxW, h, T.legend, glow, 0.002);
+  // The outline with its corners rounded, the face inside it, the draught of the mould running back, and a
+  // rolled lip round the front. It's one shape, so the lip and the sides can't come apart.
+  const edge = (a, b, cr) => {
+    const o = [];
+    for (const [su, sv, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) {
+      const t = (t0 + i / 5) * Math.PI / 2;
+      o.push([su * (a - cr) + Math.cos(t) * cr, sv * (b - cr) + Math.sin(t) * cr]);
+    }
+    return o;
+  };
+  const rim = edge(hw, hh, 0.036), back = edge(hw - 0.040, hh - 0.030, 0.030);
+  Pn.plate(rim, T.panel, 0, 0);
+  for (let i = 0; i < rim.length; i++) {
+    const j = (i + 1) % rim.length, A = rim[i], B = rim[j], m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    const a = Pn.pt(...A, 0), b = Pn.pt(...B, 0), c = Pn.pt(...back[j], -0.09), d = Pn.pt(...back[i], -0.09);
+    const n0 = norm(cross(sub(b, a), sub(d, a))), away = add(mul(Pn.r, m[0]), mul(Pn.u, m[1]));
+    K.face([a, b, c, d], dot(n0, away) < 0 ? mul(n0, -1) : n0, 'dash', -0.05, T.panel);
+  }
+  K.tube(rim.map(([a, b]) => Pn.pt(a, b, 0.001)), 0.0065, 'dash', 0.1, T.rim, 0, { sides: 10, closed: true, up: Pn.n });
+  for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) Pn.disc(a * (hw - 0.022), b * (hh - 0.020), 0.0055, T.buckle, 0, 0.003, 12);
+  // The pedestal, from the tunnel's front end up to the pod's back.
+  K.tube([[xC, 0.66, zF + TUNNEL.h - 0.02], [xC + 0.03, 0.66, -0.68], Pn.pt(-0.12, -0.09, -0.07)], (i) => [0.055, 0.042, 0.050][i], 'dash', 0, T.panelDk, 0, { sides: 14, up: [1, 0, 0] });
   // The visor over the top, which is what the floods hide under.
-  K.obox(Pn.pt(0, hh + 0.01, 0.04), Pn.r, norm([0, 0.35, 0.94]), norm([0, -0.94, 0.35]), hw + 0.02, 0.012, 0.05, 'dash', 0.25, T.panel);
-  // Top row, left to right: ASI, altimeter, the dual tacho (the big one, in front of you), VSI.
-  const r1 = 0.058, R1 = 0.046, R2 = 0.036;
-  Pn.dial(-0.21, r1, R1, clamp(R.ias / (R.vne * 1.15), 0, 1), { ticks: 12, major: 3, arcs: [[0.10, 0.70, C.green], [0.70, 0.86, C.amber]], red: 0.87, name: 'KTS' });
-  Pn.dial(-0.10, r1, R1, (R.alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (R.alt % 10000) / 10000, name: 'ALT' });
+  K.obox(Pn.pt(0, hh - 0.004, 0.030), Pn.r, norm([0, 0.35, 0.94]), norm([0, -0.94, 0.35]), hw - 0.03, 0.007, 0.034, 'dash', 0.1, T.panelDk);
+
+  // ── THE TOP ROW: ASI, altimeter, the dual tacho (the big one), VSI, and the GPS ──
+  const r1 = 0.082, R1 = 0.046, r2 = -0.026, R2 = 0.033, RT = 0.054, uT = -0.034;
+  Pn.dial(-0.272, r1, R1, clamp(R.ias / (R.vne * 1.15), 0, 1), { ticks: 12, major: 3, arcs: [[0.10, 0.70, C.green], [0.70, 0.86, C.amber]], red: 0.87, name: 'KTS', nameH: 0.0105 });
+  Pn.dial(-0.157, r1, R1, (R.alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (R.alt % 10000) / 10000, name: 'ALT', nameH: 0.0105 });
   // The dual tacho: engine and rotor on one face, their needles married when the clutch is in and
-  // split when it is not — which is the one instrument a helicopter pilot actually watches.
+  // split when it is not, which is the one instrument a helicopter pilot actually watches.
   const eng = clamp(R.rpm / 1.1, 0, 1), rot = clamp((R.powered ? R.rpm * 0.985 : R.rpm * 0.6) / 1.1, 0, 1);
-  Pn.dial(0.03, r1 - 0.004, 0.056, eng, { ticks: 11, major: 1, frac2: rot, needle: C.lampOn, needle2: C.amber, arcs: [[0.80, 0.93, C.green]], red: 0.95, name: 'RPM' });
-  Pn.dial(0.16, r1, R1, clamp(0.5 + R.vsi / 3000, 0, 1), { a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, name: 'VSI' });
-  // The low rotor rpm light, "prominently affixed": big, red, over the tacho.
-  const lowRpm = R.powered && R.rpm < 0.9;
-  Pn.lamp(0.03, 0.128, 0.034, 0.008, lowRpm || !!R.L.stall, LOW_RPM);
-  // Lettered on the lens, as the real one is: under it is the tacho's bezel.
-  Pn.text('LOW RPM', 0.03, 0.128, 0.009, LENS_INK, 0, 0.007);
-  // Bottom row: slip and bank, coolant temperature, fuel, the hourmeter, and the warning lamps.
-  const r2 = -0.052;
-  slipBank(Pn, -0.21, r2, R2, R.bank, R.rud);
-  Pn.dial(-0.115, r2, R2 * 0.85, R.temp, { a0: Math.PI * 1.1, sweep: Math.PI * 1.2, ticks: 6, major: 3, arcs: [[0.25, 0.75, C.green]], red: 0.85, name: 'TEMP' });
-  Pn.rect(-0.07, r2 - 0.035, -0.03, r2 + 0.035, T.panelDk, 0, 0.002);
-  Pn.bar(-0.05, r2 - 0.03, r2 + 0.03, 0.009, R.fuel, R.fuel < 0.15 ? C.red : C.green, 'FUEL');
-  // Magnetic compass (a whisky compass, on the visor) and the hourmeter: tenths off the day's clock.
-  const hrs = String(Math.floor(318 + R.hour * 10) % 10000).padStart(4, '0');
-  Pn.digits(0.10, r2 + 0.012, 0.018, hrs, lit ? C.lcd : C.lampOff);
-  panelGps(Pn, GPS.u, GPS.v, GPS.hw, GPS.hh, live);
-  [[R.fuel < 0.15, C.amber], [R.hull < 0.3, C.red], [R.temp > 0.85, C.red], [switchOn('clutch', R), C.green]]
-    .forEach(([on, rgb], i) => {
-      const a = 0.005 + (i % 2) * 0.05, b = r2 + 0.02 - (i >> 1) * 0.03;
-      Pn.lamp(a, b, 0.017, 0.009, lit && on, rgb);
-      // The rows are too close for a name under each, so it goes on the lens.
-      Pn.fitText(['FUEL', 'WARN', 'TEMP', 'CLTCH'][i], a, b, 0.03, 0.008, LENS_INK, 0, 0.007);
-    });
-  // Polished bezels: a half-round ring round each top-row dial, so they catch the bubble's light.
-  for (const [u, v, rr] of [[-0.21, r1, R1], [-0.10, r1, R1], [0.03, r1 - 0.004, 0.056], [0.16, r1, R1]]) Pn.torus(u, v, rr * 1.12, rr * 1.30, C.chrome, 0, 0.002, 24, 3);
-  for (const [u, rr] of [[-0.21, R2], [-0.115, R2 * 0.85]]) Pn.torus(u, r2, rr * 1.10, rr * 1.26, C.chrome, 0, 0.002, 20, 3);
-  // The dial glass glints.
-  for (const [u, v, rr] of [[-0.21, r1, R1], [-0.10, r1, R1], [0.03, r1, 0.056], [0.16, r1, R1]]) {
+  Pn.dial(uT, r1, RT, eng, { ticks: 11, major: 1, frac2: rot, needle: C.lampOn, needle2: C.amber, arcs: [[0.80, 0.93, C.green]], red: 0.95, name: 'RPM', nameH: 0.0115 });
+  Pn.dial(0.088, r1, R1, clamp(0.5 + R.vsi / 3000, 0, 1), { a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, name: 'VSI', nameH: 0.0105 });
+  panelGps(Pn, GPS.u, GPS.v, GPS.hw, GPS.hh, live, { label: false });
+  ink('GPS', GPS.u, GPS.v - GPS.hh - 0.010, 0.0095);
+
+  // ── THE SECOND ROW: slip and bank, coolant temperature, fuel; the lamps; the radio ──
+  // ⚠ IT STARTS CLEAR OF THE COLLECTIVE, whose head stands in front of the pod's left end from half way up.
+  slipBank(Pn, -0.160, r2, R2, R.bank, R.rud);
+  Pn.dial(-0.078, r2, R2, R.temp, { a0: Math.PI * 1.1, sweep: Math.PI * 1.2, ticks: 6, major: 3, arcs: [[0.25, 0.75, C.green]], red: 0.85, name: 'TEMP', nameH: 0.0095 });
+  Pn.dial(0.004, r2, R2, R.fuel, { a0: Math.PI * 1.1, sweep: Math.PI * 1.2, ticks: 8, major: 2, arcs: [[0, 0.15, C.red], [0.15, 0.30, C.amber]], name: 'FUEL', nameH: 0.0095 });
+  // Polished bezels: a half-round ring round each dial, so they catch the bubble's light.
+  for (const [u, v, rr] of [[-0.272, r1, R1], [-0.157, r1, R1], [uT, r1, RT], [0.088, r1, R1], [-0.160, r2, R2], [-0.078, r2, R2], [0.004, r2, R2]]) {
+    Pn.torus(u, v, rr * 1.08, rr * 1.22, C.chrome, 0, 0.002, 26, 4);
     Pn.annulus(u, v, rr * 0.55, rr * 0.92, DIAL_GLINT, 0.4, 0.012, 6, 1.9, 2.7);
   }
-  // Night: the lettering glows. A thin band of emissive white under each top-row dial.
-  if (glow > 0.5) for (const u of [-0.21, -0.10, 0.03, 0.16]) Pn.rect(u - 0.02, r1 - 0.07, u + 0.02, r1 - 0.066, [255, 240, 210], 0.8, 0.004);
-  // The switch row along the bottom: master, clutch (the electric clutch the rotor is engaged
-  // with), landing light, panel lights, dome. Each placard white, each bat up when on.
-  SW.ids.forEach((id, i) => {
-    const u = SW.u0 + i * SW.pitch, on = switchOn(id, R);
-    // The name goes where the placard was: under the switch is the pod's bottom edge.
-    // ⚠ THE CLUTCH IS A LAMP: the sim engages the rotor itself once the engine is up, so a switch here
-    // would take a hand and do nothing. It lights while the rotor is engaged.
-    if (id === 'clutch') {
-      Pn.lamp(u, SW.v, 0.011, 0.011, on, C.green);
-      Pn.fitText(SW_NAME[id], u, SW.v + 0.0205, 0.034, 0.007, [214, 212, 204], panel ? 0.5 : 0.1, 0.002);
-      return;
-    }
-    Pn.fitText(SW_NAME[id], u, SW.v + 0.0205, 0.034, 0.007, [214, 212, 204], panel ? 0.5 : 0.1, 0.002);
-    Pn.toggle(u, SW.v, on);
-  });
-  // The ignition: two magneto-style switches for the Rotax's dual ignition, and the key.
-  for (const [u, on, s] of [[-0.24, R.powered, 'MAG 1'], [-0.20, R.powered, 'MAG 2']]) { Pn.toggle(u, SW.v, on); Pn.fitText(s, u, SW.v + 0.0205, 0.036, 0.007, [214, 212, 204], 0.1, 0.002); }
-  Pn.disc(IGN_U[2], SW.v, 0.014, C.chrome, 0.1, 0.003, 12);
-  {
-    const a = Math.PI / 2 + (R.powered ? -0.6 : 0.6), d = [Math.cos(a), Math.sin(a)];
-    Pn.plate([[IGN_U[2] - d[0] * 0.011 - d[1] * 0.003, SW.v - d[1] * 0.011 + d[0] * 0.003], [IGN_U[2] + d[0] * 0.011 - d[1] * 0.003, SW.v + d[1] * 0.011 + d[0] * 0.003],
-      [IGN_U[2] + d[0] * 0.011 + d[1] * 0.003, SW.v + d[1] * 0.011 - d[0] * 0.003], [IGN_U[2] - d[0] * 0.011 + d[1] * 0.003, SW.v - d[1] * 0.011 - d[0] * 0.003]], T.buckle, 0.05, 0.012);
-  }
-  Pn.text('START', -0.14, SW.v + 0.0205, 0.007, [214, 212, 204], 0.1, 0.002);
-  // The circuit breakers: a row of push-pull buttons along the right-hand edge, above the switches.
-  for (let i = 0; i < 6; i++) { const u = 0.07 + i * 0.03; Pn.disc(u, -0.087, 0.007, C.black, 0, 0.002, 8); Pn.knob(u, -0.087, 0.0045, 0.010, i === 5 && R.hull < 0.3 ? C.white : [40, 42, 46], 0); }
-  Pn.fitText('BREAKERS', 0.145, -0.073, 0.12, 0.0085, [214, 212, 204], panel ? 0.5 : 0.1, 0.002);
-  // ── THE RADIO: a COM and a transponder in a sub-panel hung under the pod, where the kit's "room for
-  // avionics" is. The COM shows a real tower frequency; the squawk is 1200, VFR.
-  const Rp = K.panel(Pn.pt(-0.07, -hh - 0.085, 0.02), Pn.r, Pn.u);
-  K.obox(Pn.pt(-0.07, -hh - 0.085, -0.03), Pn.r, Pn.u, Pn.n, 0.19, 0.075, 0.05, 'dash', -0.12, T.panelDk);
-  Rp.rect(-0.18, -0.068, 0.18, 0.068, T.panel, 0, 0.0);
-  Rp.rect(-0.17, 0.004, 0.17, 0.060, [20, 21, 24], 0, 0.002);
-  Rp.digits(-0.155, 0.015, 0.03, '122', lit ? C.lcd : C.lampOff);
-  Rp.digits(-0.075, 0.015, 0.03, '80', lit ? C.lcd : C.lampOff);
-  Rp.rect(-0.084, 0.015, -0.080, 0.019, lit ? C.lcd : C.lampOff, lit ? 0.95 : 0, 0.006);
-  Rp.digits(0.03, 0.015, 0.03, '1200', lit ? C.amber : C.lampOff);
-  Rp.rect(-0.17, -0.060, 0.17, -0.004, [20, 21, 24], 0, 0.002);
+  // The low rotor rpm light, "prominently affixed": the widest lens on the board, beside the fuel.
+  lensLamp(Pn, 0.104, 0.002, 0.102, 0.018, R.powered && (R.rpm < 0.9 || !!R.L.stall), LOW_RPM, 'LOW RPM');
+  [['FUEL', R.fuel < 0.15, C.amber], ['WARN', R.hull < 0.3, C.red], ['TEMP', R.temp > 0.85, C.red], ['CLUTCH', R.rpm > 0.2, C.green]]
+    .forEach(([name, on, rgb], i) => lensLamp(Pn, 0.077 + (i % 2) * 0.054, -0.025 - (i >> 1) * 0.027, 0.046, 0.018, lit && on, rgb, name));
+  // The radio on a real tower frequency, and the hourmeter, in one black faceplate.
   // Named where the tuning knobs were: the sim tunes nothing, so a knob would do nothing.
-  Rp.text('COM', -0.12, -0.032, 0.014, [214, 212, 204], lit ? 0.5 : 0.1, 0.003);
-  Rp.text('XPDR', 0.12, -0.032, 0.014, [214, 212, 204], lit ? 0.5 : 0.1, 0.003);
-  Rp.lamp(-0.03, -0.032, 0.008, 0.005, lit, C.green, 'PWR');
-  Rp.lamp(0.02, -0.032, 0.008, 0.005, lit && R.alt > 50, C.amber, 'REPLY');
+  Pn.stud(0.246, -0.028, 0.080, 0.036, 0.006, T.panelDk, 0, 0.0);
+  const Rp = K.panel(Pn.pt(0.246, -0.028, 0.0065), Pn.r, Pn.u), seg = lit ? C.lcd : C.lampOff;
+  const hrs = String(Math.floor(318 + R.hour * 10) % 10000).padStart(4, '0');   // tenths off the day's clock
+  for (const [a, b] of [[-0.075, 0.011], [0.017, 0.075]]) Rp.rect(a, -0.006, b, 0.029, RADIO_LCD, 0, 0.001);
+  Rp.digits(-0.071, 0.003, 0.017, '122', seg); Rp.digits(-0.025, 0.003, 0.017, '80', seg);
+  Rp.rect(-0.0292, 0.003, -0.0268, 0.0055, seg, lit ? 0.95 : 0, 0.006);
+  Rp.digits(0.022, 0.003, 0.0155, hrs, seg);
+  for (const [name, a] of [['COM', -0.032], ['HOURS', 0.046]]) Rp.fitText(name, a, -0.021, 0.050, 0.0105, T.legend, glow, 0.002);
+
+  // ── THE BOTTOM ROW: a rocker for every circuit, its name over it and a bar on it that lights ──
+  for (const [id, u, name] of SW.row) {
+    ink(name, u, SW.v + 0.0335, 0.0108);
+    if (id === 'key') { ignition(K, Pn, u, SW.v, eased('dfly:key', R.powered ? 1 : 0, 16)); continue; }
+    rocker(K, Pn, u, SW.v, eased('dfly:' + name, switchOn(id, R) ? 1 : 0, 20), id === 'dome' || id === 'panel' || id === 'land' ? C.amber : C.lcd);
+  }
   // The whisky compass on the visor, its card turning under the lubber line.
-  const vc = Pn.pt(0.03, hh + 0.035, 0.06);
-  K.obox(vc, Pn.r, [0, 0, 1], [0, -1, 0], 0.035, 0.028, 0.030, 'dash', 0.1, C.black);
-  const Cp = K.panel(add(vc, [0, -0.031, 0]), [1, 0, 0], [0, 0, 1]);
-  Cp.compass(0, 0, 0.022, R.hdg);
-  Cp.disc(0, 0, 0.026, BOWL, 0.3, 0.004, 14);
+  const vc = Pn.pt(0, hh + 0.010, 0.040);
+  K.obox(vc, Pn.r, [0, 0, 1], [0, -1, 0], 0.034, 0.026, 0.020, 'dash', 0.1, T.panelDk);
+  const Cp = K.panel(add(vc, [0, -0.021, 0]), [1, 0, 0], [0, 0, 1]);
+  Cp.compass(0, 0, 0.0205, R.hdg);
+  Cp.disc(0, 0, 0.024, BOWL, 0.3, 0.004, 14);
 
   // ── THE CYCLIC ──
   const cy = cyclicAt(P, R);
-  // The boot on the floor: a rubber cone, and a shadow round its foot.
-  for (let i = 0; i < 3; i++) K.rod(add(cy.base, mul(cy.dir, i * 0.03)), add(cy.base, mul(cy.dir, (i + 1) * 0.03)), 0.06 - i * 0.015, 'dash', -0.1, T.boot, 0, 10, i === 2);
+  // The boot on the floor, gathered in rings that lean with the stick, and a shadow round its foot.
+  const bt = [0.060, 0.054, 0.057, 0.044, 0.047, 0.033, 0.036, 0.018];
+  K.tube(bt.map((_, i) => add(cy.base, mul(cy.dir, i * 0.016))), (i) => bt[i], 'dash', -0.05, T.boot, 0, { sides: 14, up: [0, 1, 0] });
   contactShadow(K, [cy.base[0], cy.base[1], zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.09, 0.09);
-  K.rod(cy.base, cy.top, 0.013, 'dash', 0.1, T.steel, 0, 8);
-  // The grip: canted forward, with the radio trigger on the front and a trim-less top (the Mini has
-  // no cyclic trim), a friction ring at the root.
-  const gdir = norm(add(cy.dir, [0, 0.25, 0]));
-  const gTop = add(cy.top, mul(gdir, 0.12));
-  K.rod(cy.top, gTop, 0.021, 'dash', 0.05, T.grip, 0, 10);
-  K.rod(add(cy.top, mul(gdir, -0.01)), add(cy.top, mul(gdir, 0.012)), 0.025, 'dash', 0.1, C.black, 0, 10);
-  K.obox(add(cy.top, add(mul(gdir, 0.06), [0, 0.022, 0])), [1, 0, 0], gdir, [0, 1, 0], 0.006, 0.014, 0.006, 'dash', 0.2, C.black);
-  K.obox(add(gTop, mul(gdir, 0.004)), [1, 0, 0], [0, 1, 0], gdir, 0.008, 0.008, 0.004, 'dash', 0.3, C.red, 0.25);
+  K.tube([cy.base, mul(add(cy.base, cy.top), 0.5), add(cy.top, mul(cy.dir, 0.01))], 0.0125, 'dash', 0.1, T.steel, 0, { sides: 12, up: [0, 1, 0] });
+  // The grip: one foam moulding, waisted, flared at the foot, a flat head cocked toward your thumb.
+  const Gp = [[0, 0.016], [0.007, 0.0235], [0.017, 0.0195], [0.040, 0.0180], [0.060, 0.0195], [0.082, 0.0185], [0.098, 0.0225], [0.110, 0.0225], [0.117, 0.017], [0.119, 0.006]];
+  K.tube(Gp.map(([z]) => add(cy.top, add(mul(cy.dir, z), [0, 0.008 * Math.sin(z / 0.119 * Math.PI), 0]))), (i) => Gp[i][1], 'dash', 0.05, T.grip, 0, { sides: 16, up: [0, 1, 0] });
+  {
+    // The landing light, on the thumb: the LAND rocker's twin, lit while it burns.
+    const h = add(cycHead(cy), THUMB), Bn = K.panel(h, [1, 0, 0], norm([0, -h[2], h[1]]), 'dash', 0.2), on = R.land && lit;
+    K.rod(Bn.pt(0, 0, -0.010), Bn.pt(0, 0, 0.001), 0.0105, 'dash', 0.1, T.rim, 0, 16);
+    K.rod(Bn.pt(0, 0, 0), Bn.pt(0, 0, 0.004), 0.0076, 'dash', 0.2, on ? C.amber : THUMB_OFF, on ? 0.9 : 0, 16);
+  }
 
   // ── THE COLLECTIVE, with the twist-grip throttle ──
   const co = collectiveAt(P, R);
-  // The friction lock at the pivot: a housing, and the knurled knob on its outboard end.
+  // The friction lock at the pivot: a housing, and the knob on its outboard end.
   const cxp = co.pivot[0];
-  K.box(cxp - 0.03, COLL.pivotY - 0.06, zF + TUNNEL.h, cxp + 0.03, COLL.pivotY + 0.05, co.pivot[2] - 0.015, 'dash', -0.15, T.panelDk);
-  K.rod([cxp - 0.03, COLL.pivotY, co.pivot[2]], [cxp - 0.06, COLL.pivotY, co.pivot[2]], 0.018, 'dash', 0.1, C.black, 0, 10);
-  K.rod([cxp + 0.03, COLL.pivotY, co.pivot[2]], [cxp - 0.03, COLL.pivotY, co.pivot[2]], 0.012, 'dash', 0.1, T.steel, 0, 8);
-  K.rod(co.pivot, co.end, 0.014, 'dash', 0.1, T.steel, 0, 8);
-  // The twist grip: a sleeve over the lever's last 13 cm that turns with the throttle — the engine
-  // rpm, in this sim, since the governor's job is done by the hand. An index stripe goes round with it.
-  const gs = add(co.end, mul(co.dir, 0.01)), ge = add(co.end, mul(co.dir, 0.14));
-  K.rod(gs, ge, 0.022, 'dash', 0.05, T.grip, 0, 12);
-  for (const t of [0.03, 0.06, 0.09, 0.12]) K.rod(add(co.end, mul(co.dir, t)), add(co.end, mul(co.dir, t + 0.006)), 0.0235, 'dash', 0, C.black, 0, 12, false);
+  K.box(cxp - 0.03, COLL.pivotY - 0.06, zF + TUNNEL.h, cxp + 0.03, COLL.pivotY + 0.05, co.pivot[2] - 0.015, 'dash', -0.05, T.panelDk);
+  K.rod([cxp - 0.03, COLL.pivotY, co.pivot[2]], [cxp - 0.06, COLL.pivotY, co.pivot[2]], 0.018, 'dash', 0.1, T.rocker, 0, 14);
+  K.rod([cxp + 0.03, COLL.pivotY, co.pivot[2]], [cxp - 0.03, COLL.pivotY, co.pivot[2]], 0.012, 'dash', 0.1, T.steel, 0, 10);
+  K.tube([co.pivot, add(co.pivot, mul(co.dir, COLL.len * 0.5)), add(co.end, mul(co.dir, 0.02))], 0.0135, 'dash', 0.1, T.steel, 0, { sides: 12, up: [1, 0, 0] });
+  // The twist grip: a sleeve over the lever's last 13 cm that turns with the engine's rpm, since the
+  // governor's job is done by the hand here. An index stripe goes round with it.
+  const gs = add(co.end, mul(co.dir, 0.005)), Gc = [[0, 0.017], [0.004, 0.026], [0.014, 0.026], [0.020, 0.0215], ...[0.032, 0.044, 0.056, 0.068, 0.080, 0.092].map((z, i) => [z, i & 1 ? 0.0215 : 0.0232]), [0.104, 0.0215], [0.110, 0.026], [0.120, 0.026], [0.124, 0.012]];
+  K.tube(Gc.map(([z]) => add(gs, mul(co.dir, z))), (i) => Gc[i][1], 'dash', 0.05, T.grip, 0, { sides: 16, up: [1, 0, 0] });
   const twist = -0.2 + clamp(R.rpm, 0, 1.1) * 1.9;             // radians about the lever, toward the outside
   const side = norm(cross(co.dir, [0, 0, 1])), upL = cross(side, co.dir);
   const mark = add(mul(side, Math.sin(twist)), mul(upL, Math.cos(twist)));
-  K.obox(add(add(gs, mul(co.dir, 0.065)), mul(mark, 0.0225)), co.dir, cross(mark, co.dir), mark, 0.06, 0.004, 0.0015, 'dash', 0.3, C.white, 0.2);
-  // The start button and the idle-release on the collective head.
-  K.obox(add(co.end, add(mul(co.dir, -0.02), [0, 0, 0.026])), [1, 0, 0], co.dir, [0, 0, 1], 0.012, 0.018, 0.010, 'dash', 0.1, C.black);
-  K.obox(add(co.end, add(mul(co.dir, -0.02), [0, 0, 0.037])), [1, 0, 0], co.dir, [0, 0, 1], 0.006, 0.006, 0.003, 'dash', 0.3, C.red, 0.1);
+  K.obox(add(add(gs, mul(co.dir, 0.062)), mul(mark, 0.0235)), co.dir, cross(mark, co.dir), mark, 0.026, 0.0028, 0.0010, 'dash', 0, T.legend, 0);
+  // Its name, on a plate clamped to the lever's end, nearly parallel to the screen so it reads square on.
+  {
+    const c = add(co.end, add(mul(co.dir, 0.150), [0, 0, 0.004])), Q = K.panel(c, [1, 0, 0], norm([0, 0.16, 1]), 'dash', 0.15);
+    K.obox(c, Q.r, Q.u, Q.n, 0.030, 0.0120, 0.012, 'dash', 0.1, T.collar);
+    Q.text('COLL', 0, 0, 0.0120, T.legend, 0.3 + glow, 0.0132);
+  }
 
   // ── THE PEDALS: the pilot's pair, each with the lip that cups the foot well ──
   const pv = 0.60, pz = zF + 0.30;
@@ -815,7 +802,7 @@ export function dragonflyFit(P, live, push) {
   }
   // The pedal cross-shaft, on its bearings.
   K.rod([-0.14, pv, pz], [0.14, pv, pz], 0.012, 'dash', 0.1, T.steel, 0, 6);
-  for (const s of [-0.13, 0.13]) K.box(s - 0.02, pv - 0.02, zF, s + 0.02, pv + 0.02, pz - 0.01, 'dash', -0.1, T.panelDk);
+  for (const s of [-0.13, 0.13]) K.box(s - 0.02, pv - 0.02, zF, s + 0.02, pv + 0.02, pz - 0.01, 'dash', 0, T.panelDk);
   // The passenger's foot rest: an angled plate.
   const px = 2 * xC;
   K.obox([px, 0.55, zF + 0.09], [1, 0, 0], norm([0, -0.6, 0.8]), norm([0, 0.8, 0.6]), 0.11, 0.10, 0.010, 'dash', 0.05, T.steel);
@@ -838,6 +825,27 @@ export function dragonflyFit(P, live, push) {
   hotspotHalo(K, dragonflyHotspots(P, live), live);
 }
 
+const RADIO_LCD = [20, 24, 22], THUMB_OFF = [112, 84, 40];
+// A rocker out of a car parts catalogue: a bezel, a paddle that tips, and a bar across it that lights.
+function rocker(K, Pn, u, v, t, rgb) {
+  Pn.stud(u, v, 0.0225, 0.0205, 0.004, T.panelDk, 0, 0);
+  const a = lerp(0.20, -0.20, t), up = norm(add(mul(Pn.u, Math.cos(a)), mul(Pn.n, Math.sin(a)))), n = cross(Pn.r, up);
+  const c = Pn.pt(u, v, 0.007), Q = K.panel(add(c, mul(n, 0.0052)), Pn.r, up, 'dash', 0.2);
+  K.obox(c, Pn.r, up, n, 0.0185, 0.0165, 0.005, 'dash', 0.15, T.rocker);
+  Q.rect(-0.012, 0.0065, 0.012, 0.0110, t > 0.5 ? rgb : UNLIT, t > 0.5 ? 0.9 : 0, 0.0006);
+  for (const b of [-0.003, -0.008]) Q.rect(-0.012, b - 0.0009, 0.012, b + 0.0009, T.rim, 0, 0.0006);   // the grip ribs
+}
+const UNLIT = [70, 66, 56];
+// The start key in its barrel, turned over while the engine's live.
+function ignition(K, Pn, u, v, t) {
+  Pn.stud(u, v, 0.0225, 0.0205, 0.004, T.panelDk, 0, 0);
+  Pn.torus(u, v, 0.0115, 0.0165, C.chrome, 0, 0.004, 20, 4);
+  Pn.disc(u, v, 0.0115, T.steel, 0, 0.005, 18);
+  const a = lerp(Math.PI / 2, 0.35, t), d = add(mul(Pn.r, Math.cos(a)), mul(Pn.u, Math.sin(a)));
+  K.obox(Pn.pt(u, v, 0.014), d, cross(Pn.n, d), Pn.n, 0.0125, 0.0022, 0.010, 'dash', 0.2, T.buckle);
+  K.obox(Pn.pt(u, v, 0.026), d, cross(Pn.n, d), Pn.n, 0.0135, 0.0040, 0.006, 'dash', 0.1, T.collar);
+}
+
 // Slip and bank: the ball in its curved tube under a turn needle. The needle leans with the bank; the
 // ball sits out of the middle by how much rudder is not being fed.
 function slipBank(Pn, ca, cb, R, bank, rud) {
@@ -851,6 +859,7 @@ function slipBank(Pn, ca, cb, R, bank, rud) {
     Pn.plate([[ca + Math.cos(t0) * R * 0.52, cb + 0.55 * R + Math.sin(t0) * R * 0.52], [ca + Math.cos(t1) * R * 0.52, cb + 0.55 * R + Math.sin(t1) * R * 0.52],
       [ca + Math.cos(t1) * R * 0.72, cb + 0.55 * R + Math.sin(t1) * R * 0.72], [ca + Math.cos(t0) * R * 0.72, cb + 0.55 * R + Math.sin(t0) * R * 0.72]], [40, 44, 40], 0.1, 0.004);
   }
+  Pn.text('SLIP', ca, cb - R * 0.52, 0.0095, C.tick, 0.45, 0.0045);
   const slip = clamp(-bank / 40 - rud * 0.3, -1, 1), tb = -Math.PI / 2 + slip * 0.38;
   Pn.disc(ca + Math.cos(tb) * R * 0.62, cb + 0.55 * R + Math.sin(tb) * R * 0.62, R * 0.09, C.black, 0, 0.006, 8);
 }

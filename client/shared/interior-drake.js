@@ -1265,15 +1265,31 @@ function panelCorners(o, hw, hh, back = 0) {
 
 // ── WHERE THE CONTROLS ARE, ONCE ─────────────────────────────────────────────
 // drakeFit draws from these and drakeHotspots hands the same points to the renderer for clicking.
-// Two strips facing the pilot, either side of the yoke; each control's u along its strip.
+// Two strips facing the pilot, either side of the yoke; each control's (u, v) on its strip.
+// Two rows each. Under the switches is a key for everything that is down on the console or the fascia
+// (the ramp, the two stores, the bucket, the four modes): those parts all still work where they stand,
+// but they are behind you or under the frame, and this is the same press without turning your head.
+const ROW_HI = 0.034, ROW_LO = -0.030;
 const DRAKE_STRIPS = {
-  // Spread outboard and apart, clear of the yoke's horns and of each other's labels.
-  left: { o: [-0.285, 0.42, -0.345], hw: 0.115, at: { power: -0.080, lights: -0.027, cabin: 0.026, gear: 0.084 } },
-  right: { o: [0.26, 0.42, -0.345], hw: 0.115, at: { quack: -0.070, guns: 0, nv: 0.070 } },
+  left: { o: [-0.281, 0.405, -0.353], hw: 0.115, roll: -0.31, at: {
+    power: [-0.083, ROW_HI], lights: [-0.028, ROW_HI], cabin: [0.028, ROW_HI], gear: [0.083, ROW_HI],
+    ramp: [-0.083, ROW_LO], pantry: [-0.028, ROW_LO], locker: [0.028, ROW_LO], bucket: [0.083, ROW_LO] } },
+  right: { o: [0.262, 0.405, -0.353], hw: 0.115, roll: 0.31, at: {
+    quack: [-0.083, ROW_HI], guns: [-0.028, ROW_HI], nv: [0.028, ROW_HI], conv: [0.083, ROW_HI],
+    mode0: [-0.092, ROW_LO], mode1: [-0.046, ROW_LO], mode2: [0, ROW_LO], mode3: [0.046, ROW_LO], modelever: [0.092, ROW_LO] } },
 };
+// A panel that only faces the eye runs downhill toward its outer end on the frame, and the last switch
+// went off the bottom: each strip is rolled about its middle by `roll` to sit nearly level.
+function stripPanel(K, strip) {
+  const P = facingPanel(K, strip.o), c = Math.cos(strip.roll), s = Math.sin(strip.roll);
+  return K.panel(strip.o, add(mul(P.r, c), mul(P.u, s)), add(mul(P.u, c), mul(P.r, -s)), 'dash', 0.25);
+}
+// The plate's foot and head, in the strip's own v.
+const STRIP_V = [-0.072, 0.058];
 // ⚠ Outboard of the right switch strip (which ends at x 0.383): at 0.33 the lever swung up
 // straight through the strip's plate.
-const DRAKE_THROTTLE = { pivot: [0.43, 0.39, -0.40], len: 0.105, k: 1.45 };
+// `pivot76` is the 2076's: nearer, or the handle stands behind the lip of its glass band.
+const DRAKE_THROTTLE = { pivot: [0.44, 0.39, -0.415], pivot76: [0.41, 0.365, -0.415], len: 0.095, k: 1.45 };
 // Where drakeFit put the console's levers this build, for drakeHotspots (the console's y comes off the dash).
 const DRAKE_LEVER_AT = { conv: null, modes: [] };
 // The mode selector's four gates, aft to fore, in the console panel's own v (metres).
@@ -1281,9 +1297,11 @@ const DRAKE_MODE_GATES = [0.0, 0.095, 0.19, 0.285];
 const MODE_CHIP = [16, 74, 52];   // the drake's head green, in enamel
 SHINY.set(MODE_CHIP, { spec: 0.55, pow: 60, coat: 0.45 });
 const DRAKE_MODE_NAMES = ['HELI', 'PLANE', 'BOAT', 'SUB'];
+const KEY_NAMES = { ramp: 'RAMP', pantry: 'PANTRY', locker: 'LOCKER', bucket: 'BUBBLY', mode0: 'HELI', mode1: 'PLANE', mode2: 'BOAT', mode3: 'SUB', modelever: 'NEXT' };
 const DRAKE_MODE_LAMP = [[110, 255, 170], [110, 170, 255], [90, 220, 200], [255, 176, 60]];
-function drakeThrottleKnob(thr) {
-  const a = (-40 + clamp(thr, 0, 1) * 80) * Math.PI / 180, [x, y, z] = DRAKE_THROTTLE.pivot, L = DRAKE_THROTTLE.len;
+// Less swing back than forward, or the knob goes off the side of the frame at idle.
+export function drakeThrottleKnob(thr, r76 = false) {
+  const a = (-26 + clamp(thr, 0, 1) * 74) * Math.PI / 180, [x, y, z] = r76 ? DRAKE_THROTTLE.pivot76 : DRAKE_THROTTLE.pivot, L = DRAKE_THROTTLE.len;
   return [x, y + Math.sin(a) * L, z + Math.cos(a) * L];
 }
 // The trim unit: a walnut cheek off the right of the pilot's panel, square to the eye, with the
@@ -1293,11 +1311,12 @@ function drakeThrottleKnob(thr) {
 // of the frame, half out of it, and a trim you have to turn your head to find is one nobody uses.
 // Its bottom stays above the right switch strip, which stands in front of it lower down.
 const DRAKE_TRIM_UNIT = { o: [0.405, 0.49, -0.165], hw: 0.052, hh: 0.088, wheel: { u: -0.018, v: -0.003, r: 0.042, w: 0.016, sink: 0.018 } };
-// The gun convergence knob (CONV), just right of the trim wheel: where the two toed-in guns meet.
-const DRAKE_CONV_KNOB = { c: [0.58, 0.36, -0.32], r: 0.016, min: 0.5, max: 2.2 };
+// The gun convergence knob (CONV), beside the gun switch: where the two toed-in guns meet.
+const DRAKE_CONV_KNOB = { r: 0.0145, min: 0.5, max: 2.2 };
 // The yoke stands off the dash on its column, nearer the pilot and lower than the pod, so the pod
 // reads over its top and the pedal well (DRAKE_WELL) reads between the two.
-function drakeYokeHub(elev) { return [0, 0.30 - clamp(elev, -1, 1) * 0.02, -0.29]; }
+// ⚠ The whole wheel is on the frame: nearer than this its grips went off the bottom of it.
+export function drakeYokeHub(elev) { return [0, 0.36 - clamp(elev, -1, 1) * 0.02, -0.30]; }
 // The yoke's face turned toward the eye: its "up" is perpendicular to the line from the eye to the hub.
 const DRAKE_YOKE_UP = norm([0, 0.67, 0.74]);
 const smooth01 = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
@@ -1605,12 +1624,13 @@ const DRAKE_WHEEL_SC = 0.72;
 // A screen on a walnut stand on the dash, left of the pod, leaning back like the clock opposite.
 // Its MODE button, bottom right of the bezel, is a control like any other (drakeHotspots).
 // Square to the pilot's eye (facingPanel), so it reads without leaning.
-const GPS_O = [-0.43, 0.47, -0.24];
+const GPS_O = [-0.43, 0.47, -0.20];
 const gpsPanel = (K) => facingPanel(K, GPS_O, 'dash', 0.3);
 // The four mode tabs along the bezel's foot, one per mode, each clicked directly (ids gps0..gps3).
 // ⚠ They replaced one unlabelled MODE button in the corner that cycled, which nobody could find.
-const GPS_TAB_W = 0.047, GPS_TAB_Y = -0.083;
-const gpsTabX = (i) => -0.0735 + i * 0.049;
+const GPS_TAB_W = 0.044, GPS_TAB_Y = -0.083;
+// (left of centre: the pod's corner stands in front of the bezel's right end)
+const gpsTabX = (i) => -0.088 + i * 0.046;
 const GPS_TAB_NAMES = ['MAP', 'RADAR', 'DMG', 'AMMO'];
 const GPS_MODES = ['MAP', 'RADAR', 'DAMAGE', 'AMMO'];
 // The clickable controls, in shell metres: { id, p, r, kind }. 'click' toggles; 'yoke' drags both
@@ -1619,13 +1639,13 @@ export function drakeHotspots(live) {
   const L = live || {};
   const out = [];
   for (const strip of Object.values(DRAKE_STRIPS)) {
-    const Sp = facingPanel(makeKit(() => {}), strip.o);
-    for (const [id, u] of Object.entries(strip.at)) out.push({ id, p: Sp.pt(u, 0, 0.01), r: 0.019, kind: 'click' });
+    const Sp = stripPanel(makeKit(() => {}), strip);
+    for (const [id, [u, v]] of Object.entries(strip.at)) out.push({ id, p: Sp.pt(u, v, 0.01), r: 0.019, kind: 'click' });
   }
   { const Gk = gpsPanel(makeKit(() => {})); for (let i = 0; i < 4; i++) out.push({ id: 'gps' + i, p: Gk.pt(gpsTabX(i), GPS_TAB_Y, 0.006), r: 0.02, kind: 'click' });
     // The screen itself opens the destination picker (cockpit.js 'ck:gps'). Nearest centre wins the
     // hit test, so a press on a tab still lands on the tab.
-    out.push({ id: 'ck:gps', p: Gk.pt(0, -0.002, 0.006), r: 0.055, kind: 'click' }); }
+    out.push({ id: 'ck:gps', p: Gk.pt(0, 0.012, 0.006), r: 0.05, kind: 'click' }); }
   out.push({ id: 'throttle', p: add(drakeThrottleKnob(clamp(num(L.throttle), 0, 1)), [0, 0, 0.015]), r: 0.035, kind: 'throttle' });
   DRAKE_LEVER_AT.modes.forEach((p, k) => { if (p) out.push({ id: 'mode' + k, p, r: 0.022, kind: 'click' }); });
   if (DRAKE_LEVER_AT.conv) out.push({ id: 'modelever', p: DRAKE_LEVER_AT.conv, r: 0.03, kind: 'click' });
@@ -1633,8 +1653,6 @@ export function drakeHotspots(live) {
     const { o, wheel: Wh } = DRAKE_TRIM_UNIT;
     out.push({ id: 'trim', p: facingPanel(makeKit(() => {}), o).pt(0, 0, Wh.r - Wh.sink), r: 0.07, kind: 'trim' });
   }
-  // A click steps the convergence; the mouse wheel over it fine-tunes it (cockpit.js).
-  out.push({ id: 'conv', p: add(DRAKE_CONV_KNOB.c, [0, 0, 0.02]), r: 0.02, kind: 'click' });
   // The two compartments under the dash, at their handles (drakeFascia records where those are).
   for (const id of ['pantry', 'locker', 'bucket']) if (DRAKE_STORE_AT[id]) out.push({ id, p: DRAKE_STORE_AT[id], r: 0.05, kind: 'click' });
   // The RAMP button on the console, where drakeFit draws it (Cn.pt(0.085, -0.13) turned onto its side
@@ -1961,22 +1979,22 @@ export function drakeFit(P, live, push) {
     Sp.disc(u - r * 0.32, v + r * 0.32, r * 0.22, mix(rgb, [255, 255, 255], 0.75), Math.max(emis, 0.4), t - cap * 0.25, 8);
   };
   if (!R76) for (const strip of Object.values(DRAKE_STRIPS)) {
-    const Sp = facingPanel(K, strip.o);
-    const hw = strip.hw;
-    Sp.plate(roundRect(-hw - 0.008, -0.064, hw + 0.008, 0.058, 0.014), T.gold, 0.05, 0);
-    Sp.plate(roundRect(-hw - 0.002, -0.058, hw + 0.002, 0.052, 0.011), T.walnutDk, 0, 0.001);
-    woodGrain(Sp, -hw + 0.004, -0.054, hw - 0.004, 0.048, 0.0022, { dark: 0.62 });
+    const Sp = stripPanel(K, strip);
+    const hw = strip.hw, [vB, vT] = STRIP_V;
+    Sp.plate(roundRect(-hw - 0.008, vB - 0.006, hw + 0.008, vT + 0.006, 0.014), T.gold, 0.05, 0);
+    Sp.plate(roundRect(-hw - 0.002, vB, hw + 0.002, vT, 0.011), T.walnutDk, 0, 0.001);
+    woodGrain(Sp, -hw + 0.004, vB + 0.004, hw - 0.004, vT - 0.004, 0.0022, { dark: 0.62 });
     // The pod's shadow: each strip sits a step below the instrument pod, and the pod's overhang
     // shades its top edge — layered see-through black, darkest under the lip, strongest inboard.
     {
       const inb = strip.o[0] < 0 ? 1 : -1;
       for (let i = 0; i < 5; i++) {
         const d = 0.010 + i * 0.012;
-        Sp.plate(roundRect(-hw - 0.002, 0.052 - d, hw + 0.002, 0.052, 0.006), SHADE_SOFT, 1, 0.0024 + i * 0.0001);
+        Sp.plate(roundRect(-hw - 0.002, vT - d, hw + 0.002, vT, 0.006), SHADE_SOFT, 1, 0.0024 + i * 0.0001);
       }
       for (let i = 0; i < 3; i++) {
         const w = 0.02 + i * 0.02, e = inb * (hw + 0.002);
-        Sp.plate(roundRect(Math.min(e, e - inb * w), -0.058, Math.max(e, e - inb * w), 0.052, 0.006), SHADE_SOFT, 1, 0.0030 + i * 0.0001);
+        Sp.plate(roundRect(Math.min(e, e - inb * w), vB, Math.max(e, e - inb * w), vT, 0.006), SHADE_SOFT, 1, 0.0030 + i * 0.0001);
       }
     }
     // ⚠ THE LABELS ARE UNDER THE SWITCHES, NOT OVER THEM. The top edge of a strip sits right under the
@@ -1984,51 +2002,69 @@ export function drakeFit(P, live, push) {
     // further down and each label is on its own enamel chip below its switch. They are LIT lettering
     // (ivory, self-lit like a panel legend) rather than gilt engraved into walnut, which was dark gold
     // on dark wood and could not be read at the size the strip allows.
-    const LABEL_H = 0.0082, LABEL_V = -0.045;
-    // Abbreviated: the switches sit closer together than the full words are wide, so they ran together.
-    const ABBR = { POWER: 'PWR', LIGHTS: 'LTS', CABIN: 'CAB', GEAR: 'GR', GUNS: 'GUN', WINGS: 'WNG' };
-    const lab = (str, u) => {
-      str = ABBR[str] ?? str;
-      const w = textWidth(str) * LABEL_H;
-      Sp.plate(roundRect(u - w / 2 - 0.004, LABEL_V - LABEL_H * 0.95, u + w / 2 + 0.004, LABEL_V + LABEL_H * 0.95, 0.003), T.enamel, 0, 0.0034);
-      hudText(Sp, str, u, LABEL_V, LABEL_H, LABEL_INK, 0.0042);
+    const LABEL_H = 0.0078, LABEL_DV = -0.030;
+    const lab = (str, u, v, maxW = 0.049) => {
+      const h = Math.min(LABEL_H, maxW / textWidth(str)), w = textWidth(str) * h, lv = v + LABEL_DV;
+      Sp.plate(roundRect(u - w / 2 - 0.0025, lv - LABEL_H * 0.9, u + w / 2 + 0.0025, lv + LABEL_H * 0.9, 0.003), T.enamel, 0, 0.0034);
+      hudText(Sp, str, u, lv, h, LABEL_INK, 0.0042);
     };
-    for (const [id, u] of Object.entries(strip.at)) {
-      const v = 0;
+    for (const [id, [u, v]] of Object.entries(strip.at)) {
       if (id === 'power') {
-        lab('POWER', u);
+        lab('POWER', u, v);
         Sp.disc(u, v, 0.019, T.gold, 0.1, 0.0037, 14);
         const h = eased('power', powered ? 0.010 : 0.016) - pressPulse('power', powered) * 0.005;
         domeBtn(Sp, u, v, h, 0.015, powered ? [230, 60, 50] : [120, 30, 26], powered ? 0.8 : 0.15, 'power');
       } else if (id === 'quack') {
-        lab('QUACK', u);
+        lab('QUACK', u, v);
         Sp.disc(u, v, 0.019, T.gold, 0.1, 0.0037, 14);
         // Held, it keeps sinking and brightening as the pressure builds (quackP, 0..1 over the squeeze).
         const qp = clamp(num(L.quackP), 0, 1);
         domeBtn(Sp, u, v, eased('quack', L.quack ? 0.009 - qp * 0.005 : 0.015, 30), 0.015, T.ruff, L.quack ? 0.7 + qp * 0.3 : 0.25, 'quack');
       } else if (id === 'gear') {
         // Down is gear down, the knob a little gold webbed foot; amber while it travels, green when locked.
-        lab('GEAR', u);
-        Sp.plate(roundRect(u - 0.008, -0.030, u + 0.008, 0.006, 0.006), T.enamel, 0, 0.0045);
-        const gy = 0.000 - 0.024 * gearV;
+        lab('GEAR', u, v);
+        Sp.plate(roundRect(u - 0.008, v - 0.018, u + 0.008, v + 0.018, 0.006), T.enamel, 0, 0.0045);
+        const gy = v + 0.012 - 0.024 * gearV;
         const gt = Sp.pt(u, gy, 0.022);
         K.rod(Sp.pt(u, gy, 0.005), gt, 0.003, 'dash', 0.3, T.gold, 0.08, 6);
         K.obox(gt, Sp.r, Sp.u, Sp.n, 0.011, 0.007, 0.004, 'dash', 0.35, T.gold, 0.1);
         const moving = gearV > 0.02 && gearV < 0.98;
-        lamp(Sp, u + 0.016, -0.026, moving || gearV >= 0.98, moving ? C.amber : C.green);
+        lamp(Sp, u + 0.019, v + 0.015, moving || gearV >= 0.98, moving ? C.amber : C.green);
+      } else if (KEY_NAMES[id]) {
+        // The second row: one press each, lit while the thing it works is open, down or chosen.
+        const k = id.startsWith('mode') && id !== 'modelever' ? +id[4] : -1, five = k >= 0 || id === 'modelever';
+        lab(KEY_NAMES[id], u, v, five ? 0.040 : 0.049);
+        const on = k >= 0 ? Math.round(num(L.mode)) === k : id === 'ramp' ? num(L.ramp) > 0.5 : id === 'bucket' ? false : num(L[id]) > 0.5;
+        const base = k >= 0 ? DRAKE_MODE_LAMP[k] : id === 'ramp' ? C.amber : id === 'bucket' ? [236, 196, 110] : id === 'modelever' ? T.gold : T.ivory;
+        Sp.disc(u, v, 0.0165, T.gold, 0.1, 0.0037, 14);
+        const h = eased('k:' + id, on ? 0.010 : 0.015) - pressPulse('k:' + id, on) * 0.004;
+        domeBtn(Sp, u, v, h, 0.013, on || k < 0 ? base : base.map((c) => c * 0.42), on ? 0.85 : 0.1, id);
+        // Whether she can be taken there now, as the console's own gates say it.
+        const rd = k >= 0 && !on && Array.isArray(L.ready) ? L.ready[k] : null;
+        if (rd != null) lamp(Sp, u + 0.017, v + 0.014, true, rd ? [70, 255, 110] : [255, 60, 40]);
+      } else if (id === 'conv') {
+        // A walnut knob on a gold collar, its gold index turned by the convergence.
+        lab('CONV', u, v);
+        const { r: kr, min, max } = DRAKE_CONV_KNOB;
+        const a = (-135 + ((clamp(num(L.conv, 1.2), min, max) - min) / (max - min)) * 270) * Math.PI / 180;
+        Sp.disc(u, v, kr * 1.3, T.gold, 0.1, 0.0037, 14);
+        Sp.disc(u + 0.003, v - 0.005, kr * 1.1, SHADE_SOFT, 1, 0.0042, 12);
+        K.rod(Sp.pt(u, v, 0.004), Sp.pt(u, v, 0.018), kr, 'dash', 0.15, T.walnut, 0, 14);
+        const tip = [Math.sin(a) * kr * 0.85, Math.cos(a) * kr * 0.85];
+        K.rod(Sp.pt(u, v, 0.0185), Sp.pt(u + tip[0], v + tip[1], 0.0185), 0.002, 'dash', 0.3, T.gold, 0.25, 4);
       } else if (id === 'wings') {
         // WINGS: a push-button like the quack's. Blue when the wings are out and locked, amber while
         // the aircraft converts either way, dark in rotor flight.
-        lab('WINGS', u);
+        lab('WINGS', u, v);
         const conv = clamp(num(L.convert, num(L.wings)), 0, 1), moving = conv > 0.01 && conv < 0.99;
         const col = moving ? C.amber : conv >= 0.99 ? [110, 170, 255] : [40, 60, 96];
         Sp.disc(u, v, 0.019, T.gold, 0.1, 0.0037, 14);
         const h = eased('wings', L.wingTarget ? 0.010 : 0.016) - pressPulse('wings', !!L.wingTarget) * 0.005;
         domeBtn(Sp, u, v, h, 0.015, col, moving || conv >= 0.99 ? 0.9 : 0.2, 'wings');
-        lamp(Sp, u + 0.016, -0.026, moving || conv >= 0.99, moving ? C.amber : [110, 170, 255]);
+        lamp(Sp, u + 0.019, v + 0.015, moving || conv >= 0.99, moving ? C.amber : [110, 170, 255]);
       } else {
         const on = id === 'guns' ? armed : id === 'nv' ? !!L.nv : id === 'lights' ? !!L.landingLight : !!L.dome;
-        lab(id === 'nv' ? 'NV' : id.toUpperCase(), u);
+        lab(id === 'nv' ? 'NV' : id.toUpperCase(), u, v);
         Sp.disc(u, v, 0.012, id === 'guns' ? C.chrome : T.gold, 0.1, 0.0037, 12);
         // The bat swings through upright between its stops, with a ball on the end.
         const tf = eased('t:' + id, on ? 1 : 0, 18);
@@ -2046,7 +2082,7 @@ export function drakeFit(P, live, push) {
         // (which reaches ~0.023 off the strip) and swinging up and out as they arm.
         if (id === 'guns') {
           const ga = eased('guard', on ? 1 : 0, 12) * 1.7, gl = 0.036, gh = 0.030, hx = 0.014;
-          const top = 0.020, bv = top - gl * Math.cos(ga), bl = gh + gl * Math.sin(ga);
+          const top = v + 0.020, bv = top - gl * Math.cos(ga), bl = gh + gl * Math.sin(ga);
           const P = (x, vv, h) => Sp.pt(u + x, vv, h);
           const lid = [P(-hx, bv, bl), P(hx, bv, bl), P(hx, top, gh), P(-hx, top, gh)];
           const faceOut = (q, col, sh) => {
@@ -2064,7 +2100,7 @@ export function drakeFit(P, live, push) {
           if (ga < 0.3) Sp.disc(u + 0.004, v - 0.006, 0.02, SHADE_SOFT, 1, 0.0045, 12);
         }
         const col = id === 'guns' ? C.red : id === 'nv' ? [90, 255, 120] : [255, 236, 180];
-        lamp(Sp, u + 0.016, -0.026, on && (id === 'guns' || id === 'nv' || powered), col);
+        lamp(Sp, u + 0.019, v + 0.015, on && (id === 'guns' || id === 'nv' || powered), col);
       }
     }
   }
@@ -2176,28 +2212,15 @@ export function drakeFit(P, live, push) {
   // ── THE THROTTLE: a brass lever in a walnut quadrant, right of the pod ────
   // Back toward you is idle, forward is full. In the forward view on purpose (see the switch panel).
   {
-    const [tx, ty, tz] = DRAKE_THROTTLE.pivot, q = DRAKE_THROTTLE.k;
+    const [tx, ty, tz] = R76 ? DRAKE_THROTTLE.pivot76 : DRAKE_THROTTLE.pivot, q = DRAKE_THROTTLE.k;
     K.box(tx - 0.035 * q, ty - 0.08, tz - 0.05, tx + 0.035 * q, ty + 0.08, tz + 0.012, 'dash', 0.2, T.walnut);
     for (const sx of [-1, 1]) veneer(K, [tx + sx * 0.0255 * q, ty, tz + 0.012], [0, 1, 0], [1, 0, 0], 0.078, 0.0085 * q);
     const thrFace = veneer(K, [tx, ty - 0.08, tz - 0.019], [1, 0, 0], [0, 0, 1], 0.033 * q, 0.029);
     K.box(tx - 0.012, ty - 0.075, tz + 0.012, tx + 0.012, ty + 0.075, tz + 0.016, 'dash', 0.3, T.enamel);
     for (const sx of [-1, 1]) K.rod([tx + sx * 0.016, ty - 0.075, tz + 0.016], [tx + sx * 0.016, ty + 0.075, tz + 0.016], 0.004, 'dash', 0.3, T.gold, 0.1, 5);
-    const knob = drakeThrottleKnob(thr);
+    const knob = drakeThrottleKnob(thr, !!R76);
     luxLever(K, [tx, ty, tz], add(knob, [0, 0, 0.002]), 1.7, (c, D) => K.rod(c, add(c, mul(D, 0.012)), 0.013, 'dash', 0.2, T.ivory, 0.05, 12));
     engraved(thrFace, 'THR', 0, 0.002, 0.016, T.gold, 0.003);
-  }
-
-  // ── THE CONV KNOB: a walnut knob on a gold collar, its gold index turned by the gun convergence ──
-  if (!R76) {
-    const { c, r, min, max } = DRAKE_CONV_KNOB;
-    const cv = clamp(num(L.conv, 1.2), min, max), a = (-135 + ((cv - min) / (max - min)) * 270) * Math.PI / 180;
-    K.box(c[0] - 0.022, c[1] - 0.024, c[2] - 0.065, c[0] + 0.022, c[1] + 0.024, c[2] + 0.002, 'dash', 0.2, T.walnutDk);
-    K.rod([c[0], c[1], c[2] + 0.002], [c[0], c[1], c[2] + 0.006], r * 1.25, 'dash', 0.35, T.gold, 0.1, 14);
-    K.rod([c[0], c[1], c[2] + 0.006], [c[0], c[1], c[2] + 0.02], r, 'dash', 0.15, T.walnut, 0, 14);
-    const tip = [c[0] + Math.sin(a) * r * 0.85, c[1] + Math.cos(a) * r * 0.85, c[2] + 0.0205];
-    K.rod([c[0], c[1], c[2] + 0.0205], tip, 0.0022, 'dash', 0.3, T.gold, 0.15, 4);
-    const convFace = veneer(K, [c[0], c[1] - 0.024, c[2] - 0.014], [1, 0, 0], [0, 0, 1], 0.02, 0.014, { dark: 0.8 });
-    engraved(convFace, 'CONV', 0, 0.0, 0.0105, T.gold, 0.0025);
   }
 
   // ── THE TRIM: a walnut cheek off the right of the pilot's panel ──────────

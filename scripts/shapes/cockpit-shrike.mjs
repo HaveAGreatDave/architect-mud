@@ -71,9 +71,12 @@ function roomChecks(tag, live) {
   ok(castFrom(faces, [0, 0, 0], [xR, 0, low]), tag + ': no right wall below the sill');
   // The bomb-aiming window between the feet is GLASS, not a hole in the floor: a ray down through it
   // must meet the pane, and the pane must be see-through (PANE), not floor.
-  const W = P.shrike.room.WIN, wc = [0, (W.y0 + W.y1) / 2, 0];
-  const tw = castFrom(faces, wc, [0, 0, -1]);
-  ok(tw > Math.abs(P.floorZ) - 0.001 && tw < Math.abs(P.floorZ) + 0.05, tag + ': the floor window has no pane (first hit down through it at ' + tw.toFixed(3) + ')');
+  // ⚠ ONE RAY EACH SIDE OF THE STICK, which stands over the window's middle: both sides have to be clear.
+  const W = P.shrike.room.WIN;
+  for (const x of [-0.08, 0.08]) {
+    const tw = castFrom(faces, [x, W.y0 + 0.04, 0], [0, 0, -1]);
+    ok(tw > Math.abs(P.floorZ) - 0.001 && tw < Math.abs(P.floorZ) + 0.05, tag + ': the floor window has no pane at x ' + x + ' (first hit down through it at ' + tw.toFixed(3) + ')');
+  }
   const down = cast(faces, [0, 0, -1]);
   ok(down > 0 && down < Math.abs(P.floor) - 1e-6, tag + ': nothing to sit on (first hit down is the floor)');
   let badN = 0, badP = 0, out = 0;
