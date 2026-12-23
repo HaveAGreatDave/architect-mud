@@ -145,7 +145,7 @@ export const CABIN_WEAR = Object.freeze({
   // A supercar: kept clean, a little brake dust on the sills and the pedals.
   merlin: { grime: 0.08, chips: 0.05, hatch: 0.4, grain: 0.12, dirt: [0.30, 0.28, 0.26] },
   // A coachbuilt tourer: polished weekly, a little wear on the wheel rim and the carpet by the pedals.
-  wraith: { grime: 0.06, chips: 0.04, hatch: 0.4, grain: 0.14, dirt: [0.32, 0.28, 0.22] },
+  regent: { grime: 0.06, chips: 0.04, hatch: 0.4, grain: 0.14, dirt: [0.32, 0.28, 0.22] },
   // A muscle car built on a night shift: scuffed vinyl, chipped paint on the dash, dust in the seams.
   wolverine: { grime: 0.3, chips: 0.35, hatch: 0.55, grain: 0.3, dirt: [0.30, 0.29, 0.28] },
   // A city car: wipe-clean plastic, scuffs on the sill where shoes go, crumbs in the tray.

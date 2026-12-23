@@ -185,8 +185,8 @@ import { merlinProfile } from './interior-merlin.js';
 import { hornetProfile } from './interior-hornet.js';
 // The Wolverine: a muscle car's steel dash, a deep-dish wheel and a floor lever (interior-wolverine.js).
 import { wolverineProfile } from './interior-wolverine.js';
-// The Wraith: a coachbuilt tourer's cabin with a wood wheel (interior-wraith.js).
-import { wraithProfile } from './interior-wraith.js';
+// The Regent: a coachbuilt tourer's cabin with a wood wheel (interior-regent.js).
+import { regentProfile } from './interior-regent.js';
 import { defaultLivery, aircraftLiveryModel } from './livery-sets.js';
 const CRAFT_PROFILE = {};
 const craftProfile = (id, build) => (CRAFT_PROFILE[id] ||= build());
@@ -360,7 +360,7 @@ export const SHELL_PROFILES = {
   get merlin() { return craftProfile('merlin', merlinProfile); },
   get hornet() { return craftProfile('hornet', hornetProfile); },
   get wolverine() { return craftProfile('wolverine', wolverineProfile); },
-  get wraith() { return craftProfile('wraith', wraithProfile); },
+  get regent() { return craftProfile('regent', regentProfile); },
   // The generic bubble the Dragonfly used to borrow, kept as the reference `bubbleRoom` shape.
   bubble: {
     label: 'helicopter bubble',
@@ -488,7 +488,7 @@ export const SHELL_CLASS = {
   merlin: 'merlin',       // a supercar's tub with a race wheel (interior-merlin.js)
   hornet: 'hornet',       // a city car's open tray, one big dial and a row of keys (interior-hornet.js)
   wolverine: 'wolverine',       // a muscle car's steel dash, a deep-dish wheel and a floor lever (interior-wolverine.js)
-  wraith: 'wraith',       // a coachbuilt tourer's cabin with a wood wheel (interior-wraith.js)
+  regent: 'regent',       // a coachbuilt tourer's cabin with a wood wheel (interior-regent.js)
   podracer: 'podracer',   // an open tub on two cables (interior-podracer.js)
   hedgehog: 'hedgehog',   // a hover bike: the rider on the model (interior-hedgehog.js)
   swift: 'swift',         // Corvane's sport bike, the same way (interior-swift.js)

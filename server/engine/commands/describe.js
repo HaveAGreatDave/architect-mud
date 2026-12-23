@@ -1295,9 +1295,9 @@ function gooseLine(zone) {
 // THE SKY TRAFFIC over this tile (docs/proposals/ambient-traffic.md). The same arithmetic GLASS draws
 // the cars from (client/shared/sky-traffic.js), so the sentence and the picture name the same car.
 // Outdoors only, and only what's near enough to hear: overhead, or on a pad beside you.
-const SKY_NAMES = { merlin: "Corvane Merlin", wraith: "Castellan Wraith", wolverine: "Brakk Wolverine", hornet: "Vex Hornet",
+const SKY_NAMES = { merlin: "Corvane Merlin", regent: "Castellan Regent", wolverine: "Brakk Wolverine", hornet: "Vex Hornet",
 	hedgehog: "Brakk Hedgehog" };
-const SKY_PASS = { merlin: "whines over", wraith: "slides over", wolverine: "roars over", hornet: "buzzes over",
+const SKY_PASS = { merlin: "whines over", regent: "slides over", wolverine: "roars over", hornet: "buzzes over",
 	hedgehog: "snarls over" };
 const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 function skyLine(zone) {

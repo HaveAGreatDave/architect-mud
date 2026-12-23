@@ -316,7 +316,7 @@ export const GROUPS = [
       'scripts/shapes/cockpit-merlin.mjs',
       'scripts/shapes/cockpit-hornet.mjs',
       'scripts/shapes/cockpit-wolverine.mjs',
-      'scripts/shapes/cockpit-wraith.mjs',
+      'scripts/shapes/cockpit-regent.mjs',
       'scripts/shapes/cockpit-mule-2076.mjs',
       'scripts/shapes/cockpit-mayfly-2076.mjs',
       'scripts/shapes/cockpit-grasshopper-2076.mjs',

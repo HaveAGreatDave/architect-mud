@@ -35994,7 +35994,7 @@ const CONTACT_VS = 1.6;          // vertical exaggeration so the projected model
 // hulls, the rig and the racer keep 1.6: the sea, the road and the boat-ride gate
 // (scripts/shapes/boatride.mjs) are tuned to it. Every height that has to agree with the drawn model
 // (ground drop, mid-height, bounds, the guns, the GL ship matrix) asks vsOf, never CONTACT_VS.
-const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift']);
+const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift']);
 // ── HULLS DRAWN AT TRUE SIZE ──────────────────────────────────────────────────
 // The Keel is drawn in the chase view at the scale the helm seats you in her: her own `mPerUnit`
 // over the sea's tile, which is the ruler, at true height: 4.3 m is 0.24 tiles, beside a one-tile
@@ -37272,6 +37272,7 @@ function collectSolidContacts(cam, v, sun, now) {
 // (`lampsOnGL`). A road vehicle's glow is canvas only and stays where it was.
 // Where the underglow pools under a hull, model-local [fore, right]: two rows along the sills.
 const UNDERGLOW_STATIONS = [[0.42, -0.3], [0.42, 0.3], [0, -0.32], [0, 0.32], [-0.42, -0.3], [-0.42, 0.3]];
+const FAN_GLOW_STATIONS = [0.68, 0.56, 0.44, -0.48, -0.6, -0.72].flatMap((f) => [[f, -0.27], [f, 0.27]]);
 function contactLampsOnGL(c) {
   return !!(SPRITE_SINK && OWNSHIP_SINK && TUNE.glDeco) && !vehicleLamps(c.cls, c.variant);
 }
@@ -39758,13 +39759,16 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
     // `livery.underglow` is '#rrggbb' or absent; the server sends it with the contact (airContact), so
     // other pilots see it. Light, not faces: a lit patch drawn as geometry reads as a slab (see
     // vehicleLamps). Not `air`, so it lights the road it hovers over.
-    const ug = c.livery && /^#[0-9a-fA-F]{6}$/.test(c.livery.underglow || '') ? hex2rgb(c.livery.underglow) : null;
+    // With none picked, a hover car whose fans are under its bodywork shows the light they carry (`fanGlow`).
+    const ugOwn = c.livery && /^#[0-9a-fA-F]{6}$/.test(c.livery.underglow || '') ? hex2rgb(c.livery.underglow) : null;
+    const fanGlow = !ugOwn && nb > 0.05 ? HOVER_CARS[c.cls]?.fanGlow : null, ug = ugOwn || fanGlow;
     if (ug) {
-      const col = ug.join(','), ugA = 0.55 + 0.35 * nb;
-      for (const [uf, ugx] of UNDERGLOW_STATIONS) {
-        const lp = [uf, ugx, -0.07], q = P(lp);
+      const col = ug.join(','), ugA = fanGlow ? 0.5 * nb : 0.55 + 0.35 * nb;
+      // Its own light is a small pool under each fan, below the skin, so it never shines through the wing.
+      for (const [uf, ugx] of fanGlow ? FAN_GLOW_STATIONS : UNDERGLOW_STATIONS) {
+        const lp = [uf, ugx, fanGlow ? -0.15 : -0.07], q = P(lp);
         if (q.f <= 0.08) continue;
-        const s = clamp(4.2 / q.f, 1.4, 14) * big;
+        const s = clamp((fanGlow ? 1.7 : 4.2) / q.f, 0.8, 14) * big;
         if (lampGL) { const w = Wp(lp); pushLight(w[0], w[1], w[2], s * 3.2, col, ugA * fade, false, true, true, false); continue; }
         const rg = ctx.createRadialGradient(q.sx, q.sy, 0, q.sx, q.sy, s * 3.2);
         rg.addColorStop(0, `rgba(${col},${0.6 * ugA})`); rg.addColorStop(1, `rgba(${col},0)`);
@@ -54780,7 +54784,7 @@ export { setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds
 // file lands rather than the day somebody remembers this list.
 export const VEHICLE_PARAM_TABLE = { prop: 'fw', heavy: 'fw', gunship: 'fw', divebomber: 'fw', locust: 'fw', hydro: 'boat',
   ...Object.fromEntries(vehicleParamIds('boat').map((id) => [id, 'boat'])) };
-export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift', 'podracer', 'column',
+export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'hedgehog', 'swift', 'podracer', 'column',
   ...vehicleParamIds('boat').filter((id) => id !== 'hydro')];
 // Framing derived from the subject, exactly as a building's is derived from its roof. These
 // craft differ in size by seven times — CONTACT_SIZE runs 0.030 for a rig to 0.21 for the

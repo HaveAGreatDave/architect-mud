@@ -1,12 +1,12 @@
-// THE CASTELLAN WRAITH'S COCKPIT: the inside of the grand tourer, as geometry.
+// THE CASTELLAN REGENT'S COCKPIT: the inside of the grand tourer, as geometry.
 //
-// The Wraith is Castellan Coachbuilders' two-seat mini VTOL (docs/proposals/hover-cars.md), and the
+// The Regent is Castellan Coachbuilders' two-seat mini VTOL (docs/proposals/hover-cars.md), and the
 // cockpit is a coachbuilt car's: a walnut fascia under a hide crash roll, round dials in brass bezels
 // with cream ink on black, a row of brass toggles, a wood-rimmed wheel on three drilled spokes, fluted
 // tan seats and dark green carpet. You fly it and drive it with the wheel; the lift is on two brass
 // stalks behind it.
 //
-// ⚠ THE ROOM IS THE EXTERIOR'S BODY: client/shared/cabin-wraith.js states it, and
+// ⚠ THE ROOM IS THE EXTERIOR'S BODY: client/shared/cabin-regent.js states it, and
 // interior-hovercar-kit.js builds the wall, the glass, the floor and the doors off it. Nothing about
 // the shape of the cabin is typed here.
 //
@@ -23,13 +23,13 @@ import { memoPart } from './interior-memo.js';
 import { hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pressPulse, HALO, bootAge, reveal, alertLight,
   lightLine, bandFrame, glassBand, windscreenHud, hudTint } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
-import { WRAITH } from './cabin-wraith.js';
+import { REGENT } from './cabin-regent.js';
 import { hoverCarProfile, readings, night, panelOn, onRoad, driveWord, driveLights, switchOn, doorHotspots, outHoloDraw,
   yawPedals, overhead, roomHalfW, fancyText, drawEmblem, TAU, DEG, add, sub, mul, cross, norm } from './interior-hovercar-kit.js';
 
 // ── THE STYLE ────────────────────────────────────────────────────────────────
 // Castellan's tan hide, green carpet and walnut, with brass where a hand goes.
-export const WRAITH_TRIM = {
+export const REGENT_TRIM = {
   lining: [150, 118, 82], liningDk: [112, 86, 58], headliner: [196, 186, 166],
   carbon: [58, 40, 26], carbonLt: [92, 64, 40], tub: [30, 44, 36],
   hide: [178, 142, 100], hideDk: [134, 102, 68], piping: [226, 214, 188],
@@ -40,7 +40,7 @@ export const WRAITH_TRIM = {
   glow: [120, 236, 220], glowDim: [40, 96, 90], screen: [6, 14, 13],
   red: [235, 60, 48], amber: [255, 176, 64], marker: [255, 196, 40], belt: [40, 36, 30],
 };
-const T = WRAITH_TRIM;
+const T = REGENT_TRIM;
 for (const k of ['lining', 'liningDk', 'hide', 'hideDk', 'piping']) TEXTURE.set(T[k], 'leather');
 TEXTURE.set(T.headliner, 'fabric');
 for (const k of ['carbon', 'carbonLt', 'wood', 'woodDk', 'woodLt']) TEXTURE.set(T[k], 'wood');
@@ -48,7 +48,7 @@ for (const k of ['tub', 'carpet', 'carpetEdge']) TEXTURE.set(T[k], 'carpet');
 for (const k of ['brass', 'brassDk', 'chrome', 'alu']) TEXTURE.set(T[k], 'brushed');
 TEXTURE.set(T.belt, 'fabric');
 SHINY.set(T.screen, { spec: 0.6, pow: 60 });
-brandTrim(T, 'wraith', TEXTURE, SHINY);
+brandTrim(T, 'regent', TEXTURE, SHINY);
 SHINY.set(T.wood, { spec: 0.42, pow: 30 });
 SHINY.set(T.woodLt, { spec: 0.42, pow: 30 });
 SHINY.set(T.woodDk, { spec: 0.36, pow: 26 });
@@ -107,7 +107,7 @@ const DRIVE = (xC) => [['hover', 'HOVER'], ['lock', 'LOCK'], ['boost', 'BOOST'],
 const TOGGLES = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'], ['dome', 'CABIN']].map(([id, name], i) => ({ id, name, x: xC - 0.264 + i * 0.038 }));
 const HUD_X = 0.19, CHART = { hw: 0.05, hh: 0.044 };
 
-function wraithHotspots(P, live) {
+function regentHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), D = dashOf(P), xC = P.xCentre, out = [];
   for (const d of DRIVE(xC)) out.push({ id: 'ck:' + d.id, p: D.at(K, d.x, V_DRIVE).pt(0, 0, 0.012), r: 0.022, kind: 'click' });
   for (const t of TOGGLES(xC)) out.push({ id: 'ck:' + t.id, p: D.at(K, t.x, V_LO).pt(0, 0.004, 0.016), r: 0.02, kind: 'click' });
@@ -121,7 +121,7 @@ function wraithHotspots(P, live) {
 }
 
 // The cabin's own light: the chart and the lit dials spill a little teal on the wood, with power.
-function wraithGlows(P, live) {
+function regentGlows(P, live) {
   const R = readings(live);
   if (!R.powered) return [];
   const K = makeKit(() => {}), D = dashOf(P), up = reveal(bootAge(live), 0.3);
@@ -134,9 +134,9 @@ function wraithGlows(P, live) {
 }
 
 // ── THE PROFILE ──────────────────────────────────────────────────────────────
-export function wraithProfile(doc = MESH_ROWS.wraith) {
-  return hoverCarProfile(WRAITH, doc, {
-    label: 'Castellan Wraith', tag: 'ln', fN: 0.34,
+export function regentProfile(doc = MESH_ROWS.regent) {
+  return hoverCarProfile(REGENT, doc, {
+    label: 'Castellan Regent', tag: 'ln', fN: 0.34,
     tones: { headliner: T.headliner, upper: T.headliner, mid: T.liningDk, lower: T.tub, doorUpper: T.hide, doorLower: T.tub,
       reveal: T.woodDk, seal: T.glowDim, firewall: T.liningDk, floor: T.carpet, floorEdge: T.carpetEdge, floorLine: null,
       sill: T.woodDk, sillLine: T.glow, seam: T.woodDk },
@@ -144,13 +144,13 @@ export function wraithProfile(doc = MESH_ROWS.wraith) {
     dashY: DASH.yMid - 0.08, dashZ: DASH.z0 + 0.1, seatZ: 0.17, seatHalf: 0.25, seatY: [-0.26, 0.2],
     floods: (xC) => [{ p: [xC * 0.5, 0.5, -0.3], r: 0.5 }, { p: [xC, -0.05, 0.14], r: 0.6 }],
     floodGain: 1.4, glare: 0.2,
-    doorCard, roomFit, seats, fit: wraithFit, hotspots: wraithHotspots, glows: wraithGlows,
+    doorCard, roomFit, seats, fit: regentFit, hotspots: regentHotspots, glows: regentGlows,
   });
 }
 
 // ── THE DOOR CARD: a wood capping under the glass, a hide armrest, a brass pull, a map pocket ──
 function doorCard({ K, S, A, s, D, pull }) {
-  const SGa = WRAITH.glass.side.a[0];
+  const SGa = REGENT.glass.side.a[0];
   // The capping: a walnut rail along the top of the card.
   const cap = [];
   for (let i = 0; i <= 8; i++) cap.push(S(lerp(D.f[0] + 0.03, D.f[1] - 0.04, i / 8), A(SGa - 3), 0.012));
@@ -172,13 +172,16 @@ function doorCard({ K, S, A, s, D, pull }) {
 }
 
 // ── THE ROOM'S OWN FITTINGS: the firewall's pleated panel, a parcel shelf, the maker's plate ──
-function roomFit({ K, xC, zF, yB }) {
+function roomFit({ K, S, xC, zF, yB }) {
+  // A bead in the lining's own cloth from each top corner of the screen back along the roof, over the hairline
+  // where the pillar's lining meets the roof's.
+  for (const a of [45, 135]) K.rod(S(-0.128, a, 0.002), S(-0.24, a, 0.002), 0.006, 'hdr', -0.2, T.headliner, 0, 6);
   for (const cx of [0, 2 * xC]) {
-    K.box(cx - 0.2, yB, zF + 0.28, cx + 0.2, yB + 0.025, zF + 0.72, 'post', -0.05, T.hideDk);
-    for (let r = -3; r <= 3; r++) K.box(cx + r * 0.055 - 0.002, yB + 0.025, zF + 0.3, cx + r * 0.055 + 0.002, yB + 0.029, zF + 0.7, 'post', 0.1, T.piping, 0.05);
+    K.box(cx - 0.2, yB, zF + 0.28, cx + 0.2, yB + 0.025, zF + 0.64, 'post', -0.05, T.hideDk);
+    for (let r = -3; r <= 3; r++) K.box(cx + r * 0.055 - 0.002, yB + 0.025, zF + 0.3, cx + r * 0.055 + 0.002, yB + 0.029, zF + 0.62, 'post', 0.1, T.piping, 0.05);
   }
-  K.box(xC - 0.5, yB, zF + 0.74, xC + 0.5, yB + 0.07, zF + 0.76, 'post', 0.05, T.wood);
-  const Pp = K.panel([xC, yB + 0.03, zF + 0.58], [1, 0, 0], [0, 0, 1], 'post', 0.2);
+  K.box(xC - 0.42, yB, zF + 0.655, xC + 0.42, yB + 0.07, zF + 0.675, 'post', 0.05, T.wood);
+  const Pp = K.panel([xC, yB + 0.03, zF + 0.54], [1, 0, 0], [0, 0, 1], 'post', 0.2);
   Pp.rect(-0.05, -0.016, 0.05, 0.016, T.brass, 0.05, 0.001);
   fancyText(Pp, 'CASTELLAN', 0, 0, 0.011, T.woodDk, 0, 0.003, F_BADGE, 0.086);
 }
@@ -193,9 +196,9 @@ function seats(P, push) {
     // The flutes: eight piped channels fore and aft across the cushion.
     for (let i = -3; i <= 3; i++) K.box(cx + i * 0.058 - 0.002, y0 + 0.03, sz, cx + i * 0.058 + 0.002, y1 - 0.02, sz + 0.004, 'seat', 0.2, T.hideDk);
     K.rod([cx - h, y1, sz - 0.004], [cx + h, y1, sz - 0.004], 0.006, 'seat', 0.2, T.piping, 0, 5);
-    // The back: leaning 16 degrees, fluted the same way, with a rolled top and a small headrest.
-    const lean = 0.28, bb = [cx, y0 + 0.01, sz], up = [0, -Math.sin(lean), Math.cos(lean)], fw = [0, Math.cos(lean), Math.sin(lean)];
-    const bH = 0.5, bc = add(bb, mul(up, bH / 2));
+    // The back: leaning 15 degrees, fluted the same way, with a rolled top and a small headrest.
+    const lean = 0.26, bb = [cx, y0 + 0.01, sz], up = [0, -Math.sin(lean), Math.cos(lean)], fw = [0, Math.cos(lean), Math.sin(lean)];
+    const bH = 0.47, bc = add(bb, mul(up, bH / 2));
     K.obox(add(bc, mul(fw, -0.05)), [1, 0, 0], up, fw, h, bH / 2, 0.045, 'seat', -0.02, T.hide);
     for (let i = -3; i <= 3; i++) K.obox(add(add(bc, mul(fw, -0.004)), [i * 0.058, 0, 0]), [1, 0, 0], up, fw, 0.002, bH / 2 - 0.03, 0.002, 'seat', 0.2, T.hideDk);
     K.rod(add(add(bb, mul(up, bH)), [-h, 0, 0]), add(add(bb, mul(up, bH)), [h, 0, 0]), 0.03, 'seat', 0.05, T.hide, 0, 8);
@@ -217,7 +220,7 @@ function dial(Pn, u, v, rad, frac, name, o = {}) {
 }
 
 // ── THE FIT-OUT ──────────────────────────────────────────────────────────────
-function wraithFit(P, live, push) {
+function regentFit(P, live, push) {
   const K = makeKit(push);
   const R = readings(live);
   const zF = P.hc.zF, xC = P.xCentre, D = dashOf(P);
@@ -252,7 +255,7 @@ function wraithFit(P, live, push) {
     for (const [a0, b0, a1, b1] of [[-0.064, -0.048, 0.064, -0.044], [-0.064, 0.044, 0.064, 0.048], [-0.064, -0.048, -0.06, 0.048], [0.06, -0.048, 0.064, 0.048]]) Pg.rect(a0, b0, a1, b1, T.brass, 0.05, 0.002);
     Pg.disc(0.046, 0, 0.007, T.brass, 0.05, 0.003, 12);
     Pg.rect(0.0447, -0.004, 0.0473, 0.004, T.bezelBlk, 0, 0.004);
-    fancyText(Pg, 'WRAITH', -0.012, 0.0, 0.011, T.brass, S.panel ? 0.25 : 0.05, 0.003, F_BADGE, 0.15);
+    fancyText(Pg, 'REGENT', -0.012, 0.0, 0.011, T.brass, S.panel ? 0.25 : 0.05, 0.003, F_BADGE, 0.15);
     // The vents: two brass-ringed eyeballs at the board's ends.
     for (const x of [D.xL + 0.07, D.xR - 0.045]) {
       const Pv = D.at(K, x, 0.15, 0.004);
@@ -388,7 +391,7 @@ function wraithFit(P, live, push) {
   yawPedals(K, R, zF, { y: 0.66, half: 0.085, z: 0.12, plate: T.alu, rail: T.brassDk, hole: T.woodDk });
   overhead(K, P, R, al.rgb, (R.dome && lit ? 1 : 0.4) * Math.max(amb, 0.2) * (lit ? al.k : 1), { domeY: -0.1 });
   outHoloDraw(K, P, live, F_DIAL);
-  hotspotHalo(K, wraithHotspots(P, live), live);
+  hotspotHalo(K, regentHotspots(P, live), live);
 }
 
 // ── THE WHEEL, drawn: built at rest and moved (K.posed), as the Merlin's is ──

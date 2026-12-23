@@ -55,7 +55,7 @@ for (const id of VEHICLE_IDS.fw) classes.push([id, false, '']);
 // The stock trucks: each `mesh_truck_<type>.json` (an edition's id carries its year, `truck_hauler_2076`).
 for (const id of VEHICLE_IDS.mesh) if (/^truck_[a-z]+$/.test(id)) classes.push(['truck', false, id.slice(6)]);
 for (const id of VEHICLE_IDS.boat) classes.push([id, false, '']);
-for (const id of ['heli', 'ultralight', 'grasshopper', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'wreck', 'podracer']) classes.push([id, false, '']);
+for (const id of ['heli', 'ultralight', 'grasshopper', 'drake', 'merlin', 'hornet', 'wolverine', 'regent', 'wreck', 'podracer']) classes.push([id, false, '']);
 classes.push(['heli', true, '']);
 let total = 0;
 for (const [cls, armed, variant] of classes) {

@@ -1,7 +1,7 @@
 {
   "altitude_ceiling": 2,
   "cargo_capacity": 16,
-  "class": "wraith",
+  "class": "regent",
   "cruise_speed": 3,
   "data": {
     "feel": "A long bonnet, a wood wheel and four fans. It covers ground faster than the others and takes its time turning round.",
@@ -15,9 +15,9 @@
   "handling": 2,
   "hardpoints": 0,
   "hull_hp": 12,
-  "id": "ac_wraith",
+  "id": "ac_regent",
   "max_takeoff_weight": 110,
-  "name": "Wraith",
+  "name": "Regent",
   "noise": 3,
   "price_buy": 18000,
   "price_rent_hourly": 240,

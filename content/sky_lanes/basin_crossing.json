@@ -7,5 +7,5 @@
   "points": [[897, 898], [905, 895], [935, 893], [965, 890]],
   "slots": 8,
   "period_s": 200,
-  "classes": { "hedgehog": 1, "wraith": 2, "merlin": 1 }
+  "classes": { "hedgehog": 1, "regent": 2, "merlin": 1 }
 }

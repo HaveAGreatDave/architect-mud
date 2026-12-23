@@ -7,5 +7,5 @@
   "points": [[890, 904], [900, 901], [915, 900], [926, 903]],
   "slots": 8,
   "period_s": 170,
-  "classes": { "wolverine": 2, "merlin": 1, "wraith": 1, "hedgehog": 1 }
+  "classes": { "wolverine": 2, "merlin": 1, "regent": 1, "hedgehog": 1 }
 }

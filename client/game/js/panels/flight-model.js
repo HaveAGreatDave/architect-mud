@@ -201,11 +201,11 @@ export const TYPES = {
     engineLag: 0.45, boostK: 0.8, pitKt: 16,
     vne: 150, cruise: 120, vs0: 12,       // read by the HUD and the gauges, not by stepRoad
   },
-  // Wraith: Castellan's grand tourer (docs/proposals/hover-cars.md). The Merlin's machinery in a longer,
+  // Regent: Castellan's grand tourer (docs/proposals/hover-cars.md). The Merlin's machinery in a longer,
   // heavier, slipperier body: the best cruise and the longest legs in the class, and the slowest to
   // roll and to answer the lever. It steadies itself a little more than the Merlin does.
-  wraith: {
-    name: 'Wraith', heli: true, mass: 1.15,
+  regent: {
+    name: 'Regent', heli: true, mass: 1.15,
     vne: 240, cruise: 186, vs0: 12,
     vr: 0, aoaCrit: 90, liftScale: 1,
     pitchRate: 31, pitchTau: 0.32, rollRate: 56, rollTau: 0.28,
@@ -221,9 +221,9 @@ export const TYPES = {
     ceiling: 22000,
     boostK: 0.85, boostVne: 0.22,
   },
-  // The Wraith on the road: a little slower off the line than the Merlin, and faster flat out.
-  wraith_road: {
-    name: 'Wraith (road)', road: true, mass: 1.15,
+  // The Regent on the road: a little slower off the line than the Merlin, and faster flat out.
+  regent_road: {
+    name: 'Regent (road)', road: true, mass: 1.15,
     accel: 17, topSpeed: 128, dragP: 0.00098, rollFric: 1.2, brake: 34,
     reverse: 6, reverseMax: 14,
     steerRate: 90,

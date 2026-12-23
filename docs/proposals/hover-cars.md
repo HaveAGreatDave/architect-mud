@@ -1,11 +1,12 @@
 # Hover cars: three more starter mini VTOLs
 
-**Status: built (2026-11-22). The class, the Castellan Wraith, the Brakk Wolverine and the Vex Hornet
+**Status: built (2026-11-22). The class, the Castellan Regent, the Brakk Wolverine and the Vex Hornet
 each have a mesh, a type row, four liveries, flight and road rows, a voice, a maker and a cockpit,
 with HOVER, LOCK, BOOST and PIT working for any car in the class. Every hover car takes underglow
 (Shift+G in the seat, or `underglow <colour>`); the setup menu is still the Merlin's alone. On 2026-11-30
 all four got faceted cowls that stand the fans up off the body (`cowl` in hovercar-lib.mjs, `COWL` in merlin.mjs), and the
-Wolverine a V8 lope and a backfire-then-roar on a sharp lift-off or BOOST release (`backfire` in engine-audio.js). The dealership on Marrow Street that sells them is a separate build.**
+Wolverine a V8 lope and a backfire-then-roar on a sharp lift-off or BOOST release (`backfire` in engine-audio.js). On 2026-12-22 the Castellan was renamed
+from the Wraith to the Regent and redrawn as a low coupe with its fans inside its wings, so it no longer has cowls. The dealership on Marrow Street that sells them is a separate build.**
 
 The Merlin is a class of one. This adds three more cars to the class, each from its own maker, so a
 new player has four to pick from at the dealership on Marrow Street. They are starting cars: a
@@ -68,19 +69,23 @@ lowest premium band of anything with fans.
 
 ## The cars
 
-| | Corvane Merlin | Castellan Wraith | Brakk Wolverine | Vex Hornet |
+| | Corvane Merlin | Castellan Regent | Brakk Wolverine | Vex Hornet |
 | --- | --- | --- | --- | --- |
-| id and class | `merlin` | `wraith` | `wolverine` | `hornet` |
+| id and class | `merlin` | `regent` | `wolverine` | `hornet` |
 | Kind | wedge supercar | long-nosed grand tourer | blunt muscle car | upright city car |
 | Length | 4.6 m | 4.9 m | 4.7 m | 4.0 m |
 | Doors | gull wing, hinged on the roof rail | long doors hinged at the front | scissor doors that lift on the front edge | coach doors hinged at the back |
 | Control | cut yoke with a hub screen | three-spoke wood-rim wheel | deep-dish steel wheel and a floor lever | squared wheel round one big dial |
 | Liveries | Rosso, Nero, Giallo, Bianco | Racing, Claret, Ivory, Midnight | Orange, Black, Primer, Plum | Mint, Custard, Coral, Slate |
 
-**Castellan Wraith.** The cab sits two thirds of the way back behind a long bonnet with a power bulge
-and two rows of louvres. Round lamps under glass covers, a low oval mouth, a fastback roof that runs
-down to a cut-off tail with two round lamps a side. The front fans sit well forward, so there's
-more bonnet than car behind them. No wing. Modelled on the Jaguar E-Type's proportions.
+**Castellan Regent.** A low coupe, 1.13 m to the roof on its feet. The cab sits two thirds of the way
+back behind a long bonnet with a power bulge and two rows of louvres, and the roof falls in one curve
+to a small tail. One line runs the length of the car: over the front wing, down through the door and
+up over the haunch, with the cream coachline drawn along it. The fans are inside the wings, so what
+you see of them is a row of gills on top and a teal light underneath after dark (`fanGlow` in
+`hover-cars.js`, until the owner picks an underglow). A low oval mouth in a chrome ring, one round lamp
+in the nose of each wing, one round tail lamp a side, slim chrome window frames. No wing. Modelled on
+the Jaguar E-Type.
 
 **Brakk Wolverine.** Square and wide, with a high waist and a short strip of glass. A flat bonnet
 with a scoop through it, a full-width grille with four lamps set into it, a flat tail with one
@@ -100,7 +105,7 @@ and its own cockpit in `client/shared/interior-<id>.js`.
 
 Eight numbers a player can feel. The Merlin's are the baseline and don't change.
 
-| | Merlin | Wraith | Wolverine | Hornet |
+| | Merlin | Regent | Wolverine | Hornet |
 | --- | --- | --- | --- | --- |
 | Cruise (kt) | 175 | **186** | 172 | 162 |
 | Roll (deg/s) | **62** | 56 | 58 | 61 |
@@ -114,7 +119,7 @@ Eight numbers a player can feel. The Merlin's are the baseline and don't change.
 What each leads on, and what it gives up for it:
 
 - **Merlin:** the quickest roll. It has the second shortest endurance and nothing else of its own.
-- **Wraith:** the fastest across country and the longest legs. It's the slowest to roll and the
+- **Regent:** the fastest across country and the longest legs. It's the slowest to roll and the
   slowest off the line.
 - **Wolverine:** the hardest launch, the toughest hull, and a BOOST that adds a little more (90%
   against the Merlin's 85%). It has the shortest endurance and the slowest yaw.
@@ -148,7 +153,7 @@ to the cut-out, PIT, and LOCK onto a car park pad. `scripts/merlin-modes.mjs` st
 | A body as a surface, shared by a car's exterior and its cockpit | `client/shared/cabin-hovercar.js` |
 | The exterior machinery every car has: fans, jets, feet, doors on four kinds of hinge, the glass frame | `scripts/shapes/concepts/hovercar-lib.mjs` |
 | The room every cockpit is built in, off the car's own body | `client/shared/interior-hovercar-kit.js`, gated per car by `scripts/shapes/cockpit-hovercar-lib.mjs` |
-| The Castellan Wraith | `cabin-wraith.js`, `scripts/shapes/concepts/wraith.mjs`, `mesh_wraith.json`, `ac_wraith.json`, four liveries, `wraith` and `wraith_road` in `flight-model.js`, `wraith` in `engine-audio.js`, `castellan` in `interior-brands.js`, `interior-wraith.js`, `scripts/shapes/cockpit-wraith.mjs` |
+| The Castellan Regent | `cabin-regent.js`, `scripts/shapes/concepts/regent.mjs`, `mesh_regent.json`, `ac_regent.json`, four liveries, `regent` and `regent_road` in `flight-model.js`, `regent` in `engine-audio.js`, `castellan` in `interior-brands.js`, `interior-regent.js`, `scripts/shapes/cockpit-regent.mjs` |
 | The Brakk Wolverine | `cabin-wolverine.js`, `scripts/shapes/concepts/wolverine.mjs`, `mesh_wolverine.json`, `ac_wolverine.json`, four liveries, `wolverine` and `wolverine_road` in `flight-model.js`, `wolverine` in `engine-audio.js`, `brakk` in `interior-brands.js`, `interior-wolverine.js`, `scripts/shapes/cockpit-wolverine.mjs` |
 | The Vex Hornet | `cabin-hornet.js`, `scripts/shapes/concepts/hornet.mjs`, `mesh_hornet.json`, `ac_hornet.json`, four liveries, `hornet` and `hornet_road` in `flight-model.js`, `hornet` in `engine-audio.js`, `vex` in `interior-brands.js`, `interior-hornet.js`, `scripts/shapes/cockpit-hornet.mjs` |
 | The three emblems, drawn once for the car, the cockpit and any sign | `client/shared/hover-car-emblems.js` (`HOVER_EMBLEMS`) |
@@ -157,7 +162,7 @@ to the cut-out, PIT, and LOCK onto a car park pad. `scripts/merlin-modes.mjs` st
 The Merlin keeps its own older files (`cabin-merlin.js`, `merlin.mjs`, `interior-merlin.js`): the
 shared ones were written from them and it wasn't ported back.
 
-**The Wraith's cockpit.** A walnut board under a hide roll, two big dials (KNOTS and FEET) either
+**The Regent's cockpit.** A walnut board under a hide roll, two big dials (KNOTS and FEET) either
 side of three warning lamps, small dials for CHARGE, FANS and LIFT round the chart, four brass
 toggles (START, LIGHTS, PANEL, CABIN), four ringed push buttons (HOVER, LOCK, BOOST with its heat
 arc, PIT), a HUD knob, a wood-rimmed wheel on three drilled spokes and two brass stalks behind it
@@ -182,7 +187,7 @@ door bins, cup holders.
 
 | | Length | Width across the fans | Height on its feet | Faces near, far |
 | --- | --- | --- | --- | --- |
-| Wraith | 4.90 m | 2.58 m | 1.39 m | 4,032, 158 |
+| Regent | 4.90 m | 2.06 m | 1.13 m | 5,995, 258 |
 | Wolverine | 4.70 m | 2.88 m | 1.30 m | 4,128, 172 |
 | Hornet | 4.00 m | 2.44 m | 1.62 m to the roof | 3,293, 157 |
 
@@ -198,6 +203,14 @@ outside and from the seat. None of the three has been flown in the running game,
 The three were first built as the Hallard Lanner, the Garrow Bustard and the Minim Pipit. David
 renamed them on 2026-11-22, makers and models, and the emblems were redrawn. No file, id or livery
 keeps an old name.
+
+The Castellan was the Wraith until 2026-12-22, when David renamed it the Regent: Wraith sounded like
+something Corvane would build. Its type id changed with it, from `ac_wraith` to `ac_regent`.
+⚠ `scripts/rename-wraith-to-regent.mjs` has to run against a database before the content import that drops
+the old row, or every Wraith somebody owns is left with no type.
+
+Its wings are stated in `cabin-regent.js` beside the body (`wings`). They must not cross the door, and the
+inboard faces carry their own centre (`cen`), or the renderer takes them for the inside of the skin.
 
 ## Open questions
 
@@ -259,7 +272,7 @@ vehicle's coat, glass and chrome read the street as well.
   `glCarProbeMass` 0 leaves the buildings out and draws only what's lit; `glCarProbeGain` (4) is how
   bright the street reads in the coat. 1.6 was too faint to see at night on Marrow Street, and 8 blew
   the bonnet out white.
-- **What it costs.** Measured 2026-12-12 in the Modelshop (RTX 2070 SUPER, 960×540, Full, a Wraith
+- **What it costs.** Measured 2026-12-12 in the Modelshop (RTX 2070 SUPER, 960×540, Full, a Regent
   parked on Marrow Street at 917,909 at 23:00, the chase camera, 30 frames a run). GPU, from the pass
   timer: the probe 0.91 and 0.98 ms a frame with the buildings in, 0.17 ms with `glCarProbeMass` 0; the
   solids pass that reads both cubes 0.9 to 1.1 ms with the probe on or off. CPU, from `__passCpu`: 0.17 ms

@@ -342,7 +342,7 @@ person(SALES, {
       ],
     },
     makers: {
-      text: '"The Corvane Merlin\'s the fast one. The Castellan Wraith goes furthest, the Brakk Wolverine\'s built like a dock crane, and the Vex Hornet turns on the spot. Same price, all four." He shrugs. "Pick the one you like looking at."',
+      text: '"The Corvane Merlin\'s the fast one. The Castellan Regent goes furthest, the Brakk Wolverine\'s built like a dock crane, and the Vex Hornet turns on the spot. Same price, all four." He shrugs. "Pick the one you like looking at."',
       options: [{ label: 'How do I buy one?', next: 'buying' }, { label: 'Back up.', next: 'root' }],
     },
     buying: {

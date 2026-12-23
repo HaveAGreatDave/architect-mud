@@ -70,7 +70,7 @@ export const BRANDS = {
 
 // Which firm built which seat, by the seat's trim prefix.
 export const SEAT_BRAND = {
-  viper: 'corvane', reaper: 'corvane', shrike: 'corvane', merlin: 'corvane', hornet: 'vex', wolverine: 'brakk', wraith: 'castellan',
+  viper: 'corvane', reaper: 'corvane', shrike: 'corvane', merlin: 'corvane', hornet: 'vex', wolverine: 'brakk', regent: 'castellan',
   mule: 'harcourt', leviathan: 'harcourt',
   mayfly: 'lumen', dragonfly: 'lumen', grasshopper: 'lumen',
   locust: 'ostler', carcass: 'ostler',

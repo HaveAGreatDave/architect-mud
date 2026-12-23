@@ -17,11 +17,12 @@
 //   washM       the four fans' footprint over water, metres
 //   acc, rgb    the 2-D panel's accent: the maker's light line
 //   doors       what the DOORS button says they are
+//   fanGlow     the light under a car whose fans are inside its wings, till the owner picks an underglow
 export const HOVER_CARS = {
   merlin: { id: 'merlin', name: 'Merlin', maker: 'corvane', air: 'merlin', road: 'merlin_road', lengthM: 4.6,
     nozzle: [-0.835, 0, 0.035], bore: 0.05, washM: 5, acc: '#a896ff', rgb: [168, 150, 255], doors: 'gull wing' },
-  wraith: { id: 'wraith', name: 'Wraith', maker: 'castellan', air: 'wraith', road: 'wraith_road', lengthM: 4.9,
-    nozzle: [-0.865, 0, 0.035], bore: 0.045, washM: 5, acc: '#54e2d0', rgb: [84, 226, 208], doors: 'front-hinged' },
+  regent: { id: 'regent', name: 'Regent', maker: 'castellan', air: 'regent', road: 'regent_road', lengthM: 4.9,
+    nozzle: [-0.895, 0, 0.006], bore: 0.034, washM: 5, acc: '#54e2d0', rgb: [84, 226, 208], doors: 'front-hinged', fanGlow: [84, 226, 208] },
   wolverine: { id: 'wolverine', name: 'Wolverine', maker: 'brakk', air: 'wolverine', road: 'wolverine_road', lengthM: 4.7,
     nozzle: [-0.855, 0, 0.035], bore: 0.055, washM: 5.6, acc: '#d6e8ff', rgb: [214, 232, 255], doors: 'scissor' },
   hornet: { id: 'hornet', name: 'Hornet', maker: 'vex', air: 'hornet', road: 'hornet_road', lengthM: 4,

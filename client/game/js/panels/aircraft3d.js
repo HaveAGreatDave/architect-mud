@@ -1729,7 +1729,7 @@ function drawRotorFXInner(ctx, cls, projFn, { spin = 0, power = 0.7, parked = fa
         }
         continue;
       }
-      spinDisc(ctx, projFn, at, r.U, r.V, r.r, sp, dsc, spl, parked, r.blades, r.lead, bladeFade);
+      spinDisc(ctx, projFn, at, r.U, r.V, r.r, sp, r.ring === false ? 0 : dsc, spl, parked, r.blades, r.lead, bladeFade);
     }
   } else if (bodyVariantFor(cls, variant, armed)) {
     // A body variant with no rotors of its own (the Shrike 2076 is a jet) spins nothing: the
