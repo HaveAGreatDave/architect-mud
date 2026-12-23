@@ -62,6 +62,10 @@ const GROUP_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 //   11-14 envK (-1 = no env), glint, hash, sun shine on    15-17 ramp dark  18-20 ramp bright  21-23 metal albedo
 // The frame's light arrives as uniforms (`light` on upload), including a sun shadow map of the room.
 const CAB = 24;
+// Seven more a vertex, for the painted materials (RENDER_TUNE.cabDetail): where the point is with its part at rest, which
+// is what the grain is laid on so it turns with a wheel rather than sliding over it, and on a box's face how far the
+// point is from each of its four edges (metres), so an edge can be rounded, worn and stitched. NO_EDGE is no box.
+const CABX = 7, NO_EDGE = 9;
 const CAB_NONE = new Float32Array(CAB); CAB_NONE[7] = -1;
 // One vertex into `d` at `o`; returns the next offset. `C` is the cabin record, or null on a layer
 // without one. Module level, with the buffer passed in, so every write is to a local typed array.
@@ -71,12 +75,13 @@ let PUT_X = 0, PUT_Y = 0;
 // ⚠ THE QUAD'S COLOUR, ALPHA AND METAL CODE COME IN `PV`, NOT AS ARGUMENTS (2026-12-05). They're doubles, and a double
 // handed to a call V8 doesn't inline is boxed: five heap numbers a vertex, the largest single allocation in the solids
 // pass off a balcony. writeQuad sets them once per record.
-const PV = new Float64Array(5);
+const PV = new Float64Array(5), EDGE_WH = new Float64Array(2);
 // A vehicle's face (`veh` on the record, drawAircraftModel) rides on its texture code, this much up: the shader peels it
 // off into vVeh, so the comic look can leave a vehicle's shading alone (house-style.js HOUSE.vehicleShade). Marks' codes
 // are negative and never carry it; every other code is under 64.
 const VEH_TEX = 256;
-function putVertex(d, o, v, nn, L, tx, C) {
+// `n1`: this corner's own rounded normal in the cab's frame (windshield.js roundCabin); `R`, `E`: CABX's two.
+function putVertex(d, o, v, nn, L, tx, C, n1, R, E, ei) {
   d[o] = v[0] + PUT_X; d[o + 1] = v[1] + PUT_Y; d[o + 2] = v[2];
   d[o + 3] = PV[0]; d[o + 4] = PV[1]; d[o + 5] = PV[2];
   d[o + 6] = PV[3];
@@ -91,13 +96,25 @@ function putVertex(d, o, v, nn, L, tx, C) {
   else { d[o + 11] = 0; d[o + 12] = 0; d[o + 13] = 0; d[o + 14] = tx < 0 ? tx : tx >= VEH_TEX ? VEH_TEX : 0; }
   if (!C) return o + STRIDE;
   for (let i = 0; i < CAB; i++) d[o + STRIDE + i] = C[i];
-  return o + STRIDE + CAB;
+  o += STRIDE;
+  if (n1) { d[o] = n1[0]; d[o + 1] = n1[1]; d[o + 2] = n1[2]; }
+  o += CAB;
+  if (R) { d[o] = R[0]; d[o + 1] = R[1]; d[o + 2] = R[2]; } else { d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2]; }
+  if (E) {
+    // a rectangle's corners in order: along its first side by EDGE_W, up its second by EDGE_H
+    const a = ei === 1 || ei === 2, b = ei > 1;
+    d[o + 3] = a ? EDGE_WH[0] : 0; d[o + 4] = a ? 0 : EDGE_WH[0]; d[o + 5] = b ? EDGE_WH[1] : 0; d[o + 6] = b ? 0 : EDGE_WH[1];
+  } else { d[o + 3] = NO_EDGE; d[o + 4] = NO_EDGE; d[o + 5] = NO_EDGE; d[o + 6] = NO_EDGE; }
+  return o + CABX;
 }
 // ⚠ `local` IS THE COCKPIT'S OWN FRAME, IN METRES, and it is what the surface textures are drawn
 // in. `aPos` is where the face is in the WORLD, which moves with the aircraft, so grain sampled
 // off it would crawl across the dash every frame the aircraft moved. Only interior faces carry it;
 // everything else passes 0 for `tex` and the texture block is skipped.
 
+import { CABIN_MAT_GLSL, cabinMatTable } from './core/glsl/cabin-material.js';
+import { cabinTextures } from './core/detail/cabin-textures.js';
+const CAB_DET_UNIT = 24;   // the cabin's own program only, bound every draw it reads it
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 const VERT = `#version 300 es
@@ -152,6 +169,7 @@ flat out int vTex;
 flat out float vVeh;
 #ifdef CABIN
 in vec3 aCN; in vec4 aCA; in vec4 aCB; in vec4 aCC; in vec3 aR0; in vec3 aR1; in vec3 aMA;
+in vec3 aRP; in vec4 aED; centroid out vec3 vRP; centroid out vec4 vED;
 centroid out vec3 vCN; flat out vec4 vCA; flat out vec4 vCB; flat out vec4 vCC; flat out vec3 vR0; flat out vec3 vR1; flat out vec3 vMA;
 // The seat's attitude (seatAttitude in windshield.js), applied to the cab-local point before the
 // model matrix: look yaw, the anisotropic roll and the screen shear on points ahead of the eye.
@@ -191,6 +209,7 @@ void main() {
   // the fragment shader). For every code of 0 or more the two are the same number.
   vLocal = aLocal; vNL = aNormal; vVeh = aTex > 255.5 ? 1.0 : 0.0; vTex = int(floor(aTex - 256.0 * vVeh + 0.5));
 #ifdef CABIN
+  vRP = aRP; vED = aED;
   vCN = aCN; vCA = aCA; vCB = aCB; vCC = aCC; vR0 = aR0; vR1 = aR1; vMA = aMA;
 #endif
   float ff = clamp((clip.w - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
@@ -592,6 +611,7 @@ float cuHeight(vec2 uv, float px) {
   return 0.5 + (vnoise(uv * 26.0) - 0.5) * 0.6 * fade(26.0, px) + (vnoise(uv * 90.0) - 0.5) * 0.4 * fade(90.0, px);
 }
 #ifdef CABIN
+centroid in vec3 vRP; centroid in vec4 vED;
 centroid in vec3 vCN; flat in vec4 vCA; flat in vec4 vCB; flat in vec4 vCC; flat in vec3 vR0; flat in vec3 vR1; flat in vec3 vMA;
 uniform vec3 uKey;        // what comes in through the glass, 0..1
 uniform vec3 uUp;         // the sky's direction in the cab frame
@@ -724,10 +744,15 @@ float worldSunVis(vec3 wp, vec3 n) {
           + step(r, textureLod(uWSun, p.xy + vec2(-0.5, 0.5) * t, 0.0).r) + step(r, textureLod(uWSun, p.xy + vec2(0.5, 0.5) * t, 0.0).r);
   return s * 0.25;
 }
+${CABIN_MAT_GLSL}
 vec3 cabinShade(vec3 base) {
   vec3 P = vLocal;
   vec3 n = vCN; bool hasN = dot(n, n) > 0.01;
   n = hasN ? normalize(n) : vec3(0.0, -1.0, 0.0);
+  // The painted material (RENDER_TUNE.cabDetail): its colour, its relief bent into the normal, its gloss.
+  bool mat = uCMat > 0.5 && vTex > 0 && hasN && vCA.y <= 0.3;
+  float gloss = 0.5; vec4 MB = vec4(0.6, 0.4, 0.0, 0.0);
+  if (mat) { n = cabMaterial(n, base, gloss); MB = uCMb[vTex]; }
   vec3 vv = normalize(-P);
   if (hasN && dot(n, vv) < 0.0 && vCB.x > 0.5) n = -n;
   float k = vCA.x, day = clamp(uOutK, 0.0, 1.0);
@@ -761,8 +786,9 @@ vec3 cabinShade(vec3 base) {
     float zf = uUp.z >= 0.0 ? zf0 : zf0 + (1.0 - 2.0 * zf0) * -uUp.z;
     float fac = (0.70 + 0.85 * lam + 0.45 * back + 0.30 * side) * (0.74 + 0.26 * yf) * (0.76 + 0.24 * zf) * (1.0 + 0.18 * k);
     fac *= 0.55 + 0.45 * uOutK;
-    shaded = fac <= 1.0 ? base * fac : mix(min(base * fac, vec3(1.0)), uKey, clamp((fac - 1.2) * 0.4, 0.0, 0.35));
-    if (vCA.z > 0.0) {
+    if (mat) shaded = base * cabKnee(fac);
+    else shaded = fac <= 1.0 ? base * fac : mix(min(base * fac, vec3(1.0)), uKey, clamp((fac - 1.2) * 0.4, 0.0, 0.35));
+    if (vCA.z > 0.0 && !mat) {
       vec3 hv = normalize(vv + vec3(0.10, 0.62, 0.78));
       float sp = vCA.z * pow(max(0.0, dot(n, hv)), max(vCA.w, 1.0)) * uOutK;
       shaded = mix(shaded, uKey, clamp(sp, 0.0, 0.8));
@@ -800,7 +826,7 @@ vec3 cabinShade(vec3 base) {
   if (uSunCOn > 0.5 && hasN) {
     float nd = dot(n, uSunC);
     sunVis = cabShadow(P, n, max(nd, 0.0)) * worldSunVis(vPos, n);
-    if (nd > 0.0 && emis < 1.0) lit += base * vec3(1.0, 0.93, 0.80) * nd * uSunCK * sunVis * (1.0 - emis) * (uNormalLit > 1.5 ? 0.7 : 1.0);
+    if (nd > 0.0 && emis < 1.0) lit += base * vec3(1.0, 0.93, 0.80) * nd * uSunCK * sunVis * (1.0 - emis) * (uNormalLit > 1.5 ? 0.7 : 1.0) * (mat ? 0.6 : 1.0);
   }
   // THE COMIC LOOK: the light in bands, then the hatching. Worked out on every pixel and chosen
   // after, so the derivatives inside are taken in straight-line code.
@@ -863,6 +889,7 @@ vec3 cabinShade(vec3 base) {
     float sp = vCB.y * pow(max(0.0, dot(n, normalize(vv + uSunC))), vCB.z) * uOutK * sunVis;
     if (sp > 0.004) lit = mix(lit, vec3(1.0, 0.973, 0.886), clamp(sp, 0.0, 1.0));
   }
+  if (mat) lit = kind == 1.0 ? cabTop(lit * mix(1.0, cdMul, 0.85) * 0.76) : cabGloss(lit, base, n, vv, gloss, MB, sunVis, day);
   return lit;
 }
 #endif
@@ -885,6 +912,9 @@ float markPool(vec3 P, vec3 C, vec3 at) {
 // the sines of her roll and pitch, so the band tilts with her as her hull does (windshield.js drawYacht's lift).
 uniform vec4 uVCutA; uniform vec4 uVCutB; uniform vec2 uVCutZ; uniform vec3 uVCutT;
 void main() {
+#ifdef CABIN
+  cdPx = dFdx(vLocal); cdPy = dFdy(vLocal); cdMx = dFdx(vRP); cdMy = dFdy(vRP); cdEx = dFdx(vED); cdEy = dFdy(vED);
+#endif
   if (uVCutA.w > 0.5) {
     vec2 q = vPos.xy - uVCutA.xy; float sh = sin(uVCutA.z), ch = cos(uVCutA.z);
     float fw = q.x * sh - q.y * ch, st = q.x * ch + q.y * sh, zl = vPos.z - (uVCutT.x + st * uVCutT.y + fw * uVCutT.z);
@@ -1023,7 +1053,12 @@ void main() {
   }
   // Every textured face reads its surface here, once (surfaceTex above says why); each branch below uses it its own way.
   vec2 skin = vec2(1.0, 0.0);
-  if (vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
+#ifdef CABIN
+  bool oldGrain = uCMat < 0.5;
+#else
+  const bool oldGrain = true;
+#endif
+  if (oldGrain && vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
   if (vTex == 10) {
     // ── COCKPIT GLASS ─────────────────────────────────────────────────────────
     // Glass you look through, so it is nearly nothing straight on: what makes a pane apparent is
@@ -1701,7 +1736,7 @@ export function solidsProgram(gl, opt = {}) {
 export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   const CAP = handCaptureId('solids', gl);
   const cabin = !!opt.cabin;
-  const VS = cabin ? VERT_C : VERT, FS = cabin ? FRAG_C : FRAG, ST = cabin ? STRIDE + CAB : STRIDE;
+  const VS = cabin ? VERT_C : VERT, FS = cabin ? FRAG_C : FRAG, ST = cabin ? STRIDE + CAB + CABX : STRIDE;
   const prog = prebuilt || layerProgram(gl, VS, FS, 'solids');
   let lgLoc = null, tiLoc = null;
 
@@ -1762,11 +1797,11 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   const attrs = [[loc.pos, 3, 0], [loc.color, 3, 12], [loc.alpha, 1, 24], [loc.normal, 3, 28], [loc.metal, 1, 40], [loc.local, 3, 44], [loc.tex, 1, 56]];
   const cl = {};
   if (cabin) {
-    for (const [name, n, off] of [['aCN', 3, 0], ['aCA', 4, 3], ['aCB', 4, 7], ['aCC', 4, 11], ['aR0', 3, 15], ['aR1', 3, 18], ['aMA', 3, 21]])
+    for (const [name, n, off] of [['aCN', 3, 0], ['aCA', 4, 3], ['aCB', 4, 7], ['aCC', 4, 11], ['aR0', 3, 15], ['aR1', 3, 18], ['aMA', 3, 21], ['aRP', 3, CAB], ['aED', 4, CAB + 3]])
       attrs.push([gl.getAttribLocation(prog, name), n, (STRIDE + off) * 4]);
     for (const u of ['uKey', 'uUp', 'uOutK', 'uAmb', 'uBox', 'uNormalLit', 'uFloodRgb', 'uFloodK', 'uFloods', 'uFloodN', 'uGlows', 'uGlowC', 'uGlowN', 'uSunC', 'uSunCOn', 'uSunCK',
       'uCabBack', 'uCabLow', 'uCabHigh', 'uCabEnvOn', 'uShadow', 'uLightMat', 'uShadowOn', 'uShadowTexel', 'uWSun', 'uWVP', 'uWOn', 'uWTexel', 'uWBias',
-      'uCabComic', 'uCabWear', 'uCabDirt', 'uCabShade', 'uCabInk']) cl[u] = gl.getUniformLocation(prog, u);
+      'uCabComic', 'uCabWear', 'uCabDirt', 'uCabShade', 'uCabInk', 'uCMat', 'uCDet', 'uCMa', 'uCMb', 'uCMc']) cl[u] = gl.getUniformLocation(prog, u);
   }
   const stream = makeVertexStream(gl, vao, ST, attrs, 8192);
   let data = new Float32Array(1 << 13);
@@ -1897,10 +1932,20 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     const VN = q.vn, N0 = VN ? null : (q.amb ? q.n : null), LP = q.lp, C = cabin ? (q.cab || CAB_NONE) : null;
     const v0 = P[0], n0 = VN ? VN[0] : N0, l0 = LP ? LP[0] : null;
     PV[0] = r; PV[1] = g; PV[2] = b; PV[3] = qa; PV[4] = mk;
+    if (C) {
+      const CN = q.cvn && q.cvn.length === len ? q.cvn : null, R = q.rp && q.rp.length === len ? q.rp : null, E = q.box === true;
+      if (E) { const a = P[0], b = P[1], c4 = P[3]; EDGE_WH[0] = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); EDGE_WH[1] = Math.hypot(c4[0] - a[0], c4[1] - a[1], c4[2] - a[2]); }
+      for (let i = 1; i + 1 < len; i++) {
+        w = putVertex(d, w, v0, n0, l0, tx, C, CN ? CN[0] : null, R ? R[0] : null, E, 0);
+        w = putVertex(d, w, P[i], VN ? VN[i] : N0, LP ? LP[i] : null, tx, C, CN ? CN[i] : null, R ? R[i] : null, E, i);
+        w = putVertex(d, w, P[i + 1], VN ? VN[i + 1] : N0, LP ? LP[i + 1] : null, tx, C, CN ? CN[i + 1] : null, R ? R[i + 1] : null, E, i + 1);
+      }
+      return w;
+    }
     for (let i = 1; i + 1 < len; i++) {
-      w = putVertex(d, w, v0, n0, l0, tx, C);
-      w = putVertex(d, w, P[i], VN ? VN[i] : N0, LP ? LP[i] : null, tx, C);
-      w = putVertex(d, w, P[i + 1], VN ? VN[i + 1] : N0, LP ? LP[i + 1] : null, tx, C);
+      w = putVertex(d, w, v0, n0, l0, tx, C, null, null, false, 0);
+      w = putVertex(d, w, P[i], VN ? VN[i] : N0, LP ? LP[i] : null, tx, C, null, null, false, 0);
+      w = putVertex(d, w, P[i + 1], VN ? VN[i + 1] : N0, LP ? LP[i + 1] : null, tx, C, null, null, false, 0);
     }
     return w;
   }
@@ -2360,6 +2405,16 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     if (K) {
       gl.uniform4f(cl.uCabWear, K.wear[0], K.wear[1], K.wear[2], K.wear[3]);
       v3('uCabDirt', K.dirt); v3('uCabShade', K.shade); v3('uCabInk', K.ink);
+    }
+    // The painted materials: on once their layers are painted and up; until then, and with the switch off, the old grain.
+    // ⚠ The sampler keeps its own unit either way: left on 0 beside a 2-D one it's a draw error, sampled or not.
+    const want = L.detail > 0 ? cabinTextures(gl, L.detail > 1 ? 512 : 256) : null, dOn = !!want && want.ready();
+    gl.uniform1i(cl.uCDet, CAB_DET_UNIT);
+    gl.uniform1f(cl.uCMat, dOn ? (L.detail > 1 ? 2 : 1) : 0);
+    if (dOn) {
+      want.bind(CAB_DET_UNIT);
+      const M = cabinMatTable();
+      gl.uniform4fv(cl.uCMa, M.a); gl.uniform4fv(cl.uCMb, M.b); gl.uniform4fv(cl.uCMc, M.c);
     }
     const shOn = !!(L.lightMat && sh && sh.ok);
     gl.uniform1f(cl.uShadowOn, shOn ? 1 : 0);

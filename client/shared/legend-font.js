@@ -68,7 +68,7 @@ export const legendWidth = (str, h) => ((String(str).length * ADV - (ADV - 4 - H
 
 // A gate's ear on the size of the lettering (scripts/shapes/cockpit-controls.mjs). `label(str, foot,
 // head)` hears every line drawn on a panel that can say where it is (`Pn.pt`), with the cabin points
-// of the middle of its baseline and of its cap line, so the gate can measure how big it looks from
+// of the middle of its baseline and of its cap line, and its two ends, so the gate can measure how big it looks from
 // the eye. Null everywhere but the gate.
 export const LEGEND_TRACE = { label: null };
 
@@ -76,8 +76,8 @@ export const LEGEND_TRACE = { label: null };
 // `shadow` (optional) lays the same letters a hair down-right in that colour first, which is what
 // reads as the letters being cut into the panel.
 export function legend(Pn, str, ca, cb, h, rgb, emis = 0.12, lift = 0.002, shadow = null) {
-  if (LEGEND_TRACE.label && Pn.pt && String(str).trim()) LEGEND_TRACE.label(String(str), Pn.pt(ca, cb - h / 2, lift), Pn.pt(ca, cb + h / 2, lift));
   const u = h / 6, W = legendWidth(str, h);
+  if (LEGEND_TRACE.label && Pn.pt && String(str).trim()) LEGEND_TRACE.label(String(str), Pn.pt(ca, cb - h / 2, lift), Pn.pt(ca, cb + h / 2, lift), Pn.pt(ca - W / 2, cb, lift), Pn.pt(ca + W / 2, cb, lift));
   // The comic look letters it by hand, as Borderlands does: a forward lean, each letter a little
   // off the baseline and turned a degree or two, and each stroke heavier where the pen came down.
   // The wobble is seeded by the text and the letter's place, so a label draws the same every time.

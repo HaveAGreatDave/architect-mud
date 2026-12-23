@@ -57,7 +57,7 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 export const MERLIN_TRIM = {
   lining: [58, 60, 62], liningDk: [42, 44, 46], headliner: [50, 52, 54],
   carbon: [28, 29, 30], carbonLt: [46, 47, 48], tub: [20, 21, 22],
-  leather: [104, 22, 26], leatherDk: [66, 14, 18], bolster: [34, 34, 36], stitch: [214, 48, 44],
+  leather: [104, 22, 26], quilted: [98, 20, 24], leatherDk: [66, 14, 18], bolster: [34, 34, 36], stitch: [214, 48, 44],
   alcantara: [40, 40, 42],
   glow: [186, 176, 255], glowDim: [70, 64, 110],
   floor: [30, 30, 32], floorEdge: [20, 20, 22], metal: [150, 156, 164], brushed: [120, 126, 134],
@@ -68,9 +68,12 @@ export const MERLIN_TRIM = {
   chrome: [196, 202, 212], alu: [168, 172, 178], piano: [12, 12, 14], engrave: [44, 44, 48],
 };
 const T = MERLIN_TRIM;
-for (const k of ['lining', 'liningDk', 'headliner', 'alcantara']) TEXTURE.set(T[k], 'fabric');
-for (const k of ['carbon', 'carbonLt', 'tub', 'bezel']) TEXTURE.set(T[k], 'plastic');
+for (const k of ['lining', 'liningDk', 'headliner']) TEXTURE.set(T[k], 'headliner');
+TEXTURE.set(T.alcantara, 'suede');
+for (const k of ['carbon', 'carbonLt']) TEXTURE.set(T[k], 'carbon');
+for (const k of ['tub', 'bezel']) TEXTURE.set(T[k], 'plastic');
 for (const k of ['leather', 'leatherDk', 'bolster']) TEXTURE.set(T[k], 'leather');
+TEXTURE.set(T.quilted, 'quilt');   // the seats' inserts: the diamonds and their thread are in the material
 for (const k of ['floor', 'floorEdge']) TEXTURE.set(T[k], 'carpet');
 for (const k of ['metal', 'brushed', 'buckle', 'chrome', 'alu']) TEXTURE.set(T[k], 'brushed');
 TEXTURE.set(T.engrave, 'cast');
@@ -198,7 +201,7 @@ function merlinGlows(P, live) {
   if (!R.powered) return [];
   const K = makeKit(() => {}), boot = bootAge(live), tint = hudTint(R.L.hudTint).line, out = [];
   const menu = menuOpen(R);
-  for (const sc of menu ? [SCREENS[0], TOUCH] : SCREENS) {
+  for (const sc of menu ? [TOUCH] : SCREENS) {
     const up = reveal(boot, sc.boot);
     if (up <= 0) continue;
     const lit = sc === TOUCH;
@@ -592,9 +595,9 @@ function statusPanel(Pn, R, sc) {
 // pilot; the yoke faces the eye. Turning it rolls it up to 90 degrees each way. In the air pushing and
 // pulling slide it 5 cm along the column (a pull comes toward you, as the stick rule says); on the road
 // (merlin-modes.js HOVER) that travel is locked and it only turns, as a car's wheel does.
-// 33 cm across the horns, for room on the hub for eight keys a person can read. The code keeps the
-// names it had as a wheel (WHEEL, wheelAt, RIM).
-const WHEEL = { c: [0, 0.44, -0.25], r: 0.165, tube: 0.016, grip: 0.021, turn: 1.55, slide: 0.05 };
+// 33 cm across the horns. The hub is only the screen, so either side of it is open and the lift paddles
+// show through. The code keeps the names it had as a wheel (WHEEL, wheelAt, RIM).
+const WHEEL = { c: [0, 0.44, -0.25], r: 0.165, tube: 0.014, grip: 0.019, turn: 1.55, slide: 0.05 };
 const WHEEL_AXIS = norm([0, -0.86, 0.5]);    // toward the pilot and a little up
 function wheelAt(R) {
   const road = R.mr && (R.mr.mode === 'road' || R.mr.mode === 'down');
@@ -609,32 +612,35 @@ function wheelAt(R) {
 }
 // The wheel at rest (stick centred), where every piece of it is built before it is moved.
 const WHEEL_REST = wheelAt({ ail: 0, elev: 0 });
-// The yoke's outline in its own plane, one open run: up the left horn from its tip, across the flat
-// bottom, and up the right horn to its tip. The third number is the angle round the hub, which the
-// drawing reads to tell the grips from the bottom (270 marks the bottom).
+// The yoke's outline in its own plane, one open run: down the left horn from its tip, round into the flat
+// bottom, and up the right horn to its tip. The third entry is what that length is: the tip's tab, the
+// grip, or the bar across the bottom.
 const HORN = 62;   // degrees above the hub's middle each horn rises to
 const RIM = (() => {
-  const pts = [], r = WHEEL.r, low = -32, yb = Math.sin(low * DEG) * r;
-  for (let i = 0; i <= 10; i++) { const t = (180 - HORN + (HORN + 32) * i / 10) * DEG; pts.push([Math.cos(t) * r, Math.sin(t) * r, t / DEG]); }
-  for (let i = 1; i < 6; i++) { const x = lerp(Math.cos((180 + 32) * DEG) * r, Math.cos(low * DEG) * r, i / 6); pts.push([x, yb, 270]); }
-  for (let i = 0; i <= 10; i++) { const t = (low + (HORN - low) * i / 10) * DEG; pts.push([Math.cos(t) * r, Math.sin(t) * r, t / DEG]); }
-  return pts;
+  const r = WHEEL.r, yb = -0.097, half = [], at = (d) => [Math.cos(d * DEG) * r, Math.sin(d * DEG) * r];
+  for (let i = 0; i <= 26; i++) { const d = lerp(HORN, -20, i / 26); half.push([...at(d), d > HORN - 9 ? 'tip' : 'grip']); }
+  // the corner: from the horn's own line round into the bar's
+  const A = at(-20), C = [0.1403, yb], Q = [0.088, yb];
+  for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; half.push([u * u * A[0] + 2 * u * t * C[0] + t * t * Q[0], u * u * A[1] + 2 * u * t * C[1] + t * t * Q[1], t > 0.7 ? 'bar' : 'grip']); }
+  for (let i = 1; i <= 4; i++) half.push([lerp(Q[0], 0, i / 4), yb, 'bar']);
+  const left = half.slice(0, -1).map(([x, y, w]) => [-x, y, w]);
+  return [...left, ...half.reverse()];
 })();
-// The keys on the wheel's face, either side of the hub screen: the four circuits the sim has.
-const BTN = { ids: ['master', 'land', 'panel', 'dome'], names: { master: 'START', land: 'LIGHTS', panel: 'PANEL', dome: 'CABIN' } };
-// The hub's layout, centre out: the screen (±0.05 by ±0.034), the circuit keys either side of it,
-// BOOST and PIT outboard under the thumbs (inside the grips' inner edge at 0.143), HOVER and LOCK under
-// the screen (above the flat bottom's inner edge at -0.071). Every gap is at least 4 mm.
-const BTN_AT = (i) => ({ x: [-0.079, 0.079][i % 2], y: [0.021, -0.021][i >> 1] });
-// The drive keys (merlin-modes.js): HOVER and LOCK on the lower spoke, BOOST under the right thumb and
-// PIT under the left, each smaller than the circuit keys and ringed in its own colour: HOVER in the
-// marker's yellow, LOCK green, BOOST red with its heat round it, PIT blue.
+// The keys. ⚠ THE THUMBS GET WHAT YOU PRESS WHILE IT'S MOVING, THE DASH GETS THE REST: BOOST and PIT on a
+// pod each on the spokes, HOVER, START and LOCK in a row under the screen, and the three lights (LIGHTS,
+// PANEL, CABIN) on the fascia beside the HUD knob. All eight were on the hub once, which made it a board
+// wide enough to hide the paddles, the map and the lamps behind it.
+const KEY_R = 0.019;
+const START = { x: 0, y: -0.062 };
 const DRIVE = [
-  { id: 'hover', name: 'HOVER', x: -0.03, y: -0.0525, r: 0.0165 },
-  { id: 'lock', name: 'LOCK', x: 0.03, y: -0.0525, r: 0.0165 },
-  { id: 'boost', name: 'BOOST', x: 0.12, y: 0, r: 0.0165 },
-  { id: 'pit', name: 'PIT', x: -0.12, y: 0, r: 0.0165 },
+  { id: 'hover', name: 'HOVER', x: -0.042, y: -0.062, r: KEY_R },
+  { id: 'lock', name: 'LOCK', x: 0.042, y: -0.062, r: KEY_R },
+  { id: 'boost', name: 'BOOST', x: 0.104, y: -0.012, r: KEY_R },
+  { id: 'pit', name: 'PIT', x: -0.104, y: -0.012, r: KEY_R },
 ];
+// The fascia's keys: 2 cm of radius, since they're a hand further off than the wheel's, each named over it.
+const FASCIA_R = 0.022;
+const FASCIA_KEYS = [{ id: 'land', name: 'LIGHTS', x: -0.468 }, { id: 'panel', name: 'PANEL', x: -0.526 }, { id: 'dome', name: 'CABIN', x: -0.584 }];
 function switchOn(id, R) {
   if (id === 'master') return R.powered;
   if (id === 'land') return R.land;
@@ -642,8 +648,9 @@ function switchOn(id, R) {
   if (id === 'dome') return R.dome && R.powered;
   return R.powered;
 }
-// The paddles behind the rim, turning with it: right is collective up, left is collective down.
-const PADDLES = [{ id: 'ck:padUp', x: 0.13, name: '+' }, { id: 'ck:padDn', x: -0.13, name: '-' }];
+// The lift paddles, behind the rim and turning with it, in the open either side of the hub: right is
+// collective up, left is collective down.
+const PADDLES = [{ id: 'ck:padUp', x: 0.1, name: '+' }, { id: 'ck:padDn', x: -0.1, name: '-' }], PADDLE = { y: 0.041, z: -0.03, hw: 0.025, hh: 0.029 };
 
 // ── THE DASH: a low carbon shelf across the cabin under the windscreen's long foot, and on its face
 // one band of glass with the pages on it ──
@@ -658,33 +665,44 @@ function dashCurve(P) {
 }
 const sOf = (x) => (x - DASH.xL) / (DASH.xR - DASH.xL);
 const bandPanel = (K, P, x, v, lift = 0.005) => bandFrame(dashCurve(P), DASH.lean).at(K, sOf(x), v, lift);
-// The pages on the band: the map (the screen you click) in the centre stack, the fans and the
-// energy toward the passenger. The pilot's numbers are on the wheel and the windscreen HUD.
+// The pages on the band: the map (the screen you click), then the fans and the energy toward the
+// passenger. The pilot's numbers are on the wheel and the windscreen HUD.
+// ⚠ ALL THREE ARE LEFT OF x = -0.345, which is where the yoke's left horn stops hiding the band from the eye.
 const SCREENS = [
-  { id: 'map', x: -0.29, w: 0.12, boot: 0.15 },
-  { id: 'fans', x: -0.52, w: 0.10, boot: 0.3 },
-  { id: 'energy', x: -0.68, w: 0.055, boot: 0.45 },
+  { id: 'map', x: -0.437, w: 0.09, boot: 0.15 },
+  { id: 'fans', x: -0.587, w: 0.05, boot: 0.3 },
+  { id: 'energy', x: -0.692, w: 0.045, boot: 0.45 },
 ];
-// The touch screen: the FANS and CHG pages as one pane while the setup menu is open.
-const TOUCH = { id: 'touch', x: (SCREENS[1].x + SCREENS[1].w + SCREENS[2].x - SCREENS[2].w) / 2, w: (SCREENS[1].x + SCREENS[1].w - SCREENS[2].x + SCREENS[2].w) / 2, boot: 0.3 };
+// The touch screen: the whole of the band's lit end as one pane while the setup menu is open.
+const TOUCH = { id: 'touch', x: -0.562, w: 0.175, boot: 0.3 };
 const SCREEN_H = 0.065, PAGE_V = 0.095;
 const screenPanel = (K, P, sc) => bandPanel(K, P, sc.x, PAGE_V, 0.014);
-const LAMP_X = [-0.18, -0.06, 0.06, 0.18];
+// The pod on the shelf, seen between the horns over the hub: the shift lights, and the four warning lamps
+// under them. (The lamps were along the band's foot, behind the wheel.)
+const LAMP_X = [-0.126, -0.042, 0.042, 0.126];
+function podAt(P) {
+  const c = dashCurve(P)(sOf(0)), gz = DASH.h / Math.hypot(1, DASH.lean);
+  const up = norm([0, 0.35, 0.94]), right = [1, 0, 0];
+  return { base: add(add(c.p, mul(c.f, 0.092)), [0, 0, gz + 0.025]), up, right, n: norm(cross(right, up)) };
+}
+// The clock's place on the shelf: over the map, clear of the yoke's horn.
+const CLOCK_X = -0.445;
 
 export function merlinHotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), out = [];
   const Wh = wheelAt(R);
   const face = K.panel(Wh.P(0, 0, 0.012), Wh.u, Wh.v, 'dash', 0);
-  BTN.ids.forEach((id, i) => { const b = BTN_AT(i); out.push({ id: 'ck:' + id, p: face.pt(b.x, b.y, 0.012), r: 0.018, kind: 'click' }); });
-  for (const d of DRIVE) out.push({ id: 'ck:' + d.id, p: face.pt(d.x, d.y, 0.012), r: d.r + 0.002, kind: 'click' });
+  out.push({ id: 'ck:master', p: face.pt(START.x, START.y, 0.012), r: KEY_R, kind: 'click' });
+  for (const k of FASCIA_KEYS) { const F = fasciaKeyAt(P, k); out.push({ id: 'ck:' + k.id, p: F.P(0, 0, 0.022), r: FASCIA_R + 0.004, kind: 'click' }); }
+  for (const d of DRIVE) out.push({ id: 'ck:' + d.id, p: face.pt(d.x, d.y, 0.012), r: d.r + 0.001, kind: 'click' });
   // The rim: grab it at the right-hand grip and drag.
   out.push({ id: 'yoke', p: Wh.P(WHEEL.r * 0.94, WHEEL.r * 0.2, 0.01), r: 0.05, kind: 'yoke' });
-  for (const pd of PADDLES) out.push({ id: pd.id, p: Wh.P(pd.x, 0.03, -0.035), r: 0.03, kind: 'click' });
-  // The centre page is the map, the screen you click for the GPS.
-  out.push(gpsHotspot(screenPanel(K, P, SCREENS[0]), 0, 0, 0.055));
+  for (const pd of PADDLES) out.push({ id: pd.id, p: Wh.P(pd.x, PADDLE.y, PADDLE.z + 0.006), r: 0.024, kind: 'click' });
   // The touch screen: shut, a tap on the FANS or CHG page opens it; open, every row is a key, and
   // on the HUD page every hue on the wheel.
   const menu = R.L.mrMenu;
+  // The map is the screen you click for the GPS, while the setup menu isn't over it.
+  if (!(menu && menu.open)) out.push(gpsHotspot(screenPanel(K, P, SCREENS[0]), 0, 0, 0.055));
   if (menu && menu.open) {
     const Pm = screenPanel(K, P, TOUCH), x = -TOUCH.w + 0.006 + ROW_W / 2;
     menuRows(menu, menuCtx(R)).forEach((r, i) => out.push({ id: 'ck:mnu:' + i, p: Pm.pt(x, MENU_ROW_Y(i), 0.006), r: 0.0095, kind: 'click' }));
@@ -754,6 +772,11 @@ function fasciaFrame(P, x, dz) {
   const o = add(add(c.p, mul(c.f, -0.072 * tap)), [0, 0, dz]);
   return { o, right: [c.f[1], -c.f[0], 0], up: [0, 0, 1], n: mul(c.f, -1), c };
 }
+// A fascia key's frame, in the wheel's own form (P, u, v, a), so one drawing serves both.
+function fasciaKeyAt(P, k) {
+  const V = fasciaFrame(P, k.x, -0.062);
+  return { u: V.right, v: V.up, a: V.n, P: (x, y, z = 0) => add(add(add(V.o, mul(V.right, x)), mul(V.up, y)), mul(V.n, z - 0.01)) };
+}
 // The centre spine: a carbon blade from under the dash down to the tunnel's nose, faced up and back,
 // with the HUD knob on it.
 function spineAt(P) {
@@ -766,7 +789,7 @@ function spineAt(P) {
 // The HUD knob: on the fascia left of the yoke, under the map and beside the touch screen it
 // drives, where the eye sees it past the left horn. (It was on the spine, behind the hub.)
 function hudKnobAt(P) {
-  const V = fasciaFrame(P, -0.355, -0.058), c = add(V.o, mul(V.n, 0.004));
+  const V = fasciaFrame(P, -0.402, -0.062), c = add(V.o, mul(V.n, 0.004));
   return { c, n: V.n, u: V.right, v: V.up };
 }
 // Two families of diagonal stitches over a rectangle: diamond quilting. `o` the centre, U and V the
@@ -792,21 +815,18 @@ function bucket(K, P, cx) {
   K.box(cx - 0.16, y0 + 0.06, zF, cx + 0.16, y1 - 0.1, sz - 0.1, 'seat', -0.25, T.carbon);
   for (const s of [-1, 1]) K.box(cx + s * 0.12 - 0.012, y0 - 0.02, zF, cx + s * 0.12 + 0.012, y1, zF + 0.02, 'seat', 0.2, T.metal);
   K.box(cx - h, y0, sz - 0.1, cx + h, y1, sz - 0.05, 'seat', 0.0, T.carbon);
-  K.box(cx - h + 0.06, y0 + 0.02, sz - 0.05, cx + h - 0.06, y1 - 0.02, sz, 'seat', 0.08, T.leather);
+  K.box(cx - h + 0.06, y0 + 0.02, sz - 0.05, cx + h - 0.06, y1 - 0.02, sz, 'seat', 0.08, T.quilted);
   // The thigh bolsters, high, and their stitching.
   for (const s of [-1, 1]) {
     K.box(cx + s * h - s * 0.06, y0, sz - 0.05, cx + s * h, y1, sz + 0.09, 'seat', 0.05, T.leather);
     K.box(cx + s * (h - 0.06) - 0.002, y0 + 0.02, sz + 0.06, cx + s * (h - 0.06) + 0.002, y1 - 0.02, sz + 0.064, 'seat', 0.2, T.stitch, 0.25);
   }
-  // Diamond quilting across the cushion's insert, in red thread.
-  quilt(K, [cx, (y0 + y1) / 2, sz], [1, 0, 0], [0, 1, 0], [0, 0, 1], h - 0.07, (y1 - y0) / 2 - 0.03, 0.075, T.stitch);
   // The back: a carbon shell leaning 10 degrees, the leather insert quilted, wings at the shoulders,
   // and a fixed headrest with the harness slots through it.
   const lean = 0.17, bb = [cx, y0 - 0.01, sz], up = [0, -Math.sin(lean), Math.cos(lean)], fw = [0, Math.cos(lean), Math.sin(lean)];
   const bH = 0.56, bc = add(bb, mul(up, bH / 2));
   K.obox(add(bc, mul(fw, -0.06)), [1, 0, 0], up, fw, h, bH / 2, 0.04, 'seat', -0.06, T.carbon);
-  K.obox(add(bc, mul(fw, -0.015)), [1, 0, 0], up, fw, h - 0.07, bH / 2 - 0.04, 0.012, 'seat', 0.0, T.leather);
-  quilt(K, add(bc, mul(fw, -0.003)), [1, 0, 0], up, fw, h - 0.08, bH / 2 - 0.05, 0.075, T.stitch);
+  K.obox(add(bc, mul(fw, -0.015)), [1, 0, 0], up, fw, h - 0.07, bH / 2 - 0.04, 0.012, 'seat', 0.0, T.quilted);
   for (const s of [-1, 1]) {
     K.obox(add(add(bc, mul(fw, 0.0)), [s * (h - 0.03), 0, 0]), [1, 0, 0], up, fw, 0.035, bH / 2, 0.06, 'seat', 0.0, T.leather);
     K.obox(add(add(bb, mul(up, bH * 0.7)), [s * (h - 0.01), 0, 0]), [1, 0, 0], up, fw, 0.025, 0.07, 0.06, 'seat', 0.0, T.carbon);
@@ -817,10 +837,15 @@ function bucket(K, P, cx) {
   for (const s of [-1, 1]) K.obox(add(add(bb, mul(up, bH - 0.01)), [s * 0.06, 0, 0]), [1, 0, 0], up, fw, 0.035, 0.012, 0.045, 'seat', -0.3, T.tub);
   // The six-point harness in red: two shoulder straps, two laps, two crotch straps, a cam-lock buckle.
   const top = add(bb, mul(up, bH - 0.01)), buck = [cx, y1 - 0.18, sz + 0.13];
+  // A strap is flat webbing, its face turned to you.
+  const strap = (a, b, w) => {
+    const d = sub(b, a), al = norm(d), n = norm(sub([0, 0.5, 0.86], mul(al, dot([0, 0.5, 0.86], al))));
+    K.obox(mul(add(a, b), 0.5), al, norm(cross(n, al)), n, Math.hypot(...d) / 2, w, 0.0016, 'seat', 0.05, T.harness);
+  };
   for (const s of [-1, 1]) {
-    K.rod(add(add(top, mul(fw, 0.03)), [s * 0.06, 0, 0]), add(buck, [s * 0.03, 0, 0.03]), 0.013, 'seat', 0.05, T.harness, 0, 4);
-    K.rod([cx + s * (h - 0.05), y0 + 0.07, sz + 0.03], add(buck, [s * 0.03, 0, -0.01]), 0.013, 'seat', 0.05, T.harness, 0, 4);
-    K.rod([cx + s * 0.05, y1 - 0.06, sz + 0.005], add(buck, [s * 0.012, 0, -0.025]), 0.01, 'seat', 0.05, T.harness, 0, 4);
+    strap(add(add(top, mul(fw, 0.03)), [s * 0.06, 0, 0]), add(buck, [s * 0.03, 0, 0.03]), 0.024);
+    strap([cx + s * (h - 0.05), y0 + 0.07, sz + 0.03], add(buck, [s * 0.03, 0, -0.01]), 0.022);
+    strap([cx + s * 0.05, y1 - 0.06, sz + 0.005], add(buck, [s * 0.012, 0, -0.025]), 0.018);
   }
   K.rod(add(buck, [0, -0.008, 0]), add(buck, [0, 0.012, 0]), 0.036, 'seat', 0.3, T.buckle, 0, 14);
   K.rod(add(buck, [0, 0.012, 0]), add(buck, [0, 0.015, 0]), 0.014, 'seat', 0.3, T.red, 0.3, 10);
@@ -845,7 +870,7 @@ export function merlinFit(P, live, push) {
   // changes and reused on every other frame: about 4,500 faces that cost ~3 ms a frame rebuilt.
   // Anything that reads a live value (a needle, a key, the wheel, the pedals) stays outside.
   const part = (id, S, fn) => memoPart(push, 'mr:' + id, S, (S2, rec) => fn(makeKit(rec), S2), null);
-  part('dash', { line: al.rgb, k: lineK(0.8), panel }, (K, S) => {
+  part('dash', { line: al.rgb, k: lineK(0.8), panel, type: !!glyphRuns(F_NUM, '0') && !!glyphRuns(F_BADGE, 'M') }, (K, S) => {
   const SEC =[[0, 0], gt, [0.16, 0.15], [0.26, 0.12], [0.29, 0.07], [0.22, -0.06], [0.06, -0.12], [-0.06, -0.08], [-0.07, -0.03], [0, 0]];
   const N = 30, rings = [];
   for (let i = 0; i <= N; i++) {
@@ -876,28 +901,28 @@ export function merlinFit(P, live, push) {
   lightLine(K, rings.map((r) => r[7]), 0.003, S.line, S.k);
 
   // The vents: four machined rounds in the fascia, a polished rim, a dark throat, eight turbine vanes
-  // and a chrome hub, two either side of the pilot and two on the passenger's side.
-  for (const x of [0.19, -0.13, -0.43, -0.70]) {
+  // and a chrome hub, all blowing at the pilot.
+  for (const x of [0.19, -0.13, -0.27]) {
     const V = fasciaFrame(P, x, -0.055);
     const Pn = K.panel(V.o, V.right, V.up, 'dash', 0.1);
     Pn.disc(0, 0, 0.022, [6, 6, 8], 0, 0.0005, 20);
     for (let i = 0; i < 8; i++) Pn.spoke(0, 0, i * TAU / 8 + 0.3, 0.007, 0.02, 0.0022, T.bezel, 0, 0.003);
     Pn.disc(0, 0, 0.0065, T.piano, 0, 0.005, 12);
     Pn.annulus(0, 0, 0.0055, 0.0068, T.chrome, 0.05, 0.0055, 12);
-    K.torus(add(V.o, mul(V.n, 0.004)), V.right, V.up, 0.025, 0.0042, 22, 'dash', 0.4, T.chrome);
+    K.torus(add(V.o, mul(V.n, 0.004)), V.right, V.up, 0.0245, 0.003, 22, 'dash', 0.3, T.brushed);
   }
   // The plaque on the passenger's fascia: brushed aluminium, the name engraved.
   {
-    const V = fasciaFrame(P, -0.565, -0.052), Pn = K.panel(V.o, V.right, V.up, 'dash', 0.1);
-    Pn.rect(-0.068, -0.014, 0.068, 0.014, T.alu, 0.04, 0.002);
-    Pn.rect(-0.07, -0.016, 0.07, -0.014, T.chrome, 0.1, 0.0025);
-    fancyText(Pn, 'MERLIN', 0, 0, 0.011, T.engrave, 0, 0.003, F_BADGE, 0.112);
+    const V = fasciaFrame(P, -0.673, -0.058), Pn = K.panel(V.o, V.right, V.up, 'dash', 0.1);
+    Pn.rect(-0.052, -0.013, 0.052, 0.013, T.alu, 0.04, 0.002);
+    Pn.rect(-0.054, -0.015, 0.054, -0.013, T.chrome, 0.1, 0.0025);
+    fancyText(Pn, 'MERLIN', 0, 0, 0.0105, T.engrave, 0, 0.003, F_BADGE, 0.092);
   }
 
-  // The clock: a round analogue clock on the shelf in the middle of the dash, piano black under a
+  // The clock: a round analogue clock on the shelf over the map, piano black under a
   // chrome bezel, its hands on the hour. Nothing in the cabin says money like a clock you don't need.
   {
-    const c = curve(sOf(xC)), base = add(add(c.p, mul(c.f, 0.07)), [0, 0, gt[1] + 0.03]);
+    const c = curve(sOf(CLOCK_X)), base = add(add(c.p, mul(c.f, 0.07)), [0, 0, gt[1] + 0.03]);
     const up = norm([0, 0.55, 0.84]), right = [1, 0, 0];
     K.obox(add(base, [0, 0.01, -0.02]), right, up, norm(cross(right, up)), 0.05, 0.03, 0.02, 'dash', 0.1, T.leather);
     const Pn = K.panel(base, right, up, 'dash', 0.1);
@@ -909,7 +934,7 @@ export function merlinFit(P, live, push) {
   });
   // The clock's hands, on the hour: live, so outside the cached dash.
   {
-    const c = curve(sOf(xC)), base = add(add(c.p, mul(c.f, 0.07)), [0, 0, gt[1] + 0.03]);
+    const c = curve(sOf(CLOCK_X)), base = add(add(c.p, mul(c.f, 0.07)), [0, 0, gt[1] + 0.03]);
     const Pn = K.panel(base, [1, 0, 0], norm([0, 0.55, 0.84]), 'dash', 0.1);
     const hr = ((R.hour % 12) + 12) % 12, mn = (R.hour * 60) % 60;
     Pn.spoke(0, 0, Math.PI / 2 - hr / 12 * TAU, -0.004, 0.02, 0.0022, T.chrome, panel ? 0.5 : 0.2, 0.004);
@@ -917,18 +942,20 @@ export function merlinFit(P, live, push) {
     Pn.disc(0, 0, 0.003, T.stitch, 0.4, 0.006, 10);
   }
 
-  // The shift lights: a leather-hooded strip on the shelf behind the wheel, seen through the top of
-  // the rim, lighting from the left with the fans' speed: violet, then amber, then red at the limit.
+  // The pod: a leather-hooded strip on the shelf, seen between the horns. The shift lights run along its top,
+  // lighting from the left with the fans' speed: violet, then amber, then red at the limit. The warning lamps
+  // are under them.
   {
-    const c = curve(sOf(0)), base = add(add(c.p, mul(c.f, 0.1)), [0, 0, gt[1] + 0.022]);
-    const up = norm([0, 0.35, 0.94]), right = [1, 0, 0], n = norm(cross(right, up));
-    K.obox(add(base, mul(n, -0.01)), right, up, n, 0.075, 0.016, 0.012, 'dash', 0.05, T.carbon);
-    K.obox(add(add(base, mul(up, 0.016)), mul(n, -0.002)), right, norm([0, -0.2, 1]), n, 0.08, 0.004, 0.022, 'dash', 0.1, T.leather);
-    const Pn = K.panel(base, right, up, 'dash', 0.1), fan = lit ? clamp(R.rpm / 1.05, 0, 1) : 0;
-    for (let i = 0; i < 11; i++) {
-      const on = fan * 11 > i + 0.5, rgb = i < 6 ? T.glow : i < 9 ? T.amber : T.red;
-      Pn.disc(-0.065 + i * 0.013, 0, 0.0045, on ? rgb : [26, 24, 34], on ? 1 : 0, 0.002, 10);
+    const { base, up, right, n } = podAt(P);
+    K.obox(add(base, mul(n, -0.012)), right, up, n, 0.168, 0.028, 0.014, 'dash', 0.05, T.carbon);
+    K.obox(add(add(base, mul(up, 0.029)), mul(n, -0.004)), right, norm([0, -0.2, 1]), n, 0.17, 0.004, 0.02, 'dash', 0.1, T.leather);
+    const Pn = K.panel(add(base, mul(n, 0.002)), right, up, 'dash', 0.1), fan = lit ? clamp(R.rpm / 1.05, 0, 1) : 0;
+    for (let i = 0; i < 15; i++) {
+      const on = fan * 15 > i + 0.5, rgb = i < 9 ? T.glow : i < 12 ? T.amber : T.red;
+      Pn.rect(-0.1295 + i * 0.0185 - 0.007, 0.0135, -0.1295 + i * 0.0185 + 0.007, 0.0205, on ? rgb : [26, 24, 34], on ? 1 : 0, 0.002);
     }
+    const lamps = [['FANS 4/4', lit && R.rpm > 0.2, C.green], ['LOW CHG', caution, T.red], ['HULL', lit && R.hull < 0.3, T.red], ['STALL', lit && R.stall, T.amber]];
+    lamps.forEach(([name, on, rgb], i) => lensLamp(Pn, LAMP_X[i], -0.009, 0.076, 0.026, on && reveal(boot, 0.6) >= 1, rgb, name));
   }
 
   // The spine: a carbon blade from under the dash to the tunnel's nose, edged in aluminium.
@@ -966,7 +993,7 @@ export function merlinFit(P, live, push) {
   // ── THE BAND and its pages, booting in turn ──
   part('band', { lit, line: al.rgb, k: lineK(1) }, (K, S) => glassBand(K, curve, { h: DASH.h, lean: DASH.lean, segs: 30, lit: S.lit, light: S.line, lightK: S.k, substrate: T.screen }));
   const touch = menuOpen(R);
-  for (const sc of touch ? [SCREENS[0], TOUCH] : SCREENS) {
+  for (const sc of touch ? [TOUCH] : SCREENS) {
     const Pn = screenPanel(K, P, sc), up = reveal(boot, sc.boot);
     if (!lit || up <= 0) continue;
     if (up < 1) {
@@ -981,12 +1008,6 @@ export function merlinFit(P, live, push) {
     else if (sc.id === 'touch') touchPage(Pn, R, live, sc);
     else if (sc.id === 'map') mapPage(Pn, R, live, sc);
   }
-  // The status lamps along the band's foot, behind the wheel.
-  {
-    const lamps = [['FANS 4/4', lit && R.rpm > 0.2, C.green], ['LOW CHG', caution, T.red], ['HULL', lit && R.hull < 0.3, T.red], ['STALL', lit && R.stall, T.amber]];
-    lamps.forEach(([name, on, rgb], i) => lensLamp(bandPanel(K, P, LAMP_X[i], 0.02, 0.012), 0, 0, 0.1, 0.026, on && reveal(boot, 0.6) >= 1, rgb, name));
-  }
-
   // ── THE WINDSCREEN HUD: projected, conformal, the hands and feet mirrored in its corners ──
   // ⚠ HALF A METRE OUT, NOT THE DRAGONFLY'S 0.62: the screen is raked so far forward that at 0.75 m
   // the combiner would stand outside the glass.
@@ -995,7 +1016,7 @@ export function merlinFit(P, live, push) {
 
   // ── THE WHEEL ──
   // Its own kit, so its cached pieces keep their places whatever the screens above drew this frame.
-  wheel(makeKit(push), R, live, lit, panel, al);
+  wheel(makeKit(push), P, R, live, lit, panel, al);
 
   // ── THE TUNNEL between the seats: carbon, a start cover, a cup and a phone pocket ──
   const cy0 = -0.36, cy1 = 0.52, ct = zF + 0.30;
@@ -1047,11 +1068,12 @@ export function merlinFit(P, live, push) {
   }
 
   // ── OVERHEAD: a dome lamp in the roof over the tunnel, and the violet line along each roof rail ──
+  // (the line stops behind your eye: run on to the screen, it was a bar of light across the view)
   {
     const D = P.mr;
     for (const s of [1, -1]) {
       const A = (a) => (s > 0 ? a : 180 - a), pts = [];
-      for (const f of [-0.16, -0.08, 0.0, 0.08]) pts.push(D.toShell(merlinPoint(f, A(58), -(D.inset + 0.01 / D.m))));
+      for (const f of [-0.16, -0.12, -0.08, -0.055]) pts.push(D.toShell(merlinPoint(f, A(58), -(D.inset + 0.01 / D.m))));
       lightLine(K, pts, 0.004, al.rgb, (R.dome && lit ? 1 : 0.4) * Math.max(amb, 0.2) * (lit ? al.k : 1), 'hdr');
     }
     const dome = [xC, -0.05, P.roof - 0.05];
@@ -1063,7 +1085,8 @@ export function merlinFit(P, live, push) {
 }
 
 // ── THE WHEEL, drawn ─────────────────────────────────────────────────────────
-function wheel(K, R, live, lit, panel, al) {
+const STILL = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+function wheel(K, P, R, live, lit, panel, al) {
   // ⚠ BUILT AT REST AND MOVED (K.posed, interior-memo.js memoPosed), as the Mule's wheel is. The yoke
   // turns about its axis with the stick and slides along it with the elevator, a rigid move, so every
   // piece is laid on the wheel at rest (W0) and carried to where it stands by one matrix. Rebuilt where
@@ -1081,7 +1104,9 @@ function wheel(K, R, live, lit, panel, al) {
   const M = R.mr;
   const word = !M ? '' : M.locking ? 'LOCK' : M.mode === 'road' ? (M.pit ? 'PIT' : 'ROAD') : M.mode === 'down' || M.mode === 'up' ? 'HOVER' : 'FLIGHT';
   const on = lit && reveal(bootAge(live), 0.1) >= 1;
-  K.posed('mrWheelScreen', X, B(wheelScreen), on,
+  // `type`: whether the faces are in yet. A cached piece drawn before they were would keep the stand-in lettering.
+  const type = !!glyphRuns(F_NUM, '0') && !!glyphRuns(F_TITLE, 'A');
+  K.posed('mrWheelScreen', X, B((K2, W, t, ...a) => wheelScreen(K2, W, ...a)), type, on,
     String(Math.min(999, Math.round(R.ias))).padStart(3, ' '),
     String(Math.min(99999, Math.round(R.alt))).padStart(5, ' ').slice(-5),
     word, Math.round(R.thr * 10 - 0.5));
@@ -1091,9 +1116,9 @@ function wheel(K, R, live, lit, panel, al) {
     const pressed = !!live && live.press === 'ck:' + id, hov = !!live && live.hover === 'ck:' + id;
     const glow = eased('mr:glow:' + id, isOn ? glowK : 0, 10), depth = eased('mr:dip:' + id, pressed ? 0.002 : 0.006, 30), hand = eased('mr:near:' + id, hov ? 1 : 0, 14);
     const flash = pressPulse('mr:key:' + id, isOn);
-    K.posed('mrKey:' + id, X, B(wheelKey), name, x, y, rad, rgb, lit, panel, q(glow), Math.round(depth * 4000) / 4000, q(hand), flash > 0.02 ? q(flash) : 0);
+    K.posed('mrKey:' + id, X, B((K2, W, t, ...a) => wheelKey(K2, W, ...a)), type, name, x, y, rad, rgb, lit, panel, q(glow), Math.round(depth * 4000) / 4000, q(hand), flash > 0.02 ? q(flash) : 0);
   };
-  BTN.ids.forEach((id, i) => { const b = BTN_AT(i); key(id, BTN.names[id], b.x, b.y, 0.0205, id === 'master' ? T.red : T.glow, switchOn(id, R)); });
+  key('master', 'START', START.x, START.y, KEY_R, T.red, switchOn('master', R));
   // The drive keys, lit by what the Merlin is doing (merlin-modes.js through live.mr).
   {
     const Md = R.mr || {}, pulse = 0.55 + 0.45 * Math.sin(bootAge(live) * 7);
@@ -1108,12 +1133,19 @@ function wheel(K, R, live, lit, panel, al) {
     const heat = clamp(num(Md.heat), 0, 1);
     K.posed('mrHeat', X, B(wheelHeat), Math.round(heat * 24) / 24, heat > 0.75 || Md.over > 0, lit);
   }
+  // The fascia's three: the same key, standing still on the dash, with its name over it.
+  FASCIA_KEYS.forEach((k) => {
+    const id = k.id, on2 = switchOn(id, R), pressed = !!live && live.press === 'ck:' + id, hov = !!live && live.hover === 'ck:' + id;
+    const glow = eased('mr:glow:' + id, on2 ? 1 : 0, 10), depth = eased('mr:dip:' + id, pressed ? 0.002 : 0.006, 30), hand = eased('mr:near:' + id, hov ? 1 : 0, 14);
+    const flash = pressPulse('mr:key:' + id, on2);
+    K.posed('mrFascia:' + id, STILL, (t, ...a) => fasciaKey(K, fasciaKeyAt(P, k), ...a), type, k.name, lit, panel, q(glow), Math.round(depth * 4000) / 4000, q(hand), flash > 0.02 ? q(flash) : 0);
+  });
   // The paddles: carbon blades behind the grips, turning with the rim, each lettered on its face.
   PADDLES.forEach((pd, i) => {
     const pressed = !!live && live.press === pd.id, hov = !!live && live.hover === pd.id;
     const pull = eased('mr:pad:' + pd.id, pressed ? 1 : 0, 26);
     const flash = pressPulse('mr:padf:' + pd.id, pressed);
-    K.posed('mrPaddle:' + pd.id, X, B(wheelPaddle), i, q(pull), hov, flash > 0.02 ? q(flash) : 0, lit, panel, al.rgb);
+    K.posed('mrPaddle:' + pd.id, X, B((K2, W, t, ...a) => wheelPaddle(K2, W, ...a)), type, i, q(pull), hov, flash > 0.02 ? q(flash) : 0, lit, panel, al.rgb);
   });
 }
 // The yoke at rest: the column, the rim, the thumb rests, the spokes and the hub with its screen glass.
@@ -1123,26 +1155,35 @@ function wheelBody(K, W, lit, near, line) {
   K.rod(back, add(c, mul(a, -0.06)), 0.04, 'dash', 0.05, T.carbon, 0, 14);
   K.rod(add(c, mul(a, -0.06)), add(c, mul(a, -0.02)), 0.026, 'dash', 0.2, T.metal, 0, 14);
   K.torus(add(c, mul(a, -0.04)), u, v, 0.03, 0.003, 18, 'dash', 0.2, line, lit ? 0.5 + 0.5 * near : 0);
-  // The yoke: alcantara on the horns, carbon across the flat bottom, and a yellow tab on each horn's
-  // tip, level when it's straight.
-  for (let i = 1; i < RIM.length; i++) {
-    const [x0, y0, d0] = RIM[i - 1], [x1, y1] = RIM[i];
-    const grip = d0 !== 270;
-    const top = (d0 > HORN - 10 && d0 <= HORN) || (d0 >= 180 - HORN && d0 < 180 - HORN + 9);
-    K.rod(P(x0, y0), P(x1, y1), grip ? WHEEL.grip : WHEEL.tube, 'dash', grip ? 0.05 : 0.15, top ? T.marker : grip ? T.alcantara : T.carbon, top && lit ? 0.3 : 0, 12);
+  // The yoke: one tube, suede on the horns, carbon across the flat bottom, and a yellow tab on each
+  // horn's tip, level when it's straight. The grips are oval and swell a little where the hand closes.
+  const pts = RIM.map(([x, y]) => P(x, y)), N = RIM.length;
+  const what = (i) => (RIM[i][2] === RIM[i + 1][2] ? RIM[i][2] : 'grip');
+  const thick = RIM.map(([x, y, w]) => (w === 'bar' ? WHEEL.tube : w === 'tip' ? WHEEL.grip * 0.94 : WHEEL.grip * (1 + 0.07 * Math.cos(clamp((y - 0.02) / 0.1, -1, 1) * Math.PI))));
+  K.tube(pts, (i) => thick[i], 'dash', 0.05, (i) => (what(i) === 'tip' ? T.marker : what(i) === 'bar' ? T.carbon : T.alcantara), 0, { sides: 14, up: a, flat: 0.88 });
+  // The seam down the inside of each grip, whipped in red thread: a stitch every 6 mm, laid across it.
+  for (let i = 0; i + 1 < N; i++) {
+    if (what(i) !== 'grip') continue;
+    const [x0, y0] = RIM[i], [x1, y1] = RIM[i + 1], len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / 0.006));
+    const dx = (x1 - x0) / len, dy = (y1 - y0) / len;
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n, x = lerp(x0, x1, t), y = lerp(y0, y1, t), g = lerp(thick[i], thick[i + 1], t), l = Math.hypot(x, y) || 1;
+      const on = (th, al2) => { const r = -Math.cos(th) * (g + 0.0006); return P(x + x / l * r + dx * al2, y + y / l * r + dy * al2, Math.sin(th) * (g * 0.88 + 0.0006)); };
+      K.rod(on(0.72, -0.0014), on(1.02, 0.0014), 0.00075, 'dash', 0.2, T.stitch, 0.15, 4, false);
+    }
   }
-  // Thumb rests where the spokes meet the grips, and the red stitch line round the grips.
+  // The spokes: a carbon blade each side out to the grip, a round pod on it for the thumb's key, and a
+  // plate under the hub for the row of three.
   for (const s of [-1, 1]) {
-    K.rod(P(s * WHEEL.r * 0.92, WHEEL.r * 0.18), P(s * WHEEL.r * 0.8, WHEEL.r * 0.28), 0.019, 'dash', 0.05, T.alcantara, 0, 8);
-    K.rod(P(s * WHEEL.r, -WHEEL.r * 0.3, 0.017), P(s * WHEEL.r, WHEEL.r * 0.3, 0.017), 0.002, 'dash', 0.2, T.stitch, 0.2, 4);
+    K.obox(P(s * 0.1, -0.012, -0.004), u, v, a, 0.05, 0.0105, 0.007, 'dash', 0.05, T.carbon);
+    K.rod(P(s * DRIVE[2].x, DRIVE[2].y, -0.013), P(s * DRIVE[2].x, DRIVE[2].y, 0.0118), KEY_R + 0.0035, 'dash', 0.05, T.carbonLt, 0, 28);
   }
-  // The spokes: two carbon plates out to the grips and one down to the flat bottom.
-  for (const s of [-1, 1]) K.obox(P(s * 0.112, 0.0, -0.004), u, v, a, 0.045, 0.024, 0.008, 'dash', 0.05, T.carbon);
-  K.obox(P(0, -0.0525, -0.004), u, v, a, 0.056, 0.02, 0.008, 'dash', 0.05, T.carbon);
-  K.obox(P(0, -0.0525, -0.0005), u, v, a, 0.057, 0.0205, 0.0006, 'dash', 0.3, T.alu);
-  // The hub: a carbon plate carrying the screen and the four keys.
-  K.obox(P(0, 0, 0.0), u, v, a, 0.14, 0.046, 0.012, 'dash', 0.05, T.carbonLt);
-  K.panel(P(0, 0, 0.012), u, v, 'dash', 0.1).rect(-0.05, -0.034, 0.05, 0.034, T.screen, 0, 0.0008);
+  K.obox(P(0, START.y, 0), u, v, a, 0.065, KEY_R + 0.0025, 0.0118, 'dash', 0.05, T.carbonLt);
+  // The hub: the screen in a brushed frame.
+  K.obox(P(0, 0, 0.0), u, v, a, 0.057, 0.0395, 0.0118, 'dash', 0.05, T.carbonLt);
+  const Ph = K.panel(P(0, 0, 0.012), u, v, 'dash', 0.1);
+  Ph.rect(-0.0525, -0.0365, 0.0525, 0.0365, T.brushed, 0, 0.0004);
+  Ph.rect(-0.05, -0.034, 0.05, 0.034, T.screen, 0, 0.0008);
 }
 const hubPanel = (K, W) => K.panel(W.P(0, 0, 0.012), W.u, W.v, 'dash', 0.1);
 function wheelScreen(K, W, on, ias, alt, word, steps) {
@@ -1163,20 +1204,26 @@ function wheelScreen(K, W, on, ias, alt, word, steps) {
     Pn.rect(x, -0.03, x + 0.008, -0.022, lit ? (i > 7 ? T.red : i > 5 ? T.amber : T.glow) : [30, 28, 44], lit ? 0.95 : 0.3, 0.0016);
   }
 }
-// A round key: a dark well, a polished chrome bezel, and a piano-black cap standing out of it that
-// sinks when pressed. The ring round the cap's face lights in the key's colour; the hand coming over
-// it brightens the bezel. Every size is a fraction of its radius, so the small keys are the big ones
-// scaled, and the label is held inside the ring with a margin.
+// A round key: a dark well, a ring that lights in the key's colour, a thin chrome lip round that, and a
+// piano-black cap standing out of it that sinks when pressed. The hand coming over it brightens the lip.
+// Every size is a fraction of its radius. The name has the whole cap to itself, so it's as big as the key
+// allows (the ring used to be on the cap, round a name 3 pixels high).
 function wheelKey(K, W, name, x, y, rad, rgb, lit, panel, glow, depth, hand, flash) {
   const Pn = hubPanel(K, W), q = rad / 0.0205;
-  Pn.disc(x, y, rad, [6, 6, 8], 0, 0.0005, 24);
-  Pn.annulus(x, y, 0.0172 * q, rad, T.chrome, 0.06 + hand * 0.5, 0.0012, 24);
-  K.rod(Pn.pt(x, y, 0.001), Pn.pt(x, y, depth), 0.0158 * q, 'dash', 0.35, T.piano, 0, 24);
-  const Kc = K.panel(Pn.pt(x, y, depth), W.u, W.v, 'dash', 0.3);
-  Kc.annulus(0, 0, 0.0118 * q, 0.0146 * q, glow > 0.02 ? rgb : rgb.map((cc) => cc * 0.18), lit ? glow * 0.95 + 0.05 : 0, 0.0006, 24);
+  Pn.disc(x, y, rad, [6, 6, 8], 0, 0.0005, 28);
+  Pn.annulus(x, y, 0.0168 * q, 0.0192 * q, glow > 0.02 ? rgb : rgb.map((cc) => cc * 0.22), lit ? glow * 0.95 + 0.05 : 0, 0.0014, 28);
+  Pn.annulus(x, y, 0.0194 * q, rad, hand > 0.02 ? T.chrome : T.brushed, 0.04 + hand * 0.6, 0.0016, 28);
+  K.rod(Pn.pt(x, y, 0.001), Pn.pt(x, y, depth), 0.0164 * q, 'dash', 0.35, T.piano, 0, 28);
   // In Orbitron, the readouts' face: bold and geometric, so it holds its shape at a few millimetres.
-  fancyText(Kc, name, 0, 0, Math.max(0.0042, 0.0052 * q), [236, 232, 244], panel ? 0.7 : 0.4, 0.0009, F_NUM, 0.0196 * q);
-  if (flash > 0.02) Pn.annulus(x, y, rad * 1.05, rad * 1.22, HALO, flash, 0.004, 24);
+  if (name) fancyText(K.panel(Pn.pt(x, y, depth), W.u, W.v, 'dash', 0.3), name, 0, 0, Math.max(0.0042, 0.0085 * q), [240, 238, 248], panel ? 0.8 : 0.55, 0.0009, F_NUM, 0.029 * q);
+  if (flash > 0.02) Pn.annulus(x, y, rad * 1.05, rad * 1.22, HALO, flash, 0.004, 28);
+}
+// A key on the fascia: the wheel's, with a bar on its cap in place of a name, and the name over it.
+function fasciaKey(K, W, name, lit, panel, glow, depth, hand, flash) {
+  wheelKey(K, W, '', 0, 0, FASCIA_R, T.glow, lit, panel, glow, depth, hand, flash);
+  const Pn = hubPanel(K, W);
+  Pn.rect(-0.008, -0.0014, 0.008, 0.0014, glow > 0.02 ? T.glow : [120, 116, 140], lit ? 0.25 + 0.7 * glow : 0.1, depth + 0.001);
+  fancyText(Pn, name, 0, 0.0325, 0.0105, [226, 222, 236], panel ? 0.75 : 0.5, 0.001, F_TITLE, 0.044);
 }
 function wheelHeat(K, W, heat, hot, lit) {
   const Pn = hubPanel(K, W), bx = DRIVE[2].x, by = DRIVE[2].y, br = DRIVE[2].r;
@@ -1184,18 +1231,22 @@ function wheelHeat(K, W, heat, hot, lit) {
   if (heat > 0.01) Pn.annulus(bx, by, br * 1.08, br * 1.24, hot ? T.red : T.amber, lit ? 0.9 : 0.2, 0.0016, Math.max(2, Math.round(24 * heat)), -Math.PI / 2, -Math.PI / 2 - heat * TAU);
 }
 function wheelPaddle(K, W, i, pull, hov, flash, lit, panel, line) {
-  const pd = PADDLES[i], { a, u, v, P } = W;
-  const cP = P(pd.x, 0.03, -0.035 + pull * 0.008);
-  K.obox(cP, u, v, a, 0.026, 0.055, 0.005, 'dash', 0.1, T.carbon);
-  K.obox(add(cP, mul(a, 0.0055)), u, v, a, 0.003, 0.045, 0.0008, 'dash', 0.2, line, lit ? 0.35 + 0.65 * Math.max(pull, hov ? 0.6 : 0) : 0);
-  const Pp = K.panel(add(cP, mul(a, 0.006)), u, v, 'dash', 0.1);
-  Pp.fitText(pd.name, pd.x > 0 ? -0.012 : 0.012, 0.03, 0.014, 0.014, [226, 222, 236], panel ? 0.6 : 0.3, 0.001);
-  if (flash > 0.02) K.obox(add(cP, mul(a, 0.007)), u, v, a, 0.028, 0.057, 0.0006, 'dash', 0.2, HALO, flash);
+  const pd = PADDLES[i], { a, u, v, P } = W, s = Math.sign(pd.x), D = PADDLE;
+  const cP = P(pd.x, D.y, D.z + pull * 0.008);
+  K.obox(cP, u, v, a, D.hw, D.hh, 0.004, 'dash', 0.1, T.carbon);
+  // the arm it pivots on, going in behind the hub
+  K.obox(P(pd.x - s * (D.hw + 0.01), D.y - 0.008, D.z - 0.004), u, v, a, 0.022, 0.008, 0.003, 'dash', 0.1, T.brushed);
+  K.obox(add(add(cP, mul(a, 0.0043)), mul(v, -D.hh + 0.0035)), u, v, a, D.hw - 0.003, 0.0013, 0.0006, 'dash', 0.2, line, lit ? 0.35 + 0.65 * Math.max(pull, hov ? 0.6 : 0) : 0);
+  const Pp = K.panel(add(cP, mul(a, 0.0045)), u, v, 'dash', 0.1), k = panel ? 0.75 : 0.45, ink = [236, 232, 246];
+  Pp.rect(-0.011, 0.0055, 0.011, 0.0095, ink, k, 0.001);
+  if (pd.name === '+') Pp.rect(-0.002, -0.0035, 0.002, 0.0185, ink, k, 0.0011);
+  fancyText(Pp, 'LIFT', 0, -0.0145, 0.0085, ink, k, 0.001, F_TITLE, 0.042);
+  if (flash > 0.02) K.obox(add(cP, mul(a, 0.0052)), u, v, a, D.hw + 0.002, D.hh + 0.002, 0.0006, 'dash', 0.2, HALO, flash);
 }
 
 // ── THE FAN PAGE: the Merlin from above, its four ducts and the pusher turning, each ringed at its speed ──
 function fanPage(Pn, R, sc) {
-  const s = 0.075, P2 = (f, g) => [g * s, -0.004 + f * s];
+  const s = 0.066, P2 = (f, g) => [g * s, -0.004 + f * s];
   // The body, in outline: a wedge.
   const outline = [[0.8, 0], [0.6, 0.21], [-0.3, 0.24], [-0.8, 0.18], [-0.8, -0.18], [-0.3, -0.24], [0.6, -0.21]];
   for (let i = 0; i < outline.length; i++) {
@@ -1214,8 +1265,8 @@ function fanPage(Pn, R, sc) {
       Pn.spoke(cu, cv, t, 0.001, rr - 0.003, 0.0012, [220, 214, 255], 0.9, 0.004);
     }
   });
-  fancyText(Pn, 'FANS', -sc.w + 0.008, 0.05, 0.0095, [190, 184, 240], 0.6, 0.003, F_TITLE, sc.w * 0.7, 'l');
-  fancyText(Pn, String(Math.round(R.rpm * 100)) + ' PCT', sc.w - 0.008, -0.054, 0.0095, [226, 222, 236], 0.7, 0.003, F_NUM, sc.w * 0.8, 'r');
+  fancyText(Pn, 'FANS', -sc.w + 0.006, 0.0515, 0.0085, [190, 184, 240], 0.6, 0.003, F_TITLE, sc.w * 0.9, 'l');
+  fancyText(Pn, String(Math.round(R.rpm * 100)) + ' PCT', 0, -0.0565, 0.0085, [226, 222, 236], 0.7, 0.003, F_NUM, sc.w * 1.4);
 }
 
 // ── THE ENERGY PAGE: the charge left, and the draw ──
@@ -1224,9 +1275,9 @@ function energyPage(Pn, R, sc) {
   fancyText(Pn, 'CHG', -sc.w + 0.007, 0.05, 0.0095, [190, 184, 240], 0.6, 0.003, F_TITLE, sc.w * 0.9, 'l');
   fancyDigits(Pn, -0.03, 0.022, 0.02, String(Math.round(soc * 100)).padStart(3, ' '), soc < 0.15 ? T.red : T.glow);
   for (let i = 0; i < 8; i++) {
-    const u = -0.075 + i * 0.019, f = clamp(soc * 8 - i, 0, 1);
-    Pn.rect(u, -0.015, u + 0.015, 0.012, [24, 22, 34], 0.3, 0.002);
-    if (f > 0.02) Pn.rect(u + 0.002, -0.013, u + 0.013, -0.013 + 0.023 * f, soc < 0.15 ? T.red : soc < 0.3 ? T.amber : T.glow, 0.95, 0.003);
+    const u = -0.0385 + i * 0.0098, f = clamp(soc * 8 - i, 0, 1);
+    Pn.rect(u, -0.015, u + 0.0084, 0.012, [24, 22, 34], 0.3, 0.002);
+    if (f > 0.02) Pn.rect(u + 0.001, -0.013, u + 0.0074, -0.013 + 0.023 * f, soc < 0.15 ? T.red : soc < 0.3 ? T.amber : T.glow, 0.95, 0.003);
   }
   const kw = R.powered ? Math.round(lerp(6, 320, clamp(R.thr * R.rpm, 0, 1))) : 0;
   fancyText(Pn, 'KW', -sc.w + 0.007, -0.04, 0.0095, [190, 184, 240], 0.6, 0.003, F_TITLE, sc.w * 0.6, 'l');

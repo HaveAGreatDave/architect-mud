@@ -61,7 +61,10 @@ export const PANE = new Map();
 // dash and headliner with nothing registered, and a fit-out only has to name its exceptions.
 // ⚠ THE INDEX IS WHAT THE SHADER READS, so the list is APPENDED to, never reordered.
 // By index into gl/solids.js: 11 to 14 are the exterior's, so 'tread' (a boat's sole) comes after them.
-export const TEX_KINDS = ['none', 'plastic', 'fabric', 'leather', 'rubber', 'brushed', 'cast', 'paint', 'wood', 'carpet', 'glass', '', '', '', '', 'tread'];
+export const TEX_KINDS = ['none', 'plastic', 'fabric', 'leather', 'rubber', 'brushed', 'cast', 'paint', 'wood', 'carpet', 'glass', '', '', '', '', 'tread',
+  'headliner', 'suede', 'carbon', 'perf', 'quilt'];   // 16 to 20: the painted materials' own (gl/core/detail/cabin-families.js). ⚠ 20 is the last: a code over it is an exterior skin
+// What a material that came with the painted set is drawn as with RENDER_TUNE.cabDetail off.
+export const TEX_PLAIN = { headliner: 'fabric', suede: 'fabric', carbon: 'plastic', perf: 'leather', quilt: 'leather' };
 export const TEXTURE = new Map();
 setKeyedColourTest((a) => SHINY.has(a) || PANE.has(a) || TEXTURE.has(a));
 export const TONE_TEX = { floor: 'carpet', hdr: 'fabric', seat: 'fabric', dash: 'plastic', pil: 'plastic', post: 'plastic' };
@@ -171,7 +174,7 @@ export function makeKit(push, fwd = true) {
       return;
     }
     const was = cur;
-    cur = (fs, tone, k, fw, rgb, emis, mat) => was(fs.map((q) => ({ p: q.p.map((p) => xfPoint(X, p)), n: q.n && xfDir(X, q.n) })), tone, k, fw, rgb, emis, mat);
+    cur = (fs, tone, k, fw, rgb, emis, mat) => was(fs.map((q) => ({ p: q.p.map((p) => xfPoint(X, p)), n: q.n && xfDir(X, q.n), box: q.box, rp: q.rp || q.p })), tone, k, fw, rgb, emis, mat);
     if (mk) mk.depth = (mk.depth || 0) + 1;
     try { build(...args); } finally { cur = was; if (mk) mk.depth--; }
   };
@@ -179,7 +182,8 @@ export function makeKit(push, fwd = true) {
   // An oriented box: centre, three orthonormal axes, three half-extents.
   function obox(c, R, U, N, hr, hu, hn, tone, k, rgb, emis) {
     const P = (a, b, d) => add(add(add(c, mul(R, a * hr)), mul(U, b * hu)), mul(N, d * hn));
-    const q = (pts, n) => face(pts, n, tone, k, rgb, emis);
+    // `box`: a rectangle with real edges, which the painted materials round off, wear and stitch (gl/solids.js cabEdge)
+    const q = (p, n) => cur([{ p, n, box: true }], tone || 'dash', k ?? 0.2, fwd, rgb, emis);
     q([P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)], N);
     q([P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1), P(-1, -1, -1)], neg(N));
     q([P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1)], U);
@@ -213,15 +217,41 @@ export function makeKit(push, fwd = true) {
     }
     if (caps) { face(B.slice(), D, tone, k, rgb, emis); face(A.slice().reverse(), neg(D), tone, k, rgb, emis); }
   }
-  // A ring of short rods — a steering-wheel rim, a hoop, a grab handle bent round.
-  function torus(c, R, U, rad, tube, n, tone, k, rgb, emis, a0 = 0, a1 = TAU) {
-    let prev = null;
-    for (let i = 0; i <= n; i++) {
-      const t = a0 + (a1 - a0) * (i / n);
-      const p = add(c, add(mul(R, Math.cos(t) * rad), mul(U, Math.sin(t) * rad)));
-      if (prev) rod(prev, p, tube, tone, k, rgb, emis, 5, false);
-      prev = p;
+  // ONE UNBROKEN TUBE ALONG A LINE OF POINTS: a wheel's rim, a grip, a loom. Each ring sits square across the bend at its
+  // point and is shared by the lengths either side, so there's no gap on the outside of a bend, which is what a run of
+  // rods had at every joint. `rad` and `rgb` are a value, or a function of the point's number (`rgb` of the length's).
+  // `flat` squashes it along `up` (a grip is an oval, not a pipe). An open tube is closed with a cap at each end.
+  function tube(pts, rad, tone, k, rgb, emis, { sides = 10, closed = false, up = [0, 0, 1], flat = 1 } = {}) {
+    const N = pts.length, R = typeof rad === 'function' ? rad : () => rad, Q = typeof rgb === 'function' ? rgb : () => rgb;
+    if (N < 2) return;
+    const at = (i) => pts[(i + N) % N], rings = [];
+    for (let i = 0; i < N; i++) {
+      const a = closed || i ? at(i - 1) : at(i), b = closed || i < N - 1 ? at(i + 1) : at(i), D = norm(sub(b, a));
+      let e2 = sub(up, mul(D, dot(up, D)));
+      if (dot(e2, e2) < 1e-4) e2 = Math.abs(D[2]) < 0.9 ? cross(D, [0, 0, 1]) : cross(D, [1, 0, 0]);
+      e2 = norm(e2);
+      const e1 = cross(D, e2), r = R(i);
+      rings.push({ c: pts[i], D, q: Array.from({ length: sides }, (_, s) => { const t = (s / sides) * TAU; return add(pts[i], add(mul(e1, Math.cos(t) * r), mul(e2, Math.sin(t) * r * flat))); }) });
     }
+    for (let i = 0; i + (closed ? 0 : 1) < N; i++) {
+      const A = rings[i], B = rings[(i + 1) % N], mid = mul(add(A.c, B.c), 0.5), hue = Q(i);
+      for (let s = 0; s < sides; s++) {
+        const s1 = (s + 1) % sides, p = [A.q[s], A.q[s1], B.q[s1], B.q[s]];
+        let n = norm(cross(sub(p[2], p[0]), sub(p[3], p[1])));
+        if (dot(n, sub(mul(add(add(p[0], p[1]), add(p[2], p[3])), 0.25), mid)) < 0) n = neg(n);
+        face(p, n, tone, k, hue, emis);
+      }
+    }
+    if (!closed) { face(rings[N - 1].q.slice(), rings[N - 1].D, tone, k, Q(N - 2), emis); face(rings[0].q.slice().reverse(), neg(rings[0].D), tone, k, Q(0), emis); }
+  }
+  // A ring, or an arc of one: a steering-wheel rim, a bezel, a hoop, a grab handle bent round.
+  function torus(c, R, U, rad, tr, n, tone, k, rgb, emis, a0 = 0, a1 = TAU) {
+    const whole = Math.abs(a1 - a0) > TAU - 1e-4, pts = [];
+    for (let i = 0; i < (whole ? n : n + 1); i++) {
+      const t = a0 + (a1 - a0) * (i / n);
+      pts.push(add(c, add(mul(R, Math.cos(t) * rad), mul(U, Math.sin(t) * rad))));
+    }
+    tube(pts, tr, tone, k, rgb, emis, { sides: tr > 0.009 ? 10 : 6, closed: whole, up: cross(R, U) });
   }
 
   // ── A PANEL ────────────────────────────────────────────────────────────────
@@ -494,7 +524,7 @@ export function makeKit(push, fwd = true) {
   }
 
   const KF = [fwd];
-  const Kobj = { face, obox: cached('obox', obox, KF), box: cached('box', box, KF), rod: cached('rod', rod, KF), torus: cached('torus', torus, KF), panel,
+  const Kobj = { face, obox: cached('obox', obox, KF), box: cached('box', box, KF), rod: cached('rod', rod, KF), torus: cached('torus', torus, KF), tube: cached('tube', tube, KF), panel,
     posed: posedIn(KF) };
   Kobj.group = group(Kobj, KF);
   return Kobj;

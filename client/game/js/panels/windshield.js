@@ -110,7 +110,7 @@ import { TRINKETS, trinketIn, wheelStyle, trinketState, stepTrinket } from '../.
 import { signalLamp, junctionOffset, isJunction } from '../../../shared/traffic.js';
 import { shellFaces, shellProfileFor, shellBounds, EYE_M, eyeMetresOf, cabinRetint } from '../../../shared/interior-shell.js';
 import { drakeHotspots } from '../../../shared/interior-drake.js';
-import { SHINY, PANE, TEXTURE, TONE_TEX, texIndex } from '../../../shared/interior-kit.js';   // which cabin colours are metals, and how hard they glint   // the room you are sitting in, as geometry — see pushInteriorShell
+import { SHINY, PANE, TEXTURE, TONE_TEX, TEX_PLAIN, texIndex } from '../../../shared/interior-kit.js';   // which cabin colours are metals, and how hard they glint   // the room you are sitting in, as geometry — see pushInteriorShell
 // The wet/standing-water/snow arithmetic, shared with the server so a player logging in mid-storm
 // is handed the ground everybody else is already standing on. See the ⚠ at the head of that file.
 import { fallRates, stepGround, freshGround, SNOW_PTYPES } from '../../../shared/ground-accum.js';
@@ -494,6 +494,11 @@ export const RENDER_TUNE = {
   cockpit3d: 1,
   cabStreet: 1,        // street lamps and neon light the 3-D cockpit (applyCabinStreetLight); 0 is the cab lit by the sky alone
   cockpitTex: 1,
+  // THE COCKPIT'S PAINTED MATERIALS (docs/proposals/cockpit-showcase.md): leather, cloth, lining, wood, carpet and metal
+  // from layers painted at true size (gl/core/detail/cabin-families.js), as a normal, a colour and a gloss each, with
+  // rounded and worn edges, stitched seams, curved parts lit as curves and a light that can't bleach a hide to white.
+  // 2 all of it; 1 the phone's: one read a pixel off a smaller set, no wear layer; 0 the grain it replaced.
+  cabDetail: 2,
   cockpitGlass: 1,      // translucent, reflective cockpit panes (a profile's `glass`); 0 is open apertures        // per-pixel surface textures on cockpit faces (gl/solids.js); 0 is flat shading
   // How far the head may turn and tip in the seat, in degrees. The yaw is a full circle and is
   // not a limit at all; the pitch is, and it is a property of a PLANAR projection rather than of
@@ -2827,7 +2832,7 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glFigShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glGrime: 0, glCurtain: 0,
+  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, cabDetail: 1, glGrime: 0, glCurtain: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
@@ -18399,7 +18404,63 @@ function reflectEnv(rgb, mk, n, toFace, sun, toSun, sunK) {
 function texOf(f) {
   if (!RENDER_TUNE.cockpitTex || PANE.has(f.rgb) || (f.emis && f.emis > 0.3)) return 0;
   const name = (f.mat && f.mat.tex) || (f.rgb ? TEXTURE.get(f.rgb) : TONE_TEX[f.tone]);
-  return name ? texIndex(name) : 0;
+  if (!name) return 0;
+  // A roof and a wall are lined, not upholstered: the lining is its own cloth in the painted set, whatever the fit-out
+  // called it. A seat's cloth, and a belt's, stay a weave.
+  if (RENDER_TUNE.cabDetail > 0) return texIndex(name === 'fabric' && (f.tone === 'hdr' || f.tone === 'pil' || f.tone === 'post') ? 'headliner' : name);
+  return texIndex(TEX_PLAIN[name] || name);
+}
+// ── A CURVED PART, ROUNDED (RENDER_TUNE.cabDetail) ───────────────────────────
+// Every face in a cabin carries one flat normal, so a wheel rim, a pillar and a rolled dash all read as facets. Once a
+// part has stood a frame unchanged, its corners take the average of the faces that meet there: the ones made of the same
+// stuff, and turned less than 35 degrees apart, or 61 where both are narrow (a rod's sides, a chamfer). Weighted by area,
+// so a big flat panel stays flat and the strip beside it does the bending.
+// ⚠ ONLY A PART THAT LASTED A FRAME. A needle's or a readout's faces are new objects every frame, and rounding those
+// would be the whole cost for nothing anybody could see.
+const CAB_FRESH = [];   // [record, face, slot] made since the last pass, to be looked at next frame
+function roundCabin(slotFaces) {
+  const keep = [];
+  for (const [rec, f, fi] of CAB_FRESH) {
+    if (slotFaces[fi] !== f || !rec.tex || !f.n || (f.emis || 0) > 0.3) continue;
+    const g = f.src || f, P = g.p;
+    let ax = 0, ay = 0, az = 0, long = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], o = P[0];
+      const ux = a[0] - o[0], uy = a[1] - o[1], uz = a[2] - o[2], vx = b[0] - o[0], vy = b[1] - o[1], vz = b[2] - o[2];
+      ax += uy * vz - uz * vy; ay += uz * vx - ux * vz; az += ux * vy - uy * vx;
+      long = Math.max(long, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    }
+    const area = Math.hypot(ax, ay, az) / 2;
+    if (area > 1e-9) keep.push({ rec, f, g, area, thin: area / Math.max(long, 1e-6) < 0.05, hue: f.rgb || f.tone });
+  }
+  CAB_FRESH.length = 0;
+  const at = new Map(), key = (p) => (Math.imul(Math.round(p[0] * 4000), 73856093) ^ Math.imul(Math.round(p[1] * 4000), 19349663) ^ Math.imul(Math.round(p[2] * 4000), 83492791)) | 0;
+  for (const e of keep) for (const p of e.g.p) { const k = key(p), l = at.get(k); if (l) l.push(e, p); else at.set(k, [e, p]); }
+  let n = 0;
+  for (const e of keep) {
+    const N0 = e.g.n;
+    let bent = false;
+    const vn = e.g.p.map((p) => {
+      let x = 0, y = 0, z = 0;
+      const l = at.get(key(p));
+      for (let i = 0; i < l.length; i += 2) {
+        const o = l[i], q = l[i + 1];
+        if (o.hue !== e.hue || Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) > 6e-4) continue;
+        const m = o.g.n, d = m[0] * N0[0] + m[1] * N0[1] + m[2] * N0[2];
+        if (d < (o.thin && e.thin ? 0.48 : 0.82)) continue;
+        x += m[0] * o.area; y += m[1] * o.area; z += m[2] * o.area;
+      }
+      const s = Math.hypot(x, y, z) || 1;
+      x /= s; y /= s; z /= s;
+      if (x * N0[0] + y * N0[1] + z * N0[2] < 0.9995) bent = true;
+      return [x, y, z];
+    });
+    if (!bent) continue;
+    e.g.vn = vn; n++;
+    if (e.f.pe) e.f.pe.x = null;                       // a part that moves carries them to where it stands next frame
+    else { e.rec.cvn = vn; e.rec.mv = -1; }            // and the layer sends this record again (it checks mv)
+  }
+  return n;
 }
 // ── WHAT THE WORLD SHINES INTO THE ROOM ─────────────────────────────────────
 // The cab's light came off the hour and the weather alone, so a cockpit was lit the same under a
@@ -18692,7 +18753,7 @@ function pushInteriorShell(cam, v) {
   // RENDER_TUNE.cabGPU 0 path. A face's record depends only on the face and the trim, so it's kept
   // on the face object, which interior-memo.js hands back unchanged for a part that didn't move.
   const gpu = RENDER_TUNE.cabGPU !== 0;
-  const trimKey = gpu ? v.tier + '|' + v.trim + '|' + (cabinMap ? cabin : '') : '';
+  const trimKey = gpu ? v.tier + '|' + v.trim + '|' + (cabinMap ? cabin : '') + '|' + (RENDER_TUNE.cabDetail > 0) : '';
   let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
   CAB_XF = { S, ch, sh, ox, oy, ez, att, id: ++CAB_XF_ID };
   // A posed face (interior-memo.js memoPosed) is the same object with its points moved and `mv` bumped:
@@ -18706,7 +18767,7 @@ function pushInteriorShell(cam, v) {
     }
     rec._bb = [x0, y0, z0, x1, y1, z1];
     if (f.n && rec.cab && rec.cab[7] !== -1) { rec.cab[0] = f.n[0]; rec.cab[1] = f.n[1]; rec.cab[2] = f.n[2]; }
-    rec._pf = -1; rec.mv = f.mv;
+    rec._pf = -1; rec.mv = f.mv; if (f.vn) rec.cvn = f.vn;
   };
   const cabFace = (f) => {
     let e = CAB_GPU.get(f);
@@ -18753,7 +18814,7 @@ function pushInteriorShell(cam, v) {
     let rec = e.rec;
     const fp = f.p;
     if (!rec) {
-      rec = { rgb: e.rgb, a: e.a, interior: 1, lp: fp, tex: texOf(f) || 0, cab: e.cab, mp: fp, _p: null, _pf: -1 };
+      rec = { rgb: e.rgb, a: e.a, interior: 1, lp: fp, tex: texOf(f) || 0, cab: e.cab, mp: fp, _p: null, _pf: -1, cvn: f.vn || null, rp: f.rp || fp, box: !!f.box && fp.length === 4 };
       Object.defineProperty(rec, 'p', RENDER_TUNE.cabGetter !== 0 ? CAB_P : { enumerable: true, get() { return cabWorldPoints(this); } });
       let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
       for (const p0 of fp) {
@@ -18764,6 +18825,7 @@ function pushInteriorShell(cam, v) {
       rec._bb = [x0, y0, z0, x1, y1, z1];
       rec.mv = f.mv;
       e.rec = rec;
+      if (roundOn && rec.tex) CAB_FRESH.push([rec, f, fi]);
     } else if (rec.mv !== f.mv) cabMoved(rec, f);
     const bb = rec._bb;
     if (bb[0] < bx0) bx0 = bb[0]; if (bb[3] > bx1) bx1 = bb[3];
@@ -18772,6 +18834,7 @@ function pushInteriorShell(cam, v) {
     OWNSHIP_SINK.push(rec);
     return rec;
   };
+  const roundOn = gpu && RENDER_TUNE.cabDetail > 0 && RENDER_TUNE.cabSlot !== 0;
   const slot = CAB_SLOT, slotOn = gpu && RENDER_TUNE.cabSlot !== 0;
   if (slot.P !== P || slot.key !== trimKey || slot.painted !== CAB_PAINTED || !slotOn) {
     slot.P = P; slot.key = trimKey; slot.painted = CAB_PAINTED; slot.f.length = 0; slot.r.length = 0;
@@ -18787,6 +18850,7 @@ function pushInteriorShell(cam, v) {
   const run = slotOn && RENDER_TUNE.cabRun !== 0 ? faces.staticRun : null, runAt = run ? faces.staticAt : -1;
   if (slot.run !== run || slot.runAt !== runAt) { slot.run = run; slot.runAt = runAt; slot.runRecs = null; }
   let fi = -1;
+  const freshBefore = CAB_FRESH.length;
   for (let ix = 0; ix < faces.length; ix++) {
     const f = faces[ix];
     fi++;
@@ -19088,6 +19152,7 @@ function pushInteriorShell(cam, v) {
   }
   // THE FRAME'S CABIN LIGHT, for the shader. The sun's view of the room is an orthographic box round
   // what was drawn this frame, in cab metres, looking down the sun (toward the room).
+  if (freshBefore) { const held = CAB_FRESH.splice(freshBefore); roundCabin(sf); CAB_FRESH.push(...held); }
   OWNSHIP_SINK.interiorLight = null;
   if (gpu) {
     const sunOn = sunC && RENDER_TUNE.cabSun !== 0 && bx1 > bx0;
@@ -19129,6 +19194,7 @@ function pushInteriorShell(cam, v) {
       lightMat, worldSun: RENDER_TUNE.cabWorldSun !== 0,
       // Which seat this is, for the comic look's wear (gl/house-style.js cabinComicOf).
       cls: v.cls, variant: (v.drakeCab && v.drakeCab.trim) || v.variant || '',
+      detail: RENDER_TUNE.cabDetail || 0,
     };
   }
   INTERIOR_TALLY = { faces: n, cls: v.cls, eyeH: cam.EH, scale: S };

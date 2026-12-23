@@ -112,7 +112,7 @@ for (const [k, [a, b]] of Object.entries(STOPS)) {
   }
   // The collective shows on the wheel's own screen: its ten steps light to the lever.
   {
-    const a = grip('ck:master', REST), b = grip('ck:land', REST), c = a.map((v, i) => (v + b[i]) / 2);
+    const a = grip('ck:pit', REST), b = grip('ck:boost', REST), c = a.map((v, i) => (v + b[i]) / 2);
     const fa = near(shellFaces(P, { ...REST, throttle: 0 }, { rich: true }), c, 0.08), fb = near(shellFaces(P, { ...REST, throttle: 1 }, { rich: true }), c, 0.08);
     ok(fa.length > 10 && Math.abs(sig(fa) - sig(fb)) > 1e-6, 'throttle: the wheel screen does not show the collective');
   }
@@ -208,16 +208,18 @@ roomChecks('all high', { ...REST, stickX: 1, stickY: 1, rudder: 1, throttle: 1, 
   ok(Math.abs(sig(shellFaces(P, shut, { rich: true })) - sig(shellFaces(P, open, { rich: true }))) > 1e-6, 'the open menu draws nothing on the centre page');
   const rows = P.hotspots(open).filter((h) => h.id.startsWith('ck:mnu:'));
   ok(rows.length === menuRows(open.mrMenu).length, 'the open menu has ' + rows.length + ' row keys, not one per row');
-  // The menu opens on the touch screen (TOUCH, over pages 2 and 3), so the centre map keeps its GPS key either way.
-  ok(P.hotspots(open).some((h) => h.id === 'ck:gps') && P.hotspots(shut).some((h) => h.id === 'ck:gps'), 'the map key is lost while the menu is open');
+  // The menu opens over all three pages (TOUCH), the map with them, since the pages stand clear of the yoke and there's
+  // no room beside them. So the map key stands down while it's up, or a tap on a row would open the GPS, and comes back.
+  ok(!P.hotspots(open).some((h) => h.id === 'ck:gps'), 'the map key is live under the open menu');
+  ok(P.hotspots(shut).some((h) => h.id === 'ck:gps'), 'the map key is lost with the menu shut');
   for (let i = 1; i < rows.length; i++) ok(Math.hypot(...rows[i].p.map((v, k) => v - rows[i - 1].p[k])) > rows[i].r * 1.6, rows[i].id + ' overlaps the row above it');
 }
 
 // ── (f) THE GLOWS: the lit screens and the knob spill colour, inside the room, only with power ──
 {
   const on = P.glows({ ...REST, powered: true, hudTint: 'magenta', mrMenu: { open: true } });
-  // with the menu open the two side pages are one TOUCH screen: map, touch, knob
-  ok(on.length >= 3 && on.length <= 6, on.length + ' glows; the renderer takes 1 to 6');
+  // with the menu open the three pages are one TOUCH screen: touch, knob
+  ok(on.length >= 2 && on.length <= 6, on.length + ' glows; the renderer takes 1 to 6');
   ok(P.glows({ ...REST, powered: false }).length === 0, 'the glows are lit with the power off');
   ok(on.filter((g) => g.rgb[0] === 255 && g.rgb[1] === 130).length === 2, 'the open menu and the knob do not glow in the HUD colour');
   for (const g of on) ok(g.p.every(Number.isFinite) && g.p[0] > B[0] && g.p[0] < B[3] && g.p[1] > B[1] && g.p[1] < B[4] && g.p[2] > B[2] && g.p[2] < B[5] && g.r > 0, 'a glow stands outside the cabin');

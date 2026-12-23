@@ -241,7 +241,9 @@ export function memoCall(ctx, name, frame, args, run) {
 // ⚠ NEVER INSIDE A MEMOISED PART (`inPart`). A part keeps up to KEEP entries, each holding its
 // faces, and posed faces shared between entries would show the newest pose in an older one. The kit
 // builds those fresh (see `posed` in interior-kit.js).
-const clonePosed = (f) => ({ ...f, p: f.p.map((q) => q.slice()), n: f.n ? f.n.slice() : f.n, mv: 0 });
+// `rp` is where its points are at rest, so its grain turns with it, and `src` and `pe` are how the renderer gives a part
+// that has settled its rounded normals (`vn`, windshield.js roundCabin): put on the rest face, moved here with the rest.
+const clonePosed = (f, e) => ({ ...f, p: f.p.map((q) => q.slice()), n: f.n ? f.n.slice() : f.n, mv: 0, rp: f.rp || f.p, src: f, pe: e, vn: null });
 function sameX(a, b) { if (!a) return false; for (let i = 0; i < 12; i++) if (a[i] !== b[i]) return false; return true; }
 export function memoPosed(ctx, name, frame, args, X, run) {
   const M = ctx.M, n = ctx.n++;
@@ -252,7 +254,7 @@ export function memoPosed(ctx, name, frame, args, X, run) {
     const faces = [];
     run(M.collect(faces));
     e = callEntry(ctx, name, frame, args, faces);
-    e.posed = faces.map(clonePosed); e.x = null;
+    e.posed = faces.map((f) => clonePosed(f, e)); e.x = null;
     ctx.slots[n] = e;
   }
   if (!sameX(e.x, X)) {
@@ -267,6 +269,10 @@ export function memoPosed(ctx, name, frame, args, X, run) {
         d[2] = X[8] * x + X[9] * y + X[10] * z + X[11];
       }
       if (src.n) { const v = src.n, x = v[0], y = v[1], z = v[2]; dst.n[0] = X[0] * x + X[1] * y + X[2] * z; dst.n[1] = X[4] * x + X[5] * y + X[6] * z; dst.n[2] = X[8] * x + X[9] * y + X[10] * z; }
+      if (src.vn) {
+        const V = dst.vn && dst.vn.length === src.vn.length ? dst.vn : (dst.vn = src.vn.map(() => [0, 0, 0]));
+        for (let j = 0; j < V.length; j++) { const v = src.vn[j], o = V[j], x = v[0], y = v[1], z = v[2]; o[0] = X[0] * x + X[1] * y + X[2] * z; o[1] = X[4] * x + X[5] * y + X[6] * z; o[2] = X[8] * x + X[9] * y + X[10] * z; }
+      }
       dst.mv++;
     }
     e.x = X.slice();

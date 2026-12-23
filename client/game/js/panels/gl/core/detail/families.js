@@ -42,7 +42,7 @@ export const detailRepeats = (fam, tileM) => Math.max(1, Math.round(tileM / (DET
 
 // ── NOISE THAT WRAPS ─────────────────────────────────────────────────────────────────────────────
 // A 32-bit hash with murmur3's finaliser (an FNV-style mix alone clusters keys that differ in a last digit).
-function hash(x, y, s) {
+export function hash(x, y, s) {
   let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(s | 0, 0x9e3779b1);
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
@@ -50,20 +50,20 @@ function hash(x, y, s) {
 const wrap = (i, p) => ((i % p) + p) % p;
 const fade = (t) => t * t * (3 - 2 * t);
 // Value noise at (u, v) in [0, 1), `px` by `py` cells across the layer, wrapping at its edges. 0..1.
-function vnoise(u, v, px, py, s) {
+export function vnoise(u, v, px, py, s) {
   const x = u * px, y = v * py, i = Math.floor(x), j = Math.floor(y), fx = fade(x - i), fy = fade(y - j);
   const i0 = wrap(i, px), i1 = wrap(i + 1, px), j0 = wrap(j, py), j1 = wrap(j + 1, py);
   const a = hash(i0, j0, s), b = hash(i1, j0, s), c = hash(i0, j1, s), d = hash(i1, j1, s);
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 // Octaves of it, each twice the cells of the last, so every one still wraps. 0..1, mean about 0.5.
-function fbm(u, v, p, oct, s, py = p) {
+export function fbm(u, v, p, oct, s, py = p) {
   let sum = 0, amp = 0.5, norm = 0;
   for (let o = 0; o < oct; o++) { sum += amp * vnoise(u, v, p << o, py << o, s + o * 101); norm += amp; amp *= 0.5; }
   return sum / norm;
 }
 // The distance to the nearest of one jittered point a cell, `p` cells a side, wrapping; and that point's own hash.
-function worley(u, v, p, s) {
+export function worley(u, v, p, s) {
   const x = u * p, y = v * p, i = Math.floor(x), j = Math.floor(y);
   let best = 9, id = 0;
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -74,7 +74,7 @@ function worley(u, v, p, s) {
   }
   return { d: best, id };
 }
-const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ── THE PAINTERS ─────────────────────────────────────────────────────────────────────────────────
 // Each returns { h, c } for a texel at (u, v): its height (0..1, about 0.5) and its albedo multiplier (about 1), and
@@ -137,11 +137,16 @@ const AMP = 1.8;
 export function paintFamily(name, N = 256) {
   const P = PAINT[name];
   if (!P) throw new Error('detail: no painter for ' + name);
-  const H = new Float32Array(N * N), C = new Float32Array(N * N);
+  return paintLayer(P, N, AMP);
+}
+// A painter's layer, for this set and the cockpit's (cabin-families.js). A painter that returns a `g` of its own puts
+// that in the alpha in place of the height: the cockpit's gloss.
+export function paintLayer(P, N, AMP) {
+  const H = new Float32Array(N * N), C = new Float32Array(N * N), G = new Float32Array(N * N);
   let cs = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const t = P.at((x + 0.5) / N, (y + 0.5) / N), i = y * N + x;
-    H[i] = t.h; C[i] = Math.max(0.05, 1 + (t.c - 1) * AMP); cs += C[i];
+    const i = y * N + x, t = P.at((x + 0.5) / N, (y + 0.5) / N, i, N);
+    H[i] = t.h; G[i] = t.g == null ? t.h : t.g; C[i] = Math.max(0.05, 1 + (t.c - 1) * AMP); cs += C[i];
   }
   // the multiplier recentred on 1 (the ⚠ above), then stored halved so 0..2 fits a byte
   const k = (N * N) / cs, a = new Uint8Array(N * N * 4);
@@ -154,7 +159,7 @@ export function paintFamily(name, N = 256) {
     const hx = H[y * N + ((x + 1) % N)] - H[y * N + ((x + N - 1) % N)];
     const hy = H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x];
     const nx = -hx * 0.5 * bump, ny = -hy * 0.5 * bump, l = Math.hypot(nx, ny, 1);
-    a[i * 4] = b8(C[i] * k * 128); a[i * 4 + 1] = b8((nx / l) * 127 + 128); a[i * 4 + 2] = b8((ny / l) * 127 + 128); a[i * 4 + 3] = b8(H[i] * 255);
+    a[i * 4] = b8(C[i] * k * 128); a[i * 4 + 1] = b8((nx / l) * 127 + 128); a[i * 4 + 2] = b8((ny / l) * 127 + 128); a[i * 4 + 3] = b8(G[i] * 255);
   }
   return { a };
 }

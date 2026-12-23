@@ -630,7 +630,7 @@ function renderAt(canvas, v, heading, elevDeg, night) {
   renderVehiclePreview(canvas, { cls: v.cls, variant: v.variant || '', armed: !!v.armed, livery: meshLivery(), night, heading, dist, eyeH: eye,
     camPitch: Math.atan2(eye - F.zMid, dist), sizeMul: F.sm, anim: S.anim, gearAnim: S.gear, ...(S.anim?.boost ? { boost: S.anim.boost, now: performance.now() } : {}) });
 }
-async function postShot(canvas, name) {
+export async function postShot(canvas, name) {
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
   const r = await fetch('/api/shot?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
   return (await r.json()).file || null;
@@ -772,9 +772,14 @@ export async function cockpitSheet(cls, o = {}) {
   return postShot(sheet, o.name || ('sheet-' + cls + (o.armed ? '-armed' : '')));
 }
 
-// Paints one seat view onto a canvas of its own and hands it to `use` straight after the last frame.
-async function paintSeat(cls, o, use) {
-  const W = o.w || 1100, H = o.h || 620;
+// Paints one seat view and hands its canvas to `use` straight after the last frame. A session keeps one canvas and
+// one GL scene for many shots: a context of its own a shot meant compiling the city for every seat, which made a
+// sheet of forty take ten minutes.
+export async function paintSeat(cls, o, use) {
+  const ses = openSeatSession(o.w || 1100, o.h || 620);
+  try { return await ses.paint(cls, o, use); } finally { ses.close(); }
+}
+export function openSeatSession(W, H) {
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;background:#000;width:' + W + 'px;height:' + H + 'px';
   const cv = document.createElement('canvas');
@@ -784,16 +789,17 @@ async function paintSeat(cls, o, use) {
   // A shot reads the canvas straight after painting, so it stays off the frame hand-over (wsHandover in windshield.js).
   const keep = { gl: RENDER_TUNE.gl, interior: RENDER_TUNE.interior, cockpit3d: RENDER_TUNE.cockpit3d, wsHandover: RENDER_TUNE.wsHandover };
   const un = installGL(() => cv);
-  try {
-    RENDER_TUNE.gl = 1; RENDER_TUNE.interior = 1; RENDER_TUNE.cockpit3d = 1; RENDER_TUNE.wsHandover = 0;
-    const v = { cls, armed: !!o.armed, phase: 'cruise', height: o.height ?? 0.1, worldBlend: 1, hour: o.hour ?? 13, weather: o.weather || 'clear',
-      speed: 0.2, heading: 0, mapOffset: { x: 0.1, y: -0.2 }, pitch: 0, bank: 0, lookYaw: o.yaw || 0, lookPitch: o.pitch || 0,
-      dome: !!o.dome, map: seatMap(),
-      instr: Object.assign({ ias: 88, alt: 640, hdg: 12, rpm: 0.97, throttle: 0.6, fuel: 0.72, pitch: 3, bank: -8, vsi: 300,
-        wings: 0, rotorFold: 0, hour: 10.25 }, o.instr || {}), ...(o.extra || {}) };
-    for (let i = 0; i < 3; i++) paintWindshield(cv.id, v);
-    return await use(cv);
-  } finally { Object.assign(RENDER_TUNE, keep); if (typeof un === 'function') un(); holder.remove(); }
+  RENDER_TUNE.gl = 1; RENDER_TUNE.interior = 1; RENDER_TUNE.cockpit3d = 1; RENDER_TUNE.wsHandover = 0;
+  const viewOf = (cls, o) => ({ cls, armed: !!o.armed, phase: 'cruise', height: o.height ?? 0.1, worldBlend: 1, hour: o.hour ?? 13, weather: o.weather || 'clear',
+    speed: 0.2, heading: o.heading || 0, mapOffset: { x: 0.1, y: -0.2 }, pitch: 0, bank: 0, lookYaw: o.yaw || 0, lookPitch: o.pitch || 0,
+    dome: !!o.dome, map: seatMap(),
+    instr: Object.assign({ ias: 88, alt: 640, hdg: 12, rpm: 0.97, throttle: 0.6, fuel: 0.72, pitch: 3, bank: -8, vsi: 300,
+      wings: 0, rotorFold: 0, hour: 10.25 }, o.instr || {}), ...(o.extra || {}) });
+  return {
+    canvas: cv, viewOf,
+    paint: async (cls, o, use) => { const v = viewOf(cls, o); for (let i = 0; i < (o.frames || 3); i++) paintWindshield(cv.id, v); return use(cv, v); },
+    close: () => { Object.assign(RENDER_TUNE, keep); if (typeof un === 'function') un(); holder.remove(); },
+  };
 }
 
 // ── Wiring ───────────────────────────────────────────────────────────────────

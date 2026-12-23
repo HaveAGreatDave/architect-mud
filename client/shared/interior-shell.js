@@ -649,7 +649,8 @@ export function shellFaces(profile, live = null, opts = {}) {
       const c = stable ? f[WRAP_K] : null;
       if (c && c.n === f.n && c.tone === tone && c.k === k && c.fwd === (fwd ? 1 : 0)
           && c.rgb === (rgb || undefined) && (rgb ? c.emis === (emis || 0) : true) && c.mat === (mat || undefined)) { arr.push(c); continue; }
-      const o = { p: f.p, n: f.n, tone, k, fwd: fwd ? 1 : 0 };
+      // `box` and `rp` (the points at rest, for a part that moves) are the painted materials' (windshield.js cabFace)
+      const o = { p: f.p, n: f.n, tone, k, fwd: fwd ? 1 : 0, box: f.box, rp: f.rp };
       if (rgb) { o.rgb = rgb; o.emis = emis || 0; }
       if (mat) o.mat = mat;
       if (stable) f[WRAP_K] = o;
