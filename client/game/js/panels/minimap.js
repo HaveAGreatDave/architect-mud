@@ -1173,13 +1173,6 @@ export function setDistrictLegend(districts) {
 // view it takes the *higher* danger of its two endpoints (so any street touching a
 // lethal tile glows red); in regional view it blends the two land-use colours.
 const DANGER_RANK = { safe: 0, low: 1, medium: 2, high: 3, lethal: 4 };
-const DANGER_STREET = [
-  'rgba(120,140,165,0.40)', // safe — neutral steel
-  'rgba(205,180,70,0.44)',  // low
-  'rgba(220,140,55,0.48)',  // medium
-  'rgba(212,70,60,0.52)',   // high
-  'rgba(214,55,55,0.64)',   // lethal
-];
 export function hexToRgb(hex) {
   const h = (hex || '').replace('#', '');
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];

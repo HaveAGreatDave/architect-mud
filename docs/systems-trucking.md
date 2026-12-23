@@ -4843,14 +4843,11 @@ about it that is about rain. ⚠ **Handed over, not borrowed** (`CAB_LIGHTS`): t
 disarm collection once the near curtain is drawn, and the interior paints later still. ⚠ **Driven by
 how far above the glass line the lamp is**, which says where it is relative to you without a second
 projection. ⚠ **And the moulding catches it** — the same tile re-laid in `overlay` through a
-pool-shaped clip. `RENDER_TUNE.cabLit` is the A/B, and it exists because a screenshot of a night cab
-cannot settle whether the pass reached the frame: the first cut moved **1.34% of the board at a mean
+pool-shaped clip. A screenshot of a night cab can't settle whether the pass reached the frame: the first cut moved **1.34% of the board at a mean
 delta of 10 of 765** — wired, switched on and invisible — because **the census alphas are halo
 alphas, not brightnesses**.
 
 ### The wheel is geometry *(2026-09-21)*
-
-`RENDER_TUNE.cabWheel3d`; 0 is the drawn one, which is kept.
 
 The 2-D wheel is concentric gradients, and its ceiling is that **a circle drawn flat-on is a circle
 at every angle**. A real wheel is raked, so its outline is an ellipse, its far side is narrower, its
@@ -4892,7 +4889,7 @@ aircraft board.
 
 ### The head is not bolted to the cab *(2026-09-21)*
 
-`RENDER_TUNE.cabLean`. Corner hard and you are thrown toward the outside of the bend, and what that
+Corner hard and you are thrown toward the outside of the bend, and what that
 does to the picture is move the **near** things more than the far ones. ⚠ **That difference is the
 entire depth cue** — a single pan of the whole interior is a picture sliding about; two layers moving
 by different amounts is parallax, the only monocular cue a flat drawing can express honestly. So the
@@ -4915,7 +4912,7 @@ under rather than growing a second set of rules.
 
 ### The cab has depth — the free look *(2026-09-21)*
 
-Middle mouse, held, leans the driver's head; let go and it springs back. `RENDER_TUNE.cabLean`.
+Middle mouse, held, leans the driver's head; let go and it springs back.
 
 *(2026-09-29)* The latch now works as the aircraft's does: a middle press takes hold and the head stays where you leave it; the next middle press straightens you up. Shift no longer matters. In the modelled (3-D) cab the upper fascia either side of the wheel carries two clickable switch banks, the only part of the dash in frame looking ahead: key, lamps, cab lamp, jake, cruise and horn on the left; park, trailer air, pump, exit, doors, galley and auto on the right, as many as the truck has (six a side). Each is `truckHotspots` in `client/shared/interior-fit.js`, and a press is the shelf button's own click (`st.pressCtl`). The paint booth's Interior section also sits you in the seat and draws the held retrim, colour wells included, in the real cab before you pay (`cabPreview({ trim })`).
 

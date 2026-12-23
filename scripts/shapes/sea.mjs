@@ -991,7 +991,7 @@ if (glslSrc) {
   // ⚠ AND `shel` HAS TO BE THE SAMPLED SHELTER, not merely a name that appears in the right place.
   // Mutation-tested: `float shel = 1.0;` leaves every other check here green — the multiply is still
   // written, the lighting still reads it, and the harbour is open sea again.
-  if (!/float shel = mix\(1\.0, shelterAt\(w\), uShelter\);/.test(vert)) fail.push('gl/water.js: the mesh\'s shelter is not sampled from the grid');
+  if (!/float shel = mix\(1\.0, shelterAt\(wf\), uShelter\);/.test(vert)) fail.push('gl/water.js: the mesh\'s shelter is not sampled from the grid');
   // ⚠ AND IT DISPLACES AT THE WARPED POSITION `sw`, not the raw one — the shoal warp bends the
   // crests and the shelter scales them, and both have to reach the same call or one of them is
   // being applied to a surface the other is not.
@@ -1498,7 +1498,7 @@ if (glslSrc) {
   // coverage law, so biasing the TEST would foam the sea at the wrong fraction for its wind — the
   // shift has to be in the sampling POSITION, which leaves the distribution alone.
   const W = read('client/game/js/panels/gl/water.js');
-  if (!/spF = sp - uWindDir \*[\s\S]{0,80}?seaChop\(seaFrame\(spF/.test(W)) {
+  if (!/spF = (?:sp|mix\(sp, spD, uFoamTex\)) - uWindDir \*[\s\S]{0,80}?seaChop\(seaFrame\(spF/.test(W)) {
     fail.push('gl/water.js: the whitecap mask is not read downwind — foam sits symmetric about a crest that is not');
   } else if (!/wvT = wvF \+/.test(W)) {
     fail.push('gl/water.js: the tested field does not descend from the shifted sample');
@@ -1797,7 +1797,7 @@ if (glslSrc) {
   if (!(minDet > 0.1)) fail.push('seaRefract folds round a small island (Jacobian ' + minDet.toFixed(3) + ') — a row of cusps along the coast');
   else ok.push('seaRefract stays a warp of the plane round islands of radius 2-8 (min Jacobian ' + minDet.toFixed(2) + ')');
   const W28 = read('client/game/js/panels/gl/water.js');
-  if (!/seaRefract\(seaShoal\(w, water, gW, uShoal\), depthAt\(w\), gH, kdir, uRefract\)/.test(W28)) fail.push('gl/water.js: the mesh does not refract over the shelf');
+  if (!/float hM = depthAt\(wf\);\s*vec2 sw = seaRefract\(seaShoal\(w, water, gW, uShoal\), hM, gH, kdir, uRefract\)/.test(W28)) fail.push('gl/water.js: the mesh does not refract over the shelf');
   else ok.push('the mesh refracts over the shelf');
   if (!/dd = seaUnframe\(dd, uSeaRot\)/.test(W28) || !/seaUnframe\(seaSlope\(/.test(read('client/game/js/panels/gl/floor.js'))) fail.push('a water layer lights the sea without rotating its slope back out');
   else ok.push('both water layers rotate the slope back out of the sea\'s frame');

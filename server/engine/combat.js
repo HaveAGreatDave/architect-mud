@@ -643,14 +643,6 @@ function beatRoll(min, max) {
   return Math.max(1, Math.round(randInt(min, max) * getTunable('beat_damage_scale', BEAT_DAMAGE_SCALE)));
 }
 
-// A power attack costs 1.5x a swing. Chosen for your beat (docs/proposals/fight-timeline.md), it lands ON the beat
-// and the 1.5x is the cycle after it: the swing that spends a beat-queued power sets the longer cooldown (below), so
-// the one on you gets its slot halfway through that longer cycle. A power a technique hands you (plugins/mastery)
-// costs nothing extra.
-export function powWindupMs(player) {
-  return Math.round(swingInterval(player) * POW_SWING_MULT);
-}
-
 // `pow` arms a ONE-SHOT flag that the next swing spends. The weapon plugin arms
 // it; the engine swing functions below are the only consumers, and they take it
 // only after every early return has passed — so a swing that never happened (on

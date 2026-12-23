@@ -11,6 +11,7 @@
 // Public: openHelmChase(containerEl, opts) → controller { sail, setHour, setWeather,
 //   setPosition, isSailing, destroy }. opts: { gx, gy, hour, weather, onArrive(gx,gy) }.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield, surfaceBreakup, normalizeWx, navMarks, seaRideAt, setYachtWay } from './windshield.js';
 import { YACHT_SCALE, YACHT_TIERS, M_Z } from '../../../shared/yacht-hull.js';
 import { TILE_M } from '../../../shared/world-scale.js';
@@ -447,7 +448,7 @@ export function openHelmChase(container, opts = {}) {
   // input to release. That asymmetry is the reason the hold lives in the panels and not in the
   // shared module: three vehicles, three genuinely different sentences.
   function onHelmKey(e) {
-    const k = (e.key || '').toLowerCase();
+    const k = keyFor(e, 'camera');   // the free camera's keys, as the player set them (Settings → Controls)
     const down = e.type === 'keydown';
     // ⚠ A PRESS ONLY COUNTS WHILE THIS VIEW HAS THE KEYBOARD, AND A RELEASE COUNTS WHEREVER IT IS
     // DELIVERED. Right for a keydown — somebody writing a message must not be flying the camera —

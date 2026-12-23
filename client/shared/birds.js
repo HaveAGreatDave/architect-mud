@@ -1027,12 +1027,6 @@ export function birdContacts(a, b, opts = {}) {
   return { hits, flocks: struck, birds: hits.reduce((s, h) => s + h.n, 0), energyJ: energy };
 }
 
-// ── Daylight ──────────────────────────────────────────────────────────────────
-// Geese fly by day. The renderer gates on `sky.night` and the text game on this hour; they may
-// differ by minutes at dawn and dusk, never by a night.
-export const GOOSE_DAY_START = 6, GOOSE_DAY_END = 20;
-export const gooseDaylight = (hour) => hour >= GOOSE_DAY_START && hour < GOOSE_DAY_END;
-
 // ── The species table ─────────────────────────────────────────────────────────
 // A species is a row that travels on the flock: `flockAt` stamps `f.sp`, and a flock without one
 // is a goose. ⚠ The goose row points at the exported GOOSE_* constants; never restate them.

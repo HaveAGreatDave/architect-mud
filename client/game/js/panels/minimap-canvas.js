@@ -236,22 +236,6 @@ function drawPlan(buf) {
 	ctx.restore();
 }
 
-// Doors on top of the roofs: the plan covers the tile, so a shop's way in would be under it. A tick
-// on the edge it faces, in the door colour the plain map uses (red when a law holds it shut).
-function drawPlanDoors(ctx, cells, t) {
-	ctx.save();
-	for (const [node, px, py] of cells) {
-		if (!node.enterable || !planned(node)) continue;
-		const d = node.entrance || 'south', w = Math.max(2, Math.round(t * 0.14)), len = t * 0.36, m = (t - len) / 2;
-		ctx.fillStyle = node.shut ? themeColor('--red', '#d65a5a') : '#ffbf3a';
-		if (d === 'north') ctx.fillRect(px + m, py, len, w);
-		else if (d === 'south') ctx.fillRect(px + m, py + t - w, len, w);
-		else if (d === 'west') ctx.fillRect(px, py + m, w, len);
-		else ctx.fillRect(px + t - w, py + m, w, len);
-	}
-	ctx.restore();
-}
-
 // A peer's colour: fixed by their id, so a friend is the same colour every session.
 function peerInk(id) {
 	let h = 2166136261;

@@ -203,7 +203,6 @@ const craftProfile = (id, build) => (CRAFT_PROFILE[id] ||= build());
 // by 1.9 against the world outside the glass. `profile.eyeM` overrides it; this stays the default,
 // so the truck and the tub are untouched.
 export const EYE_M = 2.60;
-export const eyeMetresOf = (P) => (P && P.eyeM) || EYE_M;
 
 // The hydro's derived profile, built on first ask. See the getter in SHELL_PROFILES.
 let BOAT_PROFILE = null;

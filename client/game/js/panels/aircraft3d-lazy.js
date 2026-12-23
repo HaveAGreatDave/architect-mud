@@ -89,7 +89,6 @@ export function meshIds(...a) { return (_m || _cold('meshIds')).meshIds(...a); }
 export function meshLamps(...a) { return (_m || _cold('meshLamps')).meshLamps(...a); }
 export function meshParams(...a) { return (_m || _cold('meshParams')).meshParams(...a); }
 export function overlayJazz(...a) { return (_m || _cold('overlayJazz')).overlayJazz(...a); }
-export function pickSceneHit(...a) { return (_m || _cold('pickSceneHit')).pickSceneHit(...a); }
 export function pushParkedRotorFaces(...a) { return (_m || _cold('pushParkedRotorFaces')).pushParkedRotorFaces(...a); }
 export function rotorTrace(...a) { return (_m || _cold('rotorTrace')).rotorTrace(...a); }
 export function rotorTraceLegacy(...a) { return (_m || _cold('rotorTraceLegacy')).rotorTraceLegacy(...a); }

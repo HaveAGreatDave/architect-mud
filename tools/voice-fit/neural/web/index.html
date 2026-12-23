@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIBYL, ORACLE's Neural Voice</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #f6f5f2; --fg: #1d1d1b; --dim: #6b6a65; --card: #fff; --line: #dedcd5; --accent: #2f5d8a; --on: #fff; --bad: #a33a2c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161615; --fg: #ecebe6; --dim: #9a988f; --card: #222220; --line: #3a3935; --accent: #7fb0e0; --on: #10161c; --bad: #e58a7c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .dim { color: var(--dim); font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+  textarea, select, button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  textarea { width: 100%; min-height: 88px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: .9rem; color: var(--dim); }
+  label { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+  #preset { width: 220px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.main { background: var(--accent); color: var(--on); border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+  th { color: var(--dim); font-size: .9rem; }
+  #status { min-height: 1.5em; margin: 12px 0 0; }
+  #status.bad { color: var(--bad); }
+  iframe { width: 100%; height: 360px; border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SIBYL, ORACLE's neural voice</h1>
+  <p class="dim">Type a line and hear it. Everything runs on this device.</p>
+
+  <section class="card">
+    <textarea id="text" aria-label="Line to say">Good evening, Coldwater. The Curtain is holding, the rain is not, and the trams are running late.</textarea>
+    <div class="row">
+      <label>Voice <select id="speaker"></select></label>
+      <label>File <select id="size"><option value="int8">Small (7 MB)</option><option value="f16">Full quality (14 MB)</option></select></label>
+      <label>Try <select id="preset">
+        <option value="">A line…</option>
+        <option>I lift with my legs. Then my legs hurt.</option>
+        <option>Owning a pit is not playing Slagball. I own a treadmill. I am not a horse.</option>
+        <option>Soup run tonight?</option>
+        <option>Rusk. They told me you died in a fern.</option>
+        <option>The trams stopped at nine. Nobody said why, so people stood on the platform and made up reasons. A man in a yellow coat said it was the weather. A woman said it was the union. By ten there were four theories and still no tram, and I walked home along the river.</option>
+      </select></label>
+    </div>
+    <div class="row">
+      <button id="neural" class="main" disabled>New voice</button>
+      <button id="oracle" disabled>ORACLE today</button>
+      <button id="all" disabled>Hear every speaker</button>
+      <button id="stop">Stop</button>
+    </div>
+    <p id="status" role="status">Loading the voice…</p>
+  </section>
+
+  <section class="card">
+    <h2>Speed on this device</h2>
+    <table><tbody id="speed"><tr><td class="dim">Say something and its timing shows here.</td></tr></tbody></table>
+  </section>
+
+  <section class="card" id="cityCard">
+    <h2>Beside the city</h2>
+    <p class="dim">Drives the city with the voice silent, then with it talking without a break, four times each. Takes three or four minutes.</p>
+    <button id="city" disabled>Run the city test</button>
+    <div id="cityOut"></div>
+  </section>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+let W, ctx = null, seq = 0, playing = [], waiting = new Map(), speakers = [], run = 0;
+const say = (s, bad) => { $('status').textContent = s; $('status').classList.toggle('bad', !!bad); };
+const enable = (on) => { for (const b of ['neural', 'oracle', 'all', 'city']) $(b).disabled = !on; };
+
+function start(size) {
+  W = new Worker('/voice/worker.js', { type: 'module' });
+  W.onerror = (e) => say('The voice failed to start: ' + (e.message || 'see the console'), true);
+  W.onmessage = ({ data: m }) => {
+    if (m.type === 'ready') {
+      const keep = $('speaker').value;
+      speakers = m.speakers;
+      $('speaker').innerHTML = speakers.map((s, i) => `<option value="${i}">${s}, ${m.f0med[i] > 145 ? 'woman' : 'man'}</option>`).join('');
+      $('speaker').value = keep || speakers.indexOf('p361');
+      say(`Ready. ${(m.bytes / 1e6).toFixed(1)} MB, loaded in ${(m.loadMs / 1000).toFixed(1)} s.`);
+      enable(true);
+    } else if (m.type === 'error') { say(m.message, true); waiting.get(m.id)?.(null); }
+    else if (m.type === 'sound') waiting.get(m.id)?.(m);
+    else if (m.type === 'drone') waiting.get('drone')?.(m);
+  };
+  W.postMessage({ type: 'load', size });
+}
+const ask = (m) => new Promise((ok) => { const id = ++seq; waiting.set(id, (r) => { waiting.delete(id); ok(r); }); W.postMessage({ type: 'speak', id, pitch: 1, ...m }); });
+const drone = (on) => new Promise((ok) => { if (!on) waiting.set('drone', (r) => { waiting.delete('drone'); ok(r); }); W.postMessage({ type: 'drone', on }); if (on) ok(); });
+window.__voice = { ask, drone };      // for a test driven from the console
+
+// A long passage goes sentence by sentence, in pieces of up to 160 letters, so the first one starts soon.
+function pieces(text) {
+  const out = [];
+  for (const s of text.trim().match(/[^.!?]+[.!?]*["')\]]*\s*/g) || [text]) {
+    if (out.length && (out[out.length - 1] + s).length <= 160) out[out.length - 1] += s; else out.push(s);
+  }
+  return out.map(s => s.trim()).filter(Boolean);
+}
+function stop() { run++; for (const n of playing) { try { n.stop(); } catch { /* already ended */ } } playing = []; }
+
+async function speak(how, who = [+$('speaker').value], text = $('text').value) {
+  if (!text.trim()) return;
+  stop();
+  const mine = run, t0 = performance.now();
+  ctx ||= new AudioContext(); ctx.resume();
+  let at = 0, first = 0, plan = 0, sound = 0, secs = 0;
+  for (const speaker of who) for (const p of pieces(text)) {
+    say(who.length > 1 ? `${speakers[speaker]}…` : 'Speaking…');
+    const r = await ask({ text: p, speaker, how });
+    if (!r || mine !== run) return;
+    let e = 0, n = 0, pk = 0;
+    for (const v of r.audio) { const a = Math.abs(v); if (a > 0.01) { e += v * v; n++; } if (a > pk) pk = a; }
+    const g = Math.min(0.12 / Math.sqrt(e / Math.max(1, n)), 0.95 / pk);          // the two voices at one loudness
+    const b = ctx.createBuffer(1, r.audio.length, r.sr), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = r.audio[i] * g;
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+    if (!first) first = performance.now() - t0;
+    at = Math.max(at, ctx.currentTime + 0.03); s.start(at); at += b.duration + (who.length > 1 ? 0.35 : 0.12); playing.push(s);
+    plan += r.planMs; sound += r.soundMs; secs += r.secs;
+    if (who.length > 1) await new Promise(ok => setTimeout(ok, Math.max(0, (at - ctx.currentTime) * 1000 - 200)));
+    if (mine !== run) return;
+  }
+  say('');
+  if (how === 'neural') $('speed').innerHTML = [['Wait before the first word', `${first.toFixed(0)} ms`], ['Speech made', `${secs.toFixed(1)} s`],
+    ['ORACLE planning it', `${plan.toFixed(0)} ms`], ['The network speaking it', `${sound.toFixed(0)} ms`],
+    ['Speed', `${(secs * 1000 / (plan + sound)).toFixed(1)} times faster than real time`]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+}
+
+$('neural').onclick = () => speak('neural');
+$('oracle').onclick = () => speak('oracle');
+$('all').onclick = () => speak('neural', speakers.map((_, i) => i), pieces($('text').value)[0]);
+$('stop').onclick = () => { stop(); say(''); };
+$('preset').onchange = (e) => { if (e.target.value) $('text').value = e.target.value; e.target.selectedIndex = 0; };
+$('size').onchange = (e) => { stop(); enable(false); say('Loading the voice…'); W.postMessage({ type: 'load', size: e.target.value }); };
+
+// ── beside the city ──
+const wait = (ms) => new Promise(ok => setTimeout(ok, ms));
+async function cityTest(route = 'marrow-foot', rounds = 4) {
+  const out = $('cityOut');
+  out.innerHTML = '<p class="dim" id="cityNow">Loading the city…</p><iframe src="/city" title="The city"></iframe>';
+  const f = out.querySelector('iframe'), now = (s) => { $('cityNow').textContent = s; };
+  for (let i = 0; i < 300 && !f.contentWindow?.__benchRoute; i++) await wait(200);
+  const bench = f.contentWindow?.__benchRoute;
+  if (!bench) { now('The city never loaded.'); return null; }
+  f.contentWindow.eval('import("/client/game/js/panels/windshield.js").then(m => { m.RENDER_TUNE.glassLite = 1; window.__tuned = true; })');
+  while (!f.contentWindow.__tuned) await wait(50);
+  const one = () => bench(route, { live: true, quiet: true });
+  now('Warming up…'); await one(); await one();
+  const r = { silent: [], talking: [], voice: [] };
+  for (let i = 0; i < rounds; i++) {
+    // silent first on one round and second on the next: the page keeps warming up, which would favour whichever always ran last
+    for (const talk of i % 2 ? [true, false] : [false, true]) {
+      now(`Round ${i + 1} of ${rounds}: ${talk ? 'talking' : 'silent'}`);
+      if (talk) await drone(true);
+      const c = await one(); r.lite = c.lite;
+      r[talk ? 'talking' : 'silent'].push(c.cpu);
+      if (talk) r.voice.push(await drone(false));
+    }
+  }
+  const mid = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const row = (n, k) => `<tr><td>${n}</td><td>${mid(r.silent.map(c => c[k])).toFixed(1)} ms</td><td>${mid(r.talking.map(c => c[k])).toFixed(1)} ms</td></tr>`;
+  now(`The voice used ${(100 * r.voice.reduce((s, v) => s + v.busyMs, 0) / r.voice.reduce((s, v) => s + v.wallMs, 0)).toFixed(0)}% of one processor core while talking.`);
+  f.remove();
+  out.insertAdjacentHTML('beforeend', `<table><thead><tr><th>Time to draw a frame</th><th>Voice silent</th><th>Voice talking</th></tr></thead><tbody>${row('Usual', 'p50')}${row('Slowest 5%', 'p95')}${row('Slowest 1%', 'p99')}</tbody></table>`);
+  return r;
+}
+window.__voice.cityTest = cityTest;
+$('city').onclick = async () => { stop(); enable(false); try { await cityTest(); } catch (e) { say(String(e), true); } enable(true); };
+fetch('/city').then(r => { if (r.status === 404) $('cityCard').hidden = true; });     // --lan leaves the city out
+start('int8');
+</script>
+</body>
+</html>

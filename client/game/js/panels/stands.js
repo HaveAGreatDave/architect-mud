@@ -669,8 +669,6 @@ export function closeStands() {
   if (ui.paned) { document.body.classList.remove('stands-pane-on'); releaseSeatLadder(); }
 }
 
-export const standsOpen = () => !!seatUi;
-
 // ── the suite ─────────────────────────────────────────────────────────────────
 // On your feet in a box (gl/booth-mesh.js): the Room Stage's walker (room-walk.js), as a flat has it,
 // with the box's own buttons round it. In a chair you follow the play through the glass; on the sofa

@@ -196,5 +196,4 @@ export const floraAt = FL.floraAt;
 export const floraPlaced = FL.floraPlaced;
 export const floraLine = FL.floraLine;
 export const floraGround = FL.floraGround;
-export const floraHabitat = FL.habitatAt;
 export const floraSpecies = FL.species;

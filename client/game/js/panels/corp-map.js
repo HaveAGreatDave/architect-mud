@@ -8,7 +8,6 @@
 import { sfx, esc, mountOverlay, ensureChassisStyles, deviceHeader, bezelScrews, crtOverlays } from './minigame-common.js';
 import { sendCmdSilent } from '../net.js';
 
-const START_ZONE = 'zone_city_west'; // Franchise Strip — always marked as home
 let _overlay = null;
 let _close = null;
 let _data = null;

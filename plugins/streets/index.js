@@ -13,7 +13,6 @@ import { surfaceAt, deriveSurfaceCell } from '../flight/state.js';
 import { PRICE, offerLine, passingLine, placeOf, roomLine, stripRide } from './rules.js';
 
 let on = process.env.STREET_SYSTEMS === '1';
-export const streetSystems = () => on;
 
 const DIRS = { n: 'north', s: 'south', e: 'east', w: 'west', north: 'north', south: 'south', east: 'east', west: 'west' };
 

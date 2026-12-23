@@ -21,8 +21,6 @@
 import * as M from './arena-mesh.js';
 import { V, clamp, rng, hash } from '../rink/util.js';
 
-export const XRAY_GORE = ['full', 'bones', 'off'];
-
 // the joint the picture closes in on for each bone (replay.js reads this for its camera)
 export const XRAY_FOCUS = {
   skull: 3, jaw: 3, neck: 2, spine: 1, ribs: 1, pelvis: 0,

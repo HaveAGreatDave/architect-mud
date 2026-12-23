@@ -28,6 +28,7 @@ import { createBillboardLayer } from './billboards.js';
 import { createGroundLayer } from './ground.js';
 import { createVolcanoLayer } from './volcano.js';
 import { createDriftLayer } from './drift.js';
+import { createShoreKitLayer } from './shore-kit.js';
 import { createSolidsLayer, solidsProgram } from './solids.js';
 import { createVehicleInkLayer } from './vehicle-ink.js';
 import { comicOn } from './house-style.js';
@@ -2514,9 +2515,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           inkStep: opts.inkStep, inkCrease: opts.inkCrease, inkSteep: opts.inkSteep,
           // The tents, the vehicles and the people take the lines too: their depth goes in with the
           // mass's (gl/cloth.js, solids.js, actors.js), uploaded before this pass (world.js).
-          extraDepth: wantInk && (clothInst || solidQuads || ownQuads || actorInst) ? (vp) => {
+          extraDepth: wantInk && (clothInst || solidQuads || vehQuads || ownQuads || actorInst) ? (vp) => {
             if (clothInst) clothLayer().drawDepth(vp, cam);
             if (solidQuads) solidsLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
+            if (vehQuads) vehLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
             if (ownQuads) ownLayer().drawDepth(vp, cam);
             if (actorInst) actorLayer().drawDepth(vp, cam);
           } : null }));
@@ -3156,7 +3158,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // decal layer of their own (a texture each, no pages), because the main one holds the build's and goes by its numbers.
   let carDecals = null, carShadows = 0;
   function liveCars(C, ox = 0, oy = 0) {
-    if (C && C.carAt) solidsLayer().moveGroups(C.carAt);
+    if (C && C.carAt) { if (shp) shp.moveGroups(C.carAt); if (vsl) vsl.moveGroups(C.carAt); }   // (a rider goes in the world's, their bike in the vehicles')
     const lamps = C && C.lamps, sh = C && C.shadows;
     if (sprites || (lamps && lamps.length)) spriteLayer().live(lamps, ox, oy);
     carShadows = sh ? sh.length : 0;
@@ -3249,7 +3251,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     const split = opts.split !== 0;
     const keepD = REDRAW && upKeep.decals && split && !!decals, keepS = REDRAW && upKeep.sprites && split && !!sprites;
     // ⚠ The rig and the cloud deck count as something to reflect, not only lights and signs.
-    if (!(sp && sp.length) && !(dc && dc.length) && !(cl && cl.length) && !solidQuads && !keepD && !keepS) return null;
+    if (!(sp && sp.length) && !(dc && dc.length) && !(cl && cl.length) && !solidQuads && !vehQuads && !keepD && !keepS) return null;
     let M;
     try { M = mirrorLayer(); } catch { return null; }
     if (!M.bind(canvas.width, canvas.height, opts.scale)) return null;
@@ -3269,7 +3271,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           sunShadow: null, ssao: 0, hdr: 0, cullFar: opts.reach > 0 ? opts.reach : 0 }));
       }
       // The rig, solid, with the mass. ⚠ It takes the mass camera (map-window tiles, like the mesh).
-      if (solidQuads || faunaInst || actorInst || clothInst || cloudList.length) timed('mirror:solids', () => drawSolids(mMassCam, cssH, { fog: opts.fog || null, actors: true, noInk: true,
+      if (solidQuads || vehQuads || faunaInst || actorInst || clothInst || cloudList.length) timed('mirror:solids', () => drawSolids(mMassCam, cssH, { fog: opts.fog || null, actors: true, noInk: true,
         massCull: opts.cull > 0 || opts.reach > 0 ? 1 : 0, cullFar: opts.reach > 0 ? opts.reach : 0 }));
       // The cloud deck, so the puddle shows sky. ⚠ Plain mirrored camera (the cards are in `cam`'s
       // frame), after the mass, and the canvas's viewport: sizes become NDC offsets, so the half-size
@@ -3323,7 +3325,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // as a frame that only redraws does (splitFrame). Layers the build never made are null and left alone.
   function viewHand() {
     const calls = VLOG; if (VLOG) VLOG = [];
-    return { calls, mass: massHand(), solidQuads, solids: shp ? shp.hand() : null, sprites: sprites ? sprites.hand() : null,
+    return { calls, mass: massHand(), solidQuads, solids: shp ? shp.hand() : null, vehQuads, vehicles: vsl ? vsl.hand() : null, sprites: sprites ? sprites.hand() : null,
       strokes: strokes ? strokes.hand() : null, ground: grd ? grd.hand() : null, curtain: curtain ? curtain.hand() : null,
       decals: decals ? decals.hand() : null, billboards: bbs ? bbs.hand() : null,
       fauna: fnl ? fnl.hand() : null, faunaInst, cloth: cll ? cll.hand() : null, clothInst, trees: trl ? trl.hand() : null, treeInst,
@@ -3449,6 +3451,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (h.calls) cpuMark('take:calls', () => { for (const [k, a] of h.calls) VCALL[k](...a); });
     cpuMark('take:mass', () => massTake(h.mass));
     if (h.solids) cpuMark('take:solids', () => solidsLayer().take(h.solids));
+    if (h.vehicles) cpuMark('take:vehicles', () => vehLayer().take(h.vehicles));
     if (h.sprites) cpuMark('take:sprites', () => spriteLayer().take(h.sprites));
     if (h.strokes) cpuMark('take:strokes', () => strokeLayer().take(h.strokes));
     if (h.ground) cpuMark('take:ground', () => groundLayer().take(h.ground));
@@ -3457,6 +3460,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (h.decals) cpuMark('take:decals', () => decalLayer().take(h.decals));
     if (h.billboards) cpuMark('take:billboards', () => bbLayer().take(h.billboards));
     solidQuads = h.solidQuads;
+    vehQuads = h.vehicles ? h.vehQuads || 0 : 0;
     if (h.fauna) cpuMark('take:fauna', () => faunaLayer().take(h.fauna));
     faunaInst = h.faunaInst || 0;
     if (h.cloth) cpuMark('take:cloth', () => clothLayer().take(h.cloth));
@@ -3504,6 +3508,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // Mount Cinder up close (gl/volcano.js): the cone, its lava, its column and the cloaked camp.
   let vlc = null;
   function drawVolcano(cam, v, cssH, opts) { return v ? (vlc || (vlc = createVolcanoLayer(gl))).draw(cam, v, cssH || VH(), opts) : 0; }
+  // What stands at the water's edge (gl/shore-kit.js): coping and fenders, reeds, boulders.
+  let shk = null;
+  function drawShoreKit(cam, d, cssH, opts) { return d ? (shk || (shk = createShoreKitLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
   // What the wind moves (gl/drift.js): tumbleweeds, dust sheets, dust devils.
   let dft = null;
   function drawDrift(cam, d, cssH, opts) { return d && d.n ? (dft || (dft = createDriftLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
@@ -3523,10 +3530,19 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   let arenaPage = 0;
   const solidsLayer = () => { if (!shp) { shp = createSolidsLayer(gl); shp.setPage(arenaPage); } return shp; };
   // the solids' kept-group arena in pages of this many MB (RENDER_TUNE.glArenaPage; gl/solids.js setPage), 0 one buffer
-  function setArenaPage(mb) { arenaPage = mb > 0 ? +mb : 0; if (shp) shp.setPage(arenaPage); }
+  function setArenaPage(mb) { arenaPage = mb > 0 ? +mb : 0; if (shp) shp.setPage(arenaPage); if (vsl) vsl.setPage(arenaPage); }
   // true once the layer exists; until its program has compiled (solids.js solidsProgram) the street's solids draw nothing
   const solidsReady = () => !!(shp || ((shpProg ||= solidsProgram(gl)).ready() && (shp = createSolidsLayer(gl, {}, shpProg.p))));
   let solidQuads = 0;
+  // ── EVERY OTHER VEHICLE, IN THE VEHICLES' PROGRAM ── the world's has no paint finishes and no surface textures (solids.js,
+  // the three programs), so a record marked `veh` goes here: a contact's kept group whole (its matrix with it, liveCars),
+  // and what's streamed one by one. Same class of layer, so the hand-over, the ink's depth and the cull are the same calls.
+  let vsl = null, vslProg = null, vehQuads = 0;
+  const vehLayer = () => { if (!vsl) { vsl = createSolidsLayer(gl, { vehicle: true }); vsl.setPage(arenaPage); } return vsl; };
+  const vehReady = () => { if (vsl) return true; if (!(vslProg ||= solidsProgram(gl, { vehicle: true })).ready()) return false; vsl = createSolidsLayer(gl, { vehicle: true }, vslProg.p); vsl.setPage(arenaPage); return true; };
+  // A kept group is a vehicle's when any record in it is. Looked through once per array.
+  const vehGroup = new WeakMap();
+  const isVehGroup = (recs) => { let v = vehGroup.get(recs); if (v === undefined) { v = recs.some((r) => r.veh === 1); vehGroup.set(recs, v); } return v; };
   // Rig and shed share one buffer; the counts come back separately so a diagnostic can tell them apart.
   // Birds may arrive in the same list as instance records (`.inst`, gl/fauna.js), split out here.
   let fnl = null;
@@ -3591,7 +3607,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   }
   function uploadSolids(lists) {
     if (REDRAW && solidsClouds) { stepClouds(solidsClouds); return solidQuads; }
-    const all = [];
+    const all = [], veh = [], vGroups = [], vGroupA = [], vGroupX = [];
+    let carEnv = null;
     instRecs.length = 0;
     actorRecs.length = 0;
     treeRecs.length = 0;
@@ -3627,8 +3644,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
         let took = false;
         while (G && gi < G.length && G[gi].at === i) {
           const g = G[gi++], recs = g.recs, n = recs.length;
-          if (g.out) { if (n) { groups.push(recs); groupA.push(g.ka ?? 1); groupX.push(g.xf || null); } continue; }
-          if (n && i + n <= l.length && l[i] === recs[0] && l[i + n - 1] === recs[n - 1]) { groups.push(recs); groupA.push(g.ka ?? 1); groupX.push(g.xf || null); i += n - 1; took = true; break; }
+          const V = n && isVehGroup(recs), GR = V ? vGroups : groups, GA = V ? vGroupA : groupA, GX = V ? vGroupX : groupX;
+          if (g.out) { if (n) { GR.push(recs); GA.push(g.ka ?? 1); GX.push(g.xf || null); } continue; }
+          if (n && i + n <= l.length && l[i] === recs[0] && l[i + n - 1] === recs[n - 1]) { GR.push(recs); GA.push(g.ka ?? 1); GX.push(g.xf || null); i += n - 1; took = true; break; }
         }
         if (took || i === l.length) continue;
         const q = l[i];
@@ -3637,6 +3655,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
         else if (q.actor) actorRecs.push(q);
         else if (q.tree) treeRecs.push(q);
         else if (q.cloth) clothRecs.push(q);
+        else if (q.veh === 1) { veh.push(q); if (q.env && q.m) carEnv = q.env; }
         else (q.inst ? instRecs : all).push(q);      }
     }
     // every cloud of the frame stepped under one save of the GL state, not one each
@@ -3668,6 +3687,12 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // `__solidsTally = { dist: {} }`: the loose records by how far their first point is from the window's centre, in tiles
       if (T.dist) for (const q of all) { const p = q.p && q.p[0]; if (!p) continue; const d = Math.floor(Math.hypot(p[0], p[1]) / 4) * 4; const k = (q.film ? 'film ' : q.m0 !== undefined ? 'metal ' : 'other ') + d; T.dist[k] = (T.dist[k] || 0) + 1; }
     }
+    // ⚠ ONE SKY FOR BOTH. A layer takes its sun and sky from the metals it streams, and the cel bands on everything else read
+    // that sun, so each list carries the other's: a street whose only metal was a truck went flat when the truck left it.
+    veh.metalEnv = all.metalEnv || carEnv;
+    if (!all.metalEnv) all.metalEnv = carEnv;
+    if (!veh.metalEnv) for (const q of all) if (q.env && q.m) { veh.metalEnv = q.env; break; }
+    vehQuads = (veh.length || vGroups.length || vsl) && vehReady() ? cpuMark('solids:vehicles', () => vehLayer().upload(veh, null, null, null, null, vGroups, null, wc, vGroupA, vGroupX)) : 0;
     solidQuads = (all.length || groups.length || shp) && solidsReady() ? cpuMark('solids:solids', () => solidsLayer().upload(all, null, null, null, null, groups, kitFade, wc, groupA, groupX)) : 0;
     faunaInst = (instRecs.length || fnl) ? cpuMark('solids:fauna', () => faunaLayer().upload(instRecs)) : 0;
     // who's drawn close up is marked (r.hd) before the crowd uploads, so it can leave them out
@@ -3688,12 +3713,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       try { treeInst = cpuMark('solids:trees', () => treeLayer().upload(treeRecs, treeWind)); }
       catch (e) { treeDead = true; treeInst = 0; console.warn('park trees off:', e.message); }
     }
-    return solidQuads;
+    return solidQuads + vehQuads;
   }
   // The own ship, in its own frame: local points (`mp`) plus one placement matrix, so only moved
   // faces re-upload. `ship` is the normal matrix and sun term (solids.js).
   let shpOwn = null, ownQuads = 0;
-  const ownLayer = () => (shpOwn || (shpOwn = unhanded(() => createSolidsLayer(gl))));
+  // On the other vehicles' program (every uniform is set on each draw), so the same sources aren't compiled twice side by side.
+  const ownLayer = () => (shpOwn || (shpOwn = unhanded(() => createSolidsLayer(gl, { vehicle: true }, (vslProg ||= solidsProgram(gl, { vehicle: true })).p || null))));
   // The comic look's lines on the own ship (gl/vehicle-ink.js), only while it's on. ⚠ A failed
   // compile turns the lines off for this context rather than taking GLASS 2 down with it.
   let shpInk = null, inkDead = false, ownModelM = null;
@@ -3722,13 +3748,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     opts.probe = opts.carProbe > 0 && carProbe && carProbe.texture ? { tex: carProbe.texture, maxLod: carProbe.maxLod, gain: opts.carProbe } : null;
     // The translucent range alone (`film` in solids.js); birds are drawn by the solid call.
     if (opts && opts.film) return (solidQuads ? solidsLayer().draw(cam, cssH || VH(), opts) : 0)
+      + (vehQuads ? vehLayer().draw(cam, cssH || VH(), opts) : 0)
       + (ownQuads ? ownLayer().draw(cam, cssH || VH(), opts) : 0);
     // The main pass's ink lines, which the vehicles' and people's depth went into (ssaoPass).
     opts.ink = opts.noInk ? null : inkFrame;
     // the retained groups culled to the view, and inside a room to the window's box (solids.js cullRuns)
     // `cullFar` (the mirror's reach): groups past it ahead of the eye are culled too
-    if (solidQuads && opts.massCull > 0 && !opts.vp) opts.cull = cropVP(viewProjMatrix(cam, cssH || VH(), undefined, opts.cullFar > 0 ? opts.cullFar : undefined), opts.cullBox);
+    if ((solidQuads || vehQuads) && opts.massCull > 0 && !opts.vp) opts.cull = cropVP(viewProjMatrix(cam, cssH || VH(), undefined, opts.cullFar > 0 ? opts.cullFar : undefined), opts.cullBox);
     if (solidQuads) n += solidsLayer().draw(cam, cssH || VH(), opts || {});
+    if (vehQuads) n += vehLayer().draw(cam, cssH || VH(), opts || {});
     if (ownQuads) n += ownLayer().draw(cam, cssH || VH(), opts || {});
     // Its lines after it, in the main pass only (the mirror passes noInk), while the comic look is on. Not on the
     // city's toon: Traditional shadows and HOUSE.worldShade both turn that off and keep the ink.
@@ -3891,7 +3919,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3924,7 +3952,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

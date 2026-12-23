@@ -335,7 +335,7 @@ function narrateNext() {
   let spoken = 0;
   try {
     const r = window.AudioEngine?.speak?.(line, { seed, budget, accent: 'rp', lex: _narrate.lex });
-    spoken = Number(r?.duration) || 0;
+    spoken = (Number(r?.duration) || 0) + (r?.lead || 0);
   } catch { /* keep reading */ }
 
   // Guarded on _overlay: narration outlives a minimize.
@@ -2620,6 +2620,10 @@ function renderTabletSettings(d) {
   const audioToggleRows = [[0, 1], [2, 3], [4, 5]]
     .map(pair => `<div class="tos-set-row tos-iconrow">${pair.map(i => audioToggleCell(TOS_AUDIO_TOGGLES[i])).join('')}</div>`)
     .join('');
+  // SIBYL, ORACLE's neural voice (docs/proposals/sibyl.md)
+  const sibylRow = `<div class="tos-set-row"><span class="tos-set-label">Realistic Voices<span class="tos-set-val">Human-sounding speech, made on your own device. Downloads 7 MB the first time.</span></span><div class="tos-opts">
+      <div class="tos-opt${audio.sibyl ? ' selected' : ''}" data-set-audio="sibyl" data-set-audio-val="true" title="Realistic voices on">On</div>
+      <div class="tos-opt${audio.sibyl ? '' : ' selected'}" data-set-audio="sibyl" data-set-audio-val="false" title="Realistic voices off">Off</div></div></div>`;
   const volRows = TOS_VOL_SLIDERS.map(v =>
     `<div class="tos-set-row"><span class="tos-set-label">${esc(v.g)} ${esc(v.label)}</span>
       <span><input type="range" class="tos-slider" data-set-vol="${esc(v.key)}" min="0" max="1" step="0.05" value="${audio[v.key] ?? 0}">
@@ -2694,7 +2698,9 @@ function renderTabletSettings(d) {
         <span class="tos-btn-sub" data-reset-sidebar="1" style="margin:0">Reset to Default</span></div>` +
       `<div class="tos-set-row"><span class="tos-set-label">Home App Layout<span class="tos-set-val">Tile order, groups &amp; stashed apps</span></span>
         <span class="tos-btn-sub" data-reset-apps="1" style="margin:0">Reset to Default</span></div>`,
-    Sound: soundRow + audioToggleRows + volRows + tosPillRow('3D Sound', 'spatialAudio', s.spatialAudio || 'auto', TOS_SPATIAL_OPTS) +
+    // Controls: the keymapper (keymapper.js, mounted below once the page is drawn). Desktop only: a phone has no keys.
+    ...(tosIsMobile() ? {} : { Controls: '<div id="tos-keymap"><p class="tos-dim">Loading your keys…</p></div>' }),
+    Sound: soundRow + audioToggleRows + sibylRow + volRows + tosPillRow('3D Sound', 'spatialAudio', s.spatialAudio || 'auto', TOS_SPATIAL_OPTS) +
       `<div class="tos-set-row"><span class="tos-set-label">Sound Settings<span class="tos-set-val">Toggles &amp; volumes</span></span>
         <span class="tos-btn-sub" data-reset-sound="1" style="margin:0">Reset to Default</span></div>`,
     Discord: renderDiscordPage(),
@@ -2725,7 +2731,7 @@ const BENCH_KNOBS = [
   ['Surfaces', [['glMat', 'Materials', ONOFF], ['glSpec', 'Specular', ONOFF], ['glBump', 'Bump', ONOFF], ['glGGX', 'GGX', ONOFF],
     ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['glGrime', 'Grime', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
   ['Sky & reflections', [['glEnvCube', 'Env cube', ONOFF], ['glEnvPrefilter', 'Env prefilter', ONOFF], ['glSkySH', 'Sky SH', ONOFF],
-    ['glMirror', 'Mirror', [[32, 'On'], [0, 'Off']]], ['glBlueNoise', 'Blue noise', ONOFF]]],
+    ['glMirror', 'Mirror', [[32, 'On'], [0, 'Off']]], ['glBlueNoise', 'Blue noise', ONOFF], ['cloudBank', 'Cloud bank', ONOFF], ['cloudBillow', 'Cloud lumps', ONOFF]]],
   ['Pipeline', [['glAtlasArray', 'Atlas array', ONOFF], ['glPackVert', 'Packed vertices', ONOFF], ['glMultiDraw', 'Multi-draw', ONOFF], ['glNoiseTex', 'Noise texture', ONOFF],
     ['gpuOcc', 'GPU occlusion', [[2, 'Cull'], [1, 'Census'], [0, 'Off']]], ['liteLod', 'Lite LOD', [[8, '8 tiles'], [0, 'Off']]]]],
 ];
@@ -7107,6 +7113,9 @@ function wireTabletSettings() {
       _overlay.querySelectorAll('[data-bench-key]').forEach(p => p.classList.toggle('selected', p.getAttribute('data-bench-val') === ''));
     });
   });
+  // Settings → Controls: the keymapper, a lazy module with its own sheet
+  const keymapHost = _overlay.querySelector('#tos-keymap');
+  if (keymapHost) import('./keymapper.js').then(m => { if (keymapHost.isConnected) m.mountKeymapper(keymapHost); }).catch(err => console.warn('keymapper failed to load', err));
   _overlay.querySelectorAll('[data-set-page]').forEach(el => {
     el.addEventListener('click', () => {
       _tosSetPage = el.getAttribute('data-set-page');

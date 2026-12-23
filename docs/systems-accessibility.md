@@ -177,7 +177,7 @@ These are the one place ordinary English is the correct input, and the noun matc
 Tap the button, hold it to talk (release to stop), or **Ctrl/Cmd+Shift+M** from anywhere including
 inside the command box. A chord rather than a single key, because the flight sim, the piano and WASD
 movement each own the bare letter rows — see the owner list in `input.js`. The hotkey does nothing
-while Voice Input is off.
+while Voice Input is off. A player can move it in Settings → Controls ([keybinds.md](reference/keybinds.md)).
 
 ---
 

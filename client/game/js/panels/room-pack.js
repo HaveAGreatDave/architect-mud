@@ -1,3 +1,4 @@
+import { keyFor } from '../../../shared/keybinds.js';
 import { formatGrams } from '/shared/settings.js';
 // THE PACK: the Room Stage's own inventory. What you carry, on a grid; what you wear, on you. Opened from the Pack
 // button, I, P (on what you can eat and drink) or a wardrobe's Change clothes, over the room. It never opens the tablet.
@@ -378,7 +379,7 @@ export function createPack({ host, silent, cmd, take, spray, onToggle = null, tu
   function key(e) {
     if (!open) return false;
     const k = e.key;
-    if (k === 'Escape' || ((k === 'i' || k === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey)) { if (!e.repeat) close(); return true; }
+    if (k === 'Escape' || (keyFor(e, 'foot') === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey)) { if (!e.repeat) close(); return true; }
     const list = shown(), at = list.findIndex((x) => x.id === selected);
     const cols = Math.max(1, Math.round(grid.clientWidth / (grid.querySelector('.rp-tile')?.offsetWidth || 160)));
     const move = (n) => { const i = at < 0 ? 0 : Math.max(0, Math.min(list.length - 1, at + n)); if (list[i]) { select(list[i].id); grid.querySelector(`[data-id="${CSS.escape(list[i].id)}"]`)?.scrollIntoView({ block: 'nearest' }); } };

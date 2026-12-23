@@ -93,9 +93,9 @@ void main() {
     float sw = uLean * (0.35 + 0.65 * gust) * uWind
       + sin(uTime * (1.1 + 1.4 * uWind) + ph) * (0.25 + 0.6 * uWind) * gust
       + sin(uTime * 2.9 + ph * 1.7) * 0.12 * uWind;
-    float h = max(0.0, -aOff.y);
+    float h = abs(aOff.y);   // an upright card (cardEdges) counts up, the rest count down
     off.x += sw * uSway * h * 0.16;
-    off.y += abs(sw) * uSway * h * 0.03;
+    off.y -= sign(aOff.y) * abs(sw) * uSway * h * 0.03;
   }
   // The corner offset is in PIXELS, applied after the perspective divide — the same trick the
   // lights use, and what makes the billboard exactly the size the 2-D painter draws.
@@ -205,6 +205,16 @@ const MAX_TEX = 256;
 // One billboard is `{ key, img, x, y, z, w, h, ax, ay, alpha }` — the cache key and canvas for the
 // species, the world anchor, the quad's size in SCREEN PIXELS, and where inside that quad the
 // anchor sits (ax across from the left, ay down from the top, both in pixels).
+// ⚠ THE OFFSETS ARE ADDED IN CLIP SPACE, WHERE y GOES UP, so a card sized the canvas's way (the anchor measured down
+// from the top) hangs head down from its anchor, inside the ground, and is never seen. Every scatter card did, from
+// 2026-09-09 until 2026-12-22, and a street person's and the marquee's neon still do. 'up' stands one on its anchor. The other way round it is to send the picture flipped with
+// the anchor measured from the bottom (markBillboard, the contacts), which is why the plain case is left alone.
+// Returns [left, right, top, bottom] from the anchor, in pixels.
+export function cardEdges(b) {
+  const L = -b.ax, R = b.w - b.ax, T = -b.ay, B = b.h - b.ay;
+  return b.up ? [L, R, -T, -B] : [L, R, T, B];
+}
+
 export function createBillboardLayer(gl) {
   const CAP = handCaptureId('billboards', gl), PACKER = gl.__packer === true;
   const prog = layerProgram(gl, VERT, FRAG, 'billboard');
@@ -338,7 +348,7 @@ export function createBillboardLayer(gl) {
     const quad = (b) => {
       // The anchor is the tile's ground point. `ax`/`ay` say where that point sits inside the
       // baked canvas, so the quad hangs off it exactly as the 2-D drawing did around it.
-      const L = -b.ax, R = b.w - b.ax, T = -b.ay, B = b.h - b.ay;
+      const [L, R, T, B] = cardEdges(b);
       // ⚠ `rot` TURNS THE CORNERS, NEVER THE TEXTURE, and it is what lets a bird bank without a
       // texture per bank angle: one baked pose, rotated about its own anchor. The offsets are in
       // SCREEN pixels with y DOWN (see the T/B assignment above, which puts the canvas's top row at

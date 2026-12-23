@@ -831,7 +831,6 @@ export function runSpraySession({ text, runs = null, face = null, finish = null,
 
 /** Put the lid back on whatever session is up: nothing is sent. */
 export function endSpraySession() { live?.close(false); }
-export const spraySessionUp = () => !!live;
 
 // The colour of the mist: the first colour the player painted, or the can's own green.
 function inkOf(runs) {

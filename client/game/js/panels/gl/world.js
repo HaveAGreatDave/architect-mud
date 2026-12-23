@@ -1,4 +1,5 @@
 import { drawSky } from './sky.js';
+import { stepCloudBank } from './cloudbank.js';
 import { drawUnder } from './under.js';
 import { drawGrade } from './grade.js';
 import { RETAIN_TUNE } from './retain.js';
@@ -1029,7 +1030,12 @@ export function glSkyPass(id, s) {
   // `hold` (windshield.js RENDER_TUNE.skyHold): the sky stays in the canvas, and the world pass draws over it. Only on an
   // offscreen canvas with the float path live, where the world draws into its own target and composites over the canvas.
   const hold = !!(s.hold && g.off && g.view.hdrLive());
-  if (!timedOn(g.view.gl, 'sky', () => drawSky(g.view.gl, g.canvas, s))) return null;
+  // The far cloud bank's share of the frame first (gl/cloudbank.js, RENDER_TUNE.cloudBank), then the sky that reads it.
+  // `s.cloudBank` is the caller's and is written back to: whether it drew, and how much of the sun is showing.
+  const bank = s.cloudBank ? timedOn(g.view.gl, 'cloudbank', () => stepCloudBank(g.view.gl, s.cloudBank)) : null;
+  const drew = timedOn(g.view.gl, 'sky', () => drawSky(g.view.gl, g.canvas, s, bank));
+  if (!drew) return null;
+  if (s.cloudBank) { s.cloudBank.drew = drew === 'bank'; s.cloudBank.sunVis = bank ? bank.sunVis : 1; s.cloudBank.hidden = bank ? bank.hidden : null; }
   return hold ? { held: true } : (blitOf(g) || g.canvas);
 }
 
@@ -1961,6 +1967,8 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   cutOn();
   const floor = SUB || PLACE ? 0 : g.view.drawFloor(opts.floor ? { ...opts.floor, fogHScale: FOG_H_SCALE, linear: drawOpts.linear, noiseTex: opts.glNoiseTex !== 0 } : opts.floor, cam.near);
   cutOff();
+  // What stands at the water's edge, before the sea so the water lies over its foot. Rides FLOOR_STATE ('shoreKit').
+  if (!SUB && !PLACE && opts.floor && opts.floor.shoreKit && g.view.drawShoreKit) g.view.drawShoreKit(camAt, opts.floor.shoreKit, cssH, { fog: opts.fogBand, depth: opts.floor.depth });
   // ⚠ The sea mesh draws after the floor, which writes a flat plane's depth that would hide every
   // trough. Shifted camera: its vertices are map-window tiles.
   const water = opts.floor && !PLACE && g.view.drawWater
@@ -1983,7 +1991,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     // No haze band: per-quad alpha already fades the road.
     fog: opts.fogBand,
     // The window centre in world tiles, for the road's surface detail to hold still (gl/ground.js roadDetail).
-    wcx: opts.floor ? opts.floor.wcx : 0, wcy: opts.floor ? opts.floor.wcy : 0, roadDetail: opts.floor ? opts.floor.roadDetail : 0,
+    wcx: opts.floor ? opts.floor.wcx : 0, wcy: opts.floor ? opts.floor.wcy : 0, roadDetail: opts.floor ? opts.floor.roadDetail : 0, rock: opts.floor ? opts.floor.rock : null,
     // The relief's height, for the road and the massifs to stand on (RENDER_TUNE.groundZ): the floor's own state.
     gz: GZ,
     // The sky's two ends, for water where the city doesn't cover it (see `uSkyHor` in ground.js).

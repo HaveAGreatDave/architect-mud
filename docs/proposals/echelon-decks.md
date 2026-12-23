@@ -133,7 +133,8 @@ How you get aboard, by each way in, and what's still text:
   `placeOnVessel` has already put on her.
 
 - **F to board.** At the ladder's foot the street view's prompt says "F to board" (`LADDER_ACT`, `ladderNear`), and F
-  sends the same step aboard without the climb (`footBoard`).
+  walks you up it (`footBoard`, `footClimbTick`); a walking key takes over from it. At the rail you go on into the foyer
+  with no cover once its mesh is in. F used to send the step aboard from the pier, behind a cover.
 - **Walking ashore.** Out of the foyer's front door on foot while she's docked, you're stood a step down her ladder
   facing the pier, at the tread's height (`ladderHead`), and plugins/yacht carries the `out` on down the gangway, so you
   reach the pier as the view has you walking. Typed, `out` still leaves you on her weather deck.

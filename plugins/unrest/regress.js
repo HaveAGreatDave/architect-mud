@@ -85,6 +85,9 @@ export default async function regress({ check, getPlayer }) {
   // What a station may read: parts of town and kinds of trouble. Rule 2: no number
   // and no cell key in the payload.
   {
+    // The desk lists a block with a live incident under `live`, not `hot`. Regress leaves the
+    // scheduler running, so the 30m tick can fire early in the run and stage one in this block.
+    await _test.incidents._reset();
     const saved = ledger.read(key);
     ledger.force(key, { grip: 10, heat: 95, pressure: 0 });
     const { dispatchAction } = await import('../../server/engine/actions.js');

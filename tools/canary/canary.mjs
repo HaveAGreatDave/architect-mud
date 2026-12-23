@@ -10,6 +10,7 @@
 // No server code is touched — this is a pure client. Safe to wire into CI
 // as a post-deploy step.
 import WebSocket from 'ws';
+import { WARNING_VERSION } from '../../client/shared/adult-warning.js';
 
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
 const URL_ = arg('--url') || process.env.CANARY_URL || 'ws://localhost:3000';
@@ -58,7 +59,7 @@ try {
   await step('server greeting', () => waitFor('connected', m => m.type === 'connected'));
 
   await step('login', async () => {
-    send({ type: 'auth', username: USER, password: PASS });
+    send({ type: 'auth', username: USER, password: PASS, adult: WARNING_VERSION });
     const m = await waitFor('auth result', m => m.type === 'auth_success' || m.type === 'auth_fail');
     if (m.type === 'auth_fail') throw new Error(`auth_fail: ${m.message}`);
     if (!m.player?.id) throw new Error('auth_success without player payload');

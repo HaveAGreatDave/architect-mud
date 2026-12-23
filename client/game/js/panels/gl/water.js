@@ -18,8 +18,10 @@
 // glitter, whitecaps, surf band and sheen.
 import { viewProjMatrix, mat4f, zRow, NEAR } from './camera.js';
 import { SEA_GLSL } from './sea-glsl.js';
+import { SHORE_GLSL, SHORE_D0, SHORE_DQ } from './shore-glsl.js';
+import { COAST_SEA_GLSL, COAST_FIELD_GLSL, bindCoast } from './coast-glsl.js';
 import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js';
-import { seaSlopeVariance, SEA_FOAM_LEAD, SEA_FOAM_RAMP, SEA_FOAM_A, SURF_DEPTH_Q, SEA_K } from '../../../../shared/sea-swell.js';
+import { seaSlopeVariance, SEA_FOAM_LEAD, SEA_FOAM_RAMP, SEA_FOAM_A, SURF_DEPTH_Q, SEA_K, SEA_TILE_M } from '../../../../shared/sea-swell.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { createSeaFoam } from './sea-foam.js';
 import { createSeaLip } from './sea-lip.js';
@@ -191,12 +193,17 @@ out float vH;            // the height this vertex was actually displaced to
 out float vWake;         // how much of that height a hull put there, for the foam below
 out float vShelter;      // 0 against a beach, 1 in open water — land upwind takes the sea away
 out float vDepthM;       // the seabed's depth here, in metres (client/shared/seabed.js)
+out vec2  vDrawn;        // where the vertex is DRAWN: a breaker slides ahead of the point it was sampled at
+out vec2  vShore;        // tiles out from the waterline, and the kind of shore (gl/shore-glsl.js)
+out vec2  vSea;          // the way out to sea, for a wave that runs square to the shore
+out float vPave;         // how near paving is: a quay is a wall, so its water is deep to the edge
 out vec2  vShoal;        // how far the sampling position was warped, so the fragment agrees
 out float vJ;            // the breaker fold's Jacobian: 1 unfolded, near 0 at a breaking lip
 
 ${SEA_GLSL}
 ${WASH_GLSL}
 ${BREAK_GLSL}
+${COAST_SEA_GLSL}
 
 // ⚠ THE SAME CLAMPED texelFetch THE FLOOR USES. A different sampling rule here is a mesh whose
 // edge disagrees with the coast the floor is painting, which is a seam along every shoreline.
@@ -241,24 +248,48 @@ float depthAt(vec2 pt) {
           + s01 * (1.0 - fr.x) * fr.y         + s11 * fr.x * fr.y;
   return v * ${(255 / SURF_DEPTH_Q).toFixed(4)};
 }
-
+// How near paving is, off the depth plane's green (windshield.js coastPaveFill).
+float coastPaveAt(vec2 pt) {
+  vec2 f = vec2(uR, uR) + pt;
+  ivec2 i = ivec2(floor(f)), m = ivec2(uMh - 1);
+  vec2 fr = f - floor(f);
+  float a = texelFetch(uDepthT, clamp(i, ivec2(0), m), 0).g, b = texelFetch(uDepthT, clamp(i + ivec2(1, 0), ivec2(0), m), 0).g;
+  float c = texelFetch(uDepthT, clamp(i + ivec2(0, 1), ivec2(0), m), 0).g, d = texelFetch(uDepthT, clamp(i + ivec2(1), ivec2(0), m), 0).g;
+  return mix(mix(a, b, fr.x), mix(c, d, fr.x), fr.y);
+}
+// The shore, off its blue and alpha (windshield.js seabedDepthBytes).
+vec2 shoreAt(vec2 pt) {
+  vec2 f = vec2(uR, uR) + pt;
+  ivec2 i = ivec2(floor(f)), m = ivec2(uMh - 1);
+  vec2 fr = f - floor(f);
+  vec2 a = texelFetch(uDepthT, clamp(i, ivec2(0), m), 0).ba, b = texelFetch(uDepthT, clamp(i + ivec2(1, 0), ivec2(0), m), 0).ba;
+  vec2 c = texelFetch(uDepthT, clamp(i + ivec2(0, 1), ivec2(0), m), 0).ba, d = texelFetch(uDepthT, clamp(i + ivec2(1), ivec2(0), m), 0).ba;
+  vec2 v = mix(mix(a, b, fr.x), mix(c, d, fr.x), fr.y);
+  return vec2(v.x * ${(255 / SHORE_DQ).toFixed(4)} - ${SHORE_D0.toFixed(1)}, v.y);
+}
+${COAST_FIELD_GLSL}
 void main() {
   vec2 w = uA + aOff;
   vWorld = w;
-  float water = waterAt(w);
+  // ⚠ 'wf' IS WHERE THE TILES ARE READ AND 'w' IS WHERE THE WATER IS. The coast bends the read
+  // (gl/coast-glsl.js), so the shelf, the shelter and the surf follow the shore the floor painted.
+  mat2 coastJ;
+  vec2 wf = coastField(w, coastJ);
+  float water = waterAt(wf);
   vWater = water;
 
   // ⚠ THE GRADIENT IS OFF THE SAME waterAt THE MESH ALREADY SAMPLES, at one tile — a second
   // sampling rule would put the shore normal a texel from the shore it belongs to.
-  vec2 gW = vec2(waterAt(w + vec2(1.0, 0.0)) - waterAt(w - vec2(1.0, 0.0)),
-                 waterAt(w + vec2(0.0, 1.0)) - waterAt(w - vec2(0.0, 1.0)));
+  vec2 gW = vec2(waterAt(wf + vec2(1.0, 0.0)) - waterAt(wf - vec2(1.0, 0.0)),
+                 waterAt(wf + vec2(0.0, 1.0)) - waterAt(wf - vec2(0.0, 1.0))) * coastJ;
   // ⚠ THE DEPTH GRADIENT, one tile each way, the same sampling rule as the waterness one above. It
   // points out to sea across the whole shelf, where the waterness gradient is zero a tile out.
-  vec2 gH = vec2(depthAt(w + vec2(1.0, 0.0)) - depthAt(w - vec2(1.0, 0.0)),
-                 depthAt(w + vec2(0.0, 1.0)) - depthAt(w - vec2(0.0, 1.0)));
+  vec2 gH = vec2(depthAt(wf + vec2(1.0, 0.0)) - depthAt(wf - vec2(1.0, 0.0)),
+                 depthAt(wf + vec2(0.0, 1.0)) - depthAt(wf - vec2(0.0, 1.0))) * coastJ;
   // The swell's unit wavevector in WORLD axes: the authored one, carried out of the sea's frame.
   vec2 kdir = seaUnturn(vec2(0.8529, 0.5224), uSeaRot);
-  vec2 sw = seaRefract(seaShoal(w, water, gW, uShoal), depthAt(w), gH, kdir, uRefract);
+  float hM = depthAt(wf);
+  vec2 sw = seaRefract(seaShoal(w, water, gW, uShoal), hM, gH, kdir, uRefract);
   vShoal = sw - w;
 
   float r = length(aOff);
@@ -279,12 +310,14 @@ void main() {
   // ⚠ SHELTER MULTIPLIES THE AMPLITUDE AND MUST NOT TOUCH THE CHOP. A harbour is flat in the
   // SWELL, not glass: the short wind waves are generated locally over metres and are there even
   // in a dock, so taking them away too turns every sheltered basin into a mirror.
-  float shel = mix(1.0, shelterAt(w), uShelter);
+  float shel = mix(1.0, shelterAt(wf), uShelter);
   vShelter = shel;
   // ⚠ SHELTER COMES FIRST because the surf reads the height of the wave ARRIVING: a harbour's
   // sheltered swell is small, so it shoals further in and breaks at the edge of the quay.
-  float hM = depthAt(w);
   vDepthM = hM;
+  vPave = coastPaveAt(w);
+  vShore = shoreAt(wf);
+  vSea = gH / max(1e-4, length(gH));
   float H0 = seaH0(uRoll, uWind) * shel;
   float gate = seaShoalGain(deep, hM, H0, uSurf) * vRim;
 
@@ -376,7 +409,8 @@ void main() {
   float zoneV = seaSurfZone(hM, H0) * smoothstep(0.0, 0.5, deep) * uSurf * vRim;
   vec2 fold = seaBreakFold(swR, uT, zoneV);
   vJ = fold.y;
-  gl_Position = uViewProj * vec4(w + normalize(kdir) * fold.x + bkSlide, h, 1.0);
+  vDrawn = w + normalize(kdir) * fold.x + bkSlide;
+  gl_Position = uViewProj * vec4(vDrawn, h, 1.0);
 }`;
 
 const FRAG = linearOut(`#version 300 es
@@ -389,6 +423,10 @@ in float vWake;
 in float vShelter;
 in vec2  vShoal;
 in float vDepthM;
+in vec2  vDrawn;
+in float vPave;
+in vec2  vShore;
+in vec2  vSea;
 in float vJ;
 
 uniform vec2  uSeaRot;   // the same heading the vertex shader sampled in
@@ -463,6 +501,15 @@ uniform float uFarR;     // the far band, as in the vertex shader
 uniform float uPatchR;
 uniform float uFarBody;  // how much water colour a far crest keeps against the sky; 0 = hazed to the sky
 uniform float uDepth;     // vertical focal length, for the haze ramp
+uniform sampler2D uLut0, uLut1;   // the floor's planes again, for the waterline per pixel
+uniform highp int uMh;   // ⚠ highp said out loud: a fragment int is mediump, and the vertex shader's isn't
+uniform float uR;
+uniform float uChopR;      // as in the vertex shader: past here the chop is only light
+uniform float uDeepCol;    // colour by depth: sand through the shallows (glSeaDepth); 0 is one blue
+uniform float uChopFade;   // the chop's lattice handed to the baked surface with distance (glSeaChopFade)
+uniform float uShoreWash, uShoreKinds;   // the shore's own waves and edges (glShoreWash, glShoreKinds)
+uniform float uSeaFine, uFoamTex, uCaustic, uClouds;   // glSeaFine, glSeaFoamTex, glSeaCaustic, glSeaClouds
+uniform float uRough;      // reflect along the reflected ray, off a rough sea (glSeaRough)
 
 out vec4 fragColor;
 // Green water over the deck: her plan (centre, heading), and (half-length, half-beam, deck z, gain).
@@ -474,6 +521,23 @@ ${SEA_GLSL}
 ${SEA_DETAIL_GLSL}
 ${WASH_GLSL}
 ${BREAK_GLSL}
+${COAST_SEA_GLSL}
+${SHORE_GLSL}
+// Waterness at a tile point, the floor's own clamped bilinear read, square at a quay as the floor's is.
+float gQuay = 0.0;   // 1 where coverAt found a quay: this bit of the edge is a wall
+float coverAt(vec2 p) {
+  vec2 f = vec2(uR) + p, fr = f - floor(f);
+  ivec2 i = ivec2(floor(f)), m = ivec2(uMh - 1);
+  float a = texelFetch(uLut0, clamp(i, ivec2(0), m), 0).a, b = texelFetch(uLut0, clamp(i + ivec2(1, 0), ivec2(0), m), 0).a;
+  float c = texelFetch(uLut0, clamp(i + ivec2(0, 1), ivec2(0), m), 0).a, d = texelFetch(uLut0, clamp(i + ivec2(1), ivec2(0), m), 0).a;
+  if (uShoreKinds > 0.0 && vPave > 0.01
+   && max(max(texelFetch(uLut1, clamp(i, ivec2(0), m), 0).b, texelFetch(uLut1, clamp(i + ivec2(1, 0), ivec2(0), m), 0).b),
+          max(texelFetch(uLut1, clamp(i + ivec2(0, 1), ivec2(0), m), 0).b, texelFetch(uLut1, clamp(i + ivec2(1), ivec2(0), m), 0).b)) >= 0.5) {
+    fr = smoothstep(vec2(0.47), vec2(0.53), fr);
+    gQuay = 1.0;
+  }
+  return mix(mix(a, b, fr.x), mix(c, d, fr.x), fr.y);
+}
 
 // ── CAT'S PAWS: GUSTS RUNNING OVER THE WATER ─────────────────────────────────────────────────────
 // A gust roughens the water under it within a second, so on a breezy day the sea carries darker,
@@ -491,6 +555,22 @@ float seaGust(vec2 p, vec2 wd, float t) {
 }
 
 void main() {
+  // ⚠ THE WATERLINE IS READ PER PIXEL, WITH THE FLOOR'S OWN RULE (coastPoint), paving and all. The
+  // mesh's own waterness is smooth where that rule switches, and is as coarse as its cells far off;
+  // this is what makes the sea stop exactly where the floor starts painting land.
+  // ⚠ AT THE POINT DRAWN, NOT THE POINT SAMPLED. A breaker folds ahead of itself, so tested at 'vWorld'
+  // the surf ran up over the sand in tile-shaped steps whenever a wave came in.
+  vec2 gdx = dFdx(vDrawn), gdy = dFdy(vDrawn);   // for the reads made inside a branch
+  float cover = uCoast > 0.5 ? coverAt(coastPoint(vDrawn)) : vWater;
+  // Against paving the edge is a wall, so it's cut close and drawn over the floor's own soft blend of
+  // concrete into sea; a beach keeps the wide fade.
+  float wall = uCoast * (uShoreKinds > 0.0 ? gQuay : smoothstep(0.3, 0.8, vPave));
+  // Where the wash is drawn the floor has the sheet on the land, so the sea starts at the waterline and
+  // clears to the ground over the first few metres of a beach; rock goes down faster.
+  float shoreN = 1.0 - smoothstep(0.84, 0.99, vPave), rockS = smoothstep(0.6, 0.9, vShore.y), mudS = 1.0 - smoothstep(0.05, 0.35, vShore.y);
+  vec2 edgeW = mix(vec2(0.35, 0.6), mix(vec2(0.47, 0.86), vec2(0.47, 0.66), rockS), uShoreWash * shoreN);
+  edgeW = mix(edgeW, vec2(0.17, 0.25), wall);
+  if (cover < edgeW.x) discard;   // the alpha below is 0 here
   // ⚠ THE FRAGMENT MUST USE THE WARP THE VERTEX SHADER APPLIED, carried across rather than
   // recomputed: the mesh is displaced at its vertices and shaded per pixel, so two independent
   // reads of the tile grid put the lighting on crests a fraction of a tile from the ones the
@@ -502,7 +582,12 @@ void main() {
   float wv = seaChop(spR, uT, ph);
   // ⚠ A SECOND SAMPLE, FOR THE FOAM ALONE. 'wv' above also drives the surface shading, so shifting
   // it wholesale would slide the lighting off the geometry it is describing.
-  vec2 spF = sp - uWindDir * ${SEA_FOAM_LEAD.toFixed(3)};
+  // With the foam net it's read where the water is DRAWN: a breaker slides the surface along itself, and
+  // foam read where it was sampled came out smeared down the wave in stripes. ⚠ Without the shoal's bend
+  // either: that squeezes and stretches the plane to turn a long wave, and a ripple read through it is a
+  // fan of stripes off every headland.
+  vec2 spD = vDrawn;
+  vec2 spF = mix(sp, spD, uFoamTex) - uWindDir * ${SEA_FOAM_LEAD.toFixed(3)};
   float wvF = seaChop(seaFrame(spF, uSeaRot), uT, ph);
 
   float deep = clamp((vWater - 0.5) * 2.0, 0.0, 1.0);
@@ -519,7 +604,13 @@ void main() {
   vec2 rwSlope = vec2(0.0); float rwCalm = 0.0, rwFroth = 0.0;
   if (uNWash > 0) rotorWash(vWorld, uT, 1.0, rwSlope, rwCalm, rwFroth);
   rwSlope *= deep;
-  float ampW = uAmp * (1.0 - 0.8 * rwCalm), windW = uWind * (1.0 - 0.7 * rwCalm);
+  // ── THE CHOP HANDS OVER TO THE BAKED SURFACE WITH DISTANCE ──
+  // Three sines are a lattice, and past the few tiles where the mesh carries them they are only
+  // light: from the air the whole sea came out as fish scales. So their slope fades there and the
+  // baked surface (320 waves, gl/sea-detail.js) takes over, read once more at a size like the chop's.
+  // ⚠ THE SLOPE ONLY. The foam goes on testing the full chop, or the whitecaps' share moves.
+  float farC = uSeaDetailAmt > 0.0 ? uChopFade * smoothstep(0.3 * uChopR, uChopR, length(uEye - vec3(vWorld, vH))) : 0.0;
+  float ampW = uAmp * (1.0 - 0.8 * rwCalm) * (1.0 - 0.9 * farC), windW = uWind * (1.0 - 0.7 * rwCalm);
   vec2 dd = seaSlope(spR, uT, ph, ampW, uRoll * gate * vShelter, windW * gate * vShelter, uSpread);
   // ⚠ THE LEAN IS IN THE SLOPE TOO, or the lighting describes a symmetric wave the mesh is not.
   if (zone > 0.0) dd += seaSurfLeanD(spR, uT, uRoll * gate * vShelter) * zone;
@@ -531,8 +622,40 @@ void main() {
   // The lulls between paws are smoother, so the ripples average out to the sea it had before; with
   // pawK 0 the factor is exactly 1.
   float paw = pawK > 0.0 ? seaGust(vWorld, normalize(uWindDir + vec2(1e-5, 0.0)), uT) * pawK : 0.0;
-  dd += seaDetail(spR, uT, uAmp) * smoothstep(0.0, 0.5, deep) * (1.0 - 0.45 * pawK + 1.6 * paw);   // gl/sea-detail.js: the fine surface
+  vec2 spN = uSeaFine > 0.0 || uFoamTex > 0.0 ? seaFrame(spD, uSeaRot) : spR;
+  vec2 fine = seaDetail(spN, uT, uAmp);
+  // And once more at a fifth of the size, for the ripples between your feet and a few boat lengths off,
+  // where the first two reads are waves metres long and the water in front of you is blank.
+  if (uSeaFine > 0.0) {
+    float nearF = 1.0 - smoothstep(0.35, 1.6, length(uEye - vec3(vDrawn, vH)));
+    if (nearF > 0.0) fine += seaDetail(spN * 4.7 + 3.1, uT * 1.7, max(uAmp, 0.0036)) * (0.55 * uSeaFine * nearF * (1.0 - 0.5 * mudS));   // a floor: a flat calm still ripples
+  }
+  if (farC > 0.001) fine += 0.9 * farC * seaDetail(spN * 0.37 + 11.3, uT * 0.6, uAmp);
+  dd += fine * smoothstep(0.0, 0.5, deep) * (1.0 - 0.45 * pawK + 1.6 * paw);   // gl/sea-detail.js: the fine surface
   dd = seaUnframe(dd, uSeaRot);   // the slope back out into world axes, where N is built
+  // ── THE WAVES THAT REACH THE SHORE (glShoreWash; gl/shore-glsl.js) ──
+  // In the last couple of tiles the waves run by their distance from the waterline, square to it, and
+  // each arrives as the wash starts up the sand. Light and foam only: they're a hand to knee high, and
+  // the swell under them is still the mesh's. shoreD is tiles out, shoreF their foam.
+  float shoreD = mix(cover - 0.5, vShore.x, max(wall, smoothstep(0.3, 0.45, cover - 0.5))), shoreF = 0.0;
+  if (uShoreWash > 0.0 && shoreD < 3.0) {
+    vec2 aw = vDrawn + uWc;
+    float sea = smoothstep(0.0, 0.05, uRoll) * mix(0.35, 1.0, vShelter);
+    float reach = mix(0.40, 2.4, sea);
+    float phS = shorePhase(aw, uT) + shoreLag(shoreD), u = fract(phS), n = floor(phS);
+    float size = shoreSize(n);
+    // Not one long line: each comes in in lengths, different every wave.
+    float len = smoothstep(-0.55, 0.35, sin(aw.x * 2.3 + 1.8 * sin(aw.y * 1.7 + n * 2.1)) * 0.6 + sin(aw.y * 2.9 - 1.6 * sin(aw.x * 1.3 - n * 1.7)) * 0.6);
+    float env = (1.0 - smoothstep(0.45 * reach, reach, shoreD)) * smoothstep(-0.02, 0.03, shoreD) * shoreN * uShoreWash * size;
+    float calmM = 1.0 - 0.85 * mudS;
+    float ahead = smoothstep(0.86, 1.0, u), front = 1.0 - smoothstep(0.02, 0.13, u);
+    float dh = (ahead > 0.0 ? 7.0 : -6.0 * exp(-6.0 * u)) * 0.62 / sqrt(max(shoreD, 0.0) + 0.04);
+    dd += vSea * (dh * env * calmM * mix(0.006, 0.020, sea));
+    shoreF = env * calmM * len * (front * mix(0.45, 1.0, sea) + exp(-4.0 * u) * mix(0.15, 0.55, sea));
+    // Rock keeps the water in front of it churned, and a quay throws a little back.
+    shoreF = max(shoreF, rockS * shoreN * (1.0 - smoothstep(0.05, 0.10 + 0.25 * sea, shoreD)) * (0.35 + 0.65 * exp(-3.0 * fract(phS - shoreLag(shoreD)))) * mix(0.4, 1.0, sea));
+    shoreF = max(shoreF, wall * (1.0 - smoothstep(0.015, 0.05 + 0.05 * sea, shoreD)) * mix(0.25, 0.7, sea) * uShoreWash);
+  }
   dd += rwSlope;                  // already in world axes: the wash is centred on the craft, not the sea
   // The open sea's breakers: the lift's slope, and the face their fold squeezed, steepened by 1/J
   // along the way each is travelling. Worked out per pixel, so a breaker on the coarse rim is lit
@@ -581,8 +704,51 @@ void main() {
   // Schlick. A steep view sees the body colour, a grazing one mirrors the sky.
   float cosI = clamp(dot(N, V), 0.0, 1.0);
   float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
+  // The sine of the angle the reflection looks up at. ⚠ OFF THE REFLECTED RAY: read off the angle of
+  // view, a wave tilted by d moved the sky by d, and a mirror moves it by 2d, so waves showed about
+  // half the contrast they should.
+  float rEl = cosI;
+  if (uRough > 0.0) {
+    rEl = mix(cosI, abs(reflect(-V, N).z), uRough);
+    // And the sea mirrors less at a grazing angle than flat water does, because the waves too small
+    // or too far to draw turn facets toward the eye: the mean Fresnel of Bruneton, Neyret &
+    // Holzschuch 2010, on the slope variance left undrawn at this distance (Cox & Munk's, uSig2).
+    vec2 vh = V.xy / max(1e-4, length(V.xy));
+    float al = dot(vh, uWindDir);
+    float sg = sqrt(mix(uSig2.y, uSig2.x, al * al) * smoothstep(0.3, 6.0, dist));
+    float rough = 0.02 + 0.98 * pow(1.0 - cosI, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
+    fres = mix(fres, rough, uRough);
+  }
 
-  vec3 base = mix(uBody, uHor, fres * 0.5);
+  // ── THE COLOUR OF THE WATER IS ITS DEPTH ──
+  // Light goes down to the bed and back, and the water keeps the red first (Beer-Lambert, a channel
+  // at a time), so the sand shows through the first metre, then green, then the sea's own blue. The
+  // path is the refracted ray's, so a shallow looks deeper from low down. It fades to the plain body
+  // colour with depth and by the mesh's rim, so the sea past it is the same blue.
+  vec3 deepC = uBody;
+  if (uDeepCol > 0.0) {
+    // A quay goes straight down: no beach of sand showing against poured concrete.
+    float bed = vDepthM + 5.0 * (uShoreKinds > 0.0 ? max(gQuay, smoothstep(0.84, 0.99, vPave)) : smoothstep(0.0, 0.7, vPave));
+    float cosT = sqrt(1.0 - (1.0 - cosI * cosI) * 0.5653);
+    vec3 thru = exp(-bed * (1.0 + 1.0 / cosT) * vec3(0.80, 0.36, 0.38));
+    vec3 shelf = mix(uBody, uBody * vec3(0.68, 1.30, 1.0), exp(-bed * 0.18));
+    vec3 bedC = vec3(0.42, 0.33, 0.22);
+    if (uShoreKinds > 0.0) {
+      // What it's washing over: dark rock, or a marsh's mud, which clouds the water off it too.
+      bedC = mix(mix(bedC, vec3(0.17, 0.17, 0.16), rockS), vec3(0.15, 0.125, 0.075), mudS);
+      shelf = mix(shelf, vec3(0.105, 0.135, 0.085), mudS * shoreN * exp(-max(vShore.x, 0.0) * 0.55));
+    }
+    // The waves focus the sun on the bed: sharpest a metre or two down, gone where the bed is, and
+    // nothing on a grey day or with the sun low.
+    if (uCaustic > 0.0 && bed < 9.0 && uSunDir3.z > 0.05) {
+      vec2 off = V.xy / max(0.35, V.z) * -0.6 * bed / ${SEA_TILE_M.toFixed(3)};
+      float ca = seaCaustic(vDrawn + uWc + off, uT, gdx, gdy);
+      float ck = uCaustic * smoothstep(0.1, 1.2, bed) * exp(-bed * 0.22) * smoothstep(0.05, 0.5, uSunDir3.z) * (1.0 - smoothstep(2.0, 7.0, dist)) * (1.0 - 0.7 * mudS);
+      bedC *= 1.0 + ck * clamp(ca - 0.9, -0.35, 1.3);
+    }
+    deepC = mix(uBody, mix(shelf, bedC, thru), uDeepCol * vRim);
+  }
+  vec3 base = mix(deepC, uHor, fres * 0.5);
   base *= 1.0 - deep * 0.18;   // shallows near the line stay lighter; open water sits darker
 
   // The lit surface, on the same terms floor.js uses — the diffuse measured against the FLAT sea
@@ -596,7 +762,7 @@ void main() {
   float flatL = upS > 0.5 ? se : me;
   float lam = upS > 0.5 ? dot(N, uSunDir3) : dot(N, uMoonDir3);
   float key = max(upS, upM * 0.6);
-  float lit = mix(wv * 0.15, (lam - flatL) * 0.45, uSeaLit * key);
+  float lit = mix(wv * 0.15 * (1.0 - 0.9 * farC), (lam - flatL) * 0.45, uSeaLit * key);
 
   vec3 col = base * (1.0 + lit);
 
@@ -665,8 +831,17 @@ void main() {
     // show only the warm smear off the lamps — the "yellow puddles" report, one surface over.
     // The 0.86 is drawSky's own dome mapping, not a taste constant: elevation lands on the screen
     // at horizonY * (1 - sin(el) * 0.86), so the zenith sits 86% along that gradient.
-    vec3 sky = mix(uSkyHor, uSkyTop, cosI * 0.86);
-    if (uSkyOn > 0.5) sky = texture(uSky, vec2(gl_FragCoord.x / max(1.0, uReflVP.x), 1.0 - cosI * 0.86)).rgb;
+    vec3 sky = mix(uSkyHor, uSkyTop, rEl * 0.86);
+    if (uSkyOn > 0.5) {
+      // The strip is the sky up each column of the screen. A wave tilted across the view looks at the
+      // column beside it, so a cloud breaks up sideways too and isn't a stack of ruled bars.
+      float sx = gl_FragCoord.x / max(1.0, uReflVP.x);
+      if (uClouds > 0.0) {
+        vec2 rd = reflect(-V, N).xy, vd = -V.xy;
+        sx += uClouds * clamp((vd.x * rd.y - vd.y * rd.x) / max(0.02, dot(vd, rd) + 0.15 * dot(vd, vd)), -0.35, 0.35) * 0.8;
+      }
+      sky = texture(uSky, vec2(sx, 1.0 - rEl * 0.86)).rgb;
+    }
     vec3 img = im.rgb + sky * (1.0 - im.a);
     // ⚠ WEIGHTED BY FRESNEL AND BY HOW MUCH WATER IS HERE. A steep view sees the body colour and a
     // grazing one mirrors — which on a sea seen from a low seat is nearly everything, so the gain
@@ -709,7 +884,8 @@ void main() {
       // times over, a blown white ellipse on the water a boat lying alongside could not see past.
       // Capped per light at the lamp's own colour, so the far field is exactly as swept.
       // A soft glow on the surface round the light in place of the glitter streak, which stood up
-      // the screen as a column under every lamp near the water.      neon += uNeonC[i] * (0.18 * exp(-dl * dl * 4.0));
+      // the screen as a column under every lamp near the water.
+      neon += uNeonC[i] * (0.18 * exp(-dl * dl * 4.0));
     }
     // ⚠ GATED ON THE WATER AND ON THE NIGHT. Signage is drawn by day too, and a pink streak across
     // a bay at noon is not a reflection, it is a decal — the same sentence floor.js writes over the
@@ -905,7 +1081,10 @@ void main() {
     // Where the fold has squeezed the surface toward nothing, the lip is going over: solid white,
     // torn at its edge by the froth so it isn't a ruled line.
     surfFoam = max(surfFoam, smoothstep(0.62, 0.22, vJ + 0.12 * (froth - 0.5)));
-    cap = max(cap, zone * seaK * surfFoam);
+    // The swell's own breakers belong to the shore they run at. Off the others the long wave is going
+    // away, and white water sliding out to sea is what it looked like.
+    float toward = mix(1.0, smoothstep(-0.25, 0.35, dot(vSea, seaUnturn(vec2(0.8529, 0.5224), uSeaRot))), uShoreWash);
+    cap = max(cap, zone * seaK * surfFoam * toward * (1.0 - 0.7 * mudS * uShoreWash));
   }
 
   // ── FOAM LEFT BEHIND (gl/sea-foam.js) ─────────────────────────────────────────────────────────
@@ -950,8 +1129,23 @@ void main() {
   // and left the foam dimmer and differently coloured than the renderer it was meant to be
   // reverting to — an off switch that does not switch off is worse than no off switch, because it
   // is the thing every later A/B is measured against.
+  cap = max(cap, shoreF);
+  float foamA = 0.0;   // how solid the foam is here, for the edge, where the water isn't
   if (uTear > 0.0) {
     float capB = clamp(cap, 0.0, 1.0);
+    // Foam thins by opening into holes, not by going see-through (glSeaFoamTex). The net is even, so a
+    // patch covers the share of the water it did; past a few tiles its strands are under a pixel.
+    if (uFoamTex > 0.0 && capB > 0.003) {
+      float nk = uFoamTex * (1.0 - smoothstep(2.5, 8.0, dist));
+      if (nk > 0.0) {
+        // Thick here and thin there at a few metres across, or the holes are as even as a print.
+        vec2 fp = vDrawn + uWc;
+        float thick = textureGrad(uSeaDetail, fp * 0.29 + 0.11, gdx * 0.29, gdy * 0.29).b;
+        float k = capB * mix(0.62, 1.08, thick), fn = seaFoamNet(fp, uT, gdx, gdy);
+        capB = mix(capB, smoothstep(1.0 - k, 1.62 - k, fn) * (0.6 + 0.4 * k), nk);
+      }
+    }
+    foamA = capB;
     float capA = smoothstep(${SEA_FOAM_A.toFixed(2)}, 1.0, capB);
     vec3 foamCol = mix(vec3(150.0, 168.0, 182.0), vec3(240.0, 246.0, 250.0), capA) / 255.0;
     if (uFoamMatte > 0.0) {
@@ -1030,7 +1224,8 @@ void main() {
   // ⚠ THE RIM IS AN ALPHA, NOT A DISCARD. Past the patch the flat floor is still painting the same
   // sea, so the mesh has to hand over gradually — a hard edge is a circle on the water that follows
   // the camera, which is worse than the flat sea it is replacing.
-  float a = clamp(vRim, 0.0, 1.0) * smoothstep(0.35, 0.6, vWater);
+  float a = clamp(vRim, 0.0, 1.0) * smoothstep(edgeW.x, edgeW.y, cover);
+  if (uShoreWash > 0.0) a = max(a, clamp(vRim, 0.0, 1.0) * foamA * 0.92 * smoothstep(0.47, 0.50, cover));
   // ── GREEN WATER OVER THE DECK ─────────────────────────────────────────────────────────────────
   // Inside her plan and above her deck, the sheet is THIN water running over a hull: it thins to
   // a translucent green-white, streaked with foam that runs aft, so she shows through it rather
@@ -1079,6 +1274,7 @@ export function createWaterLayer(gl) {
     nWake: U('uNWake'), wakeP: U('uWakeP'), wakeS: U('uWakeS'), hullP: U('uHullP'), hullS: U('uHullS'),
     nWash: U('uNWash'), washP: U('uWashP'), washAmp: U('uWashAmp'),
     lut0: U('uLut0'), mh: U('uMh'), r: U('uR'),
+    uCoast: U('uCoast'), uCwarp: U('uCwarp'), uWc: U('uWc'), deepCol: U('uDeepCol'), chopFade: U('uChopFade'), rough: U('uRough'), shoreWash: U('uShoreWash'), shoreKinds: U('uShoreKinds'), seaFine: U('uSeaFine'), foamTex: U('uFoamTex'), caustic: U('uCaustic'), clouds: U('uClouds'),
     seaDetail: U('uSeaDetail'), seaDetailAmt: U('uSeaDetailAmt'),
     amp: U('uAmp'), seaLit: U('uSeaLit'), sss: U('uSss'), spread: U('uSpread'),
     lut1: U('uLut1'), shelter: U('uShelter'), shoal: U('uShoal'), refract: U('uRefract'), seaRot: U('uSeaRot'), surf: U('uSurf'), depthT: U('uDepthT'), chopR: U('uChopR'),
@@ -1264,6 +1460,17 @@ export function createWaterLayer(gl) {
     gl.uniform1f(loc.depth, s.depth || 200);
     gl.uniform1f(loc.r, s.R || 0);
     gl.uniform1i(loc.mh, lut.mh | 0);
+    bindCoast(gl, loc, s, lut);
+    gl.uniform1f(loc.deepCol, lut.tex2 ? s.seaDepthCol || 0 : 0);
+    gl.uniform1f(loc.chopFade, s.seaChopFade || 0);
+    gl.uniform1f(loc.rough, s.seaRough || 0);
+    // The shore is on the depth plane, so with none built these are off.
+    gl.uniform1f(loc.shoreWash, lut.tex2 ? s.shoreWash || 0 : 0);
+    gl.uniform1f(loc.shoreKinds, lut.tex2 ? s.shoreKinds || 0 : 0);
+    gl.uniform1f(loc.seaFine, s.seaFine || 0);
+    gl.uniform1f(loc.foamTex, s.seaFoamTex || 0);
+    gl.uniform1f(loc.caustic, lut.tex2 ? s.seaCaustic || 0 : 0);
+    gl.uniform1f(loc.clouds, s.seaClouds || 0);
 
     // ⚠ UNIT 2. The floor holds 0 and 1 for its two LUTs and `mirror.js` already clears 1 before
     // its prepass because ground.js leaves a sampler there — a collision here is a failed draw,
@@ -1353,7 +1560,7 @@ export function createWaterLayer(gl) {
     gl.bindVertexArray(null);
     // The curling lip over the breaking crests (gl/sea-lip.js), on the textures still bound above.
     let lipTris = 0;
-    if ((s.seaLip || 0) > 0) lipTris = (lip || (lip = createSeaLip(gl))).draw(vpM, s, lut.mh);
+    if ((s.seaLip || 0) > 0) lipTris = (lip || (lip = createSeaLip(gl))).draw(vpM, s, lut);
     gl.activeTexture(gl.TEXTURE0);
     return count / 3 + lipTris;
   }

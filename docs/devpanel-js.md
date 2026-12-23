@@ -35,24 +35,33 @@ The shared list/edit lifecycle that every panel rides on:
 The central dispatch table and panel lifecycle. **Must load after all `panels/*` and `ui/*` files** because the `PANELS` object literal evaluates function references at construction time.
 
 - **`PANELS`** — one entry per nav section (dashboard, zones, maps, world, power, enemies, items, npcs, furniture, recipes, scavenging, scripts, quests, vine, mutations, drugs, sounds, audio, bank, emergency, broadcasts, tags, worldstate, timeweather, players, validator, changes, aliases, devlog, gossip, flight, games, jobBoards). Each entry declares `title`, `fetch`, optional `description`, `columns`, `editForm`, `save`, `delete`, `noEdit`, `filter`, and `render`.
-- `activatePanelNav(name)` — highlights the active nav item, then calls `navRefresh()` so the group holding it unfolds.
+- `activatePanelNav(name)` — resolves `NAV_ALIASES`, then calls `navActivate()`, which lights the row, opens its group and draws its tabs.
 - `showPanel(name)` / `loadPanel(name)` — fetch data, call the panel's render function, wire up the toolbar.
 
 ### `nav-groups.js`
-The sidebar's folding groups and its jump-to filter. Loads after `panels.js`. The nav is
-Dashboard and Dev Log, the `#nav-filter` box, then six `.nav-group[data-group]` blocks in
-`index.html`: `live`, `map`, `content`, `scripting`, `media`, `server`.
+The sidebar: folding groups, suites, pins and the jump-to search. Loads after `panels.js`. The nav
+is Dashboard and Dev Log, the `#nav-filter` box, your own block (`#nav-mine`: pins, then the last
+three tools), then the `.nav-group[data-group]` blocks in `index.html`: `live`, `systems`,
+`world`, `story`, `media`, `setup` and `apps` (links to the other tools).
 
-- A group is open when you opened it, or when it holds the panel on screen and you haven't
-  folded it. Only your clicks are stored (`localStorage` `devpanel-nav-groups`), so opening
-  a panel doesn't leave its group open for good.
-- The filter matches each row's label, its `data-panel` key and its group's name, word by
-  word. Enter opens the first match, Esc clears, Ctrl+K (Cmd+K) focuses it from anywhere and
-  opens the drawer on a phone.
-- **`navRefresh()`** recounts every group, hides one with nothing visible in it (ops mode's
-  read-only rows), and reapplies the folds and the filter. Anything that adds, hides or
-  activates a row calls it: `activatePanelNav`, `applyOpsReadonlyVisibility`,
-  `loadPluginPanels`, `misFitReveal`. A new row added from code needs the same call.
+- **One group is open at a time**, the one holding the panel on screen or the last you clicked.
+  **keep** on a group's head holds it open while others fold.
+- **A suite is one row that opens several panels as tabs.** The row has `data-suite`, and
+  `NAV_SUITES` lists its panels: Crime & Unrest, Nature, Games & Sport, Crafting & Loot, Body &
+  Mind, Scripts & Triggers, Audio, Tags & Aliases. Each tab is still its own `PANELS` entry, so
+  `showPanel('recipes')` and `?panel=recipes` work as before. The strip is `#suite-tabs`, and
+  the row reopens the tab you were last on.
+- **Pins** come from the star on a row, or the Pin button in the panel's header, which pins a
+  single tab. A tool opened from your own block leaves the groups as they were.
+- **Search** (Ctrl+K or Cmd+K) covers every row and tab by name, by the other words in
+  `data-find` or the suite's `find`, by group, then by the panel's description. The arrows
+  pick, Enter opens, Esc leaves. Empty, it lists recent tools.
+- `secret: true` on a tab keeps it out of pins and recents (MIS Fit).
+- Pins, recents and folds are per browser, in `localStorage` under `devpanel-nav-*`.
+- **`navActivate(key)`** runs when a panel opens. **`navRefresh()`** redraws, and anything that
+  adds or hides a row calls it: `applyOpsReadonlyVisibility`, `loadPluginPanels`, `navAddTab`.
+- In ops mode a suite's row is marked read-only only if every tab in it is; a mixed one shows,
+  with its read-only tabs hidden until **show read-only** is on.
 
 ### `plugin-panels.js`
 **Dev-panel UI registration** — the seam that lets a plugin bring its own tab instead of
@@ -75,7 +84,8 @@ run against that intermediate state produced three failures that read as flakes 
   Incidents catalogue, and that was only caught because this seam's first user is a list.
 - **`loadPluginPanels()`** — boot step (called from `bootstrap.js` on `DOMContentLoaded`,
   deliberately not on the auth path). Reads `/dev/plugin-panels.json`, appends each nav row
-  into the group its `navGroup` names (or `#nav-plugin-panels`, in Live World), then loads each declared script **sequentially in manifest
+  into the group its `navGroup` names (or `#nav-plugin-panels`, in Systems), or adds it as a tab
+  to the suite its `navSuite` names, then loads each declared script **sequentially in manifest
   order** — these are classic scripts sharing one global scope, so a panel registering with
   a helper from a sibling file needs that sibling to have run. Failure is quiet and total: a
   panel that will not load costs its tab and nothing else, because the builder is what you
@@ -433,7 +443,7 @@ Ghost Mode — an in-panel floating dialog that opens a dedicated WebSocket tagg
 - `applyDevSettings()` — applies theme/font/density before the first render.
 - `window.addEventListener('storage', ...)` — syncs settings changes from other tabs.
 - `document.addEventListener('DOMContentLoaded', ...)` — wires up the settings panel controls (theme select, font size buttons, density buttons).
-- **The opening panel**, which is `dashboard` unless `?panel=<name>` says otherwise. That parameter is how the header's **⇄ Local** button (inline in `index.html`) hands your place over when you jump from the deployed panel to the one on your own machine. It is **validated against the nav** (`.nav-item[data-panel=…]`) rather than trusted — the value comes off a URL, and `loadPanel` on a name that does not exist leaves you staring at an empty pane with no way back. Anything unrecognised silently falls back to the dashboard, which is what a bare `/dev` has always done.
+- **The opening panel**, which is `dashboard` unless `?panel=<name>` says otherwise. That parameter is how the header's **⇄ Local** button (inline in `index.html`) hands your place over when you jump from the deployed panel to the one on your own machine. It has to be a panel the nav can open (`navTarget`), tabs included, rather than trusted — the value comes off a URL, and `loadPanel` on a name that does not exist leaves you staring at an empty pane with no way back. Anything unrecognised silently falls back to the dashboard, which is what a bare `/dev` has always done.
 - The password-field `keydown` listener (Enter → `devLogin()`).
 - The auto-auth IIFE — checks `sessionStorage` for a token passed from the game client and skips the login screen if valid.
 - **The ops-mode block** — sets `window.OPS_MODE` when the page was served at `/admin`, marks every nav entry whose panel can't write on prod with a padlock and `data-ops-ro` (an inline `OPS_LOCK_SVG` drawn in `currentColor` — `.ops-lock` points it at `--accent`, so it themes; the old emoji `🔒` did not), injects the **show read-only** toggle at the top of the nav, adds `body.ops-mode`, and relabels the header.

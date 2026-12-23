@@ -363,7 +363,9 @@ export function getPluginDevPanels() {
     });
     if (!clean.length) continue;
     out.push({ plugin: p.dirName || p.name, id: d.id, nav: d.nav || d.id, scripts: clean, navAlias: d.navAlias || null,
-      navGroup: typeof d.navGroup === 'string' ? d.navGroup : null });
+      navGroup: typeof d.navGroup === 'string' ? d.navGroup : null,
+      navSuite: typeof d.navSuite === 'string' ? d.navSuite : null,
+      navFind: typeof d.navFind === 'string' ? d.navFind : null });
   }
   return out;
 }

@@ -6,6 +6,8 @@ ORACLE stays the instrument. A small network learns to play it: it reads what th
 
 This continues [oracle-next.md](oracle-next.md): `tools/voice-fit` fits one setting at a time by analysis by synthesis, and this fits everything at once, frame by frame.
 
+Replacing the synth itself with a network, the other route, is [SIBYL](sibyl.md) (2026-12-22, in the game behind a setting).
+
 ## Why the tracks, not the sound
 
 What still sounds synthetic about the fitted voice is mostly control: where the pitch goes, how long each sound lasts, how the formants move between sounds, where the voice gets breathy. Those are the rules in `audio-engine.js`, and they're what this session has tuned by hand item by item. The source and the tract are close (CPP is still 2.5 dB clean; that's for later).

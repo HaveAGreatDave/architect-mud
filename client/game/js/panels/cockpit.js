@@ -1,12 +1,13 @@
 // COCKPIT: the flight instrument panel, the continuous flight sim and the targeting deck.
 // openTargeting reports { won } and the server's resolve command decides the outcome.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { setAreaPane } from '../render.js';
 import { state } from '../state.js';
 import { sfx, clampInt, clampNum, esc, mountOverlay, ensureChassisStyles, deviceHeader, bezelScrews, crtOverlays, deckStrip, setDeckLevel } from './minigame-common.js';
 import { updateBoatContacts, stopBoatContacts, KT_TO_MPH } from './boat-audio.js';
 import { KT_MS, NM_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';   // contact ias is m/s on the wire; field distances in nm
-import { flightHeight, altitudeTiles } from '../../../shared/flight-height.js';
+import { flightHeight, flightHighZ, altitudeTiles } from '../../../shared/flight-height.js';
 
 // The Merlin's eye near the road. The aircraft eye (altitudeTiles) is 0.24 tiles on the ground and
 // its sqrt curve adds 0.2 more by 3 ft, about 8 m: over the street lights at ride height. Under
@@ -21,7 +22,7 @@ function merlinEye(s, seat = MERLIN_SEAT_EYE) {
   const agl = Math.max(0, s.altitude - (s.groundFt || 0));
   if (agl >= MERLIN_EYE_BLEND_FT) return {};
   const u = agl / MERLIN_EYE_BLEND_FT, k = u * u * (3 - 2 * u);
-  return { height: 0, eyeH: seat + (altitudeTiles(s.altitude) - seat) * k };
+  return { height: 0, highZ: 0, eyeH: seat + (altitudeTiles(s.altitude) - seat) * k };
 }
 import { landformTile } from '../../../shared/wildlands.js';
 import { SEA_TILE_M } from '../../../shared/sea-swell.js';
@@ -41,7 +42,7 @@ const FSIM_CSS = await loadCss(new URL('./cockpit-fsim.css', import.meta.url));
 const HUD_CSS = await loadCss(new URL('./cockpit-hud.css', import.meta.url));
 // Mirrors MIN_WATER in plugins/submersible/sub.js; only lights the SUB gate.
 const SUB_MIN_WATER_M = 3;
-import { subCrossing, interiorHotspots, glWorldInstalled, glDecision, glLastError, lastViewState, lastFloorState, lastOwnShipMask, yachtPadZ, ensureWindshieldStyles, windshieldHTML, paintWindshield, disposeWindshield, panelControlRects, RENDER_TUNE, navMarks, buildingRoofFtAt, curtainRoofFtAt, lotRoofFtAt, modelTopZAt, altForRoofZ, altRestingOnZ, seaAmpsNow, hullSeaGains, ROOF_CATCH_R, ROOF_CATCH_CEIL_Z, MODEL_MAX_EXTENT, BUILDING_FOOT, VISIBLE_NEAR_F, VISIBLE_FAR_F, surfaceBreakup, perfBegin, perfEnd, perfTick, landformFloorFt, reliefFloorFt, reliefSteepAt } from './windshield.js';
+import { subCrossing, interiorHotspots, glWorldInstalled, glDecision, glLastError, lastViewState, lastFloorState, lastOwnShipMask, yachtPadZ, ensureWindshieldStyles, windshieldHTML, paintWindshield, disposeWindshield, panelControlRects, RENDER_TUNE, navMarks, buildingRoofFtAt, curtainRoofFtAt, lotRoofFtAt, modelTopZAt, altForRoofZ, altRestingOnZ, seaAmpsNow, hullSeaGains, ROOF_CATCH_R, ROOF_CATCH_CEIL_Z, MODEL_MAX_EXTENT, BUILDING_FOOT, VISIBLE_NEAR_F, VISIBLE_FAR_F, surfaceBreakup, perfBegin, perfEnd, perfTick, landformFloorFt, lavaTopFt, reliefFloorFt, reliefSteepAt } from './windshield.js';
 import { padCatchStep } from './pad-catch.js';
 import { paintMiniYoke } from './mini-yoke.js';
 // ── GLASS 2 ────────────────────────────────────────────────────────────────
@@ -75,7 +76,7 @@ import { compactHidePanel } from '../../../shared/compact-view.js';
 import { DRAKE_WHEEL } from '../../../shared/interior-drake.js';
 import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../../shared/interior-cockpit-kit.js';
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
-import { isHoverCar, hoverCar } from '../../../shared/hover-cars.js';
+import { isHoverCar } from '../../../shared/hover-cars.js';
 import { isHoverCraft, hoverCraft, isHoverBike, hoverBike } from '../../../shared/hover-bikes.js';
 import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
@@ -107,7 +108,6 @@ function csfx(id, fallback) {
   else if (fallback) sfx(fallback);
 }
 
-const HDG_GLYPH = { n: '▲', ne: '◥', e: '▶', se: '◢', s: '▼', sw: '◣', w: '◀', nw: '◤' };
 // Shortest signed angular delta a→b (deg), range −180..180.
 function angDelta(a, b) { let d = (b - a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; }
 
@@ -196,6 +196,12 @@ function updatePaxViewTag() {
   const LABEL = { forward: '▲ COCKPIT VIEW', rear: '▼ REAR VIEW' };
   tag.textContent = LABEL[_paxView] || '';
   tag.classList.toggle('show', _paxView !== 'side');
+}
+// The letter the cockpit's keys compare for a press: the default key of the flight action it's bound to (Settings →
+// Controls, keybinds.js). Alt+A on a Mac types å, so with Alt held A and Z are read by their code.
+function flightKey(e) {
+  const alt = e.altKey && (e.code === 'KeyA' || e.code === 'KeyZ');
+  return keyFor(alt ? { type: e.type, code: e.code, key: e.code.slice(3).toLowerCase(), shiftKey: e.shiftKey } : e, 'flight');
 }
 function bindPaxKeys() {
   if (_paxKeyHandlers) return;
@@ -2107,7 +2113,7 @@ export function openFlightSim(opts = {}) {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     // The bench's own keys while focus is in the bay (seat-keys.js panelTakesKey).
     if (panelTakesKey(e)) return;
-    const k = (e.altKey && (e.code === 'KeyA' || e.code === 'KeyZ')) ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();   // Alt+A on a Mac types å, so read it by code
+    const k = flightKey(e);
     if (k === 'escape' && gpsEl) { e.preventDefault(); gpsClose(); return; }
     // ── The free camera ─────────────────────────────────────────────────────
     // Ahead of the KEYS allowlist. Detaching releases stick and pedal keys, so the aircraft flies on.
@@ -2197,7 +2203,7 @@ export function openFlightSim(opts = {}) {
     }
   };
   const onKeyUp = (e) => {
-    const k = (e.altKey && (e.code === 'KeyA' || e.code === 'KeyZ')) ? e.code.slice(3).toLowerCase() : (e.key || '').toLowerCase();   // Alt+A on a Mac types å, so read it by code
+    const k = flightKey(e);
     if (freeCam.onKey(k, false)) return;
     if (k === 'arrowleft' || k === 'arrowright' || k === 'arrowdown') { setView(0); return; }   // release a look → forward
     if (k === 'w' || k === 's') { if (F.stickKey.y === (k === 'w' ? -1 : 1)) F.stickKey.y = 0; }
@@ -3268,9 +3274,10 @@ function beginCrashBreakup(F, reason) {
   if (F.crashCine) return;
   F.rolling = false; F.reportedAirborne = false;
   if (F.setExternalView) F.setExternalView(true);
-  const h0 = flightHeight(F.s?.altitude);
+  // Where she was and the ground she comes down on, which up a mountain isn't sea level.
+  const h0 = flightHeight(F.s?.altitude), z0 = flightHighZ(F.s?.altitude), hg = flightHeight(F.s?.groundFt), zg = flightHighZ(F.s?.groundFt);
   F.crashCine = { t0: performance.now(), reason, reported: false,
-    bank0: F.s?.bank || 0, pitch0: F.s?.pitch || 0, hdg: F.s?.heading || 0, h0 };
+    bank0: F.s?.bank || 0, pitch0: F.s?.pitch || 0, hdg: F.s?.heading || 0, h0, z0, hg, zg };
 }
 
 function stepCrashBreakup(F, now) {
@@ -3281,7 +3288,7 @@ function stepCrashBreakup(F, now) {
   // POST: 0 at impact to 1 at the report; a small bounce, then the tumble damps to a resting pose.
   const post = clampNum((t - IMPACT_T) / (1 - IMPACT_T), 0, 1);
   const bounce = post > 0 ? Math.sin(post * Math.PI) * 0.05 * (1 - post) : 0;
-  const height = C.h0 * (1 - eFall) + C.h0 * bounce;
+  const height = C.hg + (C.h0 - C.hg) * (1 - eFall + bounce), highZ = C.zg + (C.z0 - C.zg) * (1 - eFall);
   // The fuselage settles roughly flat so the pieces' frame is ground-aligned.
   const settle = 1 - Math.pow(1 - post, 3);
   const tumbleB = C.bank0 + 96 * fall, tumbleP = C.pitch0 - 42 * fall;
@@ -3335,7 +3342,7 @@ function stepCrashBreakup(F, now) {
     ...(F.livery?.variant && F.livery.variant !== 'stock' ? { variant: F.livery.variant } : {}),
     gearAnim: F.gearAnim ?? 1, enginePct: 0, engineOn: false, breakup: { t, parts, state: C }, wreckFx,
     extYaw: (F.extOrbit || 0) + 26 * t, extPitch: F.extPitch ?? REST_PITCH, extZoom: F.extZoom || 1,
-    height, speed: 0, hour: F.sky?.hour, moon: F.sky?.moon, weather: F.sky?.weather, wxField: F.sky?.field, wxGround: F.sky?.ground,
+    height, highZ, speed: 0, hour: F.sky?.hour, moon: F.sky?.moon, weather: F.sky?.weather, wxField: F.sky?.field, wxGround: F.sky?.ground,
     map: F.map, skyline: F.skyline, mapCenter: F.mapCenter, mapOffset: { x: F.pos.x - F.mapCenter.x, y: F.pos.y - F.mapCenter.y },
     acX: F.pos.x, acY: F.pos.y, biomeBelow: F.biomeBelow || 'default', airport: F.airport || 'default', helipad: !!F.helipad,
   });
@@ -3754,10 +3761,19 @@ function fsimFrameBody(now) {
       if (F.toast) F.toast('⚠ You bumped the wall, back it off.');
     }
   }
+  // LAVA. The flows, the lake (risen, in an eruption) and the fountain over it: touching any of it
+  // burns her up, and the server leaves no wreck. Before the mountain, whose rock it lies on.
+  if (!F.crashCine && !(F.cfitCd >= 9999) && s.altitude <= lavaTopFt(F.pos.x, F.pos.y) + 2 && lavaTopFt(F.pos.x, F.pos.y) > 0) {
+    F.cfitCd = 9999; F.reportedAirborne = false; F.rolling = false;
+    groundFx('touchdownHard'); csfx('flight-crash', 'hololock-lose');
+    F.shake = 20;
+    beginCrashBreakup(F, 'lava');
+    if (F.toast) F.toast('CRASH: you flew into the lava');
+  }
   // THE MOUNTAIN. Flying into the cone's side, or setting down anywhere on it but the bench, is a
   // write-off: rock at speed, or a slope no gear stands on. The bench lands like a field.
-  if (F.coneFt > 0 && !F.crashCine && !(F.cfitCd >= 9999) && s.altitude <= F.coneFt + 2
-      && (s.onGround || s.vs < 0) && landformTile(F.pos.x, F.pos.y)?.part !== 'ledge') {
+  if (F.coneFt > 0 && !F.crashCine && !(F.cfitCd >= 9999)
+      && s.altitude <= F.coneFt + 2 && landformTile(F.pos.x, F.pos.y)?.part !== 'ledge') {
     F.cfitCd = 9999; F.reportedAirborne = false; F.rolling = false;
     groundFx('touchdownHard'); csfx('flight-crash', 'hololock-lose');
     F.shake = 20;
@@ -4349,7 +4365,7 @@ function fsimFrameBody(now) {
     ...(F.dk?.subVis > 0 ? { rideZ: -F.dk.subVis / SEA_TILE_M } : {}),
     drakeFloat: F.dk?.floatVis || 0,
     // ⚠ Raw s.altitude, never the rounded readout: the sqrt is steepest off the deck and rounding steps the eye.
-    height: flightHeight(s.altitude), speed: clampNum(r.airspeed / (P.vne || 120), 0, 1),
+    height: flightHeight(s.altitude), highZ: flightHighZ(s.altitude), speed: clampNum(r.airspeed / (P.vne || 120), 0, 1),
     // The Merlin low down sees from its own seat: half a metre of cushion and a metre of seat is
     // about 1.5 m (0.083 tiles; a 1.75 m pedestrian is 0.097), under the street lights, not the
     // aircraft's 4 m ground eye. It eases back to the aircraft eye by 30 ft over the ground.
@@ -4900,7 +4916,6 @@ function paintGauges(cv, g) {
 }
 
 // ── MFD (switchable: real local minimap ↔ aerial biome nav map) ───────────────
-const MFD_DCOL = { safe: '#2f6d4a', low: '#2b5f7a', medium: '#8a6a2a', high: '#8a4a2a', lethal: '#7a2a2a' };
 const MFD_BCOL = { water: '#22506e', badlands: '#8a6a48', industrial: '#484440', freight: '#4a4e56', ruins: '#5a6a3a', oldcoldwater: '#3a3632', uptown: '#38445a', civic: '#42423c', marquee: '#3e3242', citycore: '#3a3c42', parkland: '#3a5c34', docks: '#3c4850', infra: '#464a50', airport: '#3c403c' };
 
 function paintMFD(cv, F, d) {

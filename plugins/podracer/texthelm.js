@@ -77,7 +77,6 @@ const tiles = (d) => (d < 1 ? 'under a tile' : `${Math.round(d)} tile${Math.roun
 
 /** Every racer being driven by text, by player id. RAM only, like `rigs`. */
 export const runs = new Map();
-export const isTextRacing = (pid) => runs.has(pid);
 
 // ── The ground ─────────────────────────────────────────────────────────────────
 //

@@ -8,7 +8,7 @@
 // MESH_SINK); the preview below never runs under a capture, so it calls the bake directly.
 
 import { TAG_GLYPHS } from '../../../shared/tag-glyphs.js';
-import { TAG_STROKES, TAG_FACES, TAG_FINISHES, TAG_BACKS } from '../../../shared/tag-strokes.js';
+import { TAG_STROKES, TAG_FACES, TAG_FINISHES } from '../../../shared/tag-strokes.js';
 import { tagBacking, tagBackFor, tagBackColour, tagBackPad, tagBlockDepth, tagSparkles, safeBack } from './tag-backing.js';
 
 // windshield.js's own one-liners, copied rather than imported, which is what keeps this a leaf.
@@ -1688,5 +1688,3 @@ export const tagLayoutOf = (text, face, variant = 0) => {
 // bone on the wall where this shows it in the can's own green.
 export const tagPreview = (text, runs, face = null, colour = '#b8f03a', finish = null, dn = 0, back = null) =>
   bakeTagText(text, runs, colour, dn, 0, 0, 'throw', face || 'bubble', false, finish, back);
-export const tagFinishList = () => TAG_FINISHES.slice();
-export const tagBackList = () => TAG_BACKS.slice();

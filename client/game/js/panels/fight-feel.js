@@ -30,6 +30,7 @@ const sendCmd = (c) => import('../net.js').then((m) => m.sendCmd(c)).catch(() =>
 const sendCmdSilent = (c) => import('../net.js').then((m) => m.sendCmdSilent(c)).catch(() => {});
 import { swingMsFor, WINDUP_MS, ENEMY_BEAT_MS } from '../../../shared/fight-beat.js';
 import { loadCss } from '../../../shared/dom.js';
+import { keyFor } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./fight-feel.css', import.meta.url));
 import { m2t } from '../../../shared/world-scale.js';
@@ -227,12 +228,13 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
   if (performance.now() - lastFrame > 500 || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
-  const k = e.key.toLowerCase();
+  const k = keyFor(e, 'fight');   // T unless moved (Settings → Controls); the picker's numbers are its own
   if (k === 't' && fightLockedFoe()) { e.preventDefault(); e.stopPropagation(); if (picker) closePicker(); else openPicker(); return; }
   if (!picker) return;
-  if (k === 'escape') { e.preventDefault(); e.stopPropagation(); closePicker(); return; }
-  if (/^[0-9]$/.test(k)) {
-    const parts = pickerParts() || [], i = Number(k);
+  const raw = (e.key || '').toLowerCase();
+  if (raw === 'escape') { e.preventDefault(); e.stopPropagation(); closePicker(); return; }
+  if (/^[0-9]$/.test(raw)) {
+    const parts = pickerParts() || [], i = Number(raw);
     const part = i === 0 ? 'auto' : parts[i - 1]?.part;
     if (part) { e.preventDefault(); e.stopPropagation(); choose(part); }
   }

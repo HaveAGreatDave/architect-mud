@@ -1,0 +1,7 @@
+/* The speaking ring under whoever's talking on voice, walking in GLASS (voice-rings.js). `--k` is how loud, 0..1. */
+.vr-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.vr-ring {
+	position: absolute; left: 0; top: 0; box-sizing: border-box; border-radius: 50%;
+	border: 2px solid rgba(120, 232, 255, calc(0.55 + 0.45 * var(--k, 0)));
+	box-shadow: 0 0 calc(4px + 14px * var(--k, 0)) rgba(57, 216, 255, 0.75), inset 0 0 calc(4px + 10px * var(--k, 0)) rgba(57, 216, 255, 0.4);
+}

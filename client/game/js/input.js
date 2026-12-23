@@ -5,6 +5,7 @@ import { MARKUP_HELP_HTML, STATUS_TEMPLATE } from './markup.js';
 import { appendToWhisperLog, sendToActiveTab } from './panels/whisper.js';
 import { openMusicPlayerPanel, isPianoKeysLive } from './panels/lazy-views.js';
 import { DISCORD_INVITE } from './panels/links.js';
+import { hotkeyClaims } from '../../shared/keybinds.js';
 import { isFlightSimActive, isCockpitHudActive } from './panels/lazy-views.js';
 import { isHangarBayWalkActive } from './panels/lazy-views.js';
 // THE CAB owns A/Z/X/C, the arrows, the comma and the full stop — nearly the whole letter row.
@@ -496,6 +497,8 @@ export function initInput({ saveOrigin, notify } = {}) {
     // is a note. It hands the keyboard back on Escape or on blur, and says so on
     // the panel, so this never traps anyone.
     if (isPianoKeysLive()) return;
+    // A letter the player made a hotkey (Settings → Controls, keybinds.js) is that hotkey's, not the command box's.
+    if (hotkeyClaims(e)) return;
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       input.focus();
     }

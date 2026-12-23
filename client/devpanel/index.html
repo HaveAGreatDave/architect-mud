@@ -135,119 +135,109 @@
     <div class="logo nav-brand mobile-only">ARCHITECT <span>// DEV</span></div>
     <div class="nav-item active" data-panel="dashboard" onclick="showPanel('dashboard')">⬡ Dashboard</div>
     <div class="nav-item" data-panel="devlog" onclick="showPanel('devlog')">📓 Dev Log</div>
-    <!-- Jump-to filter over every row below (js/core/nav-groups.js). Enter opens
-         the first match, Esc clears; Ctrl+K focuses it from anywhere. -->
+    <!-- Search over every tool, tabs included (js/core/nav-groups.js). Ctrl+K from
+         anywhere, arrows to pick, Enter opens, Esc leaves. Empty, it lists the last
+         few you used. A row's data-find is what else somebody might type for it. -->
     <input type="search" id="nav-filter" placeholder="Jump to… (Ctrl+K)" autocomplete="off" spellcheck="false"
            oninput="navFilter(this.value)" onkeydown="navFilterKey(event)">
-    <!-- Groups fold, and the fold is remembered per browser; the group holding the
-         open panel always unfolds. data-group is the key a plugin's manifest names
-         as devPanel.navGroup (see js/core/plugin-panels.js). -->
+    <div id="nav-results"></div>
+    <!-- Your pins and your last few tools, drawn by nav-groups.js. -->
+    <div id="nav-mine"></div>
+    <!-- One group is open at a time, plus any you keep open; both are remembered per
+         browser. data-group is the key a plugin's manifest names as devPanel.navGroup
+         (js/core/plugin-panels.js). A row with data-suite opens several panels as
+         tabs: its panels are in NAV_SUITES in nav-groups.js, and a plugin joins one
+         with devPanel.navSuite. -->
     <div class="nav-group" data-group="live">
-      <div class="nav-group-head" onclick="navToggleGroup('live')">Live World</div>
+      <div class="nav-group-head" onclick="navToggleGroup('live')">Live game</div>
       <div class="nav-group-body">
-        <div class="nav-item" data-panel="emergency" onclick="showPanel('emergency')">⚖ Crime</div>
-        <div class="nav-item" data-panel="flight" onclick="showPanel('flight')">✈ Flight</div>
-        <div class="nav-item" data-panel="power" onclick="showPanel('power')">⚡ Power</div>
-        <div class="nav-item" data-panel="bank" onclick="showPanel('bank')">₵ Bank</div>
-        <div class="nav-item" data-panel="fauna" onclick="showPanel('fauna')">🐦 Birds</div>
-        <div class="nav-item" data-panel="thermals" onclick="showPanel('thermals')">🌀 Thermals</div>
-        <!-- Tabs a PLUGIN declares, appended at boot by loadPluginPanels (see
-             js/core/plugin-panels.js). A plugin that wants an operator surface used to
-             need four hand-edits in this file and js/core/panels.js; it now ships the
-             panel in its own folder and says so in its manifest. Nothing is authored
-             here — the container is the seam. A manifest that names a devPanel.navGroup
-             goes into that group instead; this is where the rest land. -->
+        <div class="nav-item" data-panel="worldstate" data-find="flags variables" onclick="showPanel('worldstate')">📡 World State</div>
+        <div class="nav-item" data-panel="timeweather" data-find="clock season forecast storm climate" onclick="showPanel('timeweather')">🕐 Time &amp; Weather</div>
+        <div class="nav-item" data-panel="players" data-find="accounts characters users ban kick" onclick="showPanel('players')">👥 Players</div>
+        <div class="nav-item" data-panel="gossip" data-find="rumours rumors" onclick="showPanel('gossip')">💬 Gossip</div>
+      </div>
+    </div>
+    <div class="nav-group" data-group="systems">
+      <div class="nav-group-head" onclick="navToggleGroup('systems')">Systems</div>
+      <div class="nav-group-body">
+        <div class="nav-item" data-suite="crime" onclick="navOpenSuite('crime')">⚖ Crime &amp; Unrest</div>
+        <div class="nav-item" data-panel="flight" data-find="aircraft planes charter airfield" onclick="showPanel('flight')">✈ Flight</div>
+        <div class="nav-item" data-panel="power" data-find="electricity grid blackout" onclick="showPanel('power')">⚡ Power</div>
+        <div class="nav-item" data-panel="bank" data-find="atm money credits economy" onclick="showPanel('bank')">₵ Bank</div>
+        <div class="nav-item" data-suite="nature" onclick="navOpenSuite('nature')">🐾 Nature</div>
+        <div class="nav-item" data-suite="play" onclick="navOpenSuite('play')">🃏 Games &amp; Sport</div>
+        <!-- Rows a PLUGIN declares, appended at boot by loadPluginPanels (see
+             js/core/plugin-panels.js). A plugin ships its panel in its own folder and
+             says so in its manifest, so nothing is authored here: the container is the
+             seam. One that names a devPanel.navGroup or navSuite goes there instead;
+             this is where the rest land. -->
         <div id="nav-plugin-panels"></div>
       </div>
     </div>
-    <div class="nav-group" data-group="map">
-      <div class="nav-group-head" onclick="navToggleGroup('map')">Map &amp; Models</div>
+    <div class="nav-group" data-group="world">
+      <div class="nav-group-head" onclick="navToggleGroup('world')">World</div>
       <div class="nav-group-body">
-        <div class="nav-item" data-panel="zones" onclick="showPanel('zones')">🗺 Zones</div>
-        <!-- The Studio is a SEPARATE local process (npm run studio, :5180) that edits
-             content/ files with no DB — so this is a link out, not a panel, and it is
-             revealed only on localhost where that server can exist. No data-panel: the
-             ops read-only sweep in bootstrap.js keys off that attribute. -->
-        <a class="nav-item" id="nav-map-studio" href="http://localhost:5180" target="_blank" rel="noopener"
-           onclick="return openLocalTool(event, 'studio')" style="display:none;text-decoration:none">🏗 Map Studio ↗</a>
-        <!-- Same shape and the same reasons: the Modelshop (npm run modelshop, :5181)
-             is a separate local process that edits GLASS building models as files. -->
-        <a class="nav-item" id="nav-modelshop" href="http://localhost:5181" target="_blank" rel="noopener"
-           onclick="return openLocalTool(event, 'modelshop')" style="display:none;text-decoration:none">🏛 Modelshop ↗</a>
-        <!-- The Bestiary is a page of the Modelshop: the same launcher, opened on /bestiary.html. -->
-        <a class="nav-item" id="nav-bestiary" href="http://localhost:5181/bestiary.html" target="_blank" rel="noopener"
-           onclick="return openLocalTool(event, 'bestiary')" style="display:none;text-decoration:none">🐾 Bestiary ↗</a>
+        <div class="nav-item" data-panel="zones" data-find="rooms map exits doors locations" onclick="showPanel('zones')">🗺 Zones</div>
+        <div class="nav-item" data-panel="npcs" data-find="people characters vendors shopkeepers" onclick="showPanel('npcs')">🧑 NPCs</div>
+        <div class="nav-item" data-panel="enemies" data-find="monsters mobs combat" onclick="showPanel('enemies')">👾 Enemies</div>
+        <div class="nav-item" data-panel="items" data-find="weapons armour armor clothes gear" onclick="showPanel('items')">🗡 Items</div>
+        <div class="nav-item" data-panel="furniture" data-find="objects terminals seats beds" onclick="showPanel('furniture')">🪑 Furniture</div>
+        <div class="nav-item" data-suite="crafting" onclick="navOpenSuite('crafting')">⚗ Crafting &amp; Loot</div>
+        <div class="nav-item" data-suite="body" onclick="navOpenSuite('body')">💊 Body &amp; Mind</div>
       </div>
     </div>
-    <div class="nav-group" data-group="content">
-      <div class="nav-group-head" onclick="navToggleGroup('content')">Content</div>
+    <div class="nav-group" data-group="story">
+      <div class="nav-group-head" onclick="navToggleGroup('story')">Story</div>
       <div class="nav-group-body">
-        <div class="nav-item" data-panel="enemies" onclick="showPanel('enemies')">👾 Enemies</div>
-        <div class="nav-item" data-panel="items" onclick="showPanel('items')">🗡 Items</div>
-        <div class="nav-item" data-panel="foodlab" onclick="showPanel('foodlab')">🍳 Food Lab</div>
-        <div class="nav-item" data-panel="npcs" onclick="showPanel('npcs')">🧑 NPCs</div>
-        <div class="nav-item" data-panel="furniture" onclick="showPanel('furniture')">🪑 Furniture</div>
-        <div class="nav-item" data-panel="recipes" onclick="showPanel('recipes')">⚗ Recipes</div>
-        <div class="nav-item" data-panel="scavenging" onclick="showPanel('scavenging')">🔦 Scavenging</div>
-        <div class="nav-item" data-panel="mutations" onclick="showPanel('mutations')">☢ Mutations</div>
-        <div class="nav-item" data-panel="drugs" onclick="showPanel('drugs')">💊 Drugs</div>
-        <!-- One row, two tabs: dream/hallucination rooms + their presences, and drug
-             transforms. data-panel is the nav key, not a panel id — see NAV_ALIASES
-             in js/core/panels.js. -->
-        <div class="nav-item" data-panel="dreams" onclick="showPanel('dream_templates')">🌒 Unreality</div>
-        <div class="nav-item" data-panel="tags" onclick="showPanel('tags')">🏷 Tags</div>
-        <div class="nav-item" data-panel="aliases" onclick="showPanel('aliases')">⤴ Aliases</div>
-      </div>
-    </div>
-    <div class="nav-group" data-group="scripting">
-      <div class="nav-group-head" onclick="navToggleGroup('scripting')">Scripting</div>
-      <div class="nav-group-body">
-        <div class="nav-item" data-panel="vine" onclick="showPanel('vine')">🌿 VINE Suite</div>
-        <div class="nav-children" id="nav-vine-children">
-          <div class="nav-item nav-child" data-panel="scripts" onclick="showPanel('scripts')">⎇ Scripts</div>
-          <div class="nav-item nav-child" data-panel="script-triggers" onclick="showPanel('script-triggers')">⚡ Triggers</div>
-          <div class="nav-item nav-child" data-panel="quests" onclick="showPanel('quests')">❗ Quests</div>
-          <div class="nav-item nav-child" data-panel="vine-dialogue" onclick="vsNavFamily('dialogue')">💬 Dialogue</div>
-          <div class="nav-item nav-child" data-panel="vine-ai" onclick="vsNavFamily('ai')">🧠 AI</div>
-          <div class="nav-item nav-child" data-panel="story-map" onclick="showPanel('story-map')">🗺 Story Map</div>
-        </div>
+        <div class="nav-item" data-panel="vine" data-find="graphs editor" onclick="showPanel('vine')">🌿 VINE Suite</div>
+        <div class="nav-item" data-panel="quests" data-find="missions objectives" onclick="showPanel('quests')">❗ Quests</div>
+        <div class="nav-item" data-panel="vine-dialogue" data-find="conversations talk speech" onclick="vsNavFamily('dialogue')">💬 Dialogue</div>
+        <div class="nav-item" data-panel="vine-ai" data-find="behaviour behavior trees" onclick="vsNavFamily('ai')">🧠 AI</div>
+        <div class="nav-item" data-suite="scripting" onclick="navOpenSuite('scripting')">⎇ Scripts &amp; Triggers</div>
+        <div class="nav-item" data-panel="story-map" data-find="quests lanes" onclick="showPanel('story-map')">🧭 Story Map</div>
       </div>
     </div>
     <div class="nav-group" data-group="media">
-      <div class="nav-group-head" onclick="navToggleGroup('media')">Sound &amp; Media</div>
+      <div class="nav-group-head" onclick="navToggleGroup('media')">Sound &amp; TV</div>
       <div class="nav-group-body">
-        <div class="nav-item" data-panel="voicelab" onclick="showPanel('voicelab')">🗣 Voice Lab</div>
-        <div class="nav-item" data-panel="sounds" onclick="showPanel('sounds')">🔊 SoundScript</div>
-        <div class="nav-item" data-panel="audio" onclick="showPanel('audio')">🎵 Audio</div>
+        <div class="nav-item" data-suite="sound" onclick="navOpenSuite('sound')">🎵 Audio</div>
+        <div class="nav-item" data-panel="voicelab" data-find="speech oracle tts accents" onclick="showPanel('voicelab')">🗣 Voice Lab</div>
         <!-- Read-only on /admin, and worth looking at there (what's on air, which
              channel owns which studio); every write is refused client-side in api.js
              and by CONTENT_READONLY server-side. -->
-        <div class="nav-item" data-panel="broadcasts" onclick="showPanel('broadcasts')">📺 Broadcasts</div>
-        <!-- BSM Studio — the visual editor for the .bsm scripts the panel above
-             imports (its "↑ BSM" button). Deliberately NOT a LOCAL_TOOLS entry and
-             must never become one: there is no second process to spawn. It is one
-             self-contained file served from this same origin that makes no network
-             call of its own, so it works wherever the panel does and needs neither
-             the localhost gate nor the launcher the Studio and Modelshop links use.
-             No data-panel: it is a link out, and the ops read-only sweep in
-             bootstrap.js keys off that attribute. -->
-        <a class="nav-item" id="nav-bsm-studio" href="/bsm-studio.html" target="_blank" rel="noopener"
-           title="Author a .bsm broadcast script, then import it from Broadcasts" style="text-decoration:none">📝 BSM Studio ↗</a>
-        <!-- The Broadcast Studio: scripts and 3-D sequences in one tool, on its own port (tools/broadcast-studio). Local only: run npm run broadcast-studio. -->
-        <a class="nav-item" id="nav-broadcast-studio" href="http://localhost:5190/" target="_blank" rel="noopener"
-           title="Scripts and 3-D sequences for shows. Start it with: npm run broadcast-studio" style="text-decoration:none">🎬 Broadcast Studio ↗</a>
+        <div class="nav-item" data-panel="broadcasts" data-find="tv television channels shows ksab schedule" onclick="showPanel('broadcasts')">📺 Broadcasts</div>
       </div>
     </div>
-    <div class="nav-group" data-group="server">
-      <div class="nav-group-head" onclick="navToggleGroup('server')">Server</div>
+    <div class="nav-group" data-group="setup">
+      <div class="nav-group-head" onclick="navToggleGroup('setup')">Setup</div>
       <div class="nav-group-body">
-        <div class="nav-item" data-panel="worldstate" onclick="showPanel('worldstate')">📡 World State</div>
-        <div class="nav-item" data-panel="gossip" onclick="showPanel('gossip')">💬 Gossip</div>
-        <div class="nav-item" data-panel="timeweather" onclick="showPanel('timeweather')">🕐 Time & Weather</div>
-        <div class="nav-item" data-panel="players" onclick="showPanel('players')">👥 Players</div>
-        <div class="nav-item" data-panel="games" onclick="showPanel('games')">🃏 Games</div>
-        <div class="nav-item" data-panel="cards" onclick="showPanel('cards')">🎴 Cards</div>
-        <div class="nav-item" data-panel="backups" onclick="showPanel('backups')">🗄 Backups</div>
+        <div class="nav-item" data-suite="reference" onclick="navOpenSuite('reference')">🏷 Tags &amp; Aliases</div>
+        <div class="nav-item" data-panel="backups" data-find="sql dump restore database deploys" onclick="showPanel('backups')">🗄 Backups</div>
+      </div>
+    </div>
+    <!-- Links out, each its own page. No data-panel on any of them: the ops read-only
+         sweep in bootstrap.js keys off that attribute, and there's no panel behind
+         them to be read-only. The ones on their own port are separate local
+         processes, so they're shown only on localhost, where they can exist. -->
+    <div class="nav-group" data-group="apps">
+      <div class="nav-group-head" onclick="navToggleGroup('apps')">Other apps ↗</div>
+      <div class="nav-group-body">
+        <!-- npm run studio, :5180: edits content/ files with no DB. -->
+        <a class="nav-item" id="nav-map-studio" href="http://localhost:5180" target="_blank" rel="noopener" data-find="editor tiles terrain content"
+           onclick="return openLocalTool(event, 'studio')" style="display:none;text-decoration:none">🏗 Map Studio</a>
+        <!-- npm run modelshop, :5181: GLASS buildings, figures, clips and animals. -->
+        <a class="nav-item" id="nav-modelshop" href="http://localhost:5181" target="_blank" rel="noopener" data-find="glass buildings models figures clips animation bestiary cattery animals"
+           onclick="return openLocalTool(event, 'modelshop')" style="display:none;text-decoration:none">🏛 Modelshop</a>
+        <!-- The visual editor for the .bsm scripts Broadcasts imports (its "↑ BSM"
+             button). Deliberately NOT a LOCAL_TOOLS entry and must never become one:
+             there is no second process to spawn. It's one self-contained file served
+             from this same origin that makes no network call of its own, so it works
+             wherever the panel does. -->
+        <a class="nav-item" id="nav-bsm-studio" href="/bsm-studio.html" target="_blank" rel="noopener" data-find="broadcast scripts tv"
+           title="Author a .bsm broadcast script, then import it from Broadcasts" style="text-decoration:none">📝 BSM Studio</a>
+        <!-- npm run broadcast-studio, :5190: scripts and 3-D sequences in one tool. -->
+        <a class="nav-item" id="nav-broadcast-studio" href="http://localhost:5190/" target="_blank" rel="noopener" data-find="tv shows sequences sets"
+           title="Scripts and 3-D sequences for shows. Start it with: npm run broadcast-studio" style="display:none;text-decoration:none">🎬 Broadcast Studio</a>
       </div>
     </div>
     <div style="margin-top:auto;padding:8px 0;border-top:1px solid var(--border)">
@@ -263,10 +253,14 @@
         <p id="panel-description" style="margin:0;font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></p>
       </div>
       <div class="toolbar-actions" style="display:flex;gap:6px;align-items:center;margin-left:auto">
+        <button class="action-btn" id="nav-pin-btn" onclick="navPinCurrent()" style="display:none;white-space:nowrap">☆ Pin</button>
         <button class="action-btn primary" id="new-btn" onclick="newRecord()">+ New</button>
         <input type="text" id="search-input" placeholder="Search..." style="background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:var(--font);font-size:12px;padding:5px 10px;outline:none;border-radius:2px;width:200px;" oninput="filterTable()">
       </div>
     </div>
+
+    <!-- The tabs of the suite the open panel is in (nav-groups.js navDrawTabs). -->
+    <div id="suite-tabs" style="display:none"></div>
 
     <!-- Ops-mode read-only notice (see opsPanelReadOnly in js/core/panels.js).
          Empty and hidden on /dev and on every editable panel. -->
@@ -413,7 +407,7 @@
 </div>
 
 <!-- SETTINGS -->
-<div id="whisper-panel" style="display:none;position:fixed;bottom:0;left:160px;width:340px;height:380px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;z-index:100;flex-direction:column;box-shadow:0 4px 24px rgba(0,0,0,0.5)">
+<div id="whisper-panel" style="display:none;position:fixed;bottom:0;left:204px;width:340px;height:380px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;z-index:100;flex-direction:column;box-shadow:0 4px 24px rgba(0,0,0,0.5)">
   <!-- Drag handle -->
   <div id="whisper-drag-handle" style="padding:4px 8px;border-bottom:1px solid var(--border);display:flex;align-items:center;flex-shrink:0;cursor:grab;user-select:none">
     <span style="flex:1;font-size:10px;color:var(--text-dim);font-family:var(--font-mono);letter-spacing:1px;pointer-events:none">CHAT</span>
@@ -669,7 +663,8 @@
   if (['localhost', '127.0.0.1', '::1'].includes(location.hostname)) {
     document.getElementById('nav-map-studio').style.display = '';
     document.getElementById('nav-modelshop').style.display = '';
-    document.getElementById('nav-bestiary').style.display = '';
+    document.getElementById('nav-broadcast-studio').style.display = '';
+    navRefresh();
   }
 
   // Ask the game server to start the Studio if it isn't listening, THEN open the
@@ -682,8 +677,6 @@
   const LOCAL_TOOLS = {
     studio: { path: '/dev/studio', busy: '🏗 Map Studio …', cmd: 'npm run studio' },
     modelshop: { path: '/dev/modelshop', busy: '🏛 Modelshop …', cmd: 'npm run modelshop' },
-    // a page of the Modelshop: start that, then open the page
-    bestiary: { path: '/dev/modelshop', page: '/bestiary.html', busy: '🐾 Bestiary …', cmd: 'npm run bestiary' },
   };
   async function openLocalTool(ev, name) {
     ev.preventDefault();
@@ -700,7 +693,7 @@
       // picker, and this only seeds the first paint. The reply says whether the
       // tool honours it, so we never pass a parameter something ignores and call
       // that a feature — the Modelshop wears its own palette.
-      let url = d.url.replace(/\/$/, '') + (t.page || '');
+      let url = d.url.replace(/\/$/, '');
       if (d.theme) {
         try {
           const theme = (devSettings || {}).theme;

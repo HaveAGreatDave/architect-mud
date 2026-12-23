@@ -18,48 +18,35 @@
 // thing that can say so is the arithmetic. So:
 //
 //   1. THE WARP NEVER FOLDS at the shipping amplitude, at any phase.
-//   2. THE TWO RENDERERS AGREE TERM FOR TERM. gl/floor.js and windshield.js each hold their own
-//      copy of the expression — the shader cannot import the raster's and the raster cannot read
-//      GLSL — so the coefficients are two facts stating one thing, and the drift is a coast that
-//      meanders differently depending on which renderer drew it.
+//   2. THERE IS ONE COPY. gl/coast-glsl.js states the warp and every layer that asks where the water
+//      is includes it: the floor, the sea mesh, its foam and its curling lip. Until 2026-12-22 only
+//      the floor bent, so the land and the sea had two coasts up to a tile apart.
+//   3. THE SEA'S JACOBIAN IS THE WARP'S. coastField writes the derivative out by hand to turn the
+//      shore normal back to the world; a slip there breaks waves at an angle to the beach.
 //
-// ⚠ THE COEFFICIENTS ARE READ OUT OF THE SOURCE, NOT RESTATED HERE. A gate carrying its own copy
-// of the numbers is a THIRD place they have to agree, and it passes green while the two it is
-// guarding disagree with it in the same direction.
+// ⚠ THE COEFFICIENTS ARE READ OUT OF THE SOURCE, NOT RESTATED HERE.
 import { readFileSync } from 'node:fs';
 import { blank } from '../lib/blank-scanner.mjs';
 
-const GL = 'client/game/js/panels/gl/floor.js';
+const GL = 'client/game/js/panels/gl/coast-glsl.js';
+const LAYERS = ['floor', 'water', 'sea-foam', 'sea-lip'].map((n) => `client/game/js/panels/gl/${n}.js`);
 const RASTER = 'client/game/js/panels/windshield.js';
 
-// One octave of the warp, as both files spell it: weight, the frequency on the CROSS axis, and the
-// frequency on the point's OWN axis. `nx = wx + amp * Σ w·sin(awy·fa + awx·fb)`.
-const OCTAVE = /([\d.]+)\s*\*\s*(?:Math\.)?sin\(\s*aw([xy])\s*\*\s*([\d.]+)\s*[-+]\s*aw([xy])\s*\*\s*([\d.]+)/g;
+// One octave of the warp: weight, the frequency on the CROSS axis, and on the point's OWN axis.
+const OCTAVE = /([\d.]+)\s*\*\s*sin\(\s*aw\.([xy])\s*\*\s*([\d.]+)\s*[-+]\s*aw\.([xy])\s*\*\s*([\d.]+)/g;
 
-// ⚠ THE SHADER CANNOT GO THROUGH `blank()`. It lives in a JS template literal, and blanking
-// template literals is exactly what that scanner is for — the whole shader comes back as spaces.
-// GLSL only has the two comment forms, so strip those and nothing else.
+// ⚠ THE SHADER CANNOT GO THROUGH `blank()`, which blanks template literals. GLSL only has the two
+// comment forms, so strip those and nothing else.
 const stripGlslComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
+const coastSrc = stripGlslComments(readFileSync(GL, 'utf8'));
 
-// The `nx = …` line of each file's warp. Both spell the x displacement off `awy` first.
-function octavesOf(path, glsl = false) {
-  const raw = readFileSync(path, 'utf8');
-  const src = glsl ? stripGlslComments(raw) : blank(raw);
-  const at = src.indexOf('nx = wx +');
-  if (at < 0) throw new Error(`coastwarp: no 'nx = wx +' warp in ${path}`);
-  if (src.indexOf('nx = wx +', at + 1) >= 0) {
-    throw new Error(`coastwarp: more than one 'nx = wx +' warp in ${path} — this gate reads the `
-      + 'first, so a second one would go unchecked');
-  }
-  const line = src.slice(at, src.indexOf('\n', at));
-  const out = [];
-  for (const m of line.matchAll(OCTAVE)) out.push({ w: +m[1], fa: +m[3], fb: +m[5] });
-  if (!out.length) {
-    // A single un-weighted octave — `sin(awy * 1.9 + awx * 0.5)` with no coefficient in front.
-    const one = /(?:Math\.)?sin\(\s*aw[xy]\s*\*\s*([\d.]+)\s*[-+]\s*aw[xy]\s*\*\s*([\d.]+)/.exec(line);
-    if (one) out.push({ w: 1, fa: +one[1], fb: +one[2] });
-  }
-  if (!out.length) throw new Error(`coastwarp: could not read any octave out of ${path}`);
+// The two axes of coastShift: [x's octaves, y's octaves].
+function axes() {
+  const body = /vec2 coastShift\(vec2 aw\) \{([\s\S]*?)\n\}/.exec(coastSrc);
+  if (!body) throw new Error(`coastwarp: no coastShift in ${GL}`);
+  const all = [...body[1].matchAll(OCTAVE)].map((m) => ({ w: +m[1], ax: m[2], fa: +m[3], fb: +m[5] }));
+  const out = [all.filter((o) => o.ax === 'y'), all.filter((o) => o.ax === 'x')];
+  if (!out[0].length || out[0].length !== out[1].length) throw new Error(`coastwarp: could not read the octaves out of ${GL}`);
   return out;
 }
 
@@ -93,16 +80,28 @@ function minJacobian(amp, oct, step = 0.04, span = 40) {
 
 const report = process.argv.includes('--report');
 const amp = shippingAmp();
-const gl = octavesOf(GL, true);
-const raster = octavesOf(RASTER);
+const [gl, glY] = axes();
 const fails = [];
 
-// 1 — the two copies are one expression.
+// 1 — one expression: both axes the same waves, no layer with a copy, every layer including it.
 const key = (o) => o.map(({ w, fa, fb }) => `${w}·sin(${fa},${fb})`).join(' + ');
-if (key(gl) !== key(raster)) {
-  fails.push('  the two renderers hold different coast warps, so the same coastline meanders '
-    + 'differently depending on which one drew it:\n'
-    + `    ${GL}\n      ${key(gl)}\n    ${RASTER}\n      ${key(raster)}`);
+if (key(gl) !== key(glY)) fails.push(`  the two axes of coastShift are different waves:\n      ${key(gl)}\n      ${key(glY)}`);
+for (const path of LAYERS) {
+  const src = stripGlslComments(readFileSync(path, 'utf8'));
+  if (/sin\([^)]*\* 0\.55 [-+]/.test(src)) fails.push(`  ${path} holds its own copy of the coast warp; include gl/coast-glsl.js`);
+  if (!/\$\{COAST_(SEA_)?GLSL\}/.test(src)) fails.push(`  ${path} does not include the shared coast, so its waterline is a different one`);
+  if (!path.endsWith('floor.js') && !/coastField\(w, coastJ\)/.test(src)) fails.push(`  ${path} reads the shelf off the straight tile grid, not the coast the floor painted`);
+}
+
+// 3 — coastField's Jacobian: its cosines are the same octaves, each differentiated by its own frequencies.
+{
+  const cos = [...coastSrc.matchAll(/([\d.]+)\s*\*\s*cos\(\s*a\.([xy])\s*\*\s*([\d.]+)\s*[-+]\s*a\.([xy])\s*\*\s*([\d.]+)/g)].map((m) => ({ w: +m[1], ax: m[2], fa: +m[3], fb: +m[5] }));
+  if (key(cos.filter((o) => o.ax === 'y')) !== key(gl) || key(cos.filter((o) => o.ax === 'x')) !== key(glY)) fails.push('  coastField differentiates different waves from the ones coastShift bends by');
+  const J = (/J = mat2\(([\s\S]*?)\);\n/.exec(coastSrc.slice(coastSrc.indexOf('float c1'))) || [])[1] || '';
+  const want = [[1, 'fb', 2, 'fb'], [3, 'fa', 4, 'fa'], [1, 'fa', 2, 'fa'], [3, 'fb', 4, 'fb']]
+    .map(([a, f, b, g]) => `c${a} * ${gl[0][f]} + c${b} * ${gl[1][g]}`);
+  let at = 0;
+  for (const t of want) { at = J.indexOf(t, at); if (at < 0) { fails.push(`  coastField's Jacobian has no '${t}' where the warp's derivative puts it`); break; } }
 }
 
 // 2 — it does not fold.
@@ -129,5 +128,5 @@ if (fails.length) {
   for (const f of fails) console.error(f);
   process.exit(1);
 }
-console.log(`✓ coastwarp: ${gl.length} octave(s) at amplitude ${amp}, identical in both renderers, `
+console.log(`✓ coastwarp: ${gl.length} octave(s) at amplitude ${amp}, one copy in every layer, `
   + `min Jacobian determinant ${worst.toFixed(3)} (> 0, so it never folds)`);

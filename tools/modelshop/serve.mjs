@@ -29,7 +29,7 @@
 // and it is why the one interesting route here is a static file server.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, unlink, mkdir, rm } from 'node:fs/promises';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir, homedir } from 'node:os';
@@ -45,6 +45,7 @@ import { validateVehicleRow, vehicleFileName } from '../../client/shared/vehicle
 import { bakeFauna, readFaunaFiles, renderModule as renderFaunaModule } from '../../scripts/shapes/bake-fauna.mjs';
 import { validateFaunaRow, faunaFileName } from '../../client/shared/fauna-model-schema.js';
 import { readClipFiles, planSave, CLIP_DIR, CLIP_MODULE } from '../../scripts/shapes/bake-clips.mjs';
+import { readClipEdits, planClipEdit, ACTOR_CLIP_DIR, ACTOR_CLIP_MODULE } from '../../scripts/shapes/bake-actor-clips.mjs';
 // The canonical serialiser every content file in this repo is written with. Object keys sort,
 // ARRAY ORDER IS PRESERVED — which matters here, because a segment list is a paint order.
 import { canonicalJson } from '../../scripts/content/lib.mjs';
@@ -346,6 +347,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/pose-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'pose-lab.html')), 'text/html; charset=utf-8');
     }
+    // Any person's animation, edited by hand over the clip the game has (clip-lab.js says how).
+    if (req.method === 'GET' && path === '/clip-lab.html') {
+      return send(res, 200, await readFile(join(HERE, 'clip-lab.html')), 'text/html; charset=utf-8');
+    }
     // Cluster Puck's players as the close-up figure on the rink's own rig (rink-lab.js says how).
     if (req.method === 'GET' && path === '/rink-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'rink-lab.html')), 'text/html; charset=utf-8');
@@ -368,6 +373,10 @@ const server = createServer(async (req, res) => {
       return send(res, 200, await readFile(join(HERE, 'item-forge.html')), 'text/html; charset=utf-8');
     }
     if (path.startsWith('/api/forge/') && await forgeRoute(req, res, path, { root: ROOT, readBody, json })) return;
+    // The close-up birds (panels/bird-rig.js) in the layer GLASS draws them with, clip by clip or as a flock.
+    if (req.method === 'GET' && path === '/bird-lab.html') {
+      return send(res, 200, await readFile(join(HERE, 'bird-lab.html')), 'text/html; charset=utf-8');
+    }
     if (req.method === 'GET' && path === '/tree-lab.html') {
       return send(res, 200, await readFile(join(HERE, 'tree-lab.html')), 'text/html; charset=utf-8');
     }
@@ -728,6 +737,18 @@ const server = createServer(async (req, res) => {
     // (bake-clips.mjs planSave): the clip checked by the schema the bake uses, the library baked
     // with it in place, and only then the clip's file and clips.js written. So there's nothing to
     // roll back, and no clip on disk the build would refuse.
+    // people's clip edits (the Clip Lab, docs/proposals/clip-lab.md), saved the same way: checked and baked first
+    if (req.method === 'GET' && path === '/api/actor-clips') return json(res, 200, { clips: readClipEdits() });
+    if (req.method === 'PUT' && path === '/api/actor-clips') {
+      const body = await readJson(req), plan = planClipEdit(readClipEdits(), body.doc);
+      if (plan.errors.length) return json(res, 409, { errors: plan.errors, saved: false });
+      await mkdir(ACTOR_CLIP_DIR, { recursive: true });
+      if (plan.text) await writeFile(join(ACTOR_CLIP_DIR, plan.file), plan.text, 'utf8');
+      else await rm(join(ACTOR_CLIP_DIR, plan.file), { force: true });
+      await writeFile(ACTOR_CLIP_MODULE, plan.module, 'utf8');
+      return json(res, 200, { ok: true, file: plan.file, removed: !plan.text });
+    }
+
     if (req.method === 'GET' && path === '/api/clips') {
       return json(res, 200, { clips: readClipFiles(CLIP_DIR) });
     }

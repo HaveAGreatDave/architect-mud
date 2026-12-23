@@ -1,0 +1,73 @@
+/* Settings → Controls: the keymapper (keymapper.js). Colours from the tablet's own variables. */
+.km { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.km-top { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 2; padding: 6px 0;
+  background: var(--tos-surface-lo, var(--bg)); }
+.km-search { flex: 1; min-width: 0; font: inherit; font-size: 0.8125rem; padding: 7px 10px; border-radius: 6px;
+  color: var(--tos-fg, var(--text)); background: color-mix(in srgb, var(--tos-surface-lo, #000) 80%, #000 20%);
+  border: 1px solid color-mix(in srgb, var(--mg-accent, var(--accent)) 30%, transparent); }
+.km-search:focus-visible { outline: 2px solid var(--mg-accent, var(--accent)); outline-offset: 1px; }
+.km-help { margin: 0; font-size: 0.6875rem; color: var(--tos-fg-dim, var(--text-dim)); }
+.km-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.km-group { margin-top: 6px; }
+.km-gh { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; font-size: 0.6875rem; font-weight: 600;
+  letter-spacing: 1.2px; text-transform: uppercase; color: var(--mg-accent, var(--accent)); }
+.km-count { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tos-fg-dim, var(--text-dim)); }
+
+.km-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mg-accent, var(--accent)) 12%, transparent); }
+.km-bind { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 34px;
+  padding: 5px 6px; margin: 0; font: inherit; text-align: left; color: var(--tos-fg, var(--text));
+  background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; appearance: none; }
+.km-bind:hover { background: color-mix(in srgb, var(--mg-accent, var(--accent)) 8%, transparent); }
+.km-bind:focus-visible { outline: 2px solid var(--mg-accent, var(--accent)); outline-offset: 1px; }
+.km-fixed { cursor: default; }
+.km-fixed:hover { background: none; }
+.km-label { display: flex; flex-direction: column; font-size: 0.8125rem; line-height: 1.25; }
+.km-sub { font-size: 0.6875rem; color: var(--tos-fg-dim, var(--text-dim)); }
+/* a key the player moved: a bar down the left of the row */
+.km-changed .km-bind { box-shadow: inset 3px 0 0 var(--mg-accent, var(--accent)); }
+.km-keys { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; white-space: nowrap; }
+.km-plus { font-size: 0.6875rem; color: var(--tos-fg-dim, var(--text-dim)); }
+.km-none { font-size: 0.75rem; font-style: italic; color: var(--tos-fg-dim2, var(--text-dim)); }
+.km-lock { font-size: 0.6875rem; opacity: 0.6; margin-right: 3px; }
+
+/* a keycap: raised, a lip at the bottom */
+.km-cap { display: inline-block; min-width: 1.9em; padding: 3px 7px 4px; font: 600 0.75rem/1 var(--font-mono, monospace);
+  text-align: center; color: var(--tos-fg, var(--text)); border-radius: 5px;
+  background: linear-gradient(180deg, var(--tos-surface-hi, #333), var(--tos-surface-lo, #222));
+  border: 1px solid color-mix(in srgb, var(--mg-accent, var(--accent)) 28%, transparent);
+  box-shadow: inset 0 1px 0 var(--tos-bevel-hi, rgba(255,255,255,.12)), 0 2px 0 color-mix(in srgb, var(--mg-accent, var(--accent)) 22%, #000); }
+.km-changed .km-cap { border-color: var(--mg-accent, var(--accent)); }
+.km-isfixed .km-cap { opacity: 0.7; }
+
+.km-listening .km-bind { border-color: var(--mg-accent, var(--accent));
+  background: color-mix(in srgb, var(--mg-accent, var(--accent)) 12%, transparent); }
+.km-listen { font-size: 0.75rem; font-weight: 600; color: var(--mg-accent, var(--accent)); display: inline-flex; align-items: center; gap: 3px; }
+html:not([data-motion="off"]) .km-listen::after { content: ''; width: 2px; height: 1em; margin-left: 2px;
+  background: currentColor; animation: km-caret 1s steps(1) infinite; }
+@keyframes km-caret { 50% { opacity: 0; } }
+
+.km-tools { display: inline-flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.km-btn { font: inherit; font-size: 0.75rem; padding: 5px 10px; border-radius: 5px; cursor: pointer; appearance: none;
+  color: var(--tos-fg, var(--text)); background: linear-gradient(165deg, var(--tos-surface-hi, #333), var(--tos-surface-lo, #222));
+  border: 1px solid color-mix(in srgb, var(--mg-accent, var(--accent)) 30%, transparent);
+  box-shadow: inset 0 1px 0 var(--tos-bevel-hi, rgba(255,255,255,.12)), inset 0 -1px 1px var(--tos-bevel-lo, rgba(0,0,0,.3)); }
+.km-btn:hover { filter: brightness(1.15); }
+.km-btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+.km-btn:focus-visible, .km-reset:focus-visible { outline: 2px solid var(--mg-accent, var(--accent)); outline-offset: 1px; }
+.km-btn.km-sure { color: var(--mg-accent, var(--accent)); border-color: var(--mg-accent, var(--accent)); }
+.km-btn.km-primary { color: var(--mg-accent, var(--accent)); border-color: var(--mg-accent, var(--accent)); }
+.km-reset, .km-reset-gap { width: 28px; height: 28px; }
+.km-reset { font-size: 0.9375rem; line-height: 1; padding: 0; border-radius: 50%; cursor: pointer; appearance: none;
+  color: var(--tos-fg-dim, var(--text-dim)); background: none; border: 1px solid transparent; }
+.km-reset:hover { color: var(--mg-accent, var(--accent)); border-color: color-mix(in srgb, var(--mg-accent, var(--accent)) 40%, transparent); }
+
+.km-msg, .km-clash { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px 10px; margin: 2px 0 8px; padding: 7px 10px; border-radius: 6px; font-size: 0.75rem; line-height: 1.4; }
+.km-msg { display: block; color: var(--tos-fg-dim, var(--text-dim)); background: color-mix(in srgb, var(--mg-accent, var(--accent)) 6%, transparent); }
+.km-msg b { color: var(--yellow, #e6c35c); font-weight: 600; }
+.km-clash { color: var(--tos-fg, var(--text)); background: color-mix(in srgb, var(--yellow, #e6c35c) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--yellow, #e6c35c) 45%, transparent); }
+.km-grp { color: var(--tos-fg-dim, var(--text-dim)); }
+.km-empty { padding: 18px 0; text-align: center; font-size: 0.8125rem; color: var(--tos-fg-dim, var(--text-dim)); }

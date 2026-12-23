@@ -24,6 +24,7 @@
 //
 // A record carries its `kind`, so Bracken's hounds (`quadruped`, windshield.js drawHounds) ride the
 // same path: their gallop is the sixteen beat rows, exactly as a wingbeat is.
+import { createBirdsHD, packBirds } from './birds-hd.js';
 import { viewProjMatrix } from './camera.js';
 import { makeVertexStream } from './stream.js';
 import { handCaptureId, handCapture } from './stream-tape.js';
@@ -556,6 +557,10 @@ export function createFaunaLayer(gl) {
     return g;
   }
 
+  // the birds close enough for the jointed mesh (birds-hd.js), as floats, and their layer once there's been one
+  let hdSet = null, hdL = null;
+  const hdLayer = () => hdL || (hdL = createBirdsHD(gl));
+
   /**
    * Take this frame's instance records. Each is { kind, sp, state, beat, flare, gear, far, x, y, z,
    * heading, pitch, roll, scale, a } — the arguments faunaWorldFaces would have been given.
@@ -565,8 +570,13 @@ export function createFaunaLayer(gl) {
     for (const g of live) { g.n = 0; g.list.length = 0; }
     live = [];
     instances = 0; skipped = 0;
+    hdSet = null;
     if (!recs || !recs.length) return 0;
+    // the close-up birds go to their own layer; on a packing GL only as far as the floats
+    const near = recs.filter((r) => r.hd);
+    if (near.length) { hdSet = packBirds(near); if (!gl.__packer) hdLayer().set(hdSet); instances += near.length; }
     for (const r of recs) {
+      if (r.hd) continue;
       const slot = faunaPoseSlot(r.kind || 'bird', r.sp, r.state, r.beat, r.flare, r.gear, r.far);
       const g = groupFor(r.kind || 'bird', r.sp, r.state, r.flare, r.gear, r.far, slot.group);
       if (!g) { skipped++; continue; }
@@ -594,6 +604,8 @@ export function createFaunaLayer(gl) {
   function draw(cam, cssH, opts = {}) {
     if (CAP) handCapture(CAP, 'draw', arguments);
     if (!instances) return 0;
+    const near = hdSet ? hdLayer().draw(cam, cssH, opts) : 0;
+    if (!live.length) return near;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.viewProj, false, viewProjMatrix(cam, cssH, opts.near, opts.far));
     const f = opts.fog;
@@ -607,7 +619,7 @@ export function createFaunaLayer(gl) {
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    let tris = 0;
+    let tris = near;
     gl.activeTexture(gl.TEXTURE0 + UNIT);
     for (const g of live) {
       gl.bindTexture(gl.TEXTURE_2D, g.tex);
@@ -814,13 +826,15 @@ export function createFaunaLayer(gl) {
   // The hand-over (glass-120.md phase 5 step 5): a group is built from its pose alone, so the drawing half makes the
   // ones the build made, in its order, and plays each live group's instances. The starlings' groups are made by
   // whichever half draws them.
-  const hand = () => { const h = { made: madeLog, live: live.map((g) => [g.key, g.n, g.stream.drain()]), instances, skipped }; madeLog = []; return h; };
+  const hand = () => { const h = { made: madeLog, live: live.map((g) => [g.key, g.n, g.stream.drain()]), instances, skipped, hd: hdSet }; madeLog = []; return h; };
   function take(h) {
     for (const g of live) { g.n = 0; g.list.length = 0; }
     live = [];
     for (const a of h.made) groupFor(...a);
     for (const [key, cnt, ops] of h.live) { const g = groups.get(key); g.stream.play(ops); g.n = cnt; live.push(g); }
     instances = h.instances; skipped = h.skipped;
+    hdSet = h.hd || null;
+    if (hdSet) hdLayer().set(hdSet);
   }
   return {
     upload, draw, drawClouds, hand, take,

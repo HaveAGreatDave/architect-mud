@@ -451,6 +451,17 @@ section('layer 1c: CONTENT_READONLY gate');
   check('gate is inert when CONTENT_READONLY is unset', !(await hitsGate('PUT', '/api/zones/zone_regress_gate_probe')));
 }
 
+// The Story Map's three handlers shipped with no route to them, and a panel that gets a 404 just draws
+// no lanes. Unauthenticated, a route that exists answers 401 or 403; one that doesn't answers 404.
+{
+  const lost = [];
+  for (const [method, url] of [['GET', '/api/storylines'], ['PUT', '/api/storylines/sl_regress'], ['DELETE', '/api/storylines/sl_regress']]) {
+    const r = await handleApiRequest(url, method, {}, {});
+    if (![401, 403].includes(r?.status)) lost.push(`${method} ${url} → ${r?.status}`);
+  }
+  check('the Story Map routes exist and ask for a login', lost.length === 0, lost.join('; '));
+}
+
 // ── Layer 1c2: authored columns read off the checkout ────────────────────────
 // In production loadZones stops selecting zones.description (3.28MB of the boot
 // payload) and loadNpcs stops selecting npcs.dialogue_tree (0.70MB); both come

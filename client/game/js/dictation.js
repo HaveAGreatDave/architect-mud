@@ -29,6 +29,7 @@
 //     Every recognizer error prints a plain line.
 import { normalizeDictation } from '/shared/dictation.js';
 import { loadSettings } from '/shared/settings.js';
+import { hotkey } from '/shared/keybinds.js';
 import { appendMsg } from './render.js';
 import { submitCommand } from './input.js';
 import { liveNouns } from './vocabulary.js';
@@ -187,8 +188,7 @@ export function initDictation() {
   // Input is off, so it costs nobody anything.
   document.addEventListener('keydown', (e) => {
     if (mode === 'off') return;
-    if (!e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
-    if (e.key !== 'M' && e.key !== 'm') return;
+    if (!hotkey(e, 'ui.dictate', { typing: true })) return;   // Ctrl+Shift+M unless moved (Settings → Controls)
     e.preventDefault();
     toggleDictation();
   });

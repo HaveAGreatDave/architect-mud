@@ -7,7 +7,9 @@
 // border, and saved as a PNG. The capture happens inside an animation frame,
 // straight after the renderers draw, so a WebGL canvas without
 // preserveDrawingBuffer still reads back whole. Ctrl+F12 is the video
-// recorder (recorder.js).
+// recorder (recorder.js). Both keys are the player's to move (Settings → Controls, keybinds.js).
+
+import { hotkey } from '../../shared/keybinds.js';
 
 const FONT_DIR = new URL('../../shared/fonts/', import.meta.url);
 const FONTS = [['pm-script', 'sacramento.woff2'], ['pm-caps', 'playfair-display-sc.woff2'], ['pm-deco', 'poiret-one.woff2']];
@@ -436,7 +438,7 @@ async function endPose() {
 function poseKey(e) {
   const k = e.key;
   if (k === 'Escape') { endPose(); return true; }
-  if (k === 'Enter' || e.code === 'F12') { if (!e.repeat) shoot(); return true; }
+  if (k === 'Enter' || hotkey(e, 'ui.photo')) { if (!e.repeat) shoot(); return true; }
   if (k === '[' || k === ']') { if (!pose.lens) pose.lens = true; pose.focus = Math.max(0, Math.min(FOCUS_STEPS.length - 1, pose.focus + (k === ']' ? 1 : -1))); if (pose.focus) pose.at = null; }
   else if (k === '-' || k === '=' || k === '+') { if (!pose.lens) pose.lens = true; pose.blur = Math.max(0.2, Math.min(4, +(pose.blur + (k === '-' ? -0.2 : 0.2)).toFixed(1))); }
   else if (k === '0') { pose.lens = !pose.lens; if (!pose.lens) pose.at = null; }
@@ -470,7 +472,7 @@ export function installPhotoMode() {
   window.addEventListener('keydown', (e) => {
     if (ui && e.key === 'Escape') { e.preventDefault(); close(); return; }
     if (pose && !e.ctrlKey && !e.altKey && !e.metaKey && poseKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.code !== 'F12' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!hotkey(e, 'ui.photo')) return;   // F12 unless the player moved it (Settings → Controls)
     e.preventDefault(); e.stopPropagation();
     if (!e.repeat) toggle();
   }, true);

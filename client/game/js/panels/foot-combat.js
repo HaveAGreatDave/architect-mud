@@ -29,6 +29,7 @@ import { fightLockToken, fightFeelPress, fightFeelTape, fightPanel, fightFeelAim
 import { getEquipInventory, refreshInventory } from './inventory-state.js';
 import { panacheFoes, panacheHeatBar, panacheHeatFire, panacheHeatFull, panacheHost, panacheHurt, panacheSlip, panacheReset } from './street-panache.js';
 import { WINDUP_MS } from '../../../shared/fight-beat.js';
+import { pressed } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./foot-combat.css', import.meta.url));
 const STANCES = ['berserk', 'aggressive', 'normal', 'cautious', 'pacifist'];
@@ -102,7 +103,7 @@ function build() {
   document.addEventListener('keydown', (ev) => {
     if (!root || root.hidden || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
-    const n = /^Digit([1-4])$/.exec(ev.code)?.[1];
+    const n = [1, 2, 3, 4].find((i) => pressed(ev, 'fight.belt' + i));   // 1 to 4 unless moved (Settings → Controls)
     const b = n && root.querySelector(`.fc-belt [data-slot="${n}"]`);
     if (b) { ev.preventDefault(); take(b); }
   });

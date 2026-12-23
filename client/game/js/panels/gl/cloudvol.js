@@ -80,6 +80,11 @@ uniform float uCirrus;
 uniform float uCirSheet;
 uniform float uAlto;
 uniform float uAltoSheet;
+// How far the heaped cloud is built of lumps (RENDER_TUNE.cloudBillow). The noise's second channel is Worley
+// the right way up, cauliflower, with the first channel's own histogram, so going from one to the other
+// moves the shape and not how much cloud there is. 0 is the deck as it was.
+uniform float uBillow;
+float lump(vec2 n, float k) { return mix(n.x, n.y, k * uBillow); }
 
 // ── DETAIL LOD (the moire fix, 2026-11-22) ───────────────────────────────────────────────────
 // The detail octaves repeat every 3 to 5 tiles. Far off, or on a shallow ray, the march steps and the
@@ -147,9 +152,9 @@ float density(vec3 p, vec4 cs, out float ice) {
     vec2 sh = drift * (1.0 + 2.2 * hf) + veer * (0.9 * hf * hf);
     vec3 w = vec3(p.xy + uOrigin + sh + vec2(91.0, 377.0), p.z);
     w.xy += flow(w.xy, hf, 10.0);
-    float n = texture(uNoise, w * vec3(0.032, 0.032, 0.05)).r;
+    float n = lump(texture(uNoise, w * vec3(0.032, 0.032, 0.05)).rg, 0.55);
     // The towers boil: the detail rides a finer eddy of its own, so it moves rather than fades.
-    float d = det(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, 4.0), w.z) * vec3(0.16, 0.16, 0.2)).r);
+    float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, 4.0), w.z) * vec3(0.16, 0.16, 0.2)).rg, 1.0));
     float core = smoothstep(0.4, 0.95, cov * cb);
     float topH = mix(0.5, 0.86, core);
     float tower = smoothstep(0.0, 0.04, hf) * (1.0 - smoothstep(topH - 0.12, topH, hf));
@@ -194,7 +199,7 @@ float density(vec3 p, vec4 cs, out float ice) {
       // The low deck's genus is the cell's own: stratus (heap 0) is a flat low lid, stratocumulus
       // (about 0.5) is rolls and cells with gaps between, cumulus (1) is towers with flat bases.
       // A nimbus cell (rain) is a deep, featureless, ragged-based nimbostratus.
-      float n = texture(uNoise, w * vec3(0.045, 0.045, 0.07)).r;
+      float n = lump(texture(uNoise, w * vec3(0.045, 0.045, 0.07)).rg, 0.6 * heap * (1.0 - rain));
       float topF = mix(0.3, 1.0, max(heap, rain * 0.85));
       float shape = smoothstep(0.0, mix(0.07, 0.02, rain), lf) * smoothstep(topF, topF * mix(0.8, 0.3, heap), lf);
       float c = cov * (mix(1.15, 0.84, heap) + 0.35 * rain);
@@ -203,7 +208,7 @@ float density(vec3 p, vec4 cs, out float ice) {
       // thin (the rim) and weak in the core, so a cloud frays and curls at its edge and holds its
       // shape inside. Cumulus churns harder than stratus.
       float rim = 1.0 - smoothstep(0.25, 0.75, body);
-      float d = det(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, mix(1.5, 4.0, heap) * mix(0.25, 1.8, rim)), w.z) * vec3(0.19, 0.19, 0.24)).r);
+      float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, mix(1.5, 4.0, heap) * mix(0.25, 1.8, rim)), w.z) * vec3(0.19, 0.19, 0.24)).rg, heap * (1.0 - rain)));
       // Stratocumulus: the detail octave cuts the deck into cells, strongest at heap 0.5.
       float scW = 1.0 - abs(heap - 0.5) * 2.0;
       body *= mix(1.0, smoothstep(0.32, 0.6, d), scW * 0.75 * (1.0 - rain));
@@ -217,7 +222,7 @@ float density(vec3 p, vec4 cs, out float ice) {
       // patches. Cells raise both, so the mid deck thickens ahead of the weather.
       float c1 = max(cov * 0.55, uAlto + uAltoSheet * 0.6);
       float n = texture(uNoise, w * vec3(0.06, 0.06, 0.08) * 1.35).r;
-      float d = det(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, 1.5), w.z) * vec3(0.3, 0.3, 0.3)).r);
+      float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, 1.5), w.z) * vec3(0.3, 0.3, 0.3)).rg, 0.8));
       float shape = smoothstep(0.0, 0.18, lf) * smoothstep(1.0, 0.55, lf);
       float heaps = clamp((d * 0.6 + n * 0.4 - (1.0 - c1)) / max(c1, 0.05), 0.0, 1.0);
       heaps = smoothstep(0.15, 0.6, heaps);
@@ -497,7 +502,7 @@ void main() {
       vec3 amb = mix(bc, mix(bc, lc, 0.45), hf);
       vec3 sc = mix(uSunCol, uStormLit, grim);
       float f = sun * powder * uSunStr;
-      vec3 col = min(mix(amb, sc, min(f, 1.0)) + sc * max(f - 1.0, 0.0) * 0.5, vec3(1.0));
+      vec3 col = min(mix(amb, sc, min(f, 1.0)) + sc * max(f - 1.0, 0.0) * mix(0.5, 0.85, uBillow), vec3(1.0));
       // The halo is gathered apart and added once after the march (see below), not per sample.
       iceW = ice * exp(-ld * 0.5);
       // Lightning: each strike lights the cell around its channel from inside, softest at the top,
@@ -629,7 +634,9 @@ function link(gl, fs, label) {
 
 // A tiling fBm volume, baked once per context. Deterministic (a fixed LCG), so two clients and two
 // reloads draw the same weather.
+let NOISE_DATA = null;   // one bake a page: every context gets the same bytes
 function bakeNoise() {
+  if (NOISE_DATA) return NOISE_DATA;
   const N = NOISE_N, P = 8, d = new Uint8Array(N * N * N);
   let s = 1234567;
   const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
@@ -651,19 +658,59 @@ function bakeNoise() {
     for (let o = 0; o < 3; o++) { v += a * vn(x * sc * f, y * sc * f, z * sc * f); a *= 0.5; f *= 2; }
     d[x + N * y + N * N * z] = Math.min(255, Math.round(v / 0.875 * 255));
   }
-  return d;
+  // ── AND THE LUMPS ──
+  // One Worley field at four cells a period, worked out on half the grid (it's round lumps eight samples
+  // across). Its octaves are itself read at two and four times the pace, which tiles because it does. Then its
+  // values are put in rank order onto the first channel's, so the two have one histogram and a threshold cuts
+  // the same share of either.
+  const C = 4, H = N / 2, K = H / C, pts = new Float32Array(C * C * C * 3), w = new Float32Array(H * H * H);
+  for (let i = 0; i < pts.length; i++) pts[i] = rnd() * K;
+  const nx = new Float32Array(27), ny = new Float32Array(27), nz = new Float32Array(27);
+  for (let cz = 0; cz < C; cz++) for (let cy = 0; cy < C; cy++) for (let cx = 0; cx < C; cx++) {
+    let n = 0;
+    for (let k = cz - 1; k <= cz + 1; k++) for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++, n++) {
+      const q = 3 * ((i & 3) + 4 * (j & 3) + 16 * (k & 3));
+      nx[n] = i * K + pts[q]; ny[n] = j * K + pts[q + 1]; nz[n] = k * K + pts[q + 2];
+    }
+    for (let z = cz * K; z < cz * K + K; z++) for (let y = cy * K; y < cy * K + K; y++) for (let x = cx * K; x < cx * K + K; x++) {
+      let m = 1e9;
+      for (let i = 0; i < 27; i++) {
+        const a = nx[i] - x, b = ny[i] - y, c = nz[i] - z, e = a * a + b * b + c * c;
+        if (e < m) m = e;
+      }
+      w[x + H * y + H * H * z] = 1 - Math.min(1, Math.sqrt(m) / K);
+    }
+  }
+  const B = 4096, M = H - 1, at = (x, y, z) => w[(x & M) + H * (y & M) + H * H * (z & M)], mix = new Uint16Array(N * N * N);
+  const hw = new Uint32Array(B), hd = new Uint32Array(256);
+  for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    // between two samples of the half grid, the middle of them: along the one diagonal, which is enough here
+    const X = x >> 1, Y = y >> 1, Z = z >> 1, base = (at(X, Y, Z) + at(X + (x & 1), Y + (y & 1), Z + (z & 1))) * 0.5;
+    const v = base * 0.6 + at(x + 10, y + 4, z + 18) * 0.27 + at(x * 2 + 5, y * 2 + 23, z * 2 + 13) * 0.13;
+    hw[mix[i] = Math.min(B - 1, (v * B) | 0)]++; hd[d[i]]++;
+  }
+  const to = new Uint8Array(B);
+  for (let b = 0, q = 0, seen = 0, upTo = hd[0]; b < B; b++) {
+    const mid = seen + hw[b] / 2;
+    while (q < 255 && upTo < mid) upTo += hd[++q];
+    to[b] = q; seen += hw[b];
+  }
+  const o = new Uint8Array(N * N * N * 2);
+  for (let i = 0; i < d.length; i++) { o[i * 2] = d[i]; o[i * 2 + 1] = to[mix[i]]; }
+  return NOISE_DATA = o;
 }
 
 export function createCloudVolume(gl) {
   const march = link(gl, MARCH_FS, 'march');
   const comp = link(gl, COMP_FS, 'composite');
   const U = (p, n) => gl.getUniformLocation(p, n);
-  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet') });
+  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet'), billow: U(p, 'uBillow') });
   // The upper decks' genera (vol.upper, from CLOUD_UPPER in windshield.js): [cirrus, cirrostratus,
   // altocumulus, altostratus], each 0..1. A caller that sends none (the ballpark) gets a little cirrus.
   const setUpper = (u, vol) => {
     const g = vol.upper || [0.15, 0, 0.1, 0];
     gl.uniform1f(u.cirrus, g[0]); gl.uniform1f(u.cirSheet, g[1]); gl.uniform1f(u.alto, g[2]); gl.uniform1f(u.altoSheet, g[3]);
+    gl.uniform1f(u.billow, vol.billow || 0);
   };
   const um = {
     invVP: U(march, 'uInvVP'), res: U(march, 'uRes'), noise: U(march, 'uNoise'), cover: U(march, 'uCover'), coverOff: U(march, 'uCoverOff'),
@@ -744,7 +791,7 @@ export function createCloudVolume(gl) {
   const noiseTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_3D, noiseTex);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, NOISE_N, NOISE_N, NOISE_N, 0, gl.RED, gl.UNSIGNED_BYTE, bakeNoise());
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, NOISE_N, NOISE_N, NOISE_N, 0, gl.RG, gl.UNSIGNED_BYTE, bakeNoise());
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

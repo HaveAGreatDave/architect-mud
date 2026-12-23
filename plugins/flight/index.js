@@ -37,8 +37,8 @@ import { getZoneEnemies, getZoneNpcs, removePlayerFromZone } from '../../server/
 import { schedule } from '../../server/engine/scheduler.js';
 import { getEnvironmentState, getZoneSeverity } from '../../server/engine/environment.js';
 import {
-  TICK_MS, FUEL_RESERVE_FRAC, BANDS, BAND_LABEL, BAND_BURN, DIRS, DIR_ALIASES,
-  liveAircraft, surfaceAt, bounds, loadAircraft, pilotOf, persist, persistIfChanged, reap, effStats,
+  TICK_MS, BANDS, BAND_LABEL, BAND_BURN, DIRS, DIR_ALIASES,
+  liveAircraft, surfaceAt, lavaUnder, bounds, loadAircraft, pilotOf, persist, persistIfChanged, reap, effStats,
   pushHud, out, toOccupants, detach, takeoffDifficulty, landDifficulty,
   parkAt, crash, setHeading, getZone, getLivePlayer, sendToZone, sendToZoneExcept, sendToPlayer, setPosture,
   initFloat, initEngines, enginesAllStable, engineCount, syncEngineTemp,
@@ -1311,6 +1311,8 @@ async function cmdFlightEvent(args, raw, player, broadcast) {
     // hangar sits BESIDE the strip, nothing masked it, so a clean landing read as off-field and
     // augered the pilot back to the Coldwater clone vats. Keep fx/fy as the smooth sub-tile pos.
     if (Number.isFinite(lx) && Number.isFinite(ly)) { live.row.grid_x = Math.round(lx); live.row.grid_y = Math.round(ly); live.fx = lx; live.fy = ly; }
+    // Lava takes anything that touches it, whatever she's rated for.
+    if (lavaUnder(live) != null) { await crash(live, 'lava'); return { type: 'noop' }; }
     let field = surfaceAt(live.row.grid_x, live.row.grid_y);
     // A long roll-out can drift the plane a tile off the runway before you shut down —
     // fall back to the airfield we actually touched down on (recorded while grounded over it).
@@ -1958,7 +1960,11 @@ const wreckClock = new Map();
 const loanerOwners = new Map();
 let wrecksSeeded = false, loanersSeeded = false;
 
-on('flight.crashed', ({ aircraftId } = {}) => { if (aircraftId) wreckClock.set(aircraftId, Date.now()); });
+on('flight.crashed', ({ aircraftId, destroyed } = {}) => {
+  if (!aircraftId) return;
+  if (destroyed) return deleteAircraft(aircraftId);   // gone into the lava: there's no wreck to age
+  wreckClock.set(aircraftId, Date.now());
+});
 
 function wreckSweepDue(now = Date.now()) {
   for (const at of wreckClock.values()) if (!at || now - at >= WRECK_TTL_MS) return true;
@@ -2159,7 +2165,7 @@ async function describeAirfield(zone, player) {
 // not just the ramp) closes it client-side; re-entering re-opens fresh.
 on('zone.entered', async ({ actor, zone: zoneId, from }) => {
   const z = getZone(zoneId);
-  if (z?.flags?.hangar_interior) { await pushHangarBay(actor); return; }
+  if (z?.flags?.hangar_interior) { await pushHangarBay(actor, null, { arrived: true }); return; }
   // AN OPEN PAD WITH A STAND (the dealer's Sky Pad): your car parked at this field is already standing on it when you
   // walk out, not kept below to be called up. One query, on entering that room only; the floor is one car's, so a
   // stand already taken is left alone.

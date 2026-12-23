@@ -7,7 +7,7 @@
 // field the Stage reads off a mesh goes in that list, or a room baked ahead arrives without it.
 
 import { roomLayout } from '../../../shared/room-layout.js';
-import { buildRoom, paintRoomTexture } from './gl/room-mesh.js';
+import { buildRoom, paintRoomTexture, roomReliefFor } from './gl/room-mesh.js';
 import { STRIDE } from './gl/ballpark-mesh.js';
 import { chunkBatch } from './gl/room-chunk.js';
 import { measureProbe, measureMirrors } from './gl/interiors-probe.js';
@@ -30,7 +30,8 @@ function meanOf(canvas) {
 
 self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed, chunk, measure } }) => {
   if (texture) {
-    try { const c = paintRoomTexture(offDoc, texture, seed), mean = meanOf(c), bitmap = c.transferToImageBitmap(); self.postMessage({ id, bitmap, mean }, [bitmap]); }
+    // (`lean`: the relief of its joints, gl/room-relief.js, or null for a material with none)
+    try { const relief = roomReliefFor(texture), c = paintRoomTexture(offDoc, texture, seed, relief), mean = meanOf(c), lean = relief?.bake() || null, bitmap = c.transferToImageBitmap(); self.postMessage({ id, bitmap, mean, lean }, lean ? [bitmap, lean.buffer] : [bitmap]); }
     catch (err) { self.postMessage({ id, error: String(err?.stack || err) }); }
     return;
   }

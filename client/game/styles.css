@@ -3336,6 +3336,12 @@ html[data-dictation="off"] #dictate-btn { display: none; }
 .player-link {
 	color: var(--purple);
 }
+/* talking on voice right now (voice.js markTalking): the name in a room's "Also here" lights up */
+.player-link.voice-speaking {
+	border-radius: 3px;
+	box-shadow: 0 0 0 1px var(--accent), 0 0 6px var(--accent);
+}
+.player-link.voice-speaking::after { content: ' 🔊'; }
 .npc-link {
 	color: var(--green);
 }
@@ -7442,6 +7448,7 @@ html[data-density="compact"] .dialogue-opt-stakes { display: block; }
      9810  conceal sweep           9905  forgot password
                                    9910  reset password
                                    9920  verify email
+                                   9930  18+ warning (before all of them)
    (auth/forgot/reset/verify carry their z-index inline in index.html.)
    ⚠ The right-hand column is ORDERED, not just spaced. Forgot password opens ON
    TOP of the login screen and hands you back to it; reset and verify arrive from
@@ -7768,6 +7775,170 @@ html[data-density="compact"] .dialogue-opt-stakes { display: block; }
 .auth-handle-field.visible {
 	display: block;
 }
+
+/* ── The 18+ warning (js/adult-gate.js) ─────────────────────────────────────
+   Over the login and every mailed-link window (9920), under the boot screen. */
+#adult-gate {
+	position: fixed;
+	inset: 0;
+	z-index: 9930;
+	background: var(--bg);
+	display: flex;
+	/* margin:auto on the card, not align-items:center: see #auth-screen */
+	align-items: flex-start;
+	justify-content: center;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+}
+.adult-card {
+	position: relative;
+	box-sizing: border-box;
+	width: 640px;
+	max-width: 94vw;
+	margin: auto;
+	padding: 28px 28px 14px;
+	background: var(--bg2);
+	border: 1px solid var(--border);
+	color: var(--text);
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	line-height: 1.5;
+}
+.adult-card p { margin: 0 0 8px; }
+.adult-stripe {
+	position: absolute;
+	inset: 0 0 auto;
+	height: 12px;
+	background: repeating-linear-gradient(-45deg, #e8b71a 0 14px, #14130f 14px 28px);
+}
+.adult-head { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.adult-mark {
+	flex: none;
+	padding: 8px 10px;
+	border: 3px solid var(--red);
+	color: var(--red);
+	font-size: 1.5rem;
+	font-weight: 700;
+	line-height: 1;
+}
+.adult-form { font-size: 0.6875rem; letter-spacing: 2px; color: var(--text-dim); }
+.adult-head h1 { margin: 2px 0 0; font-size: 1.25rem; line-height: 1.2; color: var(--text-bright); text-transform: uppercase; letter-spacing: 1px; }
+.adult-card ul { margin: 0 0 10px; padding-left: 20px; color: var(--text-bright); }
+.adult-card li { margin-bottom: 1px; }
+.adult-card li::marker { content: '\25AA  '; color: var(--red); }
+.adult-ask { margin-top: 6px; text-align: center; }
+.adult-q { margin-bottom: 8px; color: var(--text-bright); font-size: 0.9375rem; }
+.adult-typed { width: 200px; margin: 0 auto; }
+.adult-typed input { box-sizing: border-box; font-size: 1.125rem; letter-spacing: 3px; text-align: center; }
+.adult-swap { display: block; margin: 8px auto 0; font-size: 0.6875rem; }
+
+/* ── Sliding dials (js/dial.js) ─────────────────────────────────────────────
+   A bank of numbered drums set in brushed steel, the login desk's hardware. */
+.dial-bank {
+	--dial-steel: color-mix(in srgb, var(--bg3, #1a1f24) 55%, #2a3038);
+	position: relative;
+	display: inline-flex;
+	gap: 14px;
+	padding: 12px 26px 16px;
+	border: 1px solid #0009;
+	border-radius: 4px;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 20%, transparent 76%, rgba(0, 0, 0, 0.35)),
+		repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.04) 3px 4px),
+		var(--dial-steel);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.45), 0 6px 18px -8px #000;
+}
+.dial-bank[hidden], .dial-set[hidden] { display: none; }
+.dial-bolt {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: linear-gradient(135deg, transparent 44%, #000a 44% 56%, transparent 56%), color-mix(in srgb, var(--dial-steel) 55%, #fff);
+	box-shadow: 0 1px 1px #000a, inset 0 0 1px #000;
+}
+.dial-bolt:nth-of-type(1) { left: 8px; top: 8px; }
+.dial-bolt:nth-of-type(2) { right: 8px; top: 8px; }
+.dial-bolt:nth-of-type(3) { left: 8px; bottom: 8px; }
+.dial-bolt:nth-of-type(4) { right: 8px; bottom: 8px; }
+.dial-set { animation: dial-out 0.28s ease-out; }
+@keyframes dial-out { from { opacity: 0; transform: translateX(-18px); } }
+.dial-plate {
+	margin-bottom: 7px;
+	font: 600 0.625rem/1 "Oxanium", var(--font-mono);
+	letter-spacing: 0.24em;
+	text-indent: 0.24em;
+	text-transform: uppercase;
+	color: color-mix(in srgb, var(--accent) 60%, var(--text));
+}
+.dial-row { display: flex; gap: 5px; }
+.dial {
+	position: relative;
+	width: 50px;
+	height: 132px;
+	overflow: hidden;
+	border-radius: 5px;
+	cursor: ns-resize;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	outline: none;
+	background: linear-gradient(180deg, #020304, #171c21 32%, #232a31 50%, #171c21 68%, #020304);
+	box-shadow: 0 0 0 2px #06080a, 0 1px 0 2px rgba(255, 255, 255, 0.14), inset 0 0 14px #000;
+}
+.dial-wide { width: 72px; }
+.dial-drum { position: absolute; inset: 0; perspective: 420px; }
+/* the knurled edges a thumb turns it by */
+.dial::before, .dial::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 5px;
+	z-index: 1;
+	background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0 1px, transparent 1px 5px);
+	-webkit-mask: linear-gradient(180deg, transparent, #000 50%, transparent);
+	mask: linear-gradient(180deg, transparent, #000 50%, transparent);
+}
+.dial::before { left: 0; }
+.dial::after { right: 0; }
+.dial span {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 40px;
+	margin-top: -20px;
+	font: 600 1.625rem/40px "Oxanium", var(--font-mono);
+	text-align: center;
+	color: #8d99a3;
+	backface-visibility: hidden;
+}
+.dial span[hidden] { display: none; }
+.dial span.on { color: #dfe6ea; }
+.dial.set span.on { color: var(--accent); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
+.dial-mark {
+	position: absolute;
+	inset: 46px 0 auto;
+	height: 40px;
+	z-index: 2;
+	pointer-events: none;
+	border: solid color-mix(in srgb, var(--accent) 45%, transparent);
+	border-width: 1px 0;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 45%);
+}
+.dial:hover .dial-mark, .dial.held .dial-mark { border-color: var(--accent); }
+.dial:focus-visible, .dial.held { box-shadow: 0 0 0 2px var(--accent), 0 0 16px -2px var(--accent), inset 0 0 14px #000; }
+[data-motion="off"] .dial-set { animation: none; }
+@media (prefers-reduced-motion: reduce) { .dial-set { animation: none; } }
+@media (max-width: 480px) {
+	.dial-bank { gap: 8px; padding: 12px 18px 16px; }
+	.dial { width: 38px; }
+	.dial-wide { width: 52px; }
+	.dial span { font-size: 1.25rem; }
+}
+.adult-card .auth-error { margin: 4px 0; }
+.adult-card .adult-note { margin: 4px 0 10px; font-size: 0.6875rem; color: var(--text-dim); }
 
 /* Whisper-chat notification badge pulse */
 @keyframes chat-ping {

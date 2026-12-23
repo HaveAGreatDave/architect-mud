@@ -70,7 +70,6 @@ export const RP_CANOPY = { sillA: 24, bowF: 0.58, hoopF: 0.326, hingeF: 0.3 };
 export const RP_INSIDE = { floorH: 0.044, frontF: 0.665, bulkheadF: 0.385, eyeF: 0.47, eyeH: 0.172 };
 // The A-10A is 16.26 m long; this model runs muzzle to tail cone, f 1.0 to -1.08, as the stock does.
 export const A10_LENGTH_M = 16.26;
-export const RP_M = A10_LENGTH_M / 2.08;
 
 // The engines: two turbofans buried in the engine deck, still high out of the dust a gun throws up.
 // Each breathes through a dorsal intake on the deck's shoulder (`fanF`, the mouth; the fan is round an
@@ -150,11 +149,4 @@ export function rpPoint(f, aDeg, out = 0) {
   const g = Math.sign(cs) * Math.pow(Math.abs(cs), e) * rg;
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
-}
-// Whether (f, a) is glass, and which pane.
-export function rpGlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;
-  const inR = (r) => f >= r.f[0] && f <= r.f[1] && a >= r.a[0] && a <= r.a[1];
-  for (const k of ['windscreen', 'bubble']) if (inR(RP_GLASS[k])) return k;
-  return null;
 }

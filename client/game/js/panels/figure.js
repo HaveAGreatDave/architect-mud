@@ -260,7 +260,6 @@ export const FIG_PIECE = { torso: 0, sleeve: 1, boot: 2, belt: 3, strap: 4, pouc
   // a kit's (figure-kits.js): a sock, a hard shell (a skate's boot and holder, a helmet), and a skate's steel
   sock: 49, shell: 50, steel: 51 };
 // The gear a person can wear, each optional (figureGear picks it off the outfit's rand).
-export const FIGURE_GEAR = ['belt', 'strap', 'pouch', 'pads', 'gloves'];
 
 // ── Fabrics ─────────────────────────────────────────────────────────────────────────────────────────
 // What a garment is woven or cut from, painted in ink over its colour (gl/figure-hd.js fabricPaint).
@@ -3405,7 +3404,6 @@ const SLUNG = {
   knife: { len: 0.27, prof: [[0.016, 0], [0.016, 0.1], [0.03, 0.105], [0.022, 0.115], [0.02, 0.25], [0.008, 0.27]], grip: 0.1, body: 'slungDark', hip: true },
   pistol: { len: 0.2, prof: [[0.03, 0], [0.04, 0.03], [0.042, 0.11], [0.026, 0.14], [0.024, 0.2]], grip: 0.11, body: 'slungDark', hip: true },
 };
-export const FIGURE_SLUNG = Object.keys(SLUNG);
 function slungMesh(kind, layers, Lv) {
   const S = SLUNG[kind] || SLUNG.club, M = newPart('slung', FIG_SLOT.horn), cols = Lv.name === 'hd' ? 14 : 8;
   const surf = (y, d) => {

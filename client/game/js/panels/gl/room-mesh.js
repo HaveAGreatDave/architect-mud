@@ -14,7 +14,6 @@
 // shader (gl/room-renderer.js), so switching the lamp or the hour turning moves the light without a rebuild.
 // A colour of 1.25 or over is a light itself (a bulb, a heater's element) and is drawn raw.
 
-import { lightAt } from '../../../../shared/sky-keys.js';
 import { roomKit } from './room-kit.js';
 import { hobRings } from '../room-cook.js';   // a hob's rings, which the kitchen's burner stands on
 import { createBatch, MAT, STRIDE } from './ballpark-mesh.js';
@@ -28,7 +27,7 @@ import { hullHalf } from '../../../../shared/room-layout.js';
 import { paintCupRoll } from './room-cup.js';
 import { drawDecor, drawDecorForm, liftPortal, drawBalconyDress, drawVatTubes } from './room-decor.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
-import { drawFitting, baseRun, STONE, FITTED_FORMS, stockOf, shelfKeep, STOCK } from './room-fittings.js';
+import { drawFitting, baseRun, STONE, stockOf, shelfKeep, STOCK } from './room-fittings.js';
 import { stagesRig, drawFins } from './room-club.js';
 import { paintDesktop, paintOvenClock } from './room-screens.js';
 import { paintBoothTexture } from './booth-mesh.js';
@@ -36,7 +35,7 @@ import { drawEnvPanel } from './room-envctl.js';
 import { CAT_GRAIN, paintCatGrain } from './cat-statue.js';
 import { DETAIL_FAMILIES, DETAIL_METRES } from './core/detail/families.js';
 import { drawModelPiece } from './room-furniture.js';
-export { FITTED_FORMS };
+import { createRelief, NO_RELIEF } from './room-relief.js';
 
 // How many metres one repeat of each painted material covers (paintRoomTexture). A rug is mapped
 // once across itself, so it has no repeat.
@@ -2574,7 +2573,6 @@ function cachetSides(K, F, ow, hd, top) {
 // the opening, rails let flush into its steel deck for the base and the wall's legs, the gantry the hood's
 // trolley runs under, strip lights down both sides, and a steel bulkhead at the far end with its status lamps.
 // It's all in the piece's frame, behind the wall's plane.
-export const recessDepth = (p) => cachetPlan(p).deep;
 function cachetRecess(K, F, p, { ow, hd, top }) {
   const { pbox } = F, PL = cachetPlan(p), inner = cachetInner(p), zb = -hd - PL.deep, Y = PL.ceil + 0.14;
   const dark = '#2a2e33', rib = '#7a8088', bright = '#c4cad0', carbon = '#2c2f34', ex = RECESS_EX, X0 = -ow - ex, X1 = ow + ex;
@@ -3205,7 +3203,12 @@ function paintPunched(doc, kind) {
 
 // ── the materials ───────────────────────────────────────────────────────────────────────────────
 // Each a tile that repeats, painted once per room renderer, seeded so it's the same flat every time.
-export function paintRoomTexture(doc, key, seed = 1) {
+// What paintRoomTexture lays a material's heights in, at its own scale (its 512 px over ROOM_TEXTURES metres), or undefined
+// for a picture that isn't one of those (a sign, a screen, a rug). Its `bake()` is null if the painter laid none.
+export const roomReliefFor = (key) => (ROOM_TEXTURES[key] > 0 ? createRelief(512, ROOM_TEXTURES[key]) : undefined);
+// `relief` (gl/room-relief.js createRelief), when it's asked for, takes the height of what's drawn, in millimetres, laid by
+// the same numbers beside each draw. It never changes the picture.
+export function paintRoomTexture(doc, key, seed = 1, relief = NO_RELIEF) {
   if (key.startsWith('roomSign|')) return paintSign(doc, key);
   // a Cup's engraving, every winner on it (gl/room-cup.js)
   if (key.startsWith('roomCup|')) return paintCupRoll(doc, key);
@@ -3257,6 +3260,7 @@ export function paintRoomTexture(doc, key, seed = 1) {
       // the board's end joint somewhere along it
       const jy = r() * N; g.fillStyle = 'rgba(40,24,12,0.7)'; g.fillRect(x0, jy, bw, 2);
       g.fillStyle = 'rgba(30,18,8,0.8)'; g.fillRect(x0, 0, 2, N);
+      relief.rect(x0, jy, bw, 2, -2); relief.rect(x0, 0, 2, N, -3);
     }
     specks(5000, 2, ['rgba(40,24,10,1)', 'rgba(220,190,150,1)'], 0.12);
     for (let i = 0; i < 6; i++) blot(r() * N, r() * N, 60 + r() * 120, `rgba(${r() < 0.5 ? '40,26,14' : '190,160,120'},0.12)`);
@@ -3273,8 +3277,10 @@ export function paintRoomTexture(doc, key, seed = 1) {
         for (let y = 0; y <= N; y += 8) { const xx = x + Math.sin(y / N * Math.PI * 2 * (1 + (k % 2)) + ph) * amp; if (y) g.lineTo(xx, y); else g.moveTo(xx, y); }
         g.stroke();
       }
+      const jy = r() * N;
       g.fillStyle = 'rgba(70,46,26,0.4)'; g.fillRect(x0, 0, 1.5, N);
-      g.fillRect(x0, r() * N, bw, 1.5);
+      g.fillRect(x0, jy, bw, 1.5);
+      relief.rect(x0, 0, 1.5, N, -1.2); relief.rect(x0, jy, bw, 1.5, -1);   // a micro-bevel, all an engineered board has
     }
     specks(3000, 2, ['rgba(90,62,36,1)', 'rgba(230,206,170,1)'], 0.06);
   } else if (key === 'roomTeak') {
@@ -3282,12 +3288,13 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // plank to plank, and the grain running long and straight, as a deck is laid
     const n = 8, bw = N / n, seam = 3;
     g.fillStyle = '#141210'; g.fillRect(0, 0, N, N);
+    relief.fill(-1.5);   // the caulk, a little under the planks
     for (let i = 0; i < n; i++) {
       const x0 = i * bw, cut = (0.2 + ((i * 0.37) % 1) * 0.6) * N;   // where this plank's butt joint falls
       for (const [y0, y1] of [[0, cut], [cut + seam, N]]) {
         const base = 0.86 + r() * 0.22;
         g.fillStyle = `rgb(${Math.round(176 * base)},${Math.round(122 * base)},${Math.round(70 * base)})`;
-        g.fillRect(x0 + seam / 2, y0, bw - seam, y1 - y0);
+        g.fillRect(x0 + seam / 2, y0, bw - seam, y1 - y0); relief.rect(x0 + seam / 2, y0, bw - seam, y1 - y0, 0);
         for (let k = 0; k < 18; k++) {
           const x = x0 + seam / 2 + r() * (bw - seam), amp = 0.4 + r() * 1.6, ph = r() * 6.28;
           g.strokeStyle = r() < 0.6 ? `rgba(96,60,30,${0.08 + r() * 0.16})` : `rgba(222,178,120,${0.06 + r() * 0.12})`;
@@ -3453,8 +3460,10 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // wall's own colour (tone.wall) tints it: oxblood in the Cherry Pit
     g.fillStyle = '#c8c0bc'; g.fillRect(0, 0, N, N);
     const n = 4, s2 = N / n;
-    for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
+    relief.fill(-12);
+    for (let j = -1; j <= n * 2; j++) for (let i = -1; i <= n; i++) {
       const x = i * s2 + (j % 2 ? s2 / 2 : 0), y = j * s2 / 2 + s2 / 2;
+      relief.pillow(x, y, s2 / 2, -12, 0);
       const grd = g.createRadialGradient(x, y - s2 * 0.06, 2, x, y, s2 * 0.52);
       grd.addColorStop(0, '#f2ece8'); grd.addColorStop(0.55, '#ccc4c0'); grd.addColorStop(1, '#7a7270');
       g.fillStyle = grd; g.beginPath(); g.moveTo(x, y - s2 / 2); g.lineTo(x + s2 / 2, y); g.lineTo(x, y + s2 / 2); g.lineTo(x - s2 / 2, y); g.closePath(); g.fill();
@@ -3464,7 +3473,7 @@ export function paintRoomTexture(doc, key, seed = 1) {
     for (let j = 0; j <= n * 2; j++) for (let i = 0; i <= n; i++) {
       const x = i * s2 + (j % 2 ? s2 / 2 : 0), y = j * s2 / 2;
       g.fillStyle = 'rgba(20,14,14,0.6)'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#d4b070'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#d4b070'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); relief.disc(x, y, 5, 5, true);
       g.fillStyle = 'rgba(255,240,200,0.8)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.8, 0, Math.PI * 2); g.fill();
     }
     specks(16000, 1.4, ['#b4aca8', '#d8d0cc'], 0.35);
@@ -3480,6 +3489,8 @@ export function paintRoomTexture(doc, key, seed = 1) {
       g.fillStyle = '#0a080a'; g.fillRect(x0 + b, y0 + b, s2 - 2 * b, s2 - 2 * b);
       g.strokeStyle = '#8a6a34'; g.lineWidth = 2.5; g.strokeRect(x0 + b * 0.4, y0 + b * 0.4, s2 - b * 0.8, s2 - b * 0.8);
       g.strokeStyle = 'rgba(138,106,52,0.5)'; g.lineWidth = 1.5; g.strokeRect(x0 + b, y0 + b, s2 - 2 * b, s2 - 2 * b);
+      // the coffer's sides, sloping in from the bead to its flat, 25 mm up
+      for (let k = 0; k <= 12; k++) { const q = b * (0.4 + 0.6 * k / 12); relief.rect(x0 + q, y0 + q, s2 - 2 * q, s2 - 2 * q, -25 * k / 12); }
     }
     specks(6000, 1.5, ['#1a161a', '#060506'], 0.4);
   } else if (key === 'roomTerrazzo') {
@@ -3502,22 +3513,22 @@ export function paintRoomTexture(doc, key, seed = 1) {
     specks(900, 5, ['#3a3e3c', '#868a86'], 0.25);
     for (let i = 0; i < 14; i++) blot(r() * N, r() * N, 40 + r() * 110, `rgba(${r() < 0.5 ? '60,64,62' : '120,124,120'},0.18)`);
     // the saw joints, dark with a lit lip
-    g.fillStyle = '#1e2120'; for (const x of [0, N / 2]) { g.fillRect(x - 3, 0, 6, N); g.fillRect(0, x - 3, N, 6); }
+    g.fillStyle = '#1e2120'; for (const x of [0, N / 2]) { g.fillRect(x - 3, 0, 6, N); g.fillRect(0, x - 3, N, 6); relief.rect(x - 3, 0, 6, N, -5); relief.rect(0, x - 3, N, 6, -5); }
     g.fillStyle = 'rgba(160,166,162,0.25)'; for (const x of [0, N / 2]) { g.fillRect(x + 3, 0, 1.5, N); g.fillRect(0, x + 3, N, 1.5); }
     // growth medium in the joints, green and dried at its edge
     for (let i = 0; i < 9; i++) { const along = r() * N, ax = r() < 0.5; blot(ax ? along : (r() < 0.5 ? 0 : N / 2), ax ? (r() < 0.5 ? 0 : N / 2) : along, 16 + r() * 30, 'rgba(70,150,100,0.35)'); }
     // the drain channel along one edge: a steel lid with slots, rust at its bolts
     const cy = N * 0.86;
-    g.fillStyle = '#3a3f42'; g.fillRect(0, cy, N, N * 0.06);
-    g.fillStyle = '#121516'; for (let x = 6; x < N; x += 14) g.fillRect(x, cy + N * 0.012, 7, N * 0.036);
+    g.fillStyle = '#3a3f42'; g.fillRect(0, cy, N, N * 0.06); relief.rect(0, cy, N, N * 0.06, -2);
+    g.fillStyle = '#121516'; for (let x = 6; x < N; x += 14) { g.fillRect(x, cy + N * 0.012, 7, N * 0.036); relief.rect(x, cy + N * 0.012, 7, N * 0.036, -9); }
     g.fillStyle = 'rgba(200,206,210,0.35)'; g.fillRect(0, cy, N, 1.5);
-    for (let x = 30; x < N; x += 96) { blot(x, cy + N * 0.03, 12, 'rgba(140,70,30,0.5)'); g.fillStyle = '#7a8084'; g.beginPath(); g.arc(x, cy + N * 0.03, 3.5, 0, Math.PI * 2); g.fill(); }
+    for (let x = 30; x < N; x += 96) { blot(x, cy + N * 0.03, 12, 'rgba(140,70,30,0.5)'); g.fillStyle = '#7a8084'; g.beginPath(); g.arc(x, cy + N * 0.03, 3.5, 0, Math.PI * 2); g.fill(); relief.rect(x - 5, cy + N * 0.012, 10, N * 0.036, -2); relief.disc(x, cy + N * 0.03, 3.5, 4, true); }
     // a bolted plate over an old opening
     const px = N * 0.12, py = N * 0.12, pw = N * 0.22;
-    g.fillStyle = '#484e52'; g.fillRect(px, py, pw, pw);
+    g.fillStyle = '#484e52'; g.fillRect(px, py, pw, pw); relief.rect(px, py, pw, pw, 5);
     g.strokeStyle = 'rgba(20,22,24,0.8)'; g.lineWidth = 2; g.strokeRect(px, py, pw, pw);
     for (let k = 0; k < 18; k++) { g.strokeStyle = 'rgba(120,128,132,0.35)'; g.lineWidth = 1; const yy = py + (k + 0.5) * pw / 18; g.beginPath(); g.moveTo(px + 4, yy); g.lineTo(px + pw - 4, yy + (k % 2 ? 4 : -4)); g.stroke(); }
-    for (const [bx, by] of [[0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]) { blot(px + pw * bx, py + pw * by, 9, 'rgba(150,72,28,0.55)'); g.fillStyle = '#8a9094'; g.beginPath(); g.arc(px + pw * bx, py + pw * by, 4, 0, Math.PI * 2); g.fill(); }
+    for (const [bx, by] of [[0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]) { blot(px + pw * bx, py + pw * by, 9, 'rgba(150,72,28,0.55)'); g.fillStyle = '#8a9094'; g.beginPath(); g.arc(px + pw * bx, py + pw * by, 4, 0, Math.PI * 2); g.fill(); relief.disc(px + pw * bx, py + pw * by, 4, 5, true); }
     // where the feet go, the sealer worn through to paler slab
     for (let i = 0; i < 6; i++) blot(N * 0.5 + (r() - 0.5) * N * 0.3, r() * N, 50 + r() * 60, 'rgba(150,152,146,0.12)');
     // scuffs and black heel marks
@@ -3527,33 +3538,35 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // overhead in a plant room: a grid of dark acoustic panels between steel tees, a perforated vent, a cable tray
     // run across, a hatch, and the soot of years over all of it
     g.fillStyle = '#1e2224'; g.fillRect(0, 0, N, N);
+    relief.fill(-6);   // the panels, sat up behind the tees
     const q = N / 4;
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
       const k = 0.85 + r() * 0.25; g.fillStyle = `rgb(${Math.round(46 * k)},${Math.round(50 * k)},${Math.round(52 * k)})`; g.fillRect(i * q + 3, j * q + 3, q - 6, q - 6);
-      if (r() < 0.25) { g.fillStyle = 'rgba(10,12,12,0.6)'; for (let y = j * q + 10; y < (j + 1) * q - 8; y += 7) for (let x = i * q + 10; x < (i + 1) * q - 8; x += 7) g.fillRect(x, y, 3, 3); }
+      if (r() < 0.25) { g.fillStyle = 'rgba(10,12,12,0.6)'; for (let y = j * q + 10; y < (j + 1) * q - 8; y += 7) for (let x = i * q + 10; x < (i + 1) * q - 8; x += 7) { g.fillRect(x, y, 3, 3); relief.rect(x, y, 3, 3, -10); } }
     }
     specks(14000, 1.4, ['#2a2e30', '#3a3e40', '#161818'], 0.5);
-    g.fillStyle = '#5a6268'; for (let k = 0; k <= 4; k++) { g.fillRect(k * q - 2, 0, 4, N); g.fillRect(0, k * q - 2, N, 4); }
+    g.fillStyle = '#5a6268'; for (let k = 0; k <= 4; k++) { g.fillRect(k * q - 2, 0, 4, N); g.fillRect(0, k * q - 2, N, 4); relief.rect(k * q - 2, 0, 4, N, 0); relief.rect(0, k * q - 2, N, 4, 0); }
     // the tray: a ladder of steel with cables laid in it
     const ty = N * 0.62;
     g.fillStyle = '#4a5258'; g.fillRect(0, ty, N, 3); g.fillRect(0, ty + 34, N, 3);
-    for (let x = 0; x < N; x += 22) g.fillRect(x, ty, 3, 37);
+    for (let x = 0; x < N; x += 22) { g.fillRect(x, ty, 3, 37); relief.rect(x, ty, 3, 37, 6); }
+    relief.rect(0, ty, N, 3, 8); relief.rect(0, ty + 34, N, 3, 8);
     const cab = ['#1a1a1a', '#2a3a2a', '#3a2a22', '#22283a', '#a08a2a'];
     for (let k = 0; k < 6; k++) { g.strokeStyle = cab[k % cab.length]; g.lineWidth = 4; g.beginPath(); g.moveTo(0, ty + 6 + k * 5); for (let x = 0; x <= N; x += 32) g.lineTo(x, ty + 6 + k * 5 + Math.sin(x * 0.05 + k) * 1.5); g.stroke(); }
     for (let i = 0; i < 12; i++) blot(r() * N, r() * N, 40 + r() * 90, 'rgba(0,0,0,0.25)');
   } else if (key === 'roomPanel') {
     // a plant room's walls: steel panels, two by two to a tile, each a slightly different grey-green, rivets down
     // their seams, a lighter rolled edge, and grime run down them from every joint
-    g.fillStyle = '#2a302e'; g.fillRect(0, 0, N, N);
+    g.fillStyle = '#2a302e'; g.fillRect(0, 0, N, N); relief.fill(-8);
     const q = N / 2;
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
       const k = 0.88 + r() * 0.2, x = i * q, y = j * q;
-      g.fillStyle = `rgb(${Math.round(118 * k)},${Math.round(128 * k)},${Math.round(124 * k)})`; g.fillRect(x + 4, y + 4, q - 8, q - 8);
+      g.fillStyle = `rgb(${Math.round(118 * k)},${Math.round(128 * k)},${Math.round(124 * k)})`; g.fillRect(x + 4, y + 4, q - 8, q - 8); relief.rect(x + 4, y + 4, q - 8, q - 8, 0);
       g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + 4, y + 4, q - 8, 2); g.fillRect(x + 4, y + 4, 2, q - 8);
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 4, y + q - 6, q - 8, 2); g.fillRect(x + q - 6, y + 4, 2, q - 8);
       for (let t = 0; t < 8; t++) for (const [rx, ry] of [[x + 10 + t * (q - 20) / 7, y + 10], [x + 10 + t * (q - 20) / 7, y + q - 10], [x + 10, y + 10 + t * (q - 20) / 7], [x + q - 10, y + 10 + t * (q - 20) / 7]]) {
         g.fillStyle = 'rgba(30,34,32,0.8)'; g.beginPath(); g.arc(rx + 0.8, ry + 0.8, 2.6, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#a2aca8'; g.beginPath(); g.arc(rx, ry, 2.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#a2aca8'; g.beginPath(); g.arc(rx, ry, 2.2, 0, Math.PI * 2); g.fill(); relief.disc(rx, ry, 2.6, 5, true);
       }
     }
     specks(20000, 1.3, ['#5a625e', '#8a928e', '#6a726e'], 0.35);
@@ -3584,13 +3597,14 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // glaze bevel along its top edge, grey grout, and the odd chip
     g.fillStyle = '#9c9a94'; g.fillRect(0, 0, N, N);
     const rows = 8, bh = N / rows, bw = bh * 2;
+    relief.fill(-2); relief.soft(2);   // the grout; a glazed edge is rounded, not sawn
     for (let j = 0; j < rows; j++) for (let i = -1; i < N / bw + 1; i++) {
       const x = i * bw + (j % 2 ? bw / 2 : 0), y = j * bh, k = 0.93 + r() * 0.09;
       g.fillStyle = `rgb(${Math.round(236 * k)},${Math.round(238 * k)},${Math.round(234 * k)})`;
-      g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+      g.fillRect(x + 2, y + 2, bw - 4, bh - 4); relief.rect(x + 2, y + 2, bw - 4, bh - 4, 0);
       const grd = g.createLinearGradient(x, y, x, y + bh); grd.addColorStop(0, 'rgba(255,255,255,0.45)'); grd.addColorStop(0.18, 'rgba(255,255,255,0)'); grd.addColorStop(0.85, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.14)');
       g.fillStyle = grd; g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
-      if (r() < 0.04) blot(x + r() * bw, y + bh - 3, 4, 'rgba(90,88,84,0.8)');
+      if (r() < 0.04) { const cx = x + r() * bw; blot(cx, y + bh - 3, 4, 'rgba(90,88,84,0.8)'); relief.disc(cx, y + bh - 3, 3, -1.5); }
     }
     for (let i = 0; i < 6; i++) blot(r() * N, r() * N, 60 + r() * 90, 'rgba(150,140,110,0.06)');
   } else if (key === 'roomBrushed') {
@@ -3610,15 +3624,17 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // running bond, eight courses a repeat: each brick its own shade and wear, a raked mortar joint, a chip off a corner
     // here and there, soot darker toward the foot of the repeat. The colour is the material's tint (clad 'brick')
     g.fillStyle = '#c8c4bc'; g.fillRect(0, 0, N, N);
-    const rows = 8, bh = N / rows, bw = N / 2.5, j = 5;
+    const rows = 8, bh = N / rows, bw = N / 3, j = 5;   // three to a course: a width that doesn't divide the sheet laps over its own upright joints
+    relief.fill(-5); relief.soft(2);   // the raked mortar; a brick's edge is worn round
     for (let rI = 0; rI < rows; rI++) {
       const off = rI % 2 ? bw / 2 : 0, y = rI * bh;
-      for (let x = -bw + off; x < N + bw; x += bw) {
+      for (let i = 0; i < 3; i++) {
+        const x = i * bw + off;
         const k = 0.78 + r() * 0.3, warm = r() * 0.08;
         g.fillStyle = `rgb(${Math.round(255 * Math.min(1, k + warm))},${Math.round(236 * k)},${Math.round(226 * k)})`;
-        for (const ox of [0, -N, N]) g.fillRect(x + ox + j / 2, y + j / 2, bw - j, bh - j);
+        for (const ox of [0, -N]) { g.fillRect(x + ox + j / 2, y + j / 2, bw - j, bh - j); relief.rect(x + ox + j / 2, y + j / 2, bw - j, bh - j, 0); }
         // a chip, and the face's own grain
-        if (r() < 0.18) { g.fillStyle = '#c8c4bc'; g.beginPath(); const cx = x + (r() < 0.5 ? j : bw - j), cy = y + (r() < 0.5 ? j : bh - j); g.arc(cx, cy, 3 + r() * 6, 0, Math.PI * 2); g.fill(); }
+        if (r() < 0.18) { g.fillStyle = '#c8c4bc'; g.beginPath(); const cx = x + (r() < 0.5 ? j : bw - j), cy = y + (r() < 0.5 ? j : bh - j); const cr = 3 + r() * 6; g.arc(cx, cy, cr, 0, Math.PI * 2); g.fill(); relief.disc(cx, cy, cr, -4); }
       }
     }
     specks(9000, 2, ['#5a5048', '#ffffff', '#3a3430'], 0.12);
@@ -3628,9 +3644,10 @@ export function paintRoomTexture(doc, key, seed = 1) {
     // square glazed tiles, four a tile, white grout, each tile a little off its neighbour
     g.fillStyle = '#d8d4cc'; g.fillRect(0, 0, N, N);
     const n = 4, s = N / n;
+    relief.fill(-2.5); relief.soft(2);   // the grout; a glazed edge is rounded, not sawn
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const k = 0.94 + r() * 0.08; g.fillStyle = `rgb(${Math.round(240 * k)},${Math.round(238 * k)},${Math.round(232 * k)})`;
-      g.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
+      g.fillRect(i * s + 3, j * s + 3, s - 6, s - 6); relief.rect(i * s + 3, j * s + 3, s - 6, s - 6, 0);
       const grd = g.createLinearGradient(i * s, j * s, i * s + s, j * s + s); grd.addColorStop(0, 'rgba(255,255,255,0.25)'); grd.addColorStop(1, 'rgba(0,0,0,0.05)');
       g.fillStyle = grd; g.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
     }
@@ -3708,44 +3725,6 @@ function paintPosters(g, N, r) {
 // A street out of the window at a fractional hour, for a room with no place in the world and for the
 // moments before GLASS has drawn the real one (panels/glass/outlook.js): the sky, the sun or the moon,
 // towers in three rows fading into the haze, their windows lit as the evening comes on.
-export function paintView(doc, hour, seed = 1) {
-  const W = 1024, Hh = 512, c = doc.createElement('canvas');
-  c.width = W; c.height = Hh;
-  const g = c.getContext('2d'), r = rng(seed * 7919 + 13);
-  const day = lightAt(hour), dusk = Math.exp(-(((hour - 19) / 1.2) ** 2)) + Math.exp(-(((hour - 6.3) / 1.0) ** 2));
-  const mixc = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
-  const top = mixc([10, 14, 32], [86, 140, 204], day), low = mixc(mixc([24, 30, 56], [196, 214, 226], day), [236, 140, 90], Math.min(1, dusk * 0.8));
-  const sky = g.createLinearGradient(0, 0, 0, Hh * 0.75);
-  sky.addColorStop(0, `rgb(${top})`); sky.addColorStop(1, `rgb(${low})`);
-  g.fillStyle = sky; g.fillRect(0, 0, W, Hh);
-  if (day > 0.15) { const sx = W * (0.15 + ((hour - 6) / 12) * 0.7), sy = Hh * (0.6 - Math.sin((hour - 6) / 12 * Math.PI) * 0.45); const s = g.createRadialGradient(sx, sy, 0, sx, sy, 90); s.addColorStop(0, 'rgba(255,248,220,0.95)'); s.addColorStop(0.15, 'rgba(255,236,190,0.5)'); s.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = s; g.fillRect(0, 0, W, Hh); }
-  else { g.fillStyle = 'rgba(230,232,240,0.9)'; g.beginPath(); g.arc(W * 0.7, Hh * 0.18, 14, 0, Math.PI * 2); g.fill(); for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.6})`; g.fillRect(r() * W, r() * Hh * 0.45, 1.5, 1.5); } }
-  // the towers, far row to near: darker and sharper as they come nearer
-  for (const [row, base, hmin, hmax, shade] of [[0, Hh * 0.62, 60, 200, 0.55], [1, Hh * 0.7, 90, 260, 0.75], [2, Hh * 0.82, 120, 330, 1]]) {
-    let x = -20;
-    while (x < W + 20) {
-      const bw = 40 + r() * 90, bh = hmin + r() * (hmax - hmin), y0 = base - bh;
-      const lit = mixc(mixc([16, 18, 26], [96, 104, 118], day), low, (1 - shade) * 0.6);
-      g.fillStyle = `rgb(${lit.map((v) => Math.round(v * (0.7 + 0.3 * (1 - shade))))})`;
-      g.fillRect(x, y0, bw, Hh - y0);
-      if (r() < 0.3) g.fillRect(x + bw * 0.4, y0 - 20 - r() * 30, 3, 20 + r() * 30);
-      // its windows: lit at night, glinting by day
-      for (let wy = y0 + 8; wy < Hh; wy += 11) for (let wx = x + 5; wx < x + bw - 6; wx += 9) {
-        const on = r() < (1 - day) * 0.45 * shade + 0.04;
-        if (on) { g.fillStyle = r() < 0.8 ? `rgba(255,214,140,${0.6 + r() * 0.4})` : `rgba(160,220,255,${0.6 + r() * 0.4})`; g.fillRect(wx, wy, 5, 6); }
-        else if (day > 0.4 && r() < 0.15) { g.fillStyle = `rgba(220,236,255,${0.15 + r() * 0.2})`; g.fillRect(wx, wy, 5, 6); }
-      }
-      x += bw + 4 + r() * 16;
-    }
-    // the haze between the rows
-    const hz = g.createLinearGradient(0, base - 120, 0, base); hz.addColorStop(0, 'rgba(0,0,0,0)'); hz.addColorStop(1, `rgba(${low},${0.25 * (1 - row * 0.3)})`);
-    g.fillStyle = hz; g.fillRect(0, base - 120, W, 120);
-  }
-  // the street's own glow coming up from below, at night
-  const glow = g.createLinearGradient(0, Hh * 0.75, 0, Hh); glow.addColorStop(0, 'rgba(255,170,90,0)'); glow.addColorStop(1, `rgba(255,170,90,${0.35 * (1 - day)})`);
-  g.fillStyle = glow; g.fillRect(0, Hh * 0.75, W, Hh * 0.25);
-  return c;
-}
 
 // A set's picture: snow and a rolling bar when it's on, a dark curved glass with the room in it when
 // it's off. `t` moves the snow.

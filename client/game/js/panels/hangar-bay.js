@@ -765,7 +765,7 @@ function fuelTabHtml(c) {
 }
 
 // ── Tuning: continuous dials + a live performance graph ───────────────────────
-// The five perf axes, in radar-ring order. MIRROR of state.js PERF_AXES — the axis
+// The five perf axes, in radar-ring order. The axis
 // math below (computeAxesClient) mirrors state.perfAxes/computeStats so the graph
 // morphs instantly as you drag, before the server round-trip. On Apply the server
 // recomputes authoritatively and re-pushes, so any drift self-corrects.

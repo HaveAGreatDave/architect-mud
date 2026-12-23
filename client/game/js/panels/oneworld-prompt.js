@@ -1,5 +1,5 @@
 // ONE WORLD · THE PROMPT (freelook-view.js). On foot in GLASS, what F works on right now (the piece or person the card
-// is on, oneworld-card.js, or the street door you're close enough to go in by) is outlined in GLASS
+// is on, oneworld-card.js, or the street door you're close enough to open) is outlined in GLASS
 // (gl/house-style.js PROMPT_INK, freelook-view.js owPromptOutline). The first few times you meet each kind of thing, a
 // line under it says the key: "F to sit", "F to talk". After that nothing is drawn here. The count is kept per
 // character in the browser.
@@ -18,7 +18,7 @@ export const PROMPT = { teach: 3, key: 'F', style: 'outline' };
 if (typeof globalThis !== 'undefined') globalThis.__owPrompt = PROMPT;   // to flip between the two from the console
 
 // What the line says for the first thing F does. Anything not here is its label, lower-cased. Pure.
-const SAY = { sit: 'sit', lie: 'lie down', sleep: 'sleep', open: 'open', talk: 'talk', unlock: 'unlock', knock: 'knock', door: 'go in', watch: 'watch' };
+const SAY = { sit: 'sit', lie: 'lie down', sleep: 'sleep', open: 'open', talk: 'talk', unlock: 'unlock', knock: 'knock', door: 'open the door', watch: 'watch' };
 export function promptLine(act) {
   if (!act) return '';
   const say = SAY[act.verb] || String(act.label || act.verb || '').toLowerCase();

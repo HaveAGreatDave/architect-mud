@@ -85,10 +85,3 @@ export function mayfly76Point(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is glass.
-export function mayfly76GlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;   // -180..180
-  const C = MAYFLY76_GLASS.canopy;
-  const aw = a < C.a[0] ? a + 360 : a;            // the canopy's range crosses 180
-  return f >= C.f[0] && f <= C.f[1] && aw >= C.a[0] && aw <= C.a[1] ? 'canopy' : null;
-}

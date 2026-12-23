@@ -69,6 +69,3 @@ export function endCineIntro() {
   document.getElementById('cine-side-btn')?.remove();
   requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
-
-// the film never reaches the In Between in 3-D (the log rung, the text rung): it ends with the cold open
-export function cineIntroWanted() { return wantFull; }

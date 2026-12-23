@@ -12,11 +12,13 @@
 //   3. A tyre is never metal. Wheels are role `gear`, and the gear role is a 0.45 mirror.
 //   4. Every face of every vehicle, under every livery below, gets a finite value in range.
 //   5. The print can fail: a Drake with one slot nudged must not hash to DRAKE_PRINT.
+//   6. Every face that isn't glass has a surface to take its relief from (skinTexOf, MESH_TEX), and both places a
+//      vehicle's face goes to the GPU ask for it (faceTexRec in windshield.js).
 import { readFileSync, readdirSync } from 'node:fs';
 
 const A = await import('../../client/game/js/panels/aircraft3d.js');
-const { metalKOf, VEHICLE_MATS } = await import('../../client/shared/vehicle-materials.js');
-const { compileMesh, pushWheel } = await import('../../client/shared/vehicle-mesh.js');
+const { metalKOf, skinTexOf, VEHICLE_MATS } = await import('../../client/shared/vehicle-materials.js');
+const { compileMesh, pushWheel, MESH_TEX, meshTexKind } = await import('../../client/shared/vehicle-mesh.js');
 const { MESH_ROWS } = await import('../../client/shared/vehicle-meshes.js');
 
 const DRAKE_PRINT = 2173586657;   // re-recorded when her paint slots each gained their own `mat`
@@ -86,7 +88,7 @@ for (const file of readdirSync(DIR).filter((f) => /^mesh_.+\.json$/.test(f)).sor
 // 3 + 4
 const CLASSES = [...Object.keys(MESH_ROWS).filter((id) => id !== 'heli_armed' && id !== 'wreck').map((id) => [id, false]), ['heli', true],
   ['truck', false], ['hydro', false], ['spur', false], ['gamecock', false]];
-let checked = 0;
+let checked = 0, skinned = 0;
 for (const [cls, armed] of CLASSES) {
   const faces = A.aircraftFaces(cls, 1, armed, '');
   const wheel = [];
@@ -96,14 +98,23 @@ for (const [cls, armed] of CLASSES) {
     for (const f of faces) {
       const k = metalKOf(f, pal); checked++;
       if (!Number.isFinite(k) || k < -0.6 || k > 0.97) { problems.push(cls + (armed ? ' (armed)' : '') + ': a ' + f.role + ' face gets ' + k); break; }
+      const own = f.paint && typeof f.paint === 'object' && f.paint.tex, tex = own || skinTexOf(f, k);
+      const pane = f.role === 'glass' || f.role === 'window' || k <= VEHICLE_MATS.glass;
+      if (pane ? tex && !own && !MESH_TEX.includes(tex) : !(meshTexKind(tex) > 0)) { problems.push(cls + (armed ? ' (armed)' : '') + ': a ' + f.role + ' face has no surface, so no relief (' + tex + ')'); break; }
+      if (!pane) skinned++;
     }
     for (const f of wheel.slice(0, -2)) if (metalKOf(f, pal) > 0) { problems.push('a tyre is metal (' + metalKOf(f, pal) + ') under ' + JSON.stringify(lv)); break; }
   }
 }
+
+// 6: the two places a face goes over, in the source. A third that forgot would draw that vehicle flat.
+const ws = readFileSync(new URL('../../client/game/js/panels/windshield.js', import.meta.url), 'utf8');
+const asks = ws.split('...faceTexRec(face, srcFace,').length - 1;
+if (asks !== 2) problems.push('windshield.js asks faceTexRec for a surface in ' + asks + ' places, expected 2 (your own craft, and everybody else\'s)');
 
 if (problems.length) {
   console.log('vehicle-materials: ' + problems.length + ' problem(s)');
   for (const p of problems) console.log('  ✗ ' + p);
   process.exit(1);
 }
-console.log('vehicle-materials: Drake unchanged; ' + CLASSES.length + ' classes, ' + checked + ' face materials in range');
+console.log('vehicle-materials: Drake unchanged; ' + CLASSES.length + ' classes, ' + checked + ' face materials in range; ' + skinned + ' with a surface for their relief');

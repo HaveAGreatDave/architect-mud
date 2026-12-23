@@ -1643,7 +1643,6 @@ async function arrangeLayout(raw, player, broadcast) {
 // run along the walls and sends `sheet:<id>@<wall>[:<along>]` for each of its sheets, and hangs a carried one from its
 // Posters menu (`arrange sheets`, the `room.sheetStock` gather) as `sheet+<inv>@<spot>`, which the plugin that owns
 // the roll does (`room.sheetHang`). The stage only checks the wall is one of the room's and the row is a sheet.
-const SHEET_WALL = new Set(['left', 'right', 'front', 'back']);
 function parseSheetOps(words) {
   const out = [];
   for (const w of words) {

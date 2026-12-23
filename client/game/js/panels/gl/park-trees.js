@@ -3,7 +3,8 @@
 // docs/proposals/park-trees.md is the plan; gl/tree-kit.js grows the trees. windshield.js
 // parkSolidsGL sends a record per tree on a park tile near the eye ({ tree: 1, x, y, z, s, h, ph,
 // leaf, dim, a, lod, v }) into the bay sink in place of the old tree's faces, and context.js splits
-// them out to here. Each record also carries `p`, a disc at the crown, so the street-furniture
+// them out to here. grownTreesGL sends the same for the trees on grass, in a forest and on open city ground,
+// a woodland conifer among them (r.con). Each record also carries `p`, a disc at the crown, so the street-furniture
 // shadow map (gl/propshadow.js) still lays the crown's shadow on the lawn; this layer ignores it.
 //
 //   · ONE MESH PER VARIANT AND LEVEL, a static buffer, and one instanced draw each. Nothing about a
@@ -32,13 +33,15 @@ import { texture2D } from './core/texture.js';
 import { HOUSE } from './house-style.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { linearOut, applyLinOut } from './colour.js';
-import { growTree, FIR_VARIANT, WILLOW_VARIANT, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR } from './tree-kit.js';
+import { growTree, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, TREE_MESHES, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from './tree-kit.js';
 
 // Per instance: x, y, z, tiles a metre | cos turn, sin turn, phase, alpha | leaf rgb, night dim
 const ISTRIDE = 12;
 // At most this many full trees a frame, the nearest; the rest near the eye draw the coarse one. A big park
 // in groves could otherwise put a hundred full trees in a frame, at about 37,000 vertices each.
 export const NEAR_MAX = 24;
+// And this many full willows, the nearest: one is 135,000 vertices, three of any other tree.
+export const WILLOW_NEAR_MAX = 5;
 // A texture unit no other layer binds (0-5 the world pass, 7 fauna, 8-17 the murmuration, 20-21 actors).
 const UNIT = 23;
 // ⚠ THE TREES ARE GROWN IN A WORKER AS THE PAGE LOADS (gl/tree-worker.js, 2026-12-07), not on the first frame a park is
@@ -60,7 +63,7 @@ function growAhead() {
     const w = new Worker(new URL('./tree-worker.js', import.meta.url), { type: 'module' });
     let n = 0;
     const done = () => { growing = false; w.terminate(); if (ON_PAGE) setTimeout(() => GROWN.clear(), GROWN_MS); };
-    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, PACK_THREAD ? { ...data.t, data: null, piv: null } : data.t); if (++n >= 2 * (WILLOW_VARIANT + 1)) done(); };
+    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(data.lod * 16 + data.v, PACK_THREAD ? { ...data.t, data: null, piv: null } : data.t); if (++n >= 2 * TREE_MESHES) done(); };
     w.onerror = (e) => { e.preventDefault?.(); done(); };
     w.postMessage(0);
   } catch { growing = false; /* no module workers here: grown on the page */ }
@@ -132,7 +135,8 @@ void main() {
     vec4 t2 = texelFetch(uPiv, ivec2(b, 2), 0);
     int lv = int(t2.x + 0.5);
     float ph = t2.y;
-    float amt = (LEAN[lv] * s * s + SWING[lv] * s * sin(T * FREQ[lv] * (0.85 + 0.3 * ph) + ph * 6.2831853)) * g;
+    float u = t2.z > 0.0 ? min(1.0, length(p - t0.xyz) / t1.w) : 0.0;   // how far down a hanging whip
+    float amt = (LEAN[lv] * s * s + SWING[lv] * s * sin(T * FREQ[lv] * (t2.z > 0.0 ? t2.z : 1.0) * (0.85 + 0.3 * ph) + ph * 6.2831853 - ${f(WHIP_LAG)} * u)) * g * (t2.z > 0.0 ? ${f(WHIP_GIVE)} * mix(${f(WHIP_ROOT)}, 1.0, u) : 1.0);
     if (lv == 0) {
       float h = max(0.0, p.z) / t1.w;
       p.xy += wl.xy * amt * t1.w * h * h;
@@ -245,7 +249,7 @@ export function createParkTreeLayer(gl) {
   };
   if (!GROWN.size) growAhead();
   // meshes[lod][variant]: null until grown
-  const meshes = [new Array(WILLOW_VARIANT + 1).fill(null), new Array(WILLOW_VARIANT + 1).fill(null)];   // after the broadleaves, the holiday fir (r.fir) and the pond's willow (r.wil)
+  const meshes = [new Array(TREE_MESHES).fill(null), new Array(TREE_MESHES).fill(null)];   // after the broadleaves, the holiday fir (r.fir), the pond's willow (r.wil) and the woodland conifer (r.con)
   let data = new Float32Array(ISTRIDE * 64);
   let live = [], instances = 0, wind = null;
 
@@ -284,10 +288,11 @@ export function createParkTreeLayer(gl) {
     if (!meshes[1][FIR_VARIANT]) meshes[1][FIR_VARIANT] = build(FIR_VARIANT, 1);
     if (!meshes[0][FIR_VARIANT]) meshes[0][FIR_VARIANT] = build(FIR_VARIANT, 0);
   }
-  // the pond's willow likewise, only once one is in view
-  function ensureWillow() {
-    if (!meshes[1][WILLOW_VARIANT]) meshes[1][WILLOW_VARIANT] = build(WILLOW_VARIANT, 1);
-    if (!meshes[0][WILLOW_VARIANT]) meshes[0][WILLOW_VARIANT] = build(WILLOW_VARIANT, 0);
+  // the willow and the woodland conifer, only once one is in view: the far one at once, the near one when the worker has
+  // it (or where there's no worker), the far standing in till then
+  function ensureKind(v) {
+    if (!meshes[1][v]) meshes[1][v] = build(v, 1);
+    if (!meshes[0][v] && (GROWN.has(v) || !growing)) meshes[0][v] = build(v, 0);
   }
   function ensure() {
     for (let v = 0; v < TREE_VARIANTS; v++) if (!meshes[1][v]) meshes[1][v] = build(v, 1);
@@ -316,8 +321,12 @@ export function createParkTreeLayer(gl) {
     wind = w || null;
     if (!recs || !recs.length) return 0;
     ensure();
-    let nearN = 0;
-    for (const r of recs) if (!r.proxy && !r.lod) nearN++;
+    let nearN = 0, wilN = 0;
+    for (const r of recs) if (!r.proxy && !r.lod) { nearN++; if (r.wil) wilN++; }
+    if (wilN > WILLOW_NEAR_MAX) {
+      const near = recs.filter((r) => r.wil && !r.proxy && !r.lod).sort((p, q) => (p.d || 0) - (q.d || 0));
+      for (let i = WILLOW_NEAR_MAX; i < near.length; i++) { near[i].lod = 1; nearN--; }
+    }
     if (nearN > NEAR_MAX) {
       const near = recs.filter((r) => !r.proxy && !r.lod).sort((p, q) => (p.d || 0) - (q.d || 0));
       for (let i = NEAR_MAX; i < near.length; i++) near[i].lod = 1;
@@ -325,8 +334,9 @@ export function createParkTreeLayer(gl) {
     for (const r of recs) {
       if (r.proxy) continue;
       if (r.fir) ensureFir();
-      else if (r.wil) ensureWillow();
-      const v = r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
+      else if (r.wil) ensureKind(WILLOW_VARIANT);
+      else if (r.con) ensureKind(CONIFER_VARIANT);
+      const v = r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : r.con ? CONIFER_VARIANT : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
       const m = (r.lod ? null : meshes[0][v]) || meshes[1][v];
       if (!m.n) live.push(m);
       m.n++; m.list.push(r);

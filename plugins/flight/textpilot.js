@@ -35,13 +35,14 @@ import {
   liveAircraft, getLivePlayer, sendToPlayer, getZone, isContinuous, effStats,
   bandFromAltitude, surfacesWire, toDeg, degToCardinal, bounds,
   registerTextPilotTeardown, contextPayload, nearestAirfield, surfaceAt,
-  gearRetracts,
+  gearRetracts, lavaUnder, crash,
 } from './state.js';
 import { getMinimapData } from '../../server/engine/world.js';
 import { loggedPanelsSync } from '../../server/engine/presentation.js';
 import { TYPES as FM_TYPES, createState as fmCreate, step as fmStep, readout as fmReadout } from '../../client/game/js/panels/flight-model.js';
 import { checkGateProximity, checkrideEvent, evaluateCheckride } from './checkride.js';
-import { tripM, fmtDistance } from '../../client/shared/world-scale.js';
+import { tripM, fmtDistance, zToFt } from '../../client/shared/world-scale.js';
+import { lavaTopZ } from '../../client/shared/lava.js';
 
 const TEXT_MAP_R = 6;      // tiles either side of the aircraft on the text pilot's chart (the 3D HUD's inset uses 3)
 const TICK_S = 1;          // the sweep's own cadence
@@ -344,6 +345,24 @@ async function handleEdges(live, contactVs) {
   }
 }
 
+// LAVA, for a pilot with no window to see it in. Below its top she burns (state.js `crash`); with some
+// ahead and her too low to clear it she's told once, about a minute out, how high she needs to be.
+const LAVA_LOOK = 12, LAVA_CLEAR_FT = 300;
+async function lavaCheck(live) {
+  const alt = live.fmState.altitude, under = lavaUnder(live);
+  if (under != null && alt <= zToFt(under) + 2) { await crash(live, 'lava'); return true; }
+  const hr = live.fmState.heading * Math.PI / 180, x = live.fx ?? live.row.grid_x, y = live.fy ?? live.row.grid_y;
+  let top = 0;
+  for (let d = 1; d <= LAVA_LOOK; d++) top = Math.max(top, lavaTopZ(x + Math.sin(hr) * d, y - Math.cos(hr) * d, Date.now()) || 0);
+  const need = top ? Math.ceil((zToFt(top) + LAVA_CLEAR_FT) / 100) * 100 : 0;
+  if (!need || alt >= need) { live._lavaWarned = false; return false; }
+  if (!live._lavaWarned && live.pilotId) {
+    live._lavaWarned = true;
+    sendToPlayer(live.pilotId, { type: 'output', message: `<span class="text-red">Lava ahead, and you're too low to clear it. Turn away or get above ${need.toLocaleString('en-US')} feet.</span>` });
+  }
+  return false;
+}
+
 // index.js injects its own `cmdFlightEvent` + a zone broadcaster here at load. Done by
 // injection rather than import because index.js already imports this module — a static
 // import back the other way would be a cycle.
@@ -365,6 +384,7 @@ export async function textPilotTick() {
         continue;
       }
       await stepOne(live);
+      if (await lavaCheck(live)) continue;
       // The wheels and the DB flag disagreeing IS the edge: flying with airborne unset
       // means she just rotated, on the ground with it still set means she just arrived.
       if (!live.fmState.onGround !== !!live.row.airborne) {
@@ -554,4 +574,4 @@ export function cmdTextLand(args, player) {
   return { type: 'emote', message: `${lead} <span class="text-dim">Watch your sink rate; a soft touchdown grades better.</span>` };
 }
 
-export const _test = { landingGrade, headingError, controlsFor, fmTypeOf, TILES_PER_SEC_AT_CRUISE };
+export const _test = { landingGrade, headingError, controlsFor, fmTypeOf, TILES_PER_SEC_AT_CRUISE, lavaCheck };

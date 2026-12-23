@@ -5,6 +5,7 @@
 // Simulate locally at 60fps, report to the server and let it clamp (reconcileTruck in
 // plugins/trucking/state.js); the server never re-simulates.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield,
   groundObstructionAt, streetKitFootAt, MODEL_MAX_EXTENT, TRUCK_STEP_Z, RENDER_TUNE, navMarks, cabTrim, cabWheelHub, cabWheelGeom, cabGpsRect, cabControlRects, cabDashCanvas , ROAD_RIG_MUL, interiorHotspots,
   perfBegin, perfEnd, perfTick, lastViewState, windshieldContext, reliefGradeAt } from './windshield.js';
@@ -1703,7 +1704,7 @@ export function openCab(ctx = {}) {
   st.onKey = (e) => {
     // The bay's own keys while focus is in it (seat-keys.js panelTakesKey); the rest still drive.
     if (e.type === 'keydown' && panelTakesKey(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyFor(e, 'truck');   // the default letter of the action the key is bound to (Settings → Controls)
     const down = e.type === 'keydown';
     // ⚠ The record is settled before the typing guard: a press counts only while the cab has the
     // keyboard, a release always counts, or a pedal stays pinned after clicking into the command box.

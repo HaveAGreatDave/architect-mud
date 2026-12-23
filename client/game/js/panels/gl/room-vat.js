@@ -1290,18 +1290,6 @@ function armChain(hub, body0) {
   P[3] = body.slice();
   return P;
 }
-// a point s (0 to 1) of the way along a polyline, by length
-export function alongPath(path, s) {
-  let total = 0;
-  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
-  let left = Math.max(0, Math.min(1, s)) * total;
-  for (let i = 1; i < path.length; i++) {
-    const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
-    if (left <= l || i === path.length - 1) { const t = l ? Math.min(1, left / l) : 0; return [0, 1, 2].map((j) => path[i - 1][j] + (path[i][j] - path[i - 1][j]) * t); }
-    left -= l;
-  }
-  return path[path.length - 1];
-}
 const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 const inBox = (v, e) => Math.hypot(e[0] - v.c[0], e[2] - v.c[2]) < v.R * 1.02 + 0.02 && e[1] > v.c[1] - 0.02 && e[1] < v.c[1] + v.H + 0.02;
 // the living haze's colour: the fluid's, lifted toward white and a little toward cyan

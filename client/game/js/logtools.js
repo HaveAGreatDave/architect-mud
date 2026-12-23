@@ -8,6 +8,7 @@
 // game does — a highlight colours a line that was already printed, and the find bar
 // reads the log without touching it. See docs/systems-accessibility.md.
 import { appendMsg, getTranscript } from './render.js';
+import { hotkey } from '../../shared/keybinds.js';
 import { loadHighlights, saveHighlights, addHighlight, removeHighlight, paintHighlights } from './highlights.js';
 
 // ── Repainting what is already on screen ────────────────────────────────────
@@ -316,7 +317,7 @@ export function runHighlightCommand(rest) {
 // the browser's find, and taking that is rude.
 export function initLogTools() {
   document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return;
+    if (!hotkey(e, 'ui.findLog', { typing: true })) return;   // Ctrl+F unless moved (Settings → Controls)
     const tag = e.target?.tagName;
     const inCmd = e.target?.id === 'cmd-input';
     if ((tag === 'INPUT' || tag === 'TEXTAREA') && !inCmd) return;

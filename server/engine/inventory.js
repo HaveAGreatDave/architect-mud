@@ -207,10 +207,6 @@ export async function patchInventoryCustomData(patches) {
   return rowCount;
 }
 
-// A fillable container holding fluid is unique (non-stackable) — only empty
-// ones stack. The instance amount lives in custom_data.fluid_amount.
-const rowHasFluid = row => (row?.custom_data?.fluid_amount || 0) > 0;
-
 // Instance-distinguishing custom_data keys: a row carrying any of these is unique
 // and must NEVER be stack-merged. Merging keeps only the target row's custom_data
 // and deletes the incoming one — which would dupe or destroy a cooked drug's

@@ -57,7 +57,7 @@
   "devPanel": {
     "id": "strays",
     "nav": "🐈 Strays",
-    "navGroup": "live",
+    "navSuite": "nature", "navFind": "cats pets animals adopt",
     "scripts": [
       "panel.js"
     ]

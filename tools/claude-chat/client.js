@@ -7,6 +7,10 @@
 // the game's own `blur`, which lets go of any key held down.
 
 import { capturePage } from './capture.js';
+// the game's key registry: F1 is this tool's default, and Settings → Controls can move it (a row added only here)
+import { pressed, registerKeyAction, keyText } from '/shared/keybinds.js';
+
+registerKeyAction({ id: 'dev.chat', label: 'Chat with Claude', group: 'Developer', def: 'F1', hint: 'This machine only' });
 
 const POLL_OPEN = 1200, POLL_SHUT = 4000;
 const POS_KEY = 'claudeChatPos';
@@ -117,7 +121,7 @@ function build() {
   $ = (s) => doc.querySelector(s);
   const text = $('textarea');
   doc.addEventListener('keydown', (e) => {
-    if (e.key === 'F1') { e.preventDefault(); if (!e.repeat) hide(); }
+    if (pressed(e, 'dev.chat')) { e.preventDefault(); if (!e.repeat) hide(); }
     else if (e.key === 'Escape') { e.preventDefault(); big ? setBig(false) : hide(); }
     else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target === text) { e.preventDefault(); send(); }
   });
@@ -306,7 +310,7 @@ toast.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483646;
 toast.addEventListener('click', show);
 let toastTimer = 0;
 function tell(text) {
-  toast.textContent = `Claude: ${text.length > 140 ? text.slice(0, 140) + '…' : text}  (F1)`;
+  toast.textContent = `Claude: ${text.length > 140 ? text.slice(0, 140) + '…' : text}  (${keyText('dev.chat')})`;
   toast.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true; }, 9000);
 }
@@ -338,7 +342,7 @@ const atLogin = () => { const a = document.getElementById('auth-screen'); return
 build();
 document.documentElement.append(toast);
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'F1' || e.altKey || e.metaKey || e.shiftKey) return;
+  if (!pressed(e, 'dev.chat') || e.altKey || e.metaKey || e.shiftKey) return;
   if (!e.ctrlKey && atLogin()) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if (e.repeat) return;

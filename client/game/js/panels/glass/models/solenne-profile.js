@@ -15,7 +15,6 @@
 import { TILE_M } from '../../../../../shared/world-scale.js';
 
 const M = 1 / TILE_M, ST = 3.6 * M;
-export const SOLENNE_ST = ST;
 const TOP = 28;   // the stem's last floor; the crown is the two storeys of flare and the bowl's two above it
 // the usable half-width inside the glass, metres, at each knot floor; straight lines between them
 const KNOTS = [[3, 7.4], [15, 6.9], [TOP, 6.3]];

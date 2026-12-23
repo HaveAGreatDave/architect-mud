@@ -435,6 +435,9 @@ export async function pushHangarBay(player, selectId, opts = {}) {
     inHangar: inHangarInterior(player),
     exitDir: hangarExitDir(player),
     refreshOnly: !!opts.refreshOnly,
+    // the counter opening because you walked in, not because you asked: somebody walking in GLASS keeps the room they
+    // walked into (dispatch.js), as at the truck yard, the marina and the racer lot
+    arrived: !!opts.arrived,
     hasBay: mine.length > 0, credits: player.credits || 0, craft, chemCans,
     // Fuel types this field pumps (from the ramp or its hangar bowser) — the panel
     // shows a Refuel action on a craft whose fuel type is stocked and tank isn't full.

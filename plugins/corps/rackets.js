@@ -30,7 +30,7 @@ import { query, withTransaction } from '../../server/models/db.js';
 import { emit } from '../../server/engine/events.js';
 import {
   getZone, getZoneNpcs, getNpc, getOrg, getPlayerMembership, getZoneControl,
-  getRacket, getAllRackets, getOrgRackets, reloadRacket, reloadOrg, syncNpc,
+  getRacket, getOrgRackets, reloadRacket, reloadOrg, syncNpc,
 } from '../../server/engine/world.js';
 import { PERM, hasPerm } from '../../server/engine/org-perms.js';
 import { skillCheck, awardSkillUse } from '../../server/engine/skills.js';
@@ -322,4 +322,3 @@ export function racketConsoleBlock(orgId) {
 }
 
 export const racketCount = (orgId) => getOrgRackets(orgId).length;
-export { getAllRackets };

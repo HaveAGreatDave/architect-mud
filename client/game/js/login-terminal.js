@@ -60,10 +60,10 @@ function wanted() {
 }
 
 // Waits for the login to be what's on screen: the boot screen gone and the auth screen shown
-// (an auto-login hides it, and a failed one shows it again later).
+// (an auto-login hides it, and a failed one shows it again later), with the 18+ warning answered.
 function whenLoginShows(fn) {
   const screen = $('auth-screen');
-  const shown = () => !$('boot-screen') && screen && getComputedStyle(screen).display !== 'none';
+  const shown = () => !$('boot-screen') && !$('adult-gate') && screen && getComputedStyle(screen).display !== 'none';
   if (shown()) { fn(); return; }
   const t = setInterval(() => { if (shown()) { clearInterval(t); fn(); } }, 250);
 }

@@ -71,4 +71,3 @@ export const MAINS = { x: 915.62, y0: 919.0, y1: 918.0, z: 0.30 };
 export const STREET = { name: 'Clinker Street', y: 918, x0: 912, x1: 914 };   // 915..918 stay the arena's Yard
 export const LANE = { name: 'Ladle Lane', x: 916, y0: 919, y1: 923 };
 // Under the wall: row 923, ground only (see the ⚠ at the top).
-export const UNDER_WALL_Y = 923;

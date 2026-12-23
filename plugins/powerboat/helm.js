@@ -37,7 +37,7 @@ import { wildlandsAt } from '../../client/shared/wildlands.js';
 import { rigs } from './index.js';
 import { prefersTextMinigamesOrDefault } from '../../server/engine/presentation.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
-import { startTextHelm, isConning, stopTextHelm } from './texthelm.js';
+import { startTextHelm, stopTextHelm } from './texthelm.js';
 import { TYPES } from '../../client/game/js/panels/flight-model.js';
 import { boardCheck, noteTaken } from '../../server/engine/vehicle-access.js';
 import { standAt } from '../../server/engine/vehicle-stand.js';

@@ -71,7 +71,9 @@ let READMEs be generated:
     "nav": "❗ Quests",                        // the sidebar row, glyph included
     "scripts": ["panel.js"],                  // loaded IN ORDER from this plugin's folder
     "navAlias": null,                         // highlight another panel's nav row instead
-    "navGroup": "content"                     // sidebar group: live, map, content, scripting, media, server
+    "navGroup": "story",                      // sidebar group: live, systems, world, story, media, setup
+    "navSuite": null,                         // or a tab in a suite: NAV_SUITES in the dev panel's nav-groups.js
+    "navFind": "missions objectives"          // other words the sidebar search finds it by
   }
 }
 ```

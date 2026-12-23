@@ -59,7 +59,6 @@ export const HOVER_BIKES = {
     boostLook: { flame: 0.8, fov: 0.92, shake: 0.8 } },
 };
 
-export const HOVER_BIKE_IDS = Object.keys(HOVER_BIKES);
 // The rider's seat as the boats' rig reads a hull (boat-house.js boatGeom): the helm and the thwart's top.
 export function bikeRiderGeom(cls) {
   const r = hoverBike(cls)?.rider;

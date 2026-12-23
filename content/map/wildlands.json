@@ -110,24 +110,66 @@
       "y": 1060,
       "radius": 74,
       "crater": 10,
-      "peakTiers": 16,
-      "solidRadius": 27,
+      "craterFloor": 0.62,
+      "peakTiers": 66,
+      "steep": 1.6,
+      "gullies": 0.42,
+      "solidRadius": 47,
       "fade": 10,
-      "ledge": { "x": 753, "y": 1049, "r": 3 },
+      "breach": { "bearing": 292, "width": 34 },
+      "ledge": { "x": 776, "y": 1048, "r": 4 },
       "flows": [
-        { "bearing": 200, "width": 2.2, "wander": 0.35, "reach": 1.0 },
-        { "bearing": 128, "width": 1.6, "wander": 0.5, "reach": 0.8 },
-        { "bearing": 292, "width": 1.3, "wander": 0.45, "reach": 0.65 }
+        { "bearing": 292, "width": 3.4, "wander": 0.2, "reach": 0.93, "falls": [{ "at": 0.14, "drop": 6.5 }, { "at": 0.424, "drop": 5 }] },
+        { "bearing": 200, "width": 2.2, "wander": 0.35, "from": 0.12, "reach": 0.88 },
+        { "bearing": 238, "width": 1.7, "wander": 0.35, "from": 0.2, "reach": 0.8 },
+        { "bearing": 128, "width": 1.6, "wander": 0.5, "from": 0.16, "reach": 0.8 }
+      ],
+      "cold": [
+        { "bearing": 272, "width": 3.2, "wander": 0.25, "from": 0.45, "reach": 0.97 },
+        { "bearing": 316, "width": 2.8, "wander": 0.3, "from": 0.38, "reach": 0.94 },
+        { "bearing": 218, "width": 3.0, "wander": 0.3, "from": 0.35, "reach": 0.95 },
+        { "bearing": 178, "width": 2.4, "wander": 0.35, "from": 0.4, "reach": 0.93 },
+        { "bearing": 108, "width": 2.6, "wander": 0.3, "from": 0.3, "reach": 0.92 }
       ],
       "camp": {
         "_comment": "The Null's listening post at the foot, hidden under a cloak: render only. bearing is degrees from east, clockwise toward south (the screen's +y); dist is tiles from the summit.",
-        "owner": "ideology_null", "bearing": 35, "dist": 33, "r": 6, "cloak": true
+        "owner": "ideology_null", "bearing": 325, "dist": 54, "r": 6, "cloak": true
       },
+      "eruption": { "every": 900, "last": 150 },
       "plume": {
         "toward": "region_deadwater",
         "length": 190,
         "width": 24
       }
+    },
+    {
+      "_comment": "The mountains Cinder stands in front of. spine is the crest, west to east: [x, y, height as a fraction of peakTiers, half-width in tiles]. x, y and radius only place the name on the World Map. Keep it clear of every highway: trucking's regress checks.",
+      "id": "cinder_range",
+      "name": "The Cinder Range",
+      "kind": "range",
+      "x": 812,
+      "y": 1100,
+      "radius": 24,
+      "peakTiers": 64,
+      "fade": 12,
+      "spine": [
+        [664, 984, 0.18, 14],
+        [672, 1002, 0.62, 21],
+        [680, 1018, 0.44, 20],
+        [686, 1034, 0.86, 25],
+        [692, 1052, 0.58, 23],
+        [696, 1072, 1.0, 29],
+        [708, 1090, 0.66, 25],
+        [728, 1106, 0.9, 27],
+        [752, 1112, 0.62, 24],
+        [774, 1104, 0.95, 28],
+        [794, 1096, 0.6, 24],
+        [812, 1094, 0.84, 26],
+        [830, 1100, 0.5, 21],
+        [846, 1096, 0.66, 22],
+        [864, 1102, 0.3, 17],
+        [880, 1108, 0.12, 12]
+      ]
     }
   ]
 }

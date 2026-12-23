@@ -257,23 +257,46 @@ const FORMS = {
       if (p.accent && rnd(20 + i) < 0.65) blob(g, ex, ey + S * 0.1, S * 0.2, S * 0.3, col(p.accent, 1));
     }
   },
-  // A weeping willow: a leaning trunk, a few arching limbs, and curtains of hanging strands that
-  // fall nearly to the ground, darker inside and lit on the outer fringe.
+  // A weeping willow, as gl/tree-kit.js grows it: a short stout trunk that forks low, limbs climbing into a broad dome, and
+  // tresses of fine strands falling from the dome nearly to the ground, the back ones dark, the front ones in the light.
   weeping(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.weeping * p.scale * S, bark = p.accent || [92, 80, 62], lean = (rnd(1) - 0.5) * H * 0.18;
-    const tx = x + lean, ty = by - H * 0.62;
-    line(g, [[x, by], [x + lean * 0.4, by - H * 0.3], [tx, ty]], S * 0.3, col(bark, 0.8));
-    line(g, [[x - S * 0.08, by], [x + lean * 0.4 - S * 0.08, by - H * 0.3]], S * 0.1, col(bark, 1.15));
-    // The dome the curtains hang from.
-    crown(g, tx, ty - H * 0.1, H * 0.42, H * 0.28, 7, p.rgb, col, rnd, 60, 0.2);
-    const n = 26;
-    for (let i = 0; i < n; i++) {
-      const u = i / (n - 1) - 0.5, sx = tx + u * H * 0.95 + (rnd(80 + i) - 0.5) * S * 0.4;
-      const sy = ty - H * 0.14 * (1 - u * u * 3.2) + rnd(110 + i) * S * 0.3;
-      const ey = by - H * (0.05 + rnd(140 + i) * 0.2), ex = sx + u * S * 0.8;
-      const outer = Math.abs(u) > 0.3, lit = u < 0;
-      line(g, [[sx, sy], [(sx + ex) / 2 + u * S * 0.4, (sy + ey) / 2], [ex, ey]], S * 0.16, col(p.rgb, outer ? (lit ? 1.2 : 0.75) : 0.58));
-    }
+    const H = FLORA_FORM_H.weeping * p.scale * S, R = H * 0.55, bark = p.accent || [112, 100, 82], lean = (rnd(1) - 0.5) * H * 0.05;
+    const dome = (u) => H * (0.48 + 0.48 * Math.sqrt(Math.max(0, 1 - u * u))), small = H < 70;
+    // Tresses scattered over the dome from the top down, so a lower one falls in front of the one above it. z0 to z1 is
+    // how high up the dome they start, k their light.
+    const tresses = (n, z0, z1, k, k0) => {
+      for (let i = 0; i < n; i++) {
+        const u = (((i * 0.618 + rnd(k0 + i) * 0.25) % 1) * 2 - 1) * 0.92, sx = x + lean + u * R, top = dome(u) * (z0 + (z1 - z0) * (i + rnd(k0 + 40 + i)) / n);
+        const tone = k * (1 - u * 0.2) * (0.86 + rnd(k0 + 80 + i) * 0.28), hem = H * (rnd(k0 + 120 + i) < 0.2 ? 0.26 : 0.06 + rnd(k0 + 160 + i) * 0.09), m = small ? 5 : 15;
+        for (let j = 0; j < m; j++) {
+          const q = k0 + 200 + i * 37 + j * 5, v = (j + 0.5) / m * 2 - 1, go = (v + u * 0.4) * R * 0.17, y0 = top - v * v * H * 0.03 - rnd(q) * H * 0.045;
+          const y1 = Math.min(y0 - H * 0.1, hem + rnd(q + 1) * H * 0.12 + (rnd(q + 2) < 0.22 ? (y0 - hem) * 0.4 : 0)), ex = sx + go + u * H * 0.015 + (rnd(q + 3) - 0.5) * H * 0.02;
+          const c = tone * (0.8 + rnd(q + 4) * 0.4) * (1 - Math.abs(v) * 0.18);
+          const at = (t) => [sx + go * (1 - 0.45 * Math.exp(-6 * t)) + (ex - sx - go) * t, by - (y0 + H * 0.025 * Math.sin(Math.min(1, t / 0.16) * Math.PI) - (y0 - y1) * Math.pow(t, 1.12))];
+          const pts = []; for (const t of [0, 0.06, 0.14, 0.32, 0.6, 1]) pts.push(at(t));
+          line(g, pts, H * (small ? 0.022 : 0.006), col(p.rgb, c * 0.85));
+          if (small) continue;
+          // the leaves: lances off either side of the strand, falling, paler and yellower toward its end
+          for (let l = 0, L = Math.round((y0 - y1) / H * 34); l < L; l++) {
+            const t = (l + 0.5) / L, a = at(t), sd = l & 1 ? 1 : -1, len = H * (0.022 + ((l * 7 + j * 3) % 5) * 0.002), kk = c * (0.88 + ((l * 5 + i) % 4) * 0.09) * (1 + 0.12 * (1 - t));
+            line(g, [a, [a[0] + sd * len * 0.34, a[1] + len]], H * 0.0058, col([p.rgb[0] * (1 + 0.14 * t), p.rgb[1] * (1 + 0.05 * t), p.rgb[2] * (1 - 0.15 * t)], kk), 'butt');
+          }
+        }
+      }
+    };
+    // the far side of the crown, in its own shade
+    tresses(small ? 9 : 14, 0.97, 0.8, 0.4, 300);
+    // the trunk, flared at the foot, and the limbs out of its fork
+    const f = by - H * 0.2, w = H * 0.042;
+    for (const [e, z, lw] of [[-0.62, 0.72, 0.03], [-0.26, 0.84, 0.034], [0.1, 0.88, 0.036], [0.42, 0.8, 0.032], [0.7, 0.68, 0.027]])
+      line(g, [[x + lean, f + H * 0.02], [x + lean + e * R * 0.42, f - H * (z - 0.2) * 0.42], [x + lean + e * R * 0.72, by - H * z * 0.94]], H * lw, col(bark, e < 0.2 ? 0.74 : 0.56));
+    g.fillStyle = col(bark, 0.72); g.beginPath(); g.moveTo(x - w * 1.7, by); g.quadraticCurveTo(x - w * 0.95, by - H * 0.05, x + lean - w, f);
+    g.lineTo(x + lean + w, f); g.quadraticCurveTo(x + w * 0.95, by - H * 0.05, x + w * 1.7, by); g.closePath(); g.fill();
+    if (!small) for (const [o, k] of [[-0.62, 1.12], [-0.2, 0.5], [0.12, 0.95], [0.5, 0.42], [0.8, 0.5]])
+      line(g, [[x + o * w * 1.5, by - H * 0.004], [x + o * w * 0.95, by - H * 0.07], [x + lean + o * w * 0.9, f]], H * 0.007, col(bark, k));
+    // the near side: over the top of the dome, then the tresses that fall in front, parted over the trunk
+    tresses(small ? 8 : 15, 1, 0.86, 0.62, 1100);
+    tresses(small ? 6 : 13, 0.86, 0.6, 0.84, 1900);
   },
   // Bunchgrass: three or four tufts of fine blades, pale at the tips.
   grass(g, x, by, S, p, col, rnd) {

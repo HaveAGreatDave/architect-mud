@@ -437,7 +437,8 @@ export function createTvView(root, opts = {}) {
     // nothing, every queued caption is released at once and display goes back to the
     // server's timing — otherwise a muted set would hold its lines forever.
     if (_voiceLive !== spoke) { _voiceLive = spoke; if (!spoke) _flushDeliveries(); }
-    const dur = spoke ? res.duration * 1000 : 0;
+    // (`lead`: the head start SIBYL takes, or the next line would cut this one's last word)
+    const dur = spoke ? (res.duration + (res.lead || 0)) * 1000 : 0;
     _busyUntil = now + dur + lineGap();
     _pumpTimer = setTimeout(_pump, dur + lineGap());
   }

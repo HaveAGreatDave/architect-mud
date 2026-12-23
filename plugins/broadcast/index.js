@@ -2740,7 +2740,6 @@ function sportsTeamNames(teams) {
 const SPORTS = { baseball: BASEBALL, hockey: HOCKEY };
 const sportOf = (script) => SPORTS[script?.sport] || BASEBALL;
 const sportsSimGame = (script, matchup, players, rand, opts) => sportOf(script).simGame(matchup, players, rand, opts);
-const sportsPlayDesc = (script, beat) => sportOf(script).playDesc(beat);
 const SPORTS_DEFAULT_NAMES = BASEBALL.defaultNames;
 
 // ── The shared clock: one game an hour, the same one on every TV ──────────────

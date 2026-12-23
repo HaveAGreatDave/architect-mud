@@ -1150,19 +1150,6 @@ export function openingPast(L, o, at) {
   const S = L.spec;
   return o.wall === 'front' ? -at[1] : o.wall === 'back' ? at[1] - S.d - (o.deep || 0) : o.wall === 'left' ? -S.w / 2 - at[0] : at[0] - S.w / 2;
 }
-// A spot that went through an opening brought back to just short of it: a doorway's wall, the same distance along
-// it, or a flight's crossing line, the same distance across it.
-export function heldShort(L, o, at) {
-  if (o.kind === 'stair') {
-    const [s, x] = flightLocal(o, at[0], at[1]);
-    return flightAt(o, o.wall === 'ceiling' ? crossLine(o) - 0.05 : crossLine(o) + 0.05, x);
-  }
-  const hu = L.spec.w / 2, lim = WALL_T / 2 - 0.02;
-  if (o.wall === 'front') return [at[0], Math.max(at[1], -lim)];
-  if (o.wall === 'back') return [at[0], Math.min(at[1], L.spec.d + (o.deep || 0) + lim)];
-  if (o.wall === 'left') return [Math.max(at[0], -hu - lim), at[1]];
-  return [Math.min(at[0], hu + lim), at[1]];
-}
 // Where you stand just inside a doorway, and the yaw that faces into the room from it: where you
 // arrive through it, and where a door that didn't let you through puts you back. A flat's front door on
 // a corridor is at the end of its hall, so that's where you stand.
@@ -1922,7 +1909,6 @@ function keepClear(S) {
 // doors (liftPanelAt) with a hologram hung off it (room-lift.js) that carries the buttons; the button for
 // the ground floor reads L and the penthouse's PH. `u`, `v` and `y` are where the old steel buttons were,
 // and still say how much of the wall the panel takes.
-export const LIFT_BTN = 0.07;
 // where the reader is on the right-hand wall, { u, v, y }, or null in a room with no lift
 export function liftPanelAt(S) {
   const bs = liftButtons(S);

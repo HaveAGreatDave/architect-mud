@@ -58,11 +58,8 @@ const BASES = ['stand', 'sit', 'loaf', 'curl'];
 const _bakes = new Map();                 // look key + pose → bake, or 'pending'
 let _catVer = 0;
 /** Bumped whenever a cat's carve lands. */
-export const catsVersion = () => _catVer;
 /** Whether any of these beasts is a cat. */
-export const hasCats = (beasts) => !!beasts?.some((b) => b?.cat);
 /** Whether they're all cats (catsFrame draws them, not the beasts batch), so walking about needn't build it again. */
-export const onlyCats = (beasts) => !!beasts?.length && beasts.every((b) => b?.cat);
 // a carve, or null while it's being carved; `peek` only looks, and starts no carve. A lite carve is marked `lite`, so
 // the drawer can give its coat a smaller budget (gl/cat-gpu.js catDrawer liteFurBudget).
 function catBake(look, pose, lite = false, peek = false) {

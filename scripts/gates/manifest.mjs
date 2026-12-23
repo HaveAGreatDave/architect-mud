@@ -73,6 +73,7 @@ export const GROUPS = [
       'scripts/client/helm-smoke.mjs',   // the helm seat mounts, paints the chase pose, steers and comes down
       'scripts/client/bigscreen-smoke.mjs',
       'scripts/client/seatkeys-smoke.mjs',
+      'scripts/client/keybinds-smoke.mjs',   // the keymapper's registry: no default clashes, and a rebind reads as the handlers expect
       'scripts/client/boatseat-smoke.mjs',
       'scripts/client/maintbay-smoke.mjs',   // the bay controller's rules, and all four depots' bays walked job by job
       'scripts/client/boatfish-smoke.mjs',   // the boat reel: cast, twitch, the take, the fight and the net, against boatfish-rules.js
@@ -181,6 +182,7 @@ export const GROUPS = [
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
       'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says
+      'scripts/shapes/clip-lab.mjs',    // the Clip Lab's edits over people's clips: baked fresh, feet planted, blows on their marks, a smear on one drawing
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
       'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour
@@ -222,6 +224,8 @@ export const GROUPS = [
       'scripts/shapes/signfit.mjs',
       'scripts/shapes/signswim.mjs',
       'scripts/shapes/sea.mjs',
+      'scripts/shapes/coastwarp.mjs',  // the coast's bend never folds, and the floor and the sea share the one copy
+      'scripts/shapes/shore.mjs',      // the wash, the spray and the shore's boulders keep the shader's clock and coast
       'scripts/shapes/breakers.mjs',   // open-sea breakers: deterministic, on the crests, Monahan's share of the sea
       // Every hull rides the drawn sea with the water off her deck, leaning the right way.
       'scripts/shapes/boatride.mjs',
@@ -245,8 +249,10 @@ export const GROUPS = [
       'scripts/gl/core-lint.mjs',        // no new copy of what gl/core holds (ACES, matrices, shader compile), ratcheted per file
       'scripts/gl/shader-size.mjs',      // no big shader program grows past its budget after its includes are spliced in
       'scripts/gl/shader-inline.mjs',    // the costly functions of the city's and the rooms' shaders are pasted in once, not at every call (what a cold compile costs)
+      'scripts/gl/solids-split.mjs',     // a vehicle's faces go to the vehicles' program and everything else to the world's, or they draw as plain paint
       'scripts/gl/detail-smoke.mjs',     // the material detail's layers tile and keep their mean; every GLASS family has a row
       'scripts/gl/night-sky-smoke.mjs',  // the night over a lit city keeps the measured order, and its sky meets the horizon the fog fades into
+      'scripts/gl/cloud-bank-smoke.mjs', // the far cloud bank's light, weather and wrap hold at every hour, and the near deck's two noises share a histogram
       'scripts/gl/occ-turn.mjs',         // an occlusion answer held through a turn hides nothing past its own screen edge
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',
@@ -266,6 +272,7 @@ export const GROUPS = [
       'scripts/shapes/furniture.mjs',    // every Blender furniture model is valid, baked, imported the right way round and drawn in a room
       'scripts/shapes/murmurgpu.mjs',
       'scripts/shapes/birdseason.mjs',
+      'scripts/shapes/birdrig.mjs',      // every close-up bird has a pose for all it can do, stands on the ground, and its day has no jumps
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish
       'scripts/fish/sonar-smoke.mjs',    // every mark on the sounder is a fish the server would bite on, and it never names one
       'scripts/fish/fight-sim.mjs',      // the reel's fight, played by a simulated angler: an easy fish is easy and a sturgeon isn't
@@ -292,6 +299,7 @@ export const GROUPS = [
       'scripts/shapes/wind.mjs',
       'scripts/shapes/snow.mjs',
       'scripts/shapes/footfall.mjs',
+      'scripts/shapes/groundblend.mjs',      // where two natural grounds meet on the floor: the table, the plane, the shares and the switch
       'scripts/shapes/rainbow.mjs',
       'scripts/shapes/trail.mjs',
       'scripts/shapes/glsl-smoke.mjs',
@@ -422,6 +430,7 @@ export const GROUPS = [
       'scripts/a11y/verb-smoke.mjs',
       'scripts/a11y/tablet-smoke.mjs',
       'scripts/a11y/focus-smoke.mjs',
+      'scripts/client/adult-gate-smoke.mjs', // the 18+ warning: the age sum, and every sign-in message carries it and is refused without it
       'scripts/a11y/speech-smoke.mjs',
       'scripts/a11y/rung-sweep.mjs',      // every panel asks the Display Mode rung or says why not
       'scripts/a11y/hololock-odds.mjs',   // the log rung's hololock wins as often as the dice it replaced
@@ -440,6 +449,7 @@ export const GROUPS = [
       'scripts/voice/formant-smoke.mjs',   // the formant controller: JS matches PyTorch, every phone covered, only F1-F3 move
       'scripts/voice/heads-smoke.mjs',     // the source and consonant controllers: the same checks, on their own tracks
       'scripts/voice/worklet-smoke.mjs',   // the worklet back end: track list, fallback, stability, formants; synthiness; tension and creak
+      'scripts/voice/sibyl-smoke.mjs',     // SIBYL: off by default, who falls back to ORACLE, pieces in time, cancel, the voice file itself
       'scripts/voice/fitted-smoke.mjs',    // the fitted voice (data/voice/fitted-voice.json) still sounds like its speaker
     ],
   },

@@ -22,6 +22,7 @@ import { principalAxes, medianNND, FLOCK_BANDS } from '/client/shared/flock-shap
 import { createGLView } from '/client/game/js/panels/gl/context.js';
 import { installGL, glLastFrame, glCapabilities } from '/client/game/js/panels/gl/install.js';
 import { LIGHT_TUNE } from '/client/game/js/panels/gl/world.js';
+import { lastBirds } from '/client/game/js/panels/gl/birds-hd.js';
 import { perchedNow, perchesHigh, flocksNear, flockState, flockCentreAt, speciesAt, placeOf, flockSize, falconStoop, isGrandRoost, SPECIES, groundSpot, groundSpotParts, groundPatchR, groundMill, flockSpreadScale, BIRD_M_PER_TILE } from '/client/shared/birds.js';
 import { faunaPaintCount } from '/client/game/js/panels/fauna3d.js';
 import { setWeatherFxEnabled } from '/client/game/js/panels/weather-fx.js';   // a strike is off with the player's weather effects, and the game's settings never run here
@@ -6770,3 +6771,113 @@ export function runStreetKit({ height = 0, W = 1280, H = 720, hour = 21, thresh 
   return out;
 }
 if (typeof window !== 'undefined') window.__glStreetKit = runStreetKit;
+
+/**
+ * THE MOUNTAINS, LOOKED AT. Paints Mount Cinder and its range (gl/volcano.js) from any world tile over
+ * bare wildlands and posts the picture to /api/shot. `at` is the eye [x, y], `z` its height, `look` the
+ * tile it faces; `zoom` narrows the lens. Returns the file, the range's distance and the frame's ms.
+ *   await __glMountain({ at: [772, 990], z: 0.3, look: [742, 1060], hour: 18 })
+ */
+export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060], up = 4, hour = 13, weather = 'clear', zoom = 1, W = 1280, H = 720, R = 30, t = 40, frames = 0, name = 'mountain', tune = {} } = {}) {
+  const N = R * 2 + 1, map = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ kind: 'air' })));
+  const cx = Math.round(at[0]), cy = Math.round(at[1]), dx = look[0] - at[0], dy = look[1] - at[1];
+  let ms = 0, url = null;
+  withBench(W, H, '__mountain', (el, T) => {
+    Object.assign(T, tune);
+    const view = { cls: 'prop', phase: 'cruise', worldBlend: 1, height: 0, hour, weather, speed: 0, resFloor: 1, map, heading: 0, mapCenter: { x: cx, y: cy },
+      mapOffset: { x: 0, y: 0 }, acX: cx, acY: cy, external: true, hideOwnShip: true,
+      freeCam: { x: at[0] - cx, y: at[1] - cy, z, yaw: Math.atan2(dx, -dy) * 180 / Math.PI, pitch: Math.atan2(up - z, Math.hypot(dx, dy)), roll: 0, fov: zoom } };
+    const real = performance.now.bind(performance);
+    let k = 0;
+    performance.now = () => t * 1000 + k * 0.001;   // held still, so the meshes build whole and the picture repeats
+    for (let i = 0; i < 4; i++) { k++; const t0 = real(); paintWindshield(el.id, view); ms = real() - t0; }
+    // `frames` times them with the GPU made to finish each one, which the submit alone doesn't show.
+    if (frames) {
+      const g = el.getContext('2d'), all = [];
+      for (let i = 0; i < frames; i++) { k++; const t0 = real(); paintWindshield(el.id, view); g.getImageData(0, 0, 1, 1); all.push(real() - t0); }
+      ms = all.sort((a, b) => a - b)[frames >> 1];
+    }
+    url = el.toDataURL('image/png');
+  });
+  const blob = await (await fetch(url)).blob();
+  const res = await (await fetch('/api/shot?name=' + name, { method: 'POST', body: blob })).json();
+  return { file: res.file, dist: +Math.hypot(dx, dy).toFixed(1), ms: +ms.toFixed(1), gl: (await import('/client/game/js/panels/windshield.js')).glLastError() };
+}
+if (typeof window !== 'undefined') window.__glMountain = runMountain;
+
+/**
+ * ONE REAL FLOCK, FROM CLOSE TO. Finds a flock of `sp` in the baked city that's on the ground (or `air`, or on
+ * the water with `raft`), stands a camera `dist` tiles off at a walker's eye, and paints it `frames` times `dt` ms
+ * apart, keeping every `every`th. `walk` puts somebody on foot there, so the birds mind you, and closes on them
+ * from `dist` to `walk` tiles. Posts a contact sheet to /api/shot as `name`.
+ */
+export async function runBirdClose({ sp = 'goose', name = 'bird-close', ax = 910, ay = 905, R = 26, nth = 0, air = null, raft = null, hour = 13,
+  dist = 0.35, camZ = 1.7 / BIRD_M_PER_TILE, W = 600, H = 380, cols = 3, frames = 3, every = 1, dt = 2600, zoom = 1.6, into = 0.5, walk = null, bearing = null, warm = 6, built = 1, aim = 0, near = 0, up = 0.05, at = null, tune = {} } = {}) {
+  const w = await (await fetch('/api/world?map=map_world')).json();
+  const bare = { kind: 'land', biome: 'badlands', flr: 0 };
+  const cell = (x, y) => w.cells[x + ',' + y] || bare;
+  const habitat = (x, y) => {
+    const c = cell(x, y);
+    if (c.bt) return false;
+    let bld = 0, shore = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const n = cell(x + dx, y + dy); if ((dx || dy) && n.bt) bld++; if ((dx || dy) && n.kind === 'water') shore = true; }
+    const s = speciesAt(placeOf(c.biome, bld, shore), x, y, { road: !!c.road });
+    return s ? { sp: s } : false;
+  };
+  const all = [...flocksNear(ax, ay, R, RENDER_TUNE.geese || 1, habitat)].filter((f) => (f.sp || 'goose') === sp && (raft == null || (cell(f.ax, f.ay).biome === 'water') === raft));
+  const A = at ? all.find((f) => f.ax === at[0] && f.ay === at[1]) : all[nth];
+  if (!A) return { ok: false, why: `${all.length} flocks of ${sp} here` };
+  const when = { hour };
+  let T = 1.7e12;
+  if (air == null) { for (; ; T += 500) { const s = flockState(A, T, null, when); if (!s.airborne && Math.abs(s.u / SPECIES[sp].uGround - into) < 0.03) break; if (T > 1.7e12 + 4e6) return { ok: false, why: 'never down' }; } }
+  else { let was = false; for (; ; T += 100) { const s = flockState(A, T, null, when); if (s.airborne && !was) { if (T > 1.7e12 + 1000) break; } was = s.airborne; if (T > 1.7e12 + 4e6) return { ok: false, why: 'never up' }; } T += air * 1000; }
+  // buildings past `built` tiles are left off: a cold city takes a minute to build and none of it is the subject
+  const RR = 16, NN = RR * 2 + 1, map = Array.from({ length: NN }, (_, j) => Array.from({ length: NN }, (_, i) => {
+    const c = cell(A.ax + i - RR, A.ay + j - RR);
+    return c.bt && Math.max(Math.abs(i - RR), Math.abs(j - RR)) > built ? { kind: 'land', biome: c.biome, flr: 0 } : c;
+  }));
+  const sheet = document.createElement('canvas'); let sx = null; const n = Math.floor(frames / every), ms = [];
+  withBench(W, H, '__birdclose', (el, TU) => {
+    Object.assign(TU, tune);
+    const S0 = landSite(map, RR, A.ax, A.ay, A, T, when) || { x: A.ax, y: A.ay, z: 0 };
+    // aimed at bird 0's own station, or the first of them on a ledge
+    const n0 = flockState(A, T, null, when).n, Q = groundSpotParts(A, aim, n0), rr = groundPatchR(A, n0) * Q.q;
+    const site = S0.kind === 'perch' ? S0 : { x: S0.x + Q.c * rr + Q.jx, y: S0.y + Q.sn * rr + Q.jy, z: 0 };
+    const view = { cls: 'truck', variant: 'hauler', phase: 'cruise', worldBlend: 1, height: 0, eyeH: 0, fovMul: 1, hour, weather: 'clear', speed: 0, resFloor: 1, nearMax: 0.3 / BIRD_M_PER_TILE,
+      map, heading: 0, mapCenter: { x: A.ax, y: A.ay }, mapOffset: { x: 0, y: 0 }, external: true, hideOwnShip: true };
+    const open = (x, y) => { for (let k = 0; k <= 8; k++) if (cell(Math.round(x + (site.x - x) * k / 8), Math.round(y + (site.y - y) * k / 8)).bt) return false; return true; };
+    let b = ((bearing ?? 150) * Math.PI) / 180;
+    if (bearing == null) for (let k = 0; k < 24 && !open(site.x + Math.sin(b) * dist, site.y - Math.cos(b) * dist); k++) b += 0.27;
+    const paint = (t, d) => {
+      const st = flockState(A, t, null, when), tx = st.airborne ? st.cx : site.x, ty = st.airborne ? st.cy : site.y, tz = st.airborne ? st.z : (site.z || 0);
+      const x = tx + Math.sin(b) * d - A.ax, y = ty - Math.cos(b) * d - A.ay;
+      const z = camZ + (st.airborne ? tz * 0.85 : tz);
+      view.freeCam = { x, y, z, yaw: Math.atan2(tx - A.ax - x, -(ty - A.ay - y)) * 180 / Math.PI, pitch: Math.atan2(tz + 0.012 - z, d), roll: 0, fov: zoom };
+      if (walk != null) view.walker = { x: A.ax + x, y: A.ay + y };
+      performance.now = () => t; Date.now = () => t;
+      paintWindshield(el.id, view);
+    };
+    for (let i = 0; i < warm; i++) paint(T - (warm - i) * 16, dist);
+    // then the camera goes to the drawn bird nearest it, `near` tiles off
+    const aimAt = (t) => {
+      const L = lastBirds().filter((r) => r.sp === sp); if (!near || !L.length) return;
+      const f = view.freeCam, r = L.reduce((p, q) => (Math.hypot(q.x - f.x, q.y - f.y) < Math.hypot(p.x - f.x, p.y - f.y) ? q : p));
+      const x = r.x + Math.sin(b) * near, y = r.y - Math.cos(b) * near, z = Math.max(0.01, r.z + up);
+      view.freeCam = { x, y, z, yaw: Math.atan2(r.x - x, -(r.y - y)) * 180 / Math.PI, pitch: Math.atan2(r.z + 0.012 - z, near), roll: 0, fov: zoom };
+      performance.now = () => t; Date.now = () => t;
+      for (let k = 0; k < 14; k++) paintWindshield(el.id, view);
+    };
+    for (let i = 0; i < frames; i++) {
+      paint(T + i * dt, walk != null ? dist + (walk - dist) * i / (frames - 1) : dist);
+      if (i % every) continue;
+      aimAt(T + i * dt);
+      const j = i / every;
+      if (!sx) { sheet.width = W * cols; sheet.height = H * Math.ceil(n / cols); sx = sheet.getContext('2d'); }
+      sx.drawImage(el, (j % cols) * W, Math.floor(j / cols) * H, W, H);
+    }
+  });
+  const blob = await new Promise((r) => sheet.toBlob(r, 'image/png'));
+  await fetch('/api/shot?name=' + name, { method: 'POST', body: blob });
+  return { ok: true, at: A.ax + ',' + A.ay, of: all.length, T };
+}
+if (typeof window !== 'undefined') window.__birdClose = runBirdClose;

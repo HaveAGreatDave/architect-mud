@@ -4,8 +4,8 @@
 > building, fitted to the doorway its own model drew, with nothing of the model's still door showing round or through
 > it. Six kinds of door. Gate: `scripts/shapes/street-doors.mjs`.
 
-When you walk up to a building with a Stage in the street view on foot, its door opens for you (or waits for F), the
-lobby shows through it, and stepping through is the ordinary `move <dir>` into ROOM. This doc is how that door is
+When you walk up to a building with a Stage in the street view on foot, F opens its door, the
+lobby shows through it, and you walk through: the step is the ordinary `move <dir>` into ROOM. This doc is how that door is
 placed, drawn and dressed, and what a new building needs to get one.
 
 ## The parts
@@ -102,14 +102,14 @@ the model's doorway. Then run `node scripts/shapes/street-doors.mjs`.
 
 | Kind | Leaves | Opens | Example |
 |---|---|---|---|
-| `sliding` | a glass pair sliding into the jambs | as you come up | the airport, the marina, the Solenne |
-| `swing` | a glass pair in metal frames, hinged at the jambs, turning in | as you come up (`hand`: F from inside) | the Embassy, the Meridian, Screw It |
-| `single` | one glass leaf across the opening | as you come up | |
+| `sliding` | a glass pair sliding into the jambs | on F | the airport, the marina, the Solenne |
+| `swing` | a glass pair in metal frames, hinged at the jambs, turning in | on F | the Embassy, the Meridian, Screw It |
+| `single` | one glass leaf across the opening | on F | |
 | `revolving` | four glass wings on a post in a drum of curved glass under a round canopy, turning while you're at it | always passable while near | |
-| `plain` | one painted leaf with a light in it | as you come up | Voltage, the Shed |
-| `grille` | a steel cage that is the door | as you come up | the works |
-| `glasslock` | the glass hololock: a sliding pair in bulletproof glass, below | as you come up, unless locked | every glazed shop and lobby door: O'Toole's, Ration Nine, the Solenne |
-| `hololock` | the plain steel hololock pair, the one a flat's door is indoors, below | as you come up, unless locked | Tunstall Buildings |
+| `plain` | one painted leaf with a light in it | on F | Voltage, the Shed |
+| `grille` | a steel cage that is the door | on F | the works |
+| `glasslock` | the glass hololock: a sliding pair in bulletproof glass, below | on F, unless locked | every glazed shop and lobby door: O'Toole's, Ration Nine, the Solenne |
+| `hololock` | the plain steel hololock pair, the one a flat's door is indoors, below | on F, unless locked | Tunstall Buildings |
 
 ## The glass hololock (2026-12-06)
 
@@ -153,9 +153,21 @@ A door is still decals, but every part of it is now solid:
 
 Arriving by the room button now stands you 1.6 m in from the door (`owClearOfDoor` in freelook-view.js), clear of a leaf that swings in.
 
+## Opening it
+
+No street door opens by itself, from either side (a revolving door has nothing to open). F opens the one you're stood at
+and does nothing else: you walk through it, at your own pace, in or out. F from outside used to send the step in as well,
+which carried you up to 2.6 m at about twice walking pace. From inside, the door is open to walk out of
+(`owStreetDoorUp` in freelook-view.js) if F opened it, its row stands open (`held`, below), or it's a depot's roller
+that's up.
+
+A depot (`mark: 'bay'`) works the same way: F raises the roller, and you walk under it into the yard's room with no cover.
+Its room is moved to stand behind its own door by `doorShift`, and the shed is drawn until you're past the room's front
+wall. If the room's mesh isn't in yet, the "ENTERING" cover still goes up, as at any door.
+
 ## Locked doors
 
-Every street door opens as you come up to it unless the building's front door is locked. `plugins/freelook`
+Every street door opens to F unless the building's front door is locked. `plugins/freelook`
 `doorsWithLocks` marks each door it sends `locked` when `frontDoorOf(facade).lock_state` is `locked`, and `mine` when
 the lock is on a home the player controls (`playerControlsDoor`), and `hack` and `noun` as roomstage `locksOf` gives
 a door indoors. A locked door stays shut and holds you. The move gate is still what decides who gets through, for
@@ -170,11 +182,11 @@ leaves are drawn shut.
 lockActs`: Unlock, and Hack (2) where the lock can be hacked and isn't yours. The prompt reads "F to unlock" as it
 does inside. Each line is the typed verb toward the building (`unlock door south`), which `doorCandidates` resolves
 to the facade's front door. Before this F at somebody else's locked door sent a step for the gate to refuse, and
-there was no Hack outside at all. An unlocked door has no card: you walk in, or F does.
+there was no Hack outside at all. An unlocked door has no card: F opens it.
 
 A lock worked by hand (`door.sfx` with `lock` or `unlock`, and `hololock.breached`) sends whoever's on foot within
 the window `freelook_doors`, the window's street doors again with how each lock stands (`plugins/freelook
-streetLockChanged`), so the door you unlocked opens to you at once rather than at your next step. A lock nobody
+streetLockChanged`), so F opens the door you unlocked at once rather than after your next step. A lock nobody
 touched (closing time, a rent lapsing) waits for the next window, as the Room Stage's sweep used to.
 
 ## People on the street
@@ -206,6 +218,7 @@ improve them.
   room (`fit: 'room'`). It's the one door `street-doors.mjs` lets through on `room` (`ROOM_FIT_OK`); every other
   Stage door fails the gate on it.
 - The open fronts (the truck yards, the Threshold and Outskirts hangars, the Reach hangar and the Long Stay pound) have
-  no street door: there's no wall to hang one in. The Echelon has none either; you board it by swimming to the stern
-  or by helicopter, and boarding from land is still to come.
+  no street door: there's no wall to hang one in. Their rollers are `bayWalk`'s
+  (above). The Echelon has none either; you board her up her ladder from the pier, by swimming to the stern or by
+  helicopter.
 - From a vehicle the model's own still door is what you see; the moving door is drawn only on foot.

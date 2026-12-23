@@ -8,7 +8,7 @@
 // So the assertions are pixels, not order. And the faces are handed over in the WORST order (near
 // first), because a rasteriser that only works when the input is already sorted is a sort.
 import { rasterFaces, readPixels, depthAt, _resetRasterBuffer, rasterDepth, depthTarget, maskRaster, depthWinAt,
-         lightBasis, lightProject, rasterShadow, shadeRaster, shadowDepthAt } from '../../client/game/js/panels/model-raster.js';
+         lightBasis, rasterShadow, shadeRaster, shadowDepthAt } from '../../client/game/js/panels/model-raster.js';
 
 const quad = (x0, y0, x1, y1, z, r, g, b) => ({
   pts: [{ x: x0, y: y0, z }, { x: x1, y: y0, z }, { x: x1, y: y1, z }, { x: x0, y: y1, z }],

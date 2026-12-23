@@ -1,8 +1,10 @@
 import { initGoogleSignIn } from './google-signin.js';
 import { initHumanCheck } from './human-check.js';
+import { initAdultGate } from './adult-gate.js';
 import { textRungCommand } from './panels/lazy-views.js';
 import { cityTuneFor } from './panels/gl/house-style.js';
 import { setFrameCap } from '/shared/frame-pace.js';
+import { keyFor, keyText, setKeyOverrides } from '/shared/keybinds.js';
 import { command as textAlarmCommand } from './panels/textalarm.js';
 import { command as textSynthCommand } from './panels/textsynth.js';
 import {
@@ -43,6 +45,7 @@ import {
 	sendRaw,
 	restoreDisplayRungPref,
 	watchDisplayRungChoice,
+	signInSaved,
 } from "./net.js";
 import { handleServerMsg } from "./dispatch.js";
 import { state } from "./state.js";
@@ -272,6 +275,13 @@ window._applyUiSound = setUiSoundMode;
 // the skin's own CLASSIC switch saves through a fresh copy, and a later save from this one
 // would otherwise put the skin back.
 let _skinMod = null;
+// The player's keys (Settings → Controls, /shared/keybinds.js): kept in this copy of the settings too,
+// since a save from here writes the whole object.
+window._applyKeys = (k) => {
+	settings.keys = { ...(k || {}) };
+	if (!Object.keys(settings.keys).length) delete settings.keys;
+	setKeyOverrides(k || {});
+};
 window._applySkin = (v) => {
 	settings.skin = v;
 	if (v !== "osiris" && !_skinMod) return;
@@ -621,6 +631,9 @@ if (hasAutoLogin()) {
 	// Auto-login is in flight (see net.js onOpen): hide the form to avoid a flash
 	document.getElementById("auth-screen").style.display = "none";
 }
+
+// The 18+ warning, over whichever login screen this is. A saved login waits behind it.
+initAdultGate(signInSaved);
 
 // Re-check the Display Mode radio this machine last used, and open the
 // disclosure if there was one. Runs before any auto-login hides the screen,
@@ -1198,7 +1211,7 @@ if (wasdBtn) {
 		wasdBtn.disabled = seated;
 		wasdBtn.title = seated
 			? "Keyboard movement: unavailable while a 3-D view has the keys"
-			: "Keyboard movement: WASD=N/W/S/E · Q=in Z=out E=up C=down";
+			: `Keyboard movement: ${["north", "west", "south", "east", "in", "out", "up", "down"].map((d) => keyText("text." + d) + " " + d).join(" · ")}`;
 	});
 	window.addEventListener(
 		"keydown",
@@ -1213,7 +1226,7 @@ if (wasdBtn) {
 			// Let real text fields (command box, chat, tablet, dialogs) type normally.
 			const tag = e.target.tagName;
 			if (tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable) return;
-			const dir = WASD[e.key.toLowerCase()];
+			const dir = WASD[keyFor(e, "text")];   // the letters are the player's (Settings → Controls)
 			if (!dir) return;
 			e.preventDefault();
 			e.stopImmediatePropagation();

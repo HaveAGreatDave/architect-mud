@@ -65,8 +65,6 @@ export function leagueOfWord(word) {
   if (!w) return null;
   return Object.values(SPORTS).find(l => l.words.includes(w) || l.id === w)?.id || null;
 }
-export const sportsItemIds = () => Object.values(SPORTS).map(l => l.item);
-export const leagueOfItem = (itemId) => Object.values(SPORTS).find(l => l.item === itemId)?.id || null;
 
 // ── numbers ────────────────────────────────────────────────────────────────────
 // The sweater numbers the broadcasts already draw, off the name. Deadball's is

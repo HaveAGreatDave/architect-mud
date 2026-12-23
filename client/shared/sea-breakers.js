@@ -49,10 +49,6 @@ export const BREAK_PLUNGE_PER_KT = 0.03;
 export const BREAK_PLUNGE_FULL_KT = 45;
 
 // Where in its life a breaker is: steepen, throw, plunge, foam. Phase boundaries.
-export const BREAK_STAGES = [0.25, 0.5, 0.75];
-export function breakerStage(phase) {
-  return phase < BREAK_STAGES[0] ? 'steepen' : phase < BREAK_STAGES[1] ? 'throw' : phase < BREAK_STAGES[2] ? 'plunge' : 'foam';
-}
 // How hard the breaker is hitting at this phase, 0..1: nothing while it steepens, peaking as the
 // lip lands, gone by the time it's just foam. What a hull or a swimmer feels.
 export function breakerForce(phase) {
@@ -66,7 +62,6 @@ const EX = -KY, EY = KX;                            // along the crest
 const LAMBDA = 2 * Math.PI / K;                     // wavelength, frame units
 const CELL = BREAK_CELL * LAMBDA;
 const PH_K = SEA_PH.ku * KX + SEA_PH.kv * KY;       // d(phase-mod argument)/d(across)
-const PH_E = SEA_PH.ku * EX + SEA_PH.kv * EY;
 const LEN_MEAN = (BREAK_LEN_LO + BREAK_LEN_HI) / 2;
 const DUTY = BREAK_LIFE_S / BREAK_EPOCH_S;
 const FOOT = BREAK_AHEAD + BREAK_BEHIND;

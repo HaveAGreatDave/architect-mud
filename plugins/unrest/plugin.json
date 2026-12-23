@@ -58,7 +58,7 @@
   "devPanel": {
     "id": "unrest",
     "nav": "🔥 Unrest",
-    "navGroup": "live",
+    "navSuite": "crime", "navFind": "gangs factions conflict incidents heat",
     "scripts": [
       "panel-incidents.js",
       "panel.js"

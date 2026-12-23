@@ -1369,15 +1369,6 @@ export async function deleteFurnitureWhere(sql, params = []) {
   return rows;
 }
 
-// Full re-sync of one zone's rows from the DB — the escape hatch for writers
-// whose SQL transforms rows in ways not worth expressing through the helpers.
-export async function refreshZoneFurniture(zoneId) {
-  const { rows } = await query('SELECT * FROM furniture WHERE zone_id=$1', [zoneId]);
-  for (const f of getZoneFurniture(zoneId)) _uncacheFurniture(f.id);
-  for (const row of rows) _cacheFurnitureRow(row);
-  return rows;
-}
-
 export function getApartment(zoneId) { return world.apartments.get(zoneId) || null; }
 export function setApartmentCache(zoneId, apt) { world.apartments.set(zoneId, apt); }
 
@@ -1505,7 +1496,6 @@ export async function reloadRacket(npcId) {
   return rows[0] || null;
 }
 export function getRacket(npcId) { return world.orgRackets.get(npcId) || null; }
-export function getAllRackets() { return [...world.orgRackets.values()]; }
 export function getOrgRackets(orgId) { return [...world.orgRackets.values()].filter(r => r.org_id === orgId); }
 
 export function getZone(id) { return world.zones.get(id) || null; }

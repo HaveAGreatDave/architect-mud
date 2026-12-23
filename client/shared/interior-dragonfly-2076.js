@@ -48,7 +48,7 @@ import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pres
   HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED, stickColumn } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 import { compileMesh } from './vehicle-mesh.js';
-import { CAB_STATIONS, CAB_GLASS, CAB_DOOR, CAB_INSIDE, EH216_LENGTH_M, cabSection, cabPoint, cabGlassAt } from './cabin-dragonfly-2076.js';
+import { CAB_STATIONS, CAB_GLASS, CAB_DOOR, CAB_INSIDE, EH216_LENGTH_M, cabSection, cabPoint } from './cabin-dragonfly-2076.js';
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);

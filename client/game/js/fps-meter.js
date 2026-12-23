@@ -23,9 +23,9 @@
 // two floats a paint, nothing allocated. `glassSummary()` reads it at send time.
 
 import { setPaintTap } from './panels/glass-veil.js';
+import { hotkey } from '../../shared/keybinds.js';
 import { GL_TIER, isLoaded, lastViewState, glLastError } from './panels/windshield-lazy.js';
 
-const KEY = 'F3';
 const STORE = 'thomas.fpsMeter';
 const N = 240;                 // samples in the window (~4 s at 60 fps)
 const W = 240, H = 64;         // graph size, CSS pixels
@@ -393,7 +393,7 @@ export function installFpsMeter() {
   window.__glassBench = (opts) => import('./glass-bench.js').then((m) => m.glassBench(opts));
   // Capture phase, so a seat that owns the keyboard (the cab, the cockpit) cannot swallow the toggle.
   window.addEventListener('keydown', (e) => {
-    if (e.key !== KEY || e.repeat) return;
+    if (!hotkey(e, 'ui.perf') || e.repeat) return;
     e.preventDefault();     // F3 is the browser's "find next"
     setFpsMeter(!fpsMeterOn());
   }, true);

@@ -32,7 +32,6 @@ export const SEAT_FT = 1.15;
 
 // The fight is two clips blended by the lean (boatFishState().lean); 'fight' names the pair.
 const FIGHT = ['fish_fight_left', 'fish_fight_right'];
-export const ANGLER_CLIPS = Object.freeze(['fish_sit', 'fish_cast', 'fish_twitch', 'fish_strike', 'fish_reel', ...FIGHT]);
 const clipOf = (id) => CLIPS[id === 'fight' ? FIGHT[0] : id];
 export const clipDuration = (id) => clipOf(id)?.duration || 1;
 export const clipLoops = (id) => !!clipOf(id)?.loop;

@@ -60,7 +60,7 @@ const TILT = 0.2;
 // screen under it; how long it'll wait past that (s) before it gives up to the hall's loading card; and the dissolve (ms)
 const R_HOLD = 23.0, HOLD_MAX_S = 28, DISSOLVE_MS = 1400;
 // as fractions
-const T_IN = 0.03, T_DROP = S_DROP / RIDE_S, T_SPLASH = S_SPLASH / RIDE_S, T_OUT = S_OUT / RIDE_S;
+const T_DROP = S_DROP / RIDE_S, T_SPLASH = S_SPLASH / RIDE_S, T_OUT = S_OUT / RIDE_S;
 
 // attribute 0 is a quad's corner (or the full-screen triangle's), bound before the link, so it's part of the program's key
 const BIND = [[0, 'p']], BIT_BIND = [[0, 'p'], [1, 'a0'], [2, 'a1']];

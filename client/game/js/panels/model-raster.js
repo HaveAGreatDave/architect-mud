@@ -409,17 +409,6 @@ export function lightBasis(cx, cy, cz, toSun, radius, size) {
   };
 }
 
-// One world point into the light's frame. Exported for the smoke — the shading loop below inlines
-// the same three dot products rather than calling this a million times.
-export function lightProject(B, x, y, z) {
-  const dx = x - B.cx, dy = y - B.cy, dz = z - B.cz;
-  return {
-    x: B.half + (dx * B.rx + dy * B.ry + dz * B.rz) * B.k,
-    y: B.half + (dx * B.ux + dy * B.uy + dz * B.uz) * B.k,
-    z: -(dx * B.sx + dy * B.sy + dz * B.sz),
-  };
-}
-
 // Casters into a depth map. Each caster is a polygon in WORLD 3-space — either a bare array of
 // [x, y, z] or an object carrying one as `w`.
 //

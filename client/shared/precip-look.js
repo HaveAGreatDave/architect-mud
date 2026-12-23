@@ -26,7 +26,6 @@ export const RAIN_ON_LIGHT_BG = Object.freeze([54, 88, 132]);   // a light UI th
 export const LAMP_RGB = Object.freeze([255, 196, 128]);          // sodium lamp
 export const SNOW_RGB = Object.freeze([240, 246, 253]);
 export const SNOW_NIGHT = Object.freeze([150, 158, 176]);
-export const ASH_RGB = Object.freeze([200, 140, 90]);
 export const FOG_RGB = Object.freeze([198, 204, 212]);
 export const FLASH_RGB = Object.freeze([222, 232, 255]);
 export const ACID_RGB = Object.freeze([176, 214, 120]);          // acid rain's sick green

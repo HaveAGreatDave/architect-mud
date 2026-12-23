@@ -16,15 +16,7 @@
 const ZONE = new Map();
 const SKINS = new Map();
 
-export function setZoneSelfLook(zone, name) {
-  if (!zone) return;
-  if (name) ZONE.set(String(zone), String(name)); else ZONE.delete(String(zone));
-}
 export function selfLookFor(zone) { return (zone && ZONE.get(String(zone))) || null; }
-export function registerSelfLook(name, skin) {
-  if (!name) return;
-  if (skin) SKINS.set(String(name), skin); else SKINS.delete(String(name));
-}
 export function selfSkin(name) { return (name && SKINS.get(String(name))) || null; }
 
 // A LOOK THAT ENDS (the In Between's outline ends when MORPHEX makes you flesh): a room names the message type that ends

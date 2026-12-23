@@ -27,19 +27,30 @@ export const MPH_KMH = MPH_MS / KMH_MS; // a mile an hour in km/h: the truck's s
 // ── Height ──────────────────────────────────────────────────────────────────
 // The one altitude curve. The eye rises as the square root of altitude: steep near the ground, so a
 // low pass reads, and flat high up, so two thousand feet still shows a map of tiles. It reaches
-// CLIMB_Z at CURVE_TOP_FT. The aircraft you fly stops climbing in the picture there (flight-height.js
-// caps it); anything else carries on at a straight Z_PER_FT_ABOVE, so a contact 5,000 ft over your
-// head isn't drawn level with you.
+// CLIMB_Z at CURVE_TOP_FT. Above that it climbs again (zAbove), quickly at first and then easing off
+// toward HIGH_Z, so an aircraft can get well over Mount Cinder (27.7 tiles, about 10,500 ft on the
+// altimeter) and one at 40,000 ft still has a world under it. Until 2026-12-22 the eye stopped at the
+// top of the square root, and no aircraft could see over the mountain at any altitude.
 export const EYE_Z = 0.24;             // world z of the eye on the ground
 export const CLIMB_Z = 7;              // z added across the curve
 export const CURVE_TOP_FT = 3000;      // the altitude where the curve ends
-export const Z_PER_FT_ABOVE = 1 / 600; // z a foot, above that
+export const HIGH_Z = 60;              // z the climb above that tends to, and
+export const HIGH_FT = 18000;          // how many feet it takes to ease (1/300 z a foot to begin with)
+
+// World z added above the top of the curve, for an altitude in feet.
+export const zAbove = (ft) => (ft > CURVE_TOP_FT ? HIGH_Z * (1 - Math.exp(-(ft - CURVE_TOP_FT) / HIGH_FT)) : 0);
+// The curve read backwards: the altitude in feet that is `z` tiles above the ground eye.
+export function zToFt(z, lift = CLIMB_Z) {
+  if (!(z > 0)) return 0;
+  if (z <= lift) return CURVE_TOP_FT * (z / lift) ** 2;
+  return CURVE_TOP_FT - HIGH_FT * Math.log(1 - Math.min(0.999, (z - lift) / HIGH_Z));
+}
 
 // World z for a height in metres. `eye` and `lift` are for the renderer's live tune.
 export function heightToZ(m, eye = EYE_Z, lift = CLIMB_Z) {
   const ft = Math.max(0, m || 0) / FT_M;
   if (ft <= CURVE_TOP_FT) return eye + lift * Math.sqrt(ft / CURVE_TOP_FT);
-  return eye + lift + (ft - CURVE_TOP_FT) * Z_PER_FT_ABOVE;
+  return eye + lift + zAbove(ft);
 }
 
 // ── Paces ───────────────────────────────────────────────────────────────────

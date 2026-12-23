@@ -28,7 +28,6 @@ const WEAR = {
   warm: { m: ['tee', 'shortsleeve', 'tank'], f: ['tee', 'tank', 'crop'] }, hot: ['tank', 'tee'],
   skirts: ['pencil', 'aline', 'midi', ''], scarves: ['scarf', 'chunky', 'snood'],
 };
-export const WEAR_OCCASIONS = ['sleep', 'home', 'out', 'bath', 'swim'];
 const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
 // What somebody changes for an occasion and the temperature. `now` is what they have on ({ cut, bottoms, hat,

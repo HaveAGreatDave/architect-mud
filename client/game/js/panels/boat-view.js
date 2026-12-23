@@ -28,6 +28,7 @@
 // against its own water. That is the trucking rule quoted, and it holds harder here: there is no
 // corridor on the Basin, so a self-reported distance would be a number nobody could check at all.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield, lastViewState, seaAmpsNow, hullSeaGains, hullSeaWarp, interiorHotspots, ownHullScale, RENDER_TUNE, ROAD_RIG_MUL } from './windshield.js';
 import { airHornOn, airHornOff } from './engine-audio.js';
 import { suppressWeatherFx } from './weather-fx.js';
@@ -615,7 +616,7 @@ function bindKeys() {
     if (!st || e.target?.closest?.('input, textarea, [contenteditable]')) return;
     // The shipwright's own keys while focus is in the bay (seat-keys.js panelTakesKey).
     if (panelTakesKey(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyFor(e, 'boat');   // the default letter of the action the key is bound to (Settings → Controls)
     // ⚠ IN ROD MODE THE REEL HEARS EVERY KEY FIRST, and the seat acts only on what it leaves: a twitch,
     // a knock and the fight's lean are the reel's; the aim, the cast's charge and R are the seat's.
     if (rodOn() && reelOpen()) {
@@ -666,7 +667,7 @@ function bindKeys() {
   };
   st.ku = (e) => {
     if (!st) return;
-    const k = e.key.toLowerCase();
+    const k = keyFor(e, 'boat');
     if (st.rod) {
       st.rod.keys.delete(k);
       if (rodOn() && reelOpen()) {

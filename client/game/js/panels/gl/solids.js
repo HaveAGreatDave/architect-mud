@@ -219,7 +219,18 @@ void main() {
 // The fog is the only thing done here, and it is done because the rest of the frame does it: a rig
 // seen from a long way off in a chase camera has to recede into the same haze wall the city does.
 // At the distance an own ship is actually drawn from it is worth nothing, and it costs nothing.
+// ⚠ THREE PROGRAMS OUT OF ONE SOURCE, each with only what its faces can carry (2026-12-22). It was one
+// program for the world and every vehicle, 15 s to compile through Direct3D and nearly all of it blocks the face in
+// hand never took: with them out it was under 1 s. So a block is compiled in only where a face can reach it:
+//   WORLD     the marks (-2 to -7), copper (12): no surface textures, no hull, no show coats
+//   VEHICLE   the surface textures and their relief, a boat's hull (11), the show coats (fin)
+//   CABIN     the surface textures and the cockpit's glass (10)
+// A face sent to the wrong one draws as plain paint and nothing says so: scripts/gl/solids-split.mjs checks what the
+// world's and the vehicles' records carry against this.
 const FRAG = linearOut(`#version 300 es
+#if !defined(CABIN) && !defined(VEHICLE)
+#define WORLD
+#endif
 precision highp float;
 centroid in vec3 vColor;
 in float vFog;
@@ -548,7 +559,7 @@ vec2 texAmount(int kind) {
   if (kind == 9) return vec2(0.16, 0.45);   // carpet
   if (kind == 11) return vec2(0.24, 0.35);  // gelcoat
   if (kind == 13) return vec2(0.30, 0.25);  // carbon
-  if (kind == 14) return vec2(0.22, 0.05);  // metal flake: value, a breath of relief
+  if (kind == 14) return vec2(0.07, 0.05);  // metal flake: the ground between the flakes, not spots (those are fin 2's)
   if (kind == 15) return vec2(0.26, 0.55);  // tread plate
   return vec2(0.0);
 }
@@ -572,18 +583,44 @@ vec3 hsv2rgb(vec3 c) {
 // multiplier on a near-black panel moves it by a level or two, so part of the relief is added
 // rather than scaled — a textured black plastic is visibly textured in a real cockpit.
 //
-// Over 20 (a vehicle's skin, tex 21-29: kind + 20, from a mesh paint slot's tex) the same surfaces are blended
-// across three axis projections by the smoothed normal so they wrap a curve without a seam. The
-// cockpit's flat projection takes its frame from each face, so on a turbine every facet had its own
-// grain and its own relief and the casing came out a patchwork. No relief term here for that reason.
+// Over 20 (a vehicle's skin: kind + 20, or kind + 40 with relief) the same surfaces are blended across three axis
+// projections by the smoothed normal so they wrap a curve without a seam. The cockpit's flat projection takes
+// its frame from each face, so on a turbine every facet had its own grain and the casing came out a patchwork.
 //
-// Both are three reads of texHeight, so they share the one loop: the height and a step either way along the
-// light for a flat face, the three projections for a skin.
+// A SKIN'S RELIEF IS A REAL NORMAL, not a brightness: main() bends the normal by the slope of the same height
+// (skinNormal). So the light, the sky in the coat and the sun's
+// highlight all move over it together. Two sizes: the material's own grain (texHeight), and a slow wave
+// (skinRelief z, w) for what a pressed panel or a casting does over a hand's width, which is all that's
+// left of it from the chase camera.
+//
+// Everything here is three reads of texHeight, so they share the one loop: the height and a step either way along the
+// light for a flat face, the three projections for a skin. ⚠ A SKIN'S SLOPE IS THE SCREEN'S STEP IN ITS HEIGHT (gSkinH,
+// dFdx in main), not more reads: a step along each way of the face made it nine, and the program took 25 s to compile.
+// Every feature is faded out before it's a pixel wide (fade), so the two-pixel blocks a derivative comes in don't show.
+//
+// skinRelief: x the grain's depth in metres, y the wave's scale (waves a metre), z the wave's depth in metres.
+float gSkinH = 0.0;   // the skin's height, metres
+vec3 skinRelief(int kind) {
+  if (kind == 1) return vec3(0.00016, 0.0, 0.0);        // plastic
+  if (kind == 2) return vec3(0.00030, 9.0, 0.0030);     // fabric: the weave, and the padding under it
+  if (kind == 3) return vec3(0.00022, 13.0, 0.0050);    // leather: pebble and creases
+  if (kind == 4) return vec3(0.00020, 0.0, 0.0);        // rubber
+  if (kind == 5) return vec3(0.00006, 5.0, 0.0040);     // brushed
+  if (kind == 6) return vec3(0.00045, 26.0, 0.0050);    // cast: pits over a lumpy skin
+  if (kind == 7) return vec3(0.00010, 5.5, 0.0048);     // paint: orange peel over a pressed panel
+  if (kind == 8) return vec3(0.00020, 0.0, 0.0);        // wood
+  if (kind == 9) return vec3(0.00030, 0.0, 0.0);        // carpet
+  if (kind == 11) return vec3(0.00010, 3.0, 0.0070);    // gelcoat
+  if (kind == 13) return vec3(0.00050, 0.0, 0.0);       // carbon: the tows
+  if (kind == 14) return vec3(0.00004, 5.5, 0.0040);    // metal flake: under a deep, flat clear coat
+  if (kind == 15) return vec3(0.00300, 0.0, 0.0);       // tread plate
+  return vec3(0.0);
+}
 vec2 surfaceTex(int tex, vec3 L, vec3 N) {
-  bool tri = tex > 20;
-  int kind = tri ? tex - 20 : tex;
+  bool rel = tex > 40, tri = tex > 20;
+  int kind = rel ? tex - 40 : tri ? tex - 20 : tex;
   float px = max(length(fwidth(L)), 1e-5);
-  vec3 w = pow(abs(N), vec3(4.0));
+  vec3 w = max(pow(abs(N), vec3(4.0)) - 0.03, vec3(0.0));
   w /= max(w.x + w.y + w.z, 1e-5);
   vec3 n = normalize(cross(dFdx(L), dFdy(L)));
   vec3 t = normalize(cross(n, abs(n.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0)));
@@ -594,14 +631,30 @@ vec2 surfaceTex(int tex, vec3 L, vec3 N) {
   vec2 ld = vec2(dot(Ld, t), dot(Ld, b));
   float ll = length(ld); ld = ll > 1e-3 ? ld / ll : vec2(0.0, 1.0);
   float e = max(px * 1.5, 0.0006);
-  vec3 h = vec3(0.5);
+  vec3 h = vec3(0.5), r = skinRelief(kind);
+  float wave = 0.0, mk = rel && r.y > 0.0 ? fade(r.y, px) : 0.0;
   for (int i = 0; i < (kind > 0 ? 3 : 0); i++) {
     vec2 at = tri ? (i == 0 ? L.yz : i == 1 ? L.xz : L.xy) : (i == 0 ? uv : i == 1 ? uv + ld * e : uv - ld * e);
     h[i] = texHeight(kind, at, px);
+    if (mk > 0.0) wave += (i == 0 ? w.x : i == 1 ? w.y : w.z) * vnoise(at * r.y);
   }
   vec2 a = texAmount(kind);
-  float v = tri ? (dot(w, h) - 0.5) * a.x : (h.x - 0.5) * a.x + (h.y - h.z) * a.y;
+  float hs = dot(w, h);
+  if (rel) gSkinH = hs * r.x + wave * r.z * mk;
+  float v = tri ? (hs - 0.5) * a.x : (h.x - 0.5) * a.x + (h.y - h.z) * a.y;
   return vec2(1.0 + v, v * 0.05);
+}
+// A normal bent by the skin's slope. The height is in the vehicle's own metres and the normal is in the world, so it
+// goes across by the screen: how the height changes from one pixel to the next is the same number in both frames
+// (Mikkelsen's surface gradient). Lx, Ly and Px, Py are the two frames' steps a pixel, dh the height's.
+vec3 skinNormal(vec3 N, vec2 dh, vec3 Lx, vec3 Ly, vec3 Px, vec3 Py) {
+  float k = (length(Px) + length(Py)) / max(length(Lx) + length(Ly), 1e-9);   // metres to tiles
+  vec3 r1 = cross(Py, N), r2 = cross(N, Px);
+  float det = dot(Px, r1);
+  if (abs(det) < 1e-16) return N;
+  vec3 s = (dh.x * r1 + dh.y * r2) * (k / det);
+  float l = length(s);
+  return normalize(N - s * (min(l, 0.45) / max(l, 1e-6)));   // never past about 24 degrees: an edge pixel's steps are noise
 }
 // ── COPPER (tex 12): THE FISHERMAN'S CASTING ─────────────────────────────────
 // Its surface, in metres of the monument's own frame (drawStatue sends 'lp'): shallow chasing marks
@@ -923,10 +976,18 @@ void main() {
   vec3 flipC = vec3(-1.0);
   if (c.r >= 1.99) { vec3 k = floor(c * 0.5); flipC = (k - 1.0) / 255.0; c -= 2.0 * k; }
   float alpha = vAlpha;
-  vec3 lpW = fwidth(vLocal);   // up here, in uniform flow: a show coat's flake fades with it
+  // Up here, in uniform flow: the pixel's step in the vehicle's frame and in the world, for the relief and the flake.
+  vec3 lpX = dFdx(vLocal), lpY = dFdy(vLocal), wpX = dFdx(vPos), wpY = dFdy(vPos);
+  // A skin with relief is its kind + 40; the branches below know the two plain codes, a skin (over 20) and a hull (11).
+  int tex = vTex == 51 ? 11 : vTex > 40 ? vTex - 20 : vTex;
+  vec3 N0 = vN;     // the normal everything below is lit by: vN, bent by the skin's relief
   // Set by the copper branch only: the bump it puts on the reflected normal, and how much of the
   // metal survives the verdigris (patina is matte).
+#ifdef WORLD
   bool cu = vTex == 12 || vTex == -7;
+#else
+  const bool cu = false;
+#endif
   vec3 cuN = vec3(0.0);
   float cuMet = 1.0;
   vec3 cuF0 = vec3(0.0);
@@ -939,8 +1000,13 @@ void main() {
   // depends on where the camera is. The night tint and the sun share are the CPU's numbers exactly.
   // None of them is tinted by the sky below or lifted by the lamps as a wall is; the lamps reach them
   // as the road's pools instead (see below). Their night floor is uMarkN.x, not the walls' dim.
+#ifdef WORLD
   bool mk = vTex <= -2 && vTex >= -6;
+#else
+  const bool mk = false;
+#endif
   vec3 mkAlb = c;   // the face's own colour, for the lamp pool below
+#ifdef WORLD
   if (vTex <= -2 && vTex >= -7) {
     vec3 n = dot(vN, vN) > 0.0 ? normalize(vN) : vec3(0.0, 0.0, 1.0);
     vec3 v = normalize(uEye - vPos);
@@ -1048,13 +1114,26 @@ void main() {
       c = clamp(c * (0.34 + 0.66 * max(0.0, dot(n, uMarkL2))) * (1.0 - 0.3 * uMarkP.y), 0.0, 1.0);
     }
   }
+#endif
   // Every textured face reads its surface here, once (surfaceTex above says why); each branch below uses it its own way.
-  vec2 skin = vec2(1, 0);
+  vec2 skin = vec2(1.0, 0.0);
 #ifdef CABIN
   cdPx = dFdx(vLocal); cdPy = dFdy(vLocal); cdMx = dFdx(vRP); cdMy = dFdy(vRP); cdEx = dFdx(vED); cdEy = dFdy(vED);
   if (uCMat < 0.5)
 #endif
-  if (vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
+#ifndef WORLD
+  if (vTex > 0 && vTex != 10) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
+#endif
+#ifdef VEHICLE
+  vec2 skinD = vec2(dFdx(gSkinH), dFdy(gSkinH));   // out here, in uniform flow
+  if (vTex > 40 && dot(vN, vN) > 0.01) {
+    vec3 n0 = normalize(vN);
+    N0 = skinNormal(n0, skinD, lpX, lpY, wpX, wpY);
+    // A vehicle that isn't yours has its sun baked in the colour, so the relief's share of it is put on here.
+    if (uLmOn < 0.5) c *= clamp(1.0 + (dot(N0 - n0, uSun) * uSunK + (N0.z - n0.z) * 0.35) * 0.6, 0.5, 1.6);
+  }
+#endif
+#ifdef CABIN
   if (vTex == 10) {
     // ── COCKPIT GLASS ─────────────────────────────────────────────────────────
     // Glass you look through, so it is nearly nothing straight on: what makes a pane apparent is
@@ -1084,7 +1163,10 @@ void main() {
       a = clamp(a + cg * 0.1 * uUnder, 0.0, 0.8);
     }
     alpha = a * vAlpha;
-  } else if (vTex == 11) {
+  } else
+#endif
+#ifdef VEHICLE
+  if (tex == 11) {
     // ── A HULL THAT HAS BEEN IN THE SEA ──────────────────────────────────────
     // The gelcoat texture, then what the water does to it: a dark scum band and weed tint along the
     // waterline, runs of salt streaking down the topsides from the deck edge, and a wet sheen that
@@ -1121,7 +1203,10 @@ void main() {
     c = mix(c, c * 0.78 + vec3(0.05, 0.05, 0.045), runs * up * 0.35);
     float wet = uWaterZ > -1e8 ? (1.0 - smoothstep(0.0, 0.03, vPos.z - uWaterZ)) : 0.0;
     c *= 1.0 - wet * 0.18;
-  } else if (cu) {
+  } else
+#endif
+#ifdef WORLD
+  if (cu) {
     // ── COPPER, CAST AND KEPT ───────────────────────────────────────────────
     // A civic copper is waxed, so it stays copper: salmon where it is rubbed, a deeper russet
     // where the weather has had it, in slow blotches. Verdigris only survives where the wax can't
@@ -1155,7 +1240,9 @@ void main() {
     vec3 verd = vec3(0.34, 0.60, 0.50) * clamp(dot(c, vec3(0.299, 0.587, 0.114)) / 0.42, 0.25, 1.6);
     c = mix(c, verd, pat * 0.85);
     cuMet = 1.0 - pat * 0.9;
-  } else if (vTex > 20) { c = max(c * skin.x + skin.y, 0.0); }
+  } else
+#endif
+  if (tex > 20) { c = max(c * skin.x + skin.y, 0.0); }
   else if (vTex > 0) {
     vec2 tx = skin;
 #ifdef CABIN
@@ -1186,8 +1273,8 @@ void main() {
   // side round a curve; with no sun it is an even 0.82. See shipLightOf in windshield.js.
   bool vPlain = uVPlain > 0.5 && vVeh > 0.5;
   float vComic = vPlain ? 0.0 : uVComic, vToon = vPlain ? 0.0 : uToon;
-  if (uLmOn > 0.5 && dot(vN, vN) > 0.01) {
-    float nl = dot(normalize(vN), uLmSun), d = max(0.0, nl), wv = (nl * 0.5 + 0.5) * (nl * 0.5 + 0.5);
+  if (uLmOn > 0.5 && dot(N0, N0) > 0.01) {
+    float nl = dot(normalize(N0), uLmSun), d = max(0.0, nl), wv = (nl * 0.5 + 0.5) * (nl * 0.5 + 0.5);
     float lmFloor = mix(0.82, uLmL.x, uLmK);
     if (vComic > 0.5) {
       // Comic: the lit side at the key's lit share, the shadow at the shade floor, tinted as far as
@@ -1199,11 +1286,11 @@ void main() {
       if (vToon > 0.0) { d = mix(d, toonBands(d, uToonBands), vToon); wv = mix(wv, toonBands(wv, uToonBands), vToon); }
       c *= lmFloor + uLmL.y * mix(d, wv, uLmL.z) * uLmK;
     }
-  } else if (vToon > 0.0 && uSunK > 0.0 && dot(vN, vN) > 0.01 && vTex != 10 && !mk) {
+  } else if (vToon > 0.0 && uSunK > 0.0 && dot(N0, N0) > 0.01 && vTex != 10 && !mk) {
     // Every other vehicle's light is baked on the CPU ('rv'), smooth. The cel look swaps that smooth
     // key for a banded one: the face is divided by the walls' shade ramp at its own n.sun and
     // multiplied by the same ramp at the banded value, so a lit side and a shade side read as two tones.
-    vec3 na = normalize(vN);
+    vec3 na = normalize(N0);
     if (dot(na, uEye - vPos) < 0.0) na = -na;
     float nd = dot(na, uSun), d = max(0.0, nd);
     if (vComic > 0.5) {
@@ -1220,8 +1307,8 @@ void main() {
   float metIn = vMetal;
   int fin = 0;
   if (metIn < -6.0) { fin = int(floor((-metIn + 4.0) / 8.0)); metIn += 8.0 * float(fin); }
-  if (dot(vN, vN) > 0.01 && metIn <= 0.0 && !mk) {
-    vec3 na = normalize(vN);
+  if (dot(N0, N0) > 0.01 && metIn <= 0.0 && !mk) {
+    vec3 na = normalize(N0);
     // The lock's faces (-1, marksGPU) are sent facing out of the hall, not toward the eye.
     if (vTex == -1 && dot(na, uEye - vPos) < 0.0) na = -na;
     vec3 a = envAt(na.z * 0.5);
@@ -1233,8 +1320,9 @@ void main() {
   float mtl = flatPlate ? metIn - sign(metIn) * 2.0 : metIn;
   // A show coat's flake is read off the face's own frame, so it rides with the car.
   vec3 finGlint = vec3(0.0);
+#ifdef VEHICLE
   if (fin > 0 && abs(mtl) > 0.001) {
-    vec3 n = normalize(vN);
+    vec3 n = normalize(N0);
     vec3 d = normalize(vPos - uEye);
     if (dot(n, d) > 0.0) n = -n;
     float ndv = clamp(-dot(d, n), 0.0, 1.0), edge = 1.0 - ndv;
@@ -1262,37 +1350,64 @@ void main() {
       finGlint = vec3(1.0, 0.97, 0.9) * uSunK * (pow(sd, 900.0) * 3.0 + pow(sd, 60.0) * 0.35 + pow(sd, 12.0) * 0.08 * sm);
       mtl = 0.0;   // the pane is done: no second coat over it
     } else {
-      // Flake: a cell grid in metres; each cell is a flake with its own tilt and only some catch.
-      float cell = fin == 2 ? 70.0 : fin == 1 ? 220.0 : 380.0;
-      vec3 q = vLocal * cell, id = floor(q);
-      float h1 = fract(sin(dot(id, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-      float h2 = fract(h1 * 97.31 + 0.17), h3 = fract(h1 * 41.13 + 0.61), h4 = fract(h1 * 13.7 + 0.37);
-      float px = max(max(lpW.x, lpW.y), lpW.z) * cell;
-      float vis = clamp(2.2 - px, 0.3, 1.0);
-      float tilt = fin == 2 ? 0.85 : fin == 1 ? 0.55 : 0.4;
-      vec3 fn = normalize(n + (vec3(h1, h2, h3) - 0.5) * tilt);
-      vec3 fr = d - 2.0 * dot(d, fn) * fn;
-      float fs = max(0.0, dot(fr, uSun));
-      float share = fin == 2 ? 0.7 : fin == 1 ? 0.5 : 0.25;
-      float on = step(1.0 - share, h4);
-      // The sun in a flake, and the bright part of the sky in some of the others, so it sparkles at night too.
-      // With the probe on, the street's own lights too, each flake its own colour: a flake tipped toward a
-      // sign glitters the sign's colour, which is what metal flake does under neon.
+      // ── THE FLAKE ── aluminium flakes a fraction of a millimetre across, lying nearly flat in the coat.
+      // Each has its own tilt and flashes only when it's lined up between the sun and you, so the sparkle
+      // gathers round the highlight, thins away from it and changes as either of you moves.
+      // ⚠ A FLAKE IS NEVER BIGGER THAN IT IS, OR SMALLER THAN A PIXEL. The grid's cell is the flake's own
+      // size, or a pixel and a half where that's bigger, in steps of two with the two nearest blended. A
+      // cell standing for many flakes shows their average (a wider lobe, less bright), which is what
+      // turns glitter into plain metallic paint as you back away. A fixed grid of 14 mm cells drew confetti.
+      float d0 = fin == 2 ? 0.0011 : 0.00045, sig = fin == 2 ? 0.30 : 0.20;
+      float foot = 0.7 * (length(lpX) + length(lpY)) * 0.5 + 1e-6;
+      float lod = log2(max(foot * 1.7, d0) / d0), l0 = floor(lod), lf = lod - l0;
+      vec3 an = abs(vNL), lq = vLocal + 64.0;
+      vec2 q = an.z >= max(an.x, an.y) ? lq.xy : an.x > an.y ? lq.yz : lq.xz;
+      vec3 t1 = normalize(abs(n.z) < 0.95 ? cross(n, vec3(0.0, 0.0, 1.0)) : cross(n, vec3(1.0, 0.0, 0.0))), t2 = cross(n, t1);
+      vec3 Hs = normalize(uSun - d);
+      float hn = dot(Hs, n);
+      vec2 hs = vec2(dot(Hs, t1), dot(Hs, t2)) / max(hn, 0.08);   // the tilt a flake needs to flash
+      float spark = 0.0, warm = 0.0;
+      vec2 tl = vec2(0.0);
+      for (int k = 0; k < 2; k++) {
+        float sz = exp2(l0 + float(k)), cell = d0 * sz, wk = k == 0 ? 1.0 - lf : lf;
+        vec2 g = q / cell, id = floor(g);
+        uvec3 u = uvec3(uint(int(id.x)), uint(int(id.y)), uint(int(l0) + k + 7)) * 1664525u + 1013904223u;
+        u.x += u.y * u.z; u.y += u.z * u.x; u.z += u.x * u.y; u ^= u >> 16u;
+        u.x += u.y * u.z; u.y += u.z * u.x; u.z += u.x * u.y;
+        vec3 r = vec3(u) / 4294967295.0;
+        vec2 tilt = sig * sqrt(-log(max(1.0 - r.x, 1e-4))) * vec2(cos(r.y * 6.2832), sin(r.y * 6.2832));
+        float lw = min(0.045 * sz, sig * 0.7);
+        vec2 dv = hs - tilt;
+        float at = length(g - id - 0.5 - (vec2(r.z, fract(r.z * 57.0)) - 0.5) * 0.3);
+        float disc = mix(1.0 - smoothstep(0.32, 0.5, at), 1.0, clamp(foot / cell * 1.6, 0.0, 1.0));
+        spark += wk * disc * exp(-dot(dv, dv) / (lw * lw)) * pow(0.045 / lw, 0.75);
+        tl += wk * tilt; warm += wk * (r.z - 0.5);
+      }
+      float far = 1.0 / (1.0 + 0.45 * lod);         // how much one flake still stands out from the rest
+      spark *= step(0.0, hn) * uSunK * 1.5;
+      // What a flake shows of the sky and the street, against what the coat round it does: the grain.
+      vec3 fn = normalize(n + t1 * tl.x + t2 * tl.y), fr = d - 2.0 * dot(d, fn) * fn;
+      // A cell of many flakes averages them, so its contrast falls with the cell's size, not slowly as a flash's does:
+      // a flat dark panel seen from across the street was a mosaic of squares.
+      float one = exp2(-lod);
       vec4 pf = probeAt(fr, 0.45);
-      float skyF = dot(skyAt(fr, 0.45) * (1.0 - pf.a), vec3(0.3333));
-      float spark = (pow(fs, fin == 2 ? 40.0 : 70.0) * uSunK * 2.4 + smoothstep(0.55, 1.0, skyF) * 0.35) * on * vis;
-      // ⚠ ONLY WHAT IS BRIGHT IN IT, the way the sky's spark above is: a flake that catches a dull front
-      // doesn't glitter, and every flake catching the probe whole made the coat a field of grey squares.
-      // Off the probe's display value, so the gain that brightens the coat's mirror doesn't swell the flakes.
+      float skyF = dot(skyAt(fr, 0.45) * (1.0 - pf.a) + pf.rgb, vec3(0.3333));
+      float grain = clamp(skyF / max(seenL, 0.03) - 1.0, -0.7, 1.4) * one;
+      // The street's own lights in a few of them, in the light's colour, off the probe's display value.
+      // ⚠ ONLY WHAT IS BRIGHT IN IT: every flake catching a dull front made the coat a field of grey squares.
       vec3 pfv = pf.rgb / max(uProbeGain, 0.01);
-      vec3 neonSpark = pfv * smoothstep(0.45, 0.95, max(max(pfv.r, pfv.g), pfv.b)) * (on * vis * (fin == 2 ? 1.4 : fin == 1 ? 0.9 : 0.2));
+      vec3 neonSpark = pfv * smoothstep(0.5, 1.0, max(max(pfv.r, pfv.g), pfv.b)) * (one * (fin == 2 ? 0.6 : fin == 1 ? 0.35 : 0.12));
       vec3 flakeCol = vec3(1.0);
       if (fin == 1 || fin == 2) {
         // Metallic flop: lighter and brighter where the flake faces you, darker toward the edge.
-        c *= mix(0.42, 1.32, pow(ndv, 1.6));
-        flakeCol = mix(vec3(1.0), hue, fin == 2 ? 0.45 : 0.25);
-        finGlint = flakeCol * spark * (fin == 2 ? 1.4 : 0.8);
-        c *= 1.0 + (h1 - 0.5) * (fin == 2 ? 0.22 : 0.1) * vis;
+        c *= mix(0.42, 1.28, pow(ndv, 1.6));
+        // The flakes lie under tinted lacquer, so what comes back off them is the paint's colour, not white,
+        // and the crowd of them too small to see is a broad soft sheen round the highlight.
+        flakeCol = mix(vec3(1.0), hue, fin == 2 ? 0.72 : 0.5) * (vec3(1.0) + vec3(0.12, 0.0, -0.12) * warm);
+        float sheen = exp(-dot(hs, hs) / (sig * sig * 1.6)) * step(0.0, hn) * uSunK;
+        c *= 1.0 + grain * (fin == 2 ? 0.20 : 0.09);
+        c += mix(vec3(1.0), hue, 0.8) * (sheen * (0.10 + 0.30 * mx));
+        finGlint = flakeCol * spark * (fin == 2 ? 1.0 : 0.45);
       } else if (fin == 3) {
         // ── PEARL ── a solid base under a clear coat full of mica, each flake coated with a film a
         // fraction of a wavelength thick. The film reflects one colour (the pearl, picked in the
@@ -1345,8 +1460,9 @@ void main() {
     }
     if (vComic > 0.5) finGlint *= 0.0;
   }
+#endif
   if (abs(mtl) > 0.001) {
-    vec3 n = normalize(vN);
+    vec3 n = normalize(N0);
     vec3 d = normalize(vPos - uEye);
     if (dot(n, d) > 0.0) n = -n;
     if (cu) n = normalize(n + cuN);
@@ -1451,10 +1567,10 @@ void main() {
   // was a white blob after dark. Now the lamps decide how far the dimmed colour climbs back toward
   // the undimmed one, tinted by their colour and capped at 1, so a hull under lamps is never
   // brighter than it is without the night.
-  if (dot(vN, vN) > 0.01 && vTex != 10 && !mk) {
+  if (dot(N0, N0) > 0.01 && vTex != 10 && !mk) {
     vec3 undimmed = c;
     c *= uWLDim;
-    vec3 n = normalize(vN);
+    vec3 n = normalize(N0);
     if (dot(n, uEye - vPos) < 0.0) n = -n;
     vec3 lamp = vec3(0.0);
     if (uLGOn == 1) {
@@ -1490,7 +1606,7 @@ void main() {
   // the wall's rule, can't do this: the lane's asphalt is darker by day than the night's blue leaves
   // it. So it's the road's own term, into the headroom, weighted by the face's colour so a belt stays
   // darker than the chrome beside it. Up-facing faces only, as a pool lies on the ground.
-  if (vTex <= -2 && vTex >= -4 && uMarkN.y > 0.0 && uMarkP.x > 0.01 && dot(vN, vN) > 0.01 && abs(normalize(vN).z) > 0.5) {
+  if (vTex <= -2 && vTex >= -4 && uMarkN.y > 0.0 && uMarkP.x > 0.01 && dot(N0, N0) > 0.01 && abs(normalize(N0).z) > 0.5) {
     float pool = 0.0;
     if (uLGOn == 1) {
       uvec2 hc = lgCell(vPos.xy);
@@ -1509,7 +1625,7 @@ void main() {
     c += lit * 0.6 * (0.3 + 0.7 * max(mkAlb.r, max(mkAlb.g, mkAlb.b))) * max(vec3(0.0), 1.0 - c);
   }
   if (uUnder > 0.001 && vTex != 10) {
-    vec3 nn = dot(vN, vN) > 0.01 ? normalize(vN) : vec3(0.0, 0.0, 1.0);
+    vec3 nn = dot(N0, N0) > 0.01 ? normalize(N0) : vec3(0.0, 0.0, 1.0);
     float up = clamp(nn.z * 0.75 + 0.25, 0.0, 1.0);          // lit from the surface overhead
     float cn = causAt(causP(vPos), nn, uWaterT, causSoft()) * causDepth();
     float lum = dot(c, vec3(0.3333));
@@ -1543,7 +1659,7 @@ void main() {
   // reflection bent by a slow ripple fixed to the pane, so the city behind wavers in its sheen as
   // drawn glass does when you move. Without it an opening with a pane in it read as a hole.
   if (vTex == -4 && alpha < 0.999) {
-    vec3 n = dot(vN, vN) > 0.0 ? normalize(vN) : vec3(0.0, 0.0, 1.0);
+    vec3 n = dot(N0, N0) > 0.0 ? normalize(N0) : vec3(0.0, 0.0, 1.0);
     vec3 v = normalize(uEye - vPos);
     if (dot(n, v) < 0.0) n = -n;
     vec3 t1 = normalize(abs(n.z) < 0.9 ? cross(n, vec3(0.0, 0.0, 1.0)) : cross(n, vec3(1.0, 0.0, 0.0))), t2 = cross(n, t1);
@@ -1585,6 +1701,8 @@ void main() {
 
 const withCabin = (src) => src.replace('#version 300 es\n', '#version 300 es\n#define CABIN\n');
 const VERT_C = withCabin(VERT), FRAG_C = withCabin(FRAG);
+const withVehicle = (src) => src.replace('#version 300 es\n', '#version 300 es\n#define VEHICLE\n');
+const VERT_V = withVehicle(VERT), FRAG_V = withVehicle(FRAG);
 // The room's depth from the sun. A kind of -1 (a pane) is thrown out of the clip volume: glass lets
 // the sun through.
 const SH_VERT = `#version 300 es
@@ -1727,12 +1845,12 @@ export function flatMetalCode(m) { return m > 0 ? FLAT_TAG + m * FLAT_METAL : m 
 // first frame anything solid was near asked LINK_STATUS at once, and with a cold Direct3D shader cache that froze the
 // page 14 s on a login at the Clone Facility. Poll `ready()` and pass `p` to createSolidsLayer once it's true.
 export function solidsProgram(gl, opt = {}) {
-  return opt.cabin ? layerProgramAsync(gl, VERT_C, FRAG_C, 'solids') : layerProgramAsync(gl, VERT, FRAG, 'solids');
+  return opt.cabin ? layerProgramAsync(gl, VERT_C, FRAG_C, 'solids') : opt.vehicle ? layerProgramAsync(gl, VERT_V, FRAG_V, 'vehicles') : layerProgramAsync(gl, VERT, FRAG, 'solids');
 }
 export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   const CAP = handCaptureId('solids', gl);
   const cabin = !!opt.cabin;
-  const VS = cabin ? VERT_C : VERT, FS = cabin ? FRAG_C : FRAG, ST = cabin ? STRIDE + CAB + CABX : STRIDE;
+  const VS = cabin ? VERT_C : opt.vehicle ? VERT_V : VERT, FS = cabin ? FRAG_C : opt.vehicle ? FRAG_V : FRAG, ST = cabin ? STRIDE + CAB + CABX : STRIDE;
   const prog = prebuilt || layerProgram(gl, VS, FS, 'solids');
   let lgLoc = null, tiLoc = null;
 
@@ -2631,4 +2749,5 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
 }
 
 declareProgram(VERT, FRAG);
+declareProgram(VERT_V, FRAG_V);
 declareProgram(VERT_C, FRAG_C, null, { late: true });   // only a seat's cabin draws with it: after the city's, and never waited for by the street

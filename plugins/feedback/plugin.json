@@ -21,7 +21,7 @@
   "devPanel": {
     "id": "feedback",
     "nav": "⚑ Feedback",
-    "navGroup": "server",
+    "navGroup": "live", "navFind": "bugs reports inbox",
     "scripts": ["panel.js"]
   }
 }

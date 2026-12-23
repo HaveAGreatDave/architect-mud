@@ -7,6 +7,7 @@ import { rememberClientError } from './feedback-telemetry.js';
 import { emailProblem, suggestEmail } from '/shared/email-check.js';
 import { usernameProblem, normalizeUsername } from '/shared/username-check.js';
 import { takeHumanToken } from './human-check.js';
+import { adultStamp } from './adult-gate.js';
 
 const WS_PROTOCOL = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const WS_URL = `${WS_PROTOCOL}//${location.host}`;
@@ -70,11 +71,9 @@ export function initNet(messageHandler) {
         const switchToken = sessionGet('game-switch-token');
         if (switchToken && !state.player) {
           sessionRemove('game-switch-token');
-          _connection.send({ type: 'auth_token', token: switchToken });
+          _connection.send({ type: 'auth_token', token: switchToken, adult: adultStamp() });
         } else if (!state.player) {
-          // Auto-login with the remember-me token (remember.js)
-          const auto = autoLoginMessage(storedDisplayRung());
-          if (auto) _connection.send(auto);
+          signInSaved();
         }
       }
     },
@@ -119,6 +118,15 @@ export function initNet(messageHandler) {
       _messageHandler?.(msg);
     },
   });
+}
+
+// Auto-login with the remember-me token (remember.js). Waits for the 18+ warning: main.js calls
+// this again once it's answered, since the socket is usually open before then.
+export function signInSaved() {
+  if (state.player || !adultStamp() || sessionGet('signed-out') || !_connection?.isOpen()) return false;
+  const auto = autoLoginMessage(storedDisplayRung());
+  if (auto) _connection.send({ ...auto, adult: adultStamp() });
+  return !!auto;
 }
 
 export function setWhoModalHandler(fn) { _whoModalHandler = fn; }
@@ -229,7 +237,7 @@ export function attemptAutoReauth() {
   if (!_connection?.isOpen()) return;
   const auto = autoLoginMessage(storedDisplayRung());
   if (auto) {
-    _connection.send(auto);
+    _connection.send({ ...auto, adult: adultStamp() });
     return;
   }
   // No credentials available — show auth screen so the user can log in manually
@@ -427,7 +435,7 @@ export function doAuth() {
     fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: normalizeUsername(username), password, handle, email, displayRung, humanToken: takeHumanToken() }),
+      body: JSON.stringify({ username: normalizeUsername(username), password, handle, email, displayRung, humanToken: takeHumanToken(), adult: adultStamp() }),
     }).then(r => r.json()).then(data => {
       clearTimeout(state.authTimeout);
       state.authPending = false;
@@ -444,7 +452,7 @@ export function doAuth() {
           : 'Account created. Check your email for a verification link before logging in.');
         return;
       }
-      _connection.send({ type: 'auth', username, password, remember, displayRung, displayRungExplicit });
+      _connection.send({ type: 'auth', username, password, remember, displayRung, displayRungExplicit, adult: adultStamp() });
     }).catch(err => {
       clearTimeout(state.authTimeout);
       state.authPending = false;
@@ -454,7 +462,7 @@ export function doAuth() {
       errEl.style.color = 'var(--red)';
     });
   } else {
-    _connection.send({ type: 'auth', username, password, remember, displayRung, displayRungExplicit });
+    _connection.send({ type: 'auth', username, password, remember, displayRung, displayRungExplicit, adult: adultStamp() });
   }
 }
 
@@ -482,7 +490,7 @@ export function sendGoogleAuth() {
   _connection.send({
     type: 'auth_google', credential: state.googleCredential, handle,
     remember: document.getElementById('auth-remember').checked,
-    displayRung, displayRungExplicit: displayRungTouched && !!displayRung,
+    displayRung, displayRungExplicit: displayRungTouched && !!displayRung, adult: adultStamp(),
   });
 }
 
@@ -526,7 +534,7 @@ function doGuestAuth(handle, errEl, submitBtn) {
     errEl.textContent = 'No response from server. Check your connection and try again.';
     errEl.style.color = 'var(--red)';
   }, 10000);
-  _connection.send({ type: 'auth_guest', handle, displayRung, displayRungExplicit, humanToken: takeHumanToken() });
+  _connection.send({ type: 'auth_guest', handle, displayRung, displayRungExplicit, humanToken: takeHumanToken(), adult: adultStamp() });
 }
 
 export function showVerifyScreen(email, message) {

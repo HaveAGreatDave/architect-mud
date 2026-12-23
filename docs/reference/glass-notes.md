@@ -70,6 +70,8 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Voltage and Aurelia rebuild (2026-09-20)](#voltage-and-aurelia-rebuild-2026-09-20)
 - [Snow on the ground](#snow-on-the-ground)
 - [Trodden ground and ground grain (`RENDER_TUNE.glWear`, `glGrain`)](#trodden-ground-and-ground-grain-render_tuneglwear-glgrain)
+- [Where two grounds meet (`RENDER_TUNE.glGroundBlend`)](#where-two-grounds-meet-render_tuneglgroundblend)
+- [The grounds up close (`RENDER_TUNE.glGroundTex`)](#the-grounds-up-close-render_tuneglgroundtex)
 - [Plinth and crown bands](#plinth-and-crown-bands)
 - [Sign stand-off](#sign-stand-off)
 - [Clear wall band for a name](#clear-wall-band-for-a-name)
@@ -1231,6 +1233,42 @@ Both are on by default, and 0 gives the floor as it was. GLASS 2 only: they're u
 
 Gate: `npm run gl:footfall` ([scripts/shapes/footfall.mjs](../../scripts/shapes/footfall.mjs), in the push chain) runs the derivation on a synthetic window (camp, lane, doors, desert, beach, Curtain), checks the plane packs as the shader unpacks it, and checks that the floor writes `uWear`, `uGrain` and `uMud` every frame. It can't see the picture; look in the Modelshop with `__street`.
 
+## Where two grounds meet (`RENDER_TUNE.glGroundBlend`)
+
+Built 2026-12-22. On by default, 0 on the phone tier, and 0 gives the seams as they were. The floor faded one tile's colour into the next along a smooth curve about 3.6 m wide, so from the air turf, scrub and redrock read as a quilt of rounded squares. Now the ground that stands higher wins point by point, and an edge breaks into clumps and leaves islands.
+
+- **The table** is `GROUND_BLEND` in [client/shared/ground-palette.js](../../client/shared/ground-palette.js): a row a biome, `[rise, soft]`. Turf rises over dirt, sand and salt lie in the low places; loose fines fade and broken rock stops. A new natural biome needs a row, and the gate fails without one. At most 21 rows, since the shader turns the row's number into the direction it breaks up in.
+- **The plane.** `groundLUT` files a tile's row at `[12]` and `floorLutBytes` packs it as the floor's `uLut4` (unit 3): row, rise, softness, and whether it's natural ground at all.
+- **The shares** are `groundShares` in gl/floor.js. A ground's weight is summed over all of its own tiles before it's raced, or a lone tile holds its corners and every patch is a square again. The noise is read off the world position, so an edge stays put when the window recentres, and it's read only where the four taps differ.
+- **Trap: water and paving aren't natural ground.** Only the share the natural taps already hold is dealt again among them. The waterline is where the sea mesh meets the floor and a slab's edge is poured, so neither may move.
+- **Trap: a tap with no weight must get no share**, whatever its height, or the ground jumps along a tile's centre line. The height is taken off as the weight goes to 0, and capped at 0.42 so a tile always owns its own middle.
+- Unplaced wildland and the highway's verge carry no row and read as row 0: they're one continuous colour field and don't break up among themselves.
+- **Cost**, on an RTX 2070 SUPER at 878×494: the floor pass went from 0.296 to 0.314 ms on foot over a three-way seam, and didn't change from the air. A cold compile of the floor went from about 10.0 s to 11.2 s on a loaded machine (three of each, and the runs without it spread from 9.6 to 12.2).
+- The ground inside a tile is [the grounds up close](#the-grounds-up-close-render_tuneglgroundtex).
+
+Gate: [scripts/shapes/groundblend.mjs](../../scripts/shapes/groundblend.mjs), in `shapes:smoke`. It checks the table, the plane, the shares and the switch, and it can't see the picture. Look at 876,912 (the west shore) and 753,963 (ash and sinter) with `__street`.
+
+## The grounds up close (`RENDER_TUNE.glGroundTex`)
+
+Built 2026-12-22. On by default, 0 on the phone tier, and 0 gives the floor as it was. The floor's finest term was smooth noise about 0.8 m across, so on foot every ground looked airbrushed and ash was scrub in another colour. Now each natural ground wears one of six painted layers, turf, soil, sand, cracked clay, broken rock or cinder, and the sun lights its bumps.
+
+- **The painters** are `GROUND` in [gl/core/detail/families.js](../../client/game/js/panels/gl/core/detail/families.js), in the order of `GROUND_LAYERS` in [client/shared/ground-palette.js](../../client/shared/ground-palette.js). They're drawn in clear shapes with dark gaps, for the comic look. `groundTextures` in detail.js paints them once a page in a worker (about 5 s for the six on a busy machine; the floor is as it was until then) and uploads them as an array of their own, 512 a side. The walls' set isn't touched.
+- **Which ground wears which** is the third entry of its `GROUND_BLEND` row, and travels in `uLut4`'s alpha as 128 plus the layer. Under 128 still means "not natural ground".
+- **The read** is `groundTap` in gl/floor.js: one layer at two sizes, 2.8 m and 8 m to the repeat, turned against each other. The big one is only a trace up close and takes over as the small one blurs. At a seam the two heaviest textures are read and their heights go into `groundShares`, so turf closes over the hollows between real stones.
+- **What it replaces.** Where a texture is drawn, the hand and palm noise, the near grit and most of the tuft noise step aside. The hair cracks go wherever the switch is on, because from the air they were contour lines metres wide.
+- **Trap: nothing broad in a painter.** Ash drifts painted into the layer came round every 2.8 m, and from a low flight the ground was wallpaper. A layer holds nothing bigger than a big stone, and the floor thins it out in patches off the world's noise. The gate measures it.
+- **Ash has forms of its own** (redrawn 2026-12-23). Its layer is powder in low ripples with pitted clinker half buried in it. The broad part is `ashDrift` in gl/floor.js: pale drifts, char and scorched edges, long the way the wind runs, off the world's noise. The layer is strong where the ground is scoured and faint where it has drifted, so the lumps sit in the dark ground and the powder lies nearly smooth. It's drawn from the air too, where the layer itself has faded out.
+- **Trap: a lump darker than its own hollow reads as a hole.** The first clinker was dark all over with a dark ring round it. Its top is now paler than its foot, and its dome is broad enough to have a lit side and a dark side.
+- **Trap: don't slide the small size about to hide its repeat.** Where two slides cross-fade, a cracked plate shows both sets of cracks at your feet.
+- **Trap: both turns are whole numbers a tile**, or the ground jumps when the window recentres, and the lean has to come back through the same turn, or stones are lit from the wrong side. The gate reads both out of the shader.
+- **Trap: reads multiply.** A version that looped over all four taps, twice each, unrolled to twenty reads, and a cold compile through Direct3D went from 16 s to 23 s. With two textures at most and no loop it was 10.4 s against 10.1 and 11.2 without.
+- **Cost**, on an RTX 2070 SUPER at 1080p: the floor pass went from 0.99 to 1.04 ms on foot over a three-way seam, 0.87 to 0.91 on clay, and 1.45 to 1.46 from the air.
+- **Cost of the ash**, same card, 2026-12-23: the floor pass on ash was no slower than on soil, on foot and from the air, within a noisy run. A cold compile averaged 15.3 s with it and 13.4 s without, two of each.
+- **The line a few metres off was the haze**, not a texture. `floor.js` went from no haze to the weather's cap between 2.2 and 2.5 eye heights out, so in clear weather every ground turned pale and cool along a line about 4 m from a walker. Since 2026-12-23 the ramp eases over the whole near ground, with the same middle and the same cap at the horizon.
+- **What it doesn't do.** Streets, pavements and yards are drawn over this floor by other passes. Unplaced wildland is all soil, whatever ground its colour says it is.
+
+Gate: [scripts/shapes/groundblend.mjs](../../scripts/shapes/groundblend.mjs), as above. Look at 878,911 (turf over scrub), 753,963 (clay), 751,961 and 806,983 (cinder) and 809,973 (rock into ash) with `__street`, each at z 0.1 on foot and at 0.8 for a low flight, which is where a repeat shows.
+
 ## Plinth and crown bands
 
 `models:quality`'s worst score is "more than one wall palette", failed by 22 of 173 with 26 more at two mass segments or fewer. Voltage's authoring note names the fix ("the crown takes a different palette so the silhouette carries a light value"). `parapet` already draws a band and was only used at the roof edge, so a plinth at the pavement and a crown course a storey below the top needed no new kind, painter or schema change. Measured: 2.82% of pixels at night, 3.60% by day for +4.8% faces (the two rich-kit phases moved 0.5–2% each for +35%).
@@ -1350,6 +1388,37 @@ The `pilaster` part kind stays for models that author one: the Sentinel, Jolene'
 - One part draws `n` fins (the `bollard` rule), so a rank costs one `KIT_MAX` slot.
 - Give it a trim palette, not a shade of the wall. On this city's dark walls a shade is correct in the mesh and invisible on the building (see `feedback_detail_parts_need_own_palette`).
 - Keep it off lettering. Stop the fins under the name, or put the name between them; a lit runner through a name is what `sign:fit` catches.
+
+## The far cloud bank (`RENDER_TUNE.cloudBank`)
+
+Cumulus at true size round the whole horizon: a base at 1.1 km, tops from 2 to 5 km (a thunderhead to 9, with an anvil), 5 to 75 km off. The near deck (below) is about 100 m deep and ends 1.4 km away, so it can't hold a cloud this big. The deck is what you fly through, what rains and what shades the street; the bank is what stands behind it, and the two never meet. Code: `gl/cloudbank.js`, read by `gl/sky.js`.
+
+- **It's a panorama, drawn a slice a frame.** 4096 by 512 texels in 64 slices, so a new picture takes about a second at 60 fps. Three are kept (going out, coming in, being drawn) and they crossfade, so nothing pops. A new one starts only when the eye or the wind has gone 60 m or the light has changed.
+- **A picture a second old stands still in a fast aircraft.** Each keeps where the eye was and how far off its cloud is, and the sky shifts the lookup by how far the eye has gone since. Checked by freezing the picture and moving 500 m: every cloud lands where a fresh one puts it.
+- ⚠ **The eye is the free camera, not `acX`.** On foot `acX` is the middle tile of the window and the walker is `freeCam` off it, so reading `acX` would jump the bank half a degree at each recentre.
+- ⚠ **Haze is alpha.** Distance takes a cloud's opacity off instead of mixing in a sky colour, so it fades into the sky that's really behind it.
+- ⚠ **Every noise frequency times `WRAP_KM` is a whole number.** The clouds ride a constant wind off the wall clock (every player sees the same sky) and the place wraps at 9,216 km, about once a week. A frequency that doesn't divide it jumps the sky then. `cloud-bank-smoke` checks them.
+- **The light** is `bankLook`: the sun until it's 11° down, which lights the bases from below after sunset, then the moon, the lit city and the aurora. Sun and moon each take their light off the other, so at dawn the red goes out before the blue comes up.
+- **What the bank hides.** Stars, moon, sun disc and aurora are drawn behind it in the sky shader. Satellites and meteors are still 2-D, so they ask `bankHides`, which reads a 96 by 24 copy brought back through a fence, never waited on. The same copy says how much of the sun shows, which dims the lens flare and the sun shafts.
+- **The shafts** between the clouds are a second small map: how open the arc from each direction to the sun is.
+- **The cirrus** is one tiling map baked once, and it replaces the 2-D cirrus while the bank draws.
+- **Weather** is `BANK_WX`, a row a weather. It eases over about ten seconds.
+
+The sky shader is one source compiled twice, plain and with `BANK` defined. The plain one draws until the second has compiled, and whenever the bank is off. `cloudBank` is 0 on `PHONE_TIER`, because no phone has been measured yet. The reflection cube still shows the sky without the bank. In the console, `__cloudBank()` gives its state and `__bankTune` its light, solidity and erosion, live; `__bankTune.snap = 1` takes a weather change at once.
+
+**Cost**, GPU ms at 1920 by 1080 on an RTX 2070 Super, moving, on and off by turns (2026-12-22). The card was shared and its clock moved between rows, so read each row against its own "sky, off".
+
+| | sky, off | sky, on | the slice |
+|---|---|---|---|
+| Clear, noon | 0.06 | 0.26 | 0.33 |
+| Clear, sunset | 0.12 | 1.15 | 0.52 |
+| Storm, 15:00 | 0.28 | 1.86 | 2.15 |
+
+A storm is the dearest, since most rays meet cloud. If the slice is ever too much, raise `cloudBankSlices`: the picture takes longer to come round and nothing else changes.
+
+### The near deck's lumps (`RENDER_TUNE.cloudBillow`)
+
+The deck's noise has a second channel, Worley the right way up, which gives heaped cloud round lumps in place of soft blobs, with a brighter rim toward the sun. Its values are put in rank order onto the first channel's, so both have one histogram and going from one to the other changes a cloud's shape, not how much cloud or shadow there is. 0 is the deck as it was. Sheets, nimbus and ice don't use it, and at the deck's resolution the difference is slight.
 
 ## Cloud deck on the depth buffer (`RENDER_TUNE.glClouds`)
 
@@ -1682,6 +1751,67 @@ The water already had three phase-modulated sine trains, whitecaps, sun glitter,
 
 - `client/shared/sea-swell.js` is the one JS copy of the height field and `gl/sea-glsl.js` the one GLSL copy. Both `floor.js` and `water.js` read it, so the shaded surface and the displaced surface can't disagree.
 - `scripts/shapes/sea.mjs` holds all three together. It's in the `pretest:regress` chain and in `shapes:smoke` (two lists, per the warning above).
+
+## One coast
+
+The floor bends the point it reads its tiles at, so a coast meanders instead of turning square corners. Until 2026-12-22 only the floor did, and the sea read the same tiles straight, so the land and the water had two coasts up to a tile apart. The bend is now stated once, in `gl/coast-glsl.js`, and the floor, the sea mesh, its foam and its curling lip include it. `scripts/shapes/coastwarp.mjs` fails if it folds, or if a layer grows its own copy.
+
+There are two reads, and they aren't interchangeable:
+
+- `coastPoint` is the floor's exact rule, switch and all: no bend beside paving. It decides what is water and what is land, once per pixel.
+- `coastField` is the same bend eased out over two tiles near paving (the depth plane's green, `coastPaveFill`). Depth, shelter and surf read it, because a switch there is a torn step in the sea's surface. Gradients taken at its point are multiplied by its Jacobian.
+
+Each switch below is a `RENDER_TUNE` key, and 0 is the sea as it was:
+
+| Key | What it does |
+|---|---|
+| `glSeaCoast` | The sea follows the floor's bent coast. |
+| `glSeaDepth` | Colour by depth: the sand shows through the shallows, then green, then the body colour (Beer-Lambert). Beside paving the bed counts as 5 m deeper, since a quay is a wall. |
+| `glSeaChopFade` | Past the near chop, the three-sine ripple hands over to the detail texture. It was a repeating lattice from a low seat. |
+| `glSeaRough` | Reflection by the mean Fresnel of a rough surface, and the sky looked up along the reflected ray. |
+| `glShoreWet` | Damp ground by the waterline, darkest at the edge, and the shore's own colour under the first thin water. |
+
+Traps found building it:
+
+- ⚠ **Test the waterline where the water is drawn (`vDrawn`), not where it was sampled (`vWorld`).** A breaker folds ahead of itself, so tested at `vWorld` the surf ran over the sand in tile-shaped steps, and only while a wave was coming in.
+- ⚠ **The floor's depth under open water is lowered below the troughs.** The mesh dips under z = 0, and a floor at 0 hid it in flat patches. Nobody saw them while both were one blue.
+- ⚠ **A provisional depth map's new edge is never shallower than 6 m** (`seabedDepthBytes`), or sea first seen past a beach is drawn as sand for a few frames.
+- ⚠ **`uMh` is declared `highp int` in the fragment shader.** A fragment int is mediump by default, and the program won't link when the vertex shader's differs.
+
+The hulls, the submersible's depth and `seabed.js` still read the straight tiles, so a boat can ground up to a tile from the drawn shore. The sea past the mesh is still the floor's flat body colour.
+
+On an RTX 2070 SUPER at 1920x1080 the five together add 0.06 to 0.23 ms to the water pass; the floor pass didn't move by more than the noise.
+
+## The shore
+
+What happens at the waterline itself (2026-12-23). Each part is a `RENDER_TUNE` key, and 0 is the look before it:
+
+| Key | What it does |
+|---|---|
+| `glShoreWash` | A wash that runs up the sand and drains back, the sand shining where it has just gone and drying after, a torn line of foam where it stopped, and weed at the high mark. In the water, the last couple of tiles of waves run square to the shore. |
+| `glShoreKinds` | The edge by what it's made of: shingle and sand on earth, black mud on a marsh, wet weedy rock, and a square wall with slapping foam on a quay. |
+| `glShoreKit` | Things standing on the line (`gl/shore-kit.js`): coping, fenders, bollards and ladders on plain paving, reeds in a marsh, boulders on rock, and spray where a wave reaches a boulder. Off on phones. |
+| `glSeaFine` | A third, finer read of the ripples within about 1.6 tiles of the eye. Off on phones. |
+| `glSeaFoamTex` | Foam drawn as a net that thickens and tears, and ripples and foam read where the water is drawn. |
+| `glSeaCaustic` | Soft moving light on a shallow bed. Off on phones. |
+| `glSeaClouds` | The sky strip read along the bent ray, so clouds break up in the reflection. |
+
+How it fits together:
+
+- **The depth plane carries the shore.** Its blue is the distance out from the waterline and its alpha the kind of shore, 0 mud, about 0.45 earth, 1 rock (`seabedDepthBytes`, packed by `SHORE_D0` and `SHORE_DQ`). Nothing new is uploaded. On land the floor needs no distance: `0.5 - waterW` is the tiles up from the waterline.
+- **One clock.** `shorePhase` (`gl/shore-glsl.js`) times the foam on the water, the wash on the sand and the spray (`shorePhaseAt`, its JS twin). It's four times the swell's frequency, so 72 waves fit one lap of `seaClock` and nothing jumps when that wraps.
+- **Nothing is stored.** The run-up curve is solved for the moment the water left a point, so how dry the sand is comes from the clock.
+- **The kit is placed by a hash of the world tile**, off `coastPointJS`, the bend in JS. A tile's share is kept, and the buffers are rebuilt only for a new exact ground table. It draws before the sea, so the water covers its foot. Modelled docks and cranes have edges of their own, so only plain paved tiles get coping.
+
+`scripts/shapes/shore.mjs` holds the JS twins to the shader, the lap to whole waves and the kit to its shores.
+
+Traps:
+
+- ⚠ **Read ripples and foam at `vDrawn`, without the shoal's bend.** The bend squeezes the plane to turn a long wave, and a ripple read through it is a fan of stripes off every headland.
+- ⚠ **A foam mask that covers evenly looks printed.** `seaFoamNet` is ranked so a threshold covers the share asked for; a second, larger read makes it thick here and thin there.
+- ⚠ **Pin the resolution before judging any of this** (`govern`, `resGpu`, `resCpu` 0, `glTaau` 1). In a hidden pane the governor drops it, and the ripples come out as a grid.
+
+On an RTX 2070 SUPER at 1920x1080 the seven together cost from nothing measurable to about 0.35 ms of a 6 ms frame, and up to 0.5 ms in a marsh. The floor's shader takes about 14 s to compile cold through Direct3D against 11.5 s without them, once a machine; the sea's didn't change.
 
 ## Swell versus chop
 
@@ -2364,6 +2494,29 @@ Measured: strokes 1563 → 1316 at Halcyon, 953 → 837 at Marrow, 592 → 503 a
 - **The cache reaches in to 2.5 tiles on this path**, against 10 on the flat one, because the relief draws no canvas strokes at any range. Driving past a Scarletwastes massif: 25 ms median against 44 before. A cold frame (nothing cached) is slower, 80 against 53.
 - **A row list per column breaks the shell.** A shared corner column is computed by both tiles, so the rows are fixed global lists clamped into each column's span, never chosen per segment. `cliffLatticeSmoke` checks a real tile pair vertex by vertex. A mutant that dips the beds per segment fails it on 48 vertices.
 - **The rim line's width is solved at each end.** Solved once from one end and applied to both, neighbours disagreed on the strip's lower edge by a fraction of a pixel, which was the join test's first red.
+
+### Cliffs up close
+
+`RENDER_TUNE.cliffRock`, `cliffShape` and `cliffShadow` (2026-12-23). A region's massifs and the wildlands' cliffs are drawn by different layers and take their rock from one shader, `gl/cliff-rock.js`: beds of uneven thickness, joints, grain, stains, and grit with loose blocks on the scree. A ground quad says it's rock with `rock: 1`, or `rock: 2` for scree, which travels as a negative `aRoad`.
+
+- **The rock is 3-D noise off the absolute world point.** A coordinate measured along the wall jumps wherever the wall turns, a thousand tiles from the origin. Joints are cells cut in the ground plane and carried straight up, so they run down a wall facing any way; the zero line of a noise looped like a worm.
+- **Every octave fades before it's finer than a pixel** (`ckFade`), or a far cliff shimmers.
+- **Even beds with a joint to every block are a brick wall**, and a stone in every scree cell is a cobbled one. Partings open and close along a bed, soft beds don't break, and only some cells hold a stone.
+- **A stride is as long as the nearest cliff is far.** At a fixed ratio a ray that only clipped a rim stepped over it and drew the sky behind, so ribbons of rock hung above the wall. `cliffDistance` has to be a lower bound: `cliffrelief.mjs` walks 27,000 strides over the real relief and fails if one passes through a face.
+- **A rim can stand between two strides that both cleared it.** The march halves toward the edge when the ray was under the higher end's ground, or the skyline is cut in stairs.
+- **The march is one loop with a mode and one height read.** With the halving loop nested inside it, D3D took over a minute to link the floor. As built, a cold link of the floor takes about 1.4 to 1.6 times as long as it did (12 s against 7.6 at best, on a busy machine) and the ground layer 5 s against 3.3. Nearly all of the floor's is `cliffRock`. Loops the compiler can't unroll, and moving the call out to the top level, were both tried and saved nothing.
+
+### Cliffs in ash land
+
+`gl/ash-cover.js` lays ash on a cliff that stands in ash country, over `cliff-rock.js`'s rock: thick on caps, ledges and scree, dusted down the walls, and the rock under it is the volcano's dark one. Both layers that draw cliffs call it. Look at 756,991 (a region's massif) and 797,1066 (the wildlands).
+
+- **How much comes from the ground round it.** A massif asks the map within 7 tiles (`massifAsh`), kept by corner, so two tiles agree where they meet. The wildlands' share is the third channel of the relief texture, off the pass `wildTexture` already makes. Basalt and lava count for 0.7.
+- **It travels to the ground layer inside `aRoad`**: a cliff's -1 or -2 drops by up to `ROCK_ASH` (0.6), and under -1.75 is scree.
+- **A massif's light is read back off its colour**, since the vertex colour has the light in it already. Change `ASH_FACE` or `ASH_FOOT` and change the lumas in `gl/ground.js` with them.
+- **The far ground takes the wildlands' own colour in ash country** (`ashLand`). Everywhere else past the window it's still dirt and red rock.
+- **No cinders on it.** Dark flecks of noise read as camouflage paint.
+- **The Modelshop fills unplaced tiles with badlands**, so the wildlands' ash looks brown there. Pass `cells` with `wv: 1` and the biome `wildlandsAt` gives.
+- **A noise texture has to be dropped when the context is lost** (`gl/core/valuenoise.js`): after a restore the old one reads 0, and ash land went black.
 
 ### Stacked tiers and the relief floor
 

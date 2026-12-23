@@ -324,7 +324,6 @@ const causeBadge = (r) => r.cause === 'drug'
 // working untouched — currentPanel still names one table, so editForm/save/delete
 // and the post-save loadPanel() all resolve to the right one with no overrides.
 
-const DREAM_SUITE_PANELS = ['dream_templates', 'dream_presences', 'drug_transforms'];
 const DREAM_SUITE_TAB = { dream_templates: 'dreams', dream_presences: 'dreams', drug_transforms: 'trips' };
 const DREAM_SUITE_TABS = [
   { id: 'dreams', label: '🌒 Dreamscapes', panel: 'dream_templates' },

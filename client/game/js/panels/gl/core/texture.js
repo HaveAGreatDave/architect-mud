@@ -43,19 +43,20 @@ export function textureCube(gl, { size, levels = 1, format = null } = {}) {
 // Null if the upload fails, with the texture deleted. Uploads to whichever unit is active.
 // (the extension is per context, and asking for it is what turns it on there, so it's kept by context)
 const ANISO = new WeakMap();
-// The filter (and wrap) on the texture bound to TEXTURE_2D, for one whose storage is made elsewhere (an upload, a
+// The filter (and wrap) on the texture bound to TEXTURE_2D, or to `kind`, for one whose storage is made elsewhere (an upload, a
 // generateMipmap). `mip`: trilinear down, linear up; `nearest`: nearest both ways; else linear both ways.
-export function filterBound(gl, { mip = false, nearest = false, wrap = null } = {}) {
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
-  if (wrap) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); }
+export function filterBound(gl, { mip = false, nearest = false, wrap = null, kind = gl.TEXTURE_2D } = {}) {
+  gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+  if (wrap) { gl.texParameteri(kind, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(kind, gl.TEXTURE_WRAP_T, wrap); }
 }
 
-export function pictureTexture(gl, src, { srgb = true, repeat = true, aniso = 8 } = {}) {
+// `rg`: `src` is bytes instead, two a texel for a square that many a side (a relief, gl/room-relief.js), linear.
+export function pictureTexture(gl, src, { srgb = true, repeat = true, aniso = 8, rg = 0 } = {}) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  try { gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src); }
+  try { if (rg) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, rg, rg, 0, gl.RG, gl.UNSIGNED_BYTE, src); else gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src); }
   catch { gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteTexture(t); return null; }
   gl.generateMipmap(gl.TEXTURE_2D);
   const wr = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;

@@ -84,9 +84,7 @@ would be an accessibility setting taking away a purchase.
 Every cab view in `viewRenderSmoke` registers the WORLD canvas and not that one, so thirteen hundred
 lines of dials, wheel and mirrors were reachable only from a browser.
 [scripts/shapes/cabtrinkets.mjs](../../scripts/shapes/cabtrinkets.mjs) registers both and is the
-gate: every row must put ink on the canvas, no two rows in a place may draw the same shape, and the
-wheel must be dressed on BOTH wheel renderers (`RENDER_TUNE.cabWheel3d` picks between them, so a
-dressing wired into one is a wheel that vanishes when a flag flips).
+gate: every row must put ink on the canvas, and no two rows in a place may draw the same shape.
 
 ⚠ **The wheel is real geometry, and so is everything standing on it.** `cabWheelFaces` builds the
 rim, the eight spear spokes and the boss drum as faces that project and shade per face and turn with
@@ -104,9 +102,6 @@ argument above: it stands clear in front of the pad and nothing on the wheel can
 so sorting the two together could only lose. `PAD_LIFT` is how far it stands proud, spent by both
 prisms AND by the paint mapping — three readers, one number, or the wordmark is scaled for a plane
 it is not on.
-
-⚠ **`RENDER_TUNE.cabWheel3d = 0` keeps the painted boss** (`drawCabWheelBoss`), which is not dead
-code: that renderer has no geometry to extrude into.
 
 [tools/modelshop/cabtrinkets.html](../../tools/modelshop/cabtrinkets.html) (`npm run modelshop`,
 then `/cabtrinkets.html`) is the surface for looking at it; the gate above is what checks it.

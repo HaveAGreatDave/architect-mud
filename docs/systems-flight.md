@@ -678,6 +678,13 @@ and `land` return a nudge ("throttle up … ease back on the yoke") for a contin
 craft (index.js:688). A botched landing does hull damage; enough damage → crash. A
 crash kills everyone aboard (`handlePlayerDeath`) and turns the craft into a wreck at
 the surface cell. Landing grade → piloting IP (`LANDING_IP`, ≥5 min airborne).
+Lava is the exception: a crash with reason `lava` leaves no wreck, and the event carries
+`destroyed` so index.js deletes the row. The insurer still pays it as pilot error. See
+[systems-wildlands-ground.md](systems-wildlands-ground.md#mount-cinder-is-solid-2026-11-10).
+
+The picture climbs with the altimeter all the way up (2026-12-22). `height` on the view is still
+0 to 1 and full at 3,000 ft, for the haze, shadow and sound; `highZ` is what the climb above that
+adds, and every eye goes through `climbZ(v)` in windshield.js (`flightHighZ`, world-scale.js `zAbove`).
 
 ### Thermals *(as built, 2026-09-25)*
 
@@ -1010,7 +1017,7 @@ seen. `scripts/shapes/shell.mjs` paints an airborne seat with a hold rolling, so
 this fails a gate.
 
 ### Crash break-up death-cam
-A severe write-off — **CFIT** (into a building), **ditch** (into water), or a
+A severe write-off — **CFIT** (into a building or a mountain), **lava**, **ditch** (into water), or a
 **>800 fpm hard landing** — snaps to the external chase cam and cartwheels the
 wreck while a **wing + tailplane + fin shear off and tumble away** over 3.4 s
 (`BREAKUP_MS`, cockpit.js:3269), *then* shows the CRASHED card and reports to the server. The
@@ -1855,13 +1862,6 @@ glass, and the pedals **move differentially** on one bar — a pair that merely 
 two plates on a floor.
 
 ### Solids, and the click
-
-`RENDER_TUNE.cabCtl3d`; 0 is the drawn ones, which are kept — ⚠ **this repo's own rule rather than
-caution.** `LEGACY_MODELS` keeps every hand-written building arm beside its authored port so the
-claim is re-checked on every push; an interior that deleted its 2-D path would be solid-only with
-nothing to compare against. The kept toggle still leans by rotating the context — which is *why* it
-was replaced — and is kept exactly as it was, because a fallback that has been improved is a third
-thing nobody has looked at.
 
 ⚠ **The switch mesh leans; the context does not.** Tilting the context tilts the shading with it, so
 a switch thrown one way would be lit from a different direction to its neighbour thrown the other.

@@ -22,6 +22,7 @@
 // claim is that the roughness stays out of the level's business.
 import { readFileSync } from 'node:fs';
 import { loadWindshield } from './dom-stub.mjs';
+import { groundHeightAt, cliffDistance, cliffShare } from '../../client/game/js/panels/gl/ground-height.js';
 
 const ws = await loadWindshield();
 const { cliffHeightAt, RENDER_TUNE } = ws;
@@ -90,6 +91,46 @@ for (const [name, s] of [['live', live], ['relief 1', flat], ['rough 0', smooth]
   }
 }
 
+// 5. THE FLOOR'S MARCH NEVER STRIDES OVER A CLIFF. Its stride is cliffDistance, so if that is ever
+//    longer than the way to a face, a ray steps through the rock and draws the sky behind it. Rays
+//    in every direction off random points of the real relief, walked at a fine step.
+const T = ws.groundHeightTex();
+let walked = 0;
+if (!T) problems.push('no ground height planes, so the march has nothing to stride by');
+else {
+  const D = cliffDistance(T), W = (T.w - 1) * T.step, H = (T.h - 1) * T.step;
+  const warp = (x, y) => [x + (Math.sin(y * 0.37 + Math.sin(x * 0.23) * 1.7) + 0.5 * Math.sin(y * 1.13 + x * 0.41)) * 0.85,
+    y + (Math.sin(x * 0.31 + Math.sin(y * 0.19) * 1.9) + 0.5 * Math.sin(x * 1.07 - y * 0.47)) * 0.85];
+  const dAt = (px, py) => {
+    const i = (px - T.x0) / T.step, j = (py - T.y0) / T.step, a = Math.max(0, Math.min(T.w - 2, Math.floor(i))), b = Math.max(0, Math.min(T.h - 2, Math.floor(j)));
+    const u = i - a, v = j - b, g = (m, n) => D[n * T.w + m];
+    return (g(a, b) * (1 - u) + g(a + 1, b) * u) * (1 - v) + (g(a, b + 1) * (1 - u) + g(a + 1, b + 1) * u) * v;
+  };
+  // The cliffs alone: no gentle part, whose slope the march takes as it comes.
+  const cliffAt = (x, y) => groundHeightAt(T, x, y, 0, RENDER_TUNE.groundCliff, 0.42);
+  let seed = 7, over = 0, worst = 0;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 30000; k++) {
+    const x = T.x0 + 8 + rnd() * (W - 16), y = T.y0 + 8 + rnd() * (H - 16), a = rnd() * Math.PI * 2, d = Math.min(40, dAt(...warp(x, y)));
+    if (d < 0.15) continue;
+    walked++;
+    const h0 = cliffAt(x, y);
+    for (let t = 0.05; t < d; t += Math.max(0.05, d / 60)) {
+      if (Math.abs(cliffAt(x + Math.cos(a) * t, y + Math.sin(a) * t) - h0) > 0.03) { over++; worst = Math.max(worst, d - t); break; }
+    }
+  }
+  if (walked < 5000) problems.push(`only ${walked} rays had anywhere to go, so the stride isn't tested`);
+  if (over) problems.push(`${over} of ${walked} strides pass through a cliff, the worst by ${worst.toFixed(1)} tiles`);
+}
+// 6. A CARVED FACE STILL JOINS ITS TWO TIERS: flat at both ends of the ramp and never above either.
+for (let i = 0; i < 400; i++) {
+  const x = 700 + i * 1.37, y = 800 + i * 0.73;
+  if (cliffShare(0, x, y, true) !== 0 || cliffShare(1, x, y, true) !== 1) { problems.push('a carved cliff leaves a step where its ramp meets the flat'); break; }
+  let last = 0, jump = 0;
+  for (let f = 0; f <= 1; f += 0.002) { const s = cliffShare(f, x, y, true); jump = Math.max(jump, Math.abs(s - last)); last = s; if (s < -1e-9 || s > 1 + 1e-9) { jump = 9; break; } }
+  if (jump > 0.12) { problems.push(`a carved cliff jumps ${jump.toFixed(2)} of its height in one place`); break; }
+}
+
 if (problems.length) {
   console.log(`✗ cliffrelief: ${problems.length} problem(s)`);
   for (const p of problems) console.log('  ✗ ' + p);
@@ -100,3 +141,4 @@ console.log(`✓ cliffrelief: ${tiles.length} cliff tiles — the middle half of
   + `and the rim steps ${(live.step / smooth.step).toFixed(2)}x harder from tile to tile than with cliffRough off.`);
 console.log(`  · the roughness keeps the swing (${(live.iqr * 100).toFixed(0)}% against ${(smooth.iqr * 100).toFixed(0)}% without it), `
   + `and nothing is pinned to a rail at any of the three settings.`);
+console.log(`  · none of ${walked} strides off the real relief passes through a cliff.`);

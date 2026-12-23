@@ -29,6 +29,10 @@ export function valueNoiseData(N = VNOISE_N) {
   return out;
 }
 
+// ⚠ A LOSS HAS TO DROP THE TEXTURE WHEN IT HAPPENS. isContextLost() is false again once the context is restored, so a
+// cache that only asks that hands back the dead texture for good, and every noise reads 0: ash land went black.
+const dropOnLoss = (gl, cache) => gl.canvas?.addEventListener?.('webglcontextlost', () => cache.delete(gl), { once: true });
+
 let DATA = null;
 const TEX = new WeakMap();
 // One R16F texture per real context (a handed or tracked context is unwrapped, as core/bluenoise.js does), LINEAR and
@@ -45,7 +49,7 @@ export function valueNoiseTexture(ctx) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, VNOISE_N, VNOISE_N, 0, gl.RED, gl.FLOAT, DATA);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.bindTexture(gl.TEXTURE_2D, null);
-  TEX.set(gl, t);
+  TEX.set(gl, t); dropOnLoss(gl, TEX);
   return t;
 }
 
@@ -106,7 +110,7 @@ export function valueNoise3Texture(ctx) {
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, VNOISE3_N, VNOISE3_N, VNOISE3_N, 0, gl.RED, gl.FLOAT, DATA3);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
   gl.bindTexture(gl.TEXTURE_3D, null);
-  TEX3.set(gl, t);
+  TEX3.set(gl, t); dropOnLoss(gl, TEX3);
   return t;
 }
 export function bindValueNoise3(gl, loc) {

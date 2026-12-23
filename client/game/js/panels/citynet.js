@@ -155,8 +155,6 @@ export function closeNet() {
   window.dispatchEvent(new Event('pane:released'));
 }
 
-export const isNetOpen = () => !!root;
-
 const send = (line) => sendCmdQuiet('net ' + line);
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

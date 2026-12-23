@@ -13,7 +13,7 @@ import { TYPES, SURFACES, createTruckState, step, truckShift, truckSplit, bestGe
 import { VOIDS, _test as voidTest } from '../voidwalking/index.js';
 import { corridorFor, corridorAt, corridorLocate, corridorPos, corridorProvider, TILES_PER_ROOM, CORRIDOR_R, OFFROAD_R, nodeAt, sOfNode, roomLenOf, reliefPathFor, HIGH_OFF, trailFor, trailPos, campsOf, trailOffsetOn, isCampOn,
   addWreck, wrecksOn, wreckAhead, _clearWrecks, roadKm, signsBetween, ARROW_WORDS, isCarriageway, pavedAt, lanesAt, PAVED_R, attachSigns, joinRoutes, reverseRoute, pairKey, surfaceDirtAt, dirtAt, conditionAt, BROKEN_TO_DIRT } from './corridor.js';
-import { highGroundAt } from '../../client/shared/wildlands.js';
+import { highGroundAt, landformTile, landforms, coneAt } from '../../client/shared/wildlands.js';
 import { CAB_VIEW_TUNE } from '../../client/shared/cab-render-tune.js';   // pure data, no DOM — that is exactly why it is not defined in windshield.js
 import { rigs, rigOf, reconcileTruck, topTilesPerSec, surfaceUnder, CAB_RADIUS, truckContactsNear,
   atOrBeforeFork, cabContext, pumpAt, pumpClamp, FUEL_FULL, providerFor, regionGates, gatePair, networkRoute, interchangeFor, buildRoad, _clearGateCache, _previewRoute,
@@ -2241,6 +2241,28 @@ async function regressBody({ run, check, getPlayer }) {
       if (prevS) world.zones.set(S, prevS); else world.zones.delete(S);
       world.zones.delete(LAWLESS);
     }
+  }
+
+  // ── 4e-0. No highway runs through a mountain ───────────────────────────────
+  // The solid landforms (content/map/wildlands.json: Mount Cinder and its range) are drawn over
+  // whatever the corridor lays, so a road routed under one would be buried. This week's roads,
+  // which are already built: each week draws its own at over a second apiece, and twelve were clear
+  // when the range went in.
+  {
+    // …nor close enough that a truck off the road, or somebody walking beside it, could reach the lava.
+    // Lava kills what touches it (client/shared/lava.js) and there's no rule for a rig in it, because
+    // none can get there. If the second check fails, write one.
+    const hit = [], roads = roadNetwork().routes, vents = landforms().filter((l) => l.crater);
+    const lava = [];
+    for (const l of vents) for (let y = l.y - 50; y <= l.y + 50; y += 2) for (let x = l.x - 50; x <= l.x + 50; x += 2) if (coneAt(x, y)?.part === 'lava') lava.push([x, y]);
+    let near = Infinity;
+    for (const r of roads) for (let s = 0; s < r.L; s += 4) {
+      const p = corridorPos(r, s, 0), t = landformTile(p.x, p.y);
+      if (t) { hit.push(`${r.voidKey}→${r.destKey} at ${Math.round(p.x)},${Math.round(p.y)} (${t.name})`); break; }
+      if (vents.some((l) => Math.hypot(p.x - l.x, p.y - l.y) < 100)) for (const [x, y] of lava) near = Math.min(near, Math.hypot(p.x - x, p.y - y));
+    }
+    check('no highway is laid through a solid mountain', roads.length > 0 && !hit.length, hit.slice(0, 3).join('; '));
+    check('…or within reach of the lava off the road', lava.length > 0 && near > OFFROAD_R + 6, `${near.toFixed(1)} tiles`);
   }
 
   // ── 4e-ter. The surface, sound and broken ──────────────────────────────────

@@ -52,3 +52,28 @@ export const BIOME_GROUND = {
   // ground and not as desert that walked into town.
   dirt: [90, 77, 64],
 };
+
+// How each ground meets the one beside it (the floor's height blend, RENDER_TUNE.glGroundBlend in
+// windshield.js). [rise, soft]: rise is how far it climbs over its neighbour, -0.3 to 0.3, so turf
+// closes over dirt and blown sand lies in the low places; soft is how gradual its edge is, 0 to 1,
+// about half a tile of fade at 1. Loose fines fade, turf and broken rock stop. Row 0 is the unplaced
+// wildlands, and a biome with no row takes it. Water and paving aren't here: they keep their own edges.
+// The third entry is the ground's texture up close, one of GROUND_LAYERS (RENDER_TUNE.glGroundTex; painted by
+// client/game/js/panels/gl/core/detail/families.js, in this order).
+// ⚠ At most 21 rows: the shader turns a row's number into the direction it breaks up in, and rows
+// 21 apart would break up alike.
+export const GROUND_LAYERS = ['turf', 'soil', 'sand', 'clay', 'rock', 'cinder'];
+export const GROUND_BLEND = {
+  wild: [0, 0.20, 'soil'],
+  park: [0.16, 0.08, 'turf'], parkland: [0.12, 0.10, 'turf'], forest: [0.18, 0.12, 'turf'], marsh: [0.06, 0.12, 'turf'], prairie: [0.10, 0.16, 'turf'],
+  scrub: [0.05, 0.20, 'soil'], badlands: [-0.05, 0.24, 'soil'], redrock: [0, 0.16, 'soil'], scarlet: [0, 0.16, 'soil'],
+  hardpan: [-0.08, 0.20, 'clay'], alkali: [-0.10, 0.28, 'clay'], wash: [-0.12, 0.30, 'sand'], dirt: [-0.06, 0.14, 'soil'],
+  ash: [0.03, 0.30, 'cinder'], sinter: [-0.04, 0.24, 'clay'], deadwood: [0.05, 0.16, 'soil'],
+  basalt: [0.12, 0.06, 'rock'], lava: [0.02, 0.06, 'rock'], cliff: [0.12, 0.08, 'rock'], plateau: [0.08, 0.12, 'rock'],
+};
+const BLEND_KEYS = Object.keys(GROUND_BLEND), BLEND_ROWS = Object.values(GROUND_BLEND);
+const BLEND_ROW = new Map(BLEND_KEYS.map((k, i) => [k, i]));
+export const groundBlendRow = (biome) => BLEND_ROW.get(biome) ?? 0;
+// A row as the floor reads it, in bytes: its number, its rise (128 is level), its softness, and 128 plus its texture's
+// place in GROUND_LAYERS. That last is under 128 only where a tile isn't natural ground at all.
+export const GROUND_BLEND_BYTES = BLEND_ROWS.map(([rise, soft, tex], i) => [i, Math.round(128 + rise * 127), Math.round(soft * 255), 128 + GROUND_LAYERS.indexOf(tex)]);

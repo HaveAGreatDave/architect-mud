@@ -66,8 +66,6 @@ const norm = (d) => ((d % 360) + 360) % 360;
 
 // ── STARTING AND STOPPING ────────────────────────────────────────────────────
 
-export function isConning(playerId) { return conning.has(playerId); }
-
 export async function startTextHelm(player, boat, at) {
   if (conning.has(player.id)) return true;
   // Her wear on her, as the visual rung has it (service.js) — one set of numbers on both rungs.

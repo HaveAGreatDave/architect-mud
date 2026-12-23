@@ -9,6 +9,7 @@
 // Controls are freecam's, plus: L the headlamp, G ghost (fly through the walls and see the network
 // from outside), O or ✕ close.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { createFreeCam, freeCamHint, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { buildUnder, confine, nearestNode, STRIDE, ANNEX_Z } from './under-scene.js';
 import { loadCss } from '../../../shared/dom.js';
@@ -354,7 +355,7 @@ export function openUnderLook(ctx = {}) {
   const idle = bindFreeCamIdle(freeCam); idle.wake?.();
   const unbindPointer = bindFreeCamPointer(canvas, freeCam);
   function onKey(ev) {
-    const k = (ev.key || '').toLowerCase(), down = ev.type === 'keydown';
+    const k = keyFor(ev, 'under'), down = ev.type === 'keydown';   // keys the player moved read as their defaults (Settings → Controls)
     if (/^(INPUT|TEXTAREA)$/.test(ev.target?.tagName) || ev.target?.isContentEditable) { if (!down) freeCam.onKey(k, false); return; }
     if (k === 'o' && down && !ev.repeat) { ev.preventDefault(); st.onExit(); return; }
     if (k === 'l' && down && !ev.repeat) { ev.preventDefault(); st.head = st.head > 0 ? 0 : 1; syncBtns(); return; }
