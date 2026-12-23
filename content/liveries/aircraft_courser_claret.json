@@ -1,0 +1,20 @@
+{
+  "blurb": "Deep red with a cream line and a dark saddle. Looks its best slightly dirty.",
+  "default": false,
+  "exterior": {
+    "base": "#701222",
+    "finish": "candy",
+    "pattern": "factory",
+    "trim": "#ece2cc",
+    "variant": "claret"
+  },
+  "id": "claret",
+  "interior": {
+    "cabin": "#3a2018",
+    "uphol": "leather"
+  },
+  "kind": "aircraft",
+  "model": "courser",
+  "name": "Claret",
+  "unlock": null
+}

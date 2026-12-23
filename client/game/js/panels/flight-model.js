@@ -324,6 +324,35 @@ export const TYPES = {
     engineLag: 0.32, boostK: 2.2, boostPush: 30, pitKt: 16,
     vne: 156, cruise: 130, vs0: 12,
   },
+  // Courser: Castellan's tourer (docs/proposals/hover-bikes.md). The steadiest of the bikes and the highest
+  // ceiling, with the longest range (its type row), and the slowest of the three to roll, yaw and pull away.
+  courser: {
+    name: 'Courser', heli: true, mass: 0.75,
+    vne: 212, cruise: 161, vs0: 12,
+    vr: 0, aoaCrit: 90, liftScale: 1,
+    pitchRate: 35, pitchTau: 0.27, rollRate: 66, rollTau: 0.25,
+    pitchStable: 1.0, rollStable: 1.1,
+    yawRate: 86,
+    engineLag: 0.42,
+    cyclicThrust: 6.2,
+    dragP: 0.00098,
+    liftMax: 2.55, hoverThrust: 1.0,
+    vsGain: 1100, vsGainUp: 2400, vsMax: 3100, vsTau: 0.7,
+    vrsVs: 900,
+    rollFric: 10,
+    ceiling: 20000,
+    boostK: 0.9, boostVne: 0.22,
+  },
+  // The Courser on the road: a long, smooth pull and an easy top speed, slower into a corner than the others.
+  courser_road: {
+    name: 'Courser (road)', road: true, mass: 0.75,
+    accel: 20, topSpeed: 121, dragP: 0.00125, rollFric: 1.2, brake: 36,
+    reverse: 5, reverseMax: 10,
+    steerRate: 96,
+    rideFt: 1.3,
+    engineLag: 0.42, boostK: 0.85, pitKt: 16,
+    vne: 150, cruise: 121, vs0: 12,
+  },
   // Hornet: Vex's city car (docs/proposals/hover-cars.md). Light, short and upright: the quickest yaw
   // and the best climb in the class, a quick lever, and a tall blunt body that tops out early.
   hornet: {

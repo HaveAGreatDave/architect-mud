@@ -50,6 +50,13 @@ export const HOVER_BIKES = {
       { at: [-0.458, 0.098, -0.125], bore: 0.029 }, { at: [-0.458, -0.098, -0.125], bore: 0.029 },
     ],
     boostLook: { flame: 2.6, fov: 0.8, shake: 2.2 } },
+  // Castellan's tourer: upright on a sprung saddle, swept bars, the pegs forward (courser.mjs GRIP, PEG).
+  courser: { id: 'courser', name: 'Courser', maker: 'castellan', air: 'courser', road: 'courser_road', lengthM: 2.9,
+    nozzle: null, bore: 0, washM: 3.0, acc: '#54e2d0', rgb: [84, 226, 208], doors: null, bike: true,
+    rider: { f: -0.082, top: 0.086, mPerUnit: 2.78, grips: { f: 0.145, g: 0.114, h: 0.178 }, pegs: { f: 0.011, g: 0.098, h: -0.077 } }, seatSlide: -0.05, seatEye: 0.076,
+    // A short flame out of each fishtail (courser.mjs pipes).
+    nozzles: [{ at: [-0.446, 0.085, -0.145], bore: 0.018, blur: true }, { at: [-0.446, -0.085, -0.145], bore: 0.018, blur: true }],
+    boostLook: { flame: 0.8, fov: 0.92, shake: 0.8 } },
 };
 
 export const HOVER_BIKE_IDS = Object.keys(HOVER_BIKES);

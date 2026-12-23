@@ -1,0 +1,26 @@
+{
+  "altitude_ceiling": 2,
+  "cargo_capacity": 6,
+  "class": "courser",
+  "cruise_speed": 3,
+  "data": {
+    "feel": "Two deep wings over the lift, a sprung saddle, and a polished twin that charges the pack. Castellan admits the twin is mostly there for the sound. It goes further than any other bike and doesn't like to be hurried through a corner.",
+    "maker": "Castellan Coachbuilders",
+    "segment": "hover_bike"
+  },
+  "engines": 1,
+  "fuel_burn_base": 1.1,
+  "fuel_capacity": 580,
+  "fuel_type": "charge",
+  "handling": 3,
+  "hardpoints": 0,
+  "hull_hp": 8,
+  "id": "ac_courser",
+  "max_takeoff_weight": 55,
+  "name": "Courser",
+  "noise": 3,
+  "price_buy": 16000,
+  "price_rent_hourly": 215,
+  "seats": 1,
+  "takeoff_mode": "vtol"
+}
