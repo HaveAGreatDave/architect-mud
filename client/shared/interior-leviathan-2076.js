@@ -54,10 +54,10 @@
 // Pure apart from that easing: no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
 import { brandTrim } from './interior-brands.js';
-import { makeKit, C, clamp, lerp, SHINY, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, lerp, SHINY, TEXTURE, xfTurn } from './interior-kit.js';
 import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, facingPanel, eased, pressPulse, HALO,
   bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand, holoFrame, holoProjector, windscreenHud,
-  HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_DIM, HUD_LINE, HUD_AMBER, HUD_RED, stickColumn } from './interior-cockpit-kit.js';
+  HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_DIM, HUD_LINE, HUD_AMBER, HUD_RED } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 import { compileMesh } from './vehicle-mesh.js';
 import { LEV76_BODY, LEV76_BODY_APEX, LEV76_BODY_TE, LEV76_CAB_APEX, LEV76_GLASS, LEV76_INSIDE, LEV76_LENGTH_M, LEV76_VISOR,
@@ -84,12 +84,18 @@ export const LEV76_TRIM = {
   floor: [44, 46, 50], floorEdge: [30, 32, 36], metal: [150, 156, 164], harness: [70, 76, 82], buckle: [176, 182, 190],
   screen: [6, 12, 14], title: [70, 190, 172],
   warn: [235, 60, 48], amber: [255, 176, 64], white: [236, 244, 240], dim: [140, 170, 166],
+  // What the hands are on: slate hide with a blue seam, blue-grey painted panels, dark brushed plate.
+  hide: [70, 76, 88], hideDk: [48, 52, 60], panel: [88, 94, 104], plate: [92, 96, 102], alloy: [144, 148, 154], knob: [176, 180, 182],
+  boot: [36, 37, 40], stitch: [74, 134, 226], ink: [20, 22, 26],
   bunk: [62, 70, 84], blanket: [40, 72, 140],
 };
 const T = LEV76_TRIM;
-for (const k of ['lining', 'liningDk', 'headliner', 'rest']) TEXTURE.set(T[k], 'paint');
+// The flight deck is trimmed (felt over the head, hide at the waist) and the crew rest is bare paint.
+TEXTURE.set(T.lining, 'fabric'); TEXTURE.set(T.liningDk, 'leather'); TEXTURE.set(T.headliner, 'headliner'); TEXTURE.set(T.rest, 'paint');
+for (const [k, kind] of [['hide', 'leather'], ['hideDk', 'suede'], ['panel', 'plastic'], ['plate', 'brushed'], ['alloy', 'cast'], ['knob', 'plastic'], ['boot', 'rubber'], ['stitch', 'fabric']]) TEXTURE.set(T[k], kind);
 for (const k of ['graphite', 'graphiteLt', 'tub', 'restRib']) TEXTURE.set(T[k], 'plastic');
-for (const k of ['seat', 'seatDk', 'bolster', 'bunk']) TEXTURE.set(T[k], 'leather');
+TEXTURE.set(T.seat, 'perf');
+for (const k of ['seatDk', 'bolster', 'bunk']) TEXTURE.set(T[k], 'leather');
 for (const k of ['floor', 'floorEdge']) TEXTURE.set(T[k], 'carpet');
 for (const k of ['metal', 'buckle']) TEXTURE.set(T[k], 'brushed');
 TEXTURE.set(T.harness, 'fabric'); TEXTURE.set(T.blanket, 'fabric');
@@ -98,6 +104,9 @@ SHINY.set(T.graphiteLt, { spec: 0.35, pow: 24 });
 SHINY.set(T.metal, { spec: 0.7, pow: 36 });
 SHINY.set(T.buckle, { spec: 0.8, pow: 40 });
 SHINY.set(T.screen, { spec: 0.6, pow: 60 });
+SHINY.set(T.plate, { spec: 0.4, pow: 26 });
+SHINY.set(T.alloy, { spec: 0.45, pow: 24 });
+SHINY.set(T.knob, { spec: 0.3, pow: 30 });
 brandTrim(T, 'leviathan', TEXTURE, SHINY);
 
 // ── THE EXTERIOR, MEASURED ──────────────────────────────────────────────────
@@ -419,27 +428,33 @@ const panelOn = (R) => R.powered && (R.L.panelLight != null ? !!R.L.panelLight :
 // ── WHERE THE CONTROLS ARE ───────────────────────────────────────────────────
 // One place says where each thing you can grab or click is; the drawing and the hotspots both read it.
 // Shell metres, the eye at the origin, the captain in the left seat and the centreline to the right.
-const STICK = { x: 0, y: 0.42, z: 0.55, len: 0.13 };                  // dead ahead of the captain
+const STICK = { x: 0, y: 0.46, z: 0.526, len: 0.088 };                 // dead ahead of the captain, z off the floor
+const LOOP = { hw: 0.062, hh: 0.05, tube: 0.0135 };                   // the spade grip on top of it
 const ARMREST = { x: -0.44, y: 0.12, z: 0.55 };                       // the outboard console, a forearm rest
-const PED = { hw: 0.15, y0: 0.0, y1: 0.68, top: 0.52, riserY: 0.56, riserTop: 0.6, nose: 0.9 };
-const LEVER = { pivotY: 0.3, len: 0.15, dx: [-0.075, -0.025, 0.025, 0.075] };   // four thrust levers, engines 1 to 4
-const FLAP = { dx: -0.115, y0: 0.6, y1: 0.68 };                                    // on the riser's left, UP forward
+// ⚠ THE QUADRANT STANDS AT THE FOOT OF THE BAND, not between the seats: a lever has to be on the frame at
+// idle, and that is anything under 1.2 m down and 1.4 m out for each metre ahead. The flap gate is inboard
+// of the four levers, so all five are on the captain's side of the plate.
+const PED = { hw: 0.188, y0: 0.0, top: 0.5, riserY: 0.44, riserTop: 0.6, nose: 0.9 };
+const LEVER = { pivotY: 0.58, len: 0.125, swing: 0.5, dx: [-0.058, 0.002, 0.062, 0.122], drum: 0.052 };   // engines 1 to 4
+const FLAP = { dx: -0.12, y0: 0.53, y1: 0.63 };                                              // UP forward, FULL aft
 function stickAt(P, R, x = STICK.x) {
   const base = [x, STICK.y, P.lev76.zF + STICK.z];
   const dir = norm([R.ail * 0.32, -R.elev * 0.32, 1]);
-  return { base, top: add(base, mul(dir, STICK.len)), dir };
+  return { base, hand: add(base, mul(dir, STICK.len + LOOP.hh)), dir };
 }
-// Engine `e`'s lever; `t` overrides its value, for the crossbar between the grips.
+// Engine `e`'s lever; `t` overrides its value, for the bar that joins them.
 function leverAt(P, R, e, t = R.thrs[e]) {
-  const pivot = [P.xCentre + LEVER.dx[e], LEVER.pivotY, P.lev76.zF + PED.top];
-  const ang = -0.6 + t * 1.2;
+  const pivot = [P.xCentre + LEVER.dx[e], LEVER.pivotY, P.lev76.zF + PED.riserTop - 0.012];
+  const ang = (t * 2 - 1) * LEVER.swing;
   const dir = [0, Math.sin(ang), Math.cos(ang)];
-  return { pivot, end: add(pivot, mul(dir, LEVER.len)), dir };
+  return { pivot, end: add(pivot, mul(dir, LEVER.len)), dir, ang };
 }
+// Where the bar that joins the four crosses a lever: on the blade under the paddle, on the side toward you.
+const barAt = (lv) => add(add(lv.pivot, mul(lv.dir, LEVER.len - 0.034)), mul([0, -lv.dir[2], lv.dir[1]], 0.021));
 const meanThr = (R) => R.thrs.reduce((a, b) => a + b, 0) / NENG;
 function flapKnob(P, R) {
   const y = lerp(FLAP.y0, FLAP.y1, 1 - R.flap / 3);
-  return [P.xCentre + FLAP.dx, y, P.lev76.zF + PED.riserTop + 0.07];
+  return [P.xCentre + FLAP.dx, y, P.lev76.zF + PED.riserTop + 0.075];
 }
 
 // ── THE DECK: one sculpted wing from wall to wall, and on its face toward the crew one band of glass ──
@@ -459,12 +474,13 @@ const bandPanel = (K, P, x, v, lift = 0.005) => bandFrame(dashCurve(P), DASH.lea
 // front of her, the map (the one page you click) by the aisle, then the cargo and hydrogen pages and
 // the first officer's flight page across the right.
 const SCREENS = [
-  { id: 'engines', x: -0.64, title: 'ENGINES', boot: 0.3 },
+  { id: 'h2', x: -0.66, title: 'H2', boot: 0.6 },
+  { id: 'engines', x: -0.33, title: 'ENGINES', boot: 0.3 },
   { id: 'pfd', x: 0.0, title: 'FLIGHT', boot: 0 },
   { id: 'map', x: 0.62, title: 'NAV', boot: 0.15 },
   { id: 'cargo', x: 0.98, title: 'CARGO', boot: 0.45 },
   { id: 'pfd2', x: 1.34, title: 'FLIGHT', boot: 0.1 },
-  { id: 'h2', x: 1.72, title: 'H2', boot: 0.6 },
+  { id: 'engines2', x: 1.7, title: 'ENGINES', boot: 0.35 },
 ];
 const SW = 0.15, SH = 0.105, PAGE_V = 0.16;
 const screenPanel = (K, P, sc) => bandPanel(K, P, sc.x, PAGE_V, 0.014);
@@ -494,11 +510,11 @@ export function lev76Hotspots(P, live) {
   BTN.ids.forEach((id, i) => { const b = BTN_AT(i); out.push({ id: 'ck:' + id, p: bandPanel(K, P, b.x, b.v).pt(0, 0, 0.01), r: 0.03, kind: 'click' }); });
   out.push({ id: 'ck:gear', p: bandPanel(K, P, GEAR.x, R.gearDown ? GEAR.vDn : GEAR.vUp).pt(0, 0, 0.02), r: 0.035, kind: 'click' });
   out.push({ id: 'ck:flaps', p: flapKnob(P, R), r: 0.035, kind: 'click' });
-  out.push({ id: 'yoke', p: add(stickAt(P, R).top, [0, 0, 0.04]), r: 0.06, kind: 'yoke' });
+  out.push({ id: 'yoke', p: stickAt(P, R).hand, r: 0.06, kind: 'yoke' });
   // The crossbar moves the set; each grip moves its own engine and splits them.
-  const lv = leverAt(P, R, 0, meanThr(R));
-  out.push({ id: 'throttle', p: [P.xCentre, ...add(lv.end, mul(lv.dir, 0.03)).slice(1)], r: 0.025, kind: 'throttle' });
-  for (let e = 0; e < NENG; e++) { const g = leverAt(P, R, e); out.push({ id: 'thr' + e, p: add(g.end, mul(g.dir, 0.035)), r: 0.022, kind: 'throttle', engine: e }); }
+  const lv = leverAt(P, R, 0, meanThr(R)), mid = P.xCentre + (LEVER.dx[1] + LEVER.dx[2]) / 2;
+  out.push({ id: 'throttle', p: [mid, ...barAt(lv).slice(1)], r: 0.022, kind: 'throttle' });
+  for (let e = 0; e < NENG; e++) out.push({ id: 'thr' + e, p: leverAt(P, R, e).end, r: 0.022, kind: 'throttle', engine: e });
   out.push(gpsHotspot(screenPanel(K, P, SCREENS.find((sc) => sc.id === 'map')), 0, -0.012, 0.07));
   return out;
 }
@@ -521,10 +537,6 @@ function crewSeat(K, P, cx) {
   for (let i = 1; i < 5; i++) {
     const y = lerp(y0 + 0.02, y1 - 0.02, i / 5);
     K.box(cx - h + 0.06, y - 0.003, sz + 0.0005, cx + h - 0.06, y + 0.003, sz + 0.002, 'seat', -0.3, T.seatDk);
-  }
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 7; j++) {
-    const y = lerp(y0 + 0.05, y1 - 0.05, i / 7), x = cx + lerp(-h + 0.09, h - 0.09, j / 6);
-    K.box(x - 0.0035, y - 0.0035, sz + 0.0005, x + 0.0035, y + 0.0035, sz + 0.0018, 'seat', -0.3, T.seatDk);
   }
   const lean = 0.22, bb = [cx, y0 - 0.01, sz], up = [0, -Math.sin(lean), Math.cos(lean)], fw = [0, Math.cos(lean), Math.sin(lean)];
   const bH = 0.64;
@@ -574,25 +586,27 @@ export function lev76Fit(P, live, push) {
       return [c.p[0] + c.f[0] * ff, c.p[1] + c.f[1] * ff, c.p[2] + (z > gt[1] ? gt[1] + (z - gt[1]) * tap : z) - (z > 0.05 ? 0.05 * e : 0)];
     }));
   }
-  sweep(K, rings, 'dash', 0.1, T.graphite);
+  sweep(K, rings, 'dash', 0.1, T.hide);
   for (const r of [rings[0], rings[N]]) {
     const pts = r.slice(0, -1), mid = mul(pts.reduce((a, q) => add(a, q), [0, 0, 0]), 1 / pts.length);
     const n = norm(cross(sub(r[5], r[1]), sub(r[8], r[1])));
     for (let j = 0; j < pts.length; j++) {
       const tri = [mid, pts[j], pts[(j + 1) % pts.length]];
-      K.face(tri, n, 'dash', 0.05, T.graphiteLt);
-      K.face(tri.slice().reverse(), mul(n, -1), 'dash', 0.05, T.graphiteLt);
+      K.face(tri, n, 'dash', 0.05, T.hide);
+      K.face(tri.slice().reverse(), mul(n, -1), 'dash', 0.05, T.hide);
     }
   }
   for (let i = 2; i < N - 2; i++) {
     const a = rings[i], b = rings[i + 1], lift = [0, 0, 0.003];
     const q = [add(a[4], lift), add(b[4], lift), add(lerp3(b[4], b[5], 0.85), lift), add(lerp3(a[4], a[5], 0.85), lift)];
-    K.face(q, norm(cross(sub(q[1], q[0]), sub(q[3], q[0]))), 'dash', 0.15, T.tub);
+    K.face(q, norm(cross(sub(q[1], q[0]), sub(q[3], q[0]))), 'dash', 0.05, T.hideDk);
   }
   lightLine(K, rings.slice(1, -1).map((r) => add(r[2], [0, 0, -0.002])), 0.0028, al.rgb, lineK(0.9));
   lightLine(K, rings.map((r) => r[9]), 0.0032, al.rgb, lineK(0.8));
   lightLine(K, rings.slice(2, -2).map((r) => add(r[5], [0, 0, 0.002])), 0.002, al.rgb, lineK(0.35));
   lightLine(K, rings.slice(1, -1).map((r) => r[7]), 0.002, T.tub, 0);
+  // The seam along the lip under the glass, whipped in blue.
+  whip(K, rings.slice(4, -8).map((r) => add(lerp3(r[10], r[11], 0.5), [0, -0.0015, 0.0015])), 0.02, T.stitch);
   // The deck stands on blades down to the floor, outboard of each pair of pedals.
   for (const x of [-0.44, 2 * xC + 0.44]) {
     const c = curve(sOf(x)), top = add(add(c.p, mul(c.f, 0.1)), [0, 0, -0.1]), foot = [top[0], top[1] - 0.06, zF + 0.008];
@@ -617,7 +631,7 @@ export function lev76Fit(P, live, push) {
     Pn.rect(-SW + 0.004, SH - 0.0035, SW - 0.004, SH - 0.0015, T.glow, 0.85, 0.0018);
     Pn.fitText(sc.title, 0, SH - 0.019, SW * 1.4, sc.x > 1.5 ? 0.0135 : 0.011, T.title, panel ? 0.9 : 0.7, 0.0026);
     if (sc.id === 'pfd' || sc.id === 'pfd2') pfd(Pn, R);
-    else if (sc.id === 'engines') enginesPage(Pn, R);
+    else if (sc.id === 'engines' || sc.id === 'engines2') enginesPage(Pn, R);
     else if (sc.id === 'h2') h2Page(Pn, R);
     else if (sc.id === 'map') mapPage(Pn, R, live);
     else if (sc.id === 'cargo') cargoPage(Pn, R);
@@ -658,8 +672,13 @@ export function lev76Fit(P, live, push) {
     Gp.text('GEAR', 0, GEAR.vUp - mid + 0.022, 0.012, T.dim, panel ? 0.7 : 0.35, 0.002);
     Gp.text('UP', 0.042, GEAR.vUp - mid - 0.006, 0.012, !R.gearDown ? T.white : T.dim, lit ? 0.7 : 0.3, 0.002);
     Gp.text('DN', 0.042, GEAR.vDn - mid - 0.006, 0.012, R.gearDown ? T.white : T.dim, lit ? 0.7 : 0.3, 0.002);
-    Gp.disc(0, kv, 0.019, [214, 218, 220], 0.1 + hand * 0.2, press ? 0.012 : 0.02, 16);
-    Gp.annulus(0, kv, 0.019, 0.023, R.gearDown ? C.green : T.amber, lit ? 0.5 + hand * 0.5 : 0, press ? 0.013 : 0.021, 16);
+    // The knob is a wheel, the way gear levers are: a rubber tyre on an alloy hub, ringed in its state's colour.
+    const out = press ? 0.012 : 0.02;
+    K.rod(Gp.pt(0, kv, 0.002), Gp.pt(0, kv, out), 0.024, 'dash', 0.05, C.rubber, 0, 24);
+    K.torus(Gp.pt(0, kv, out - 0.002), Gp.r, Gp.u, 0.0195, 0.0055, 24, 'dash', 0.1, C.rubber, 0);
+    Gp.annulus(0, kv, 0.0115, 0.0142, R.gearDown ? C.green : T.amber, lit ? 0.6 + hand * 0.4 : 0, out + 0.0012, 20);
+    Gp.disc(0, kv, 0.0112, T.alloy, 0, out + 0.0012, 16);
+    for (let i = 0; i < 5; i++) Gp.disc(Math.cos(i * TAU / 5) * 0.0068, kv + Math.sin(i * TAU / 5) * 0.0068, 0.0015, T.tub, 0, out + 0.0018, 6);
     const flash = pressPulse('lev76:gear', R.gearDown);
     if (flash > 0.02) Gp.annulus(0, kv, 0.028, 0.032, HALO, flash, 0.024, 18);
   }
@@ -680,64 +699,82 @@ export function lev76Fit(P, live, push) {
     if (lit && reveal(boot, 0.7) > 0) holoLeviathan(K, add(base, [0, 0, HOLO_AT.rise + 0.035]), R);
   }
 
-  // ── THE PEDESTAL between the seats: swept, rising to the flap riser and running on under the deck ──
+  // ── THE PEDESTAL between the seats: swept, rising to the quadrant's plate and running on under the deck ──
   const pt = zF + PED.top, rt = zF + PED.riserTop;
   {
-    const top = (y) => lerp(pt, rt, smooth01((y - (PED.riserY - 0.03)) / 0.06));
-    const NP = 16, prings = [];
+    const top = (y) => lerp(pt, rt, smooth01((y - (PED.riserY - 0.14)) / 0.14));
+    const NP = 18, prings = [];
     for (let i = 0; i <= NP; i++) {
       const y = lerp(PED.y0, PED.nose, i / NP), hw = PED.hw * (0.92 + 0.08 * i / NP) + 0.004;
       prings.push(roundSection(xC, y, hw, zF, top(y), 0.12));
     }
-    sweep(K, prings, 'dash', 0.05, T.graphite);
-    K.face(prings[0].slice(), [0, -1, 0], 'dash', 0.05, T.graphiteLt);
+    sweep(K, prings, 'dash', 0.05, T.panel);
+    K.face(prings[0].slice(), [0, -1, 0], 'dash', 0.05, T.panel);
     for (const s of [1, 9]) lightLine(K, prings.map((r) => add(r[s], [0, 0, 0.003])), 0.0025, al.rgb, lineK(0.85));
     for (const s of [0, 10]) lightLine(K, prings.slice(0, 10).map((r) => add(r[s], [s ? -0.002 : 0.002, 0, 0.07])), 0.003, T.tub, 0);
+    sweep(K, prings.slice(0, 8).map((r) => [3, 4, 5, 6, 7].map((j) => add(r[j], [0, 0, 0.006]))), 'dash', 0.05, T.hide);
   }
-  // The thrust gate: a slot for each lever, a lit tick every quarter beside the outer two, full amber.
-  for (let e = 0; e < NENG; e++) {
-    const dx = LEVER.dx[e];
-    K.box(xC + dx - 0.008, LEVER.pivotY - 0.13, pt - 0.003, xC + dx + 0.008, LEVER.pivotY + 0.13, pt + 0.005, 'dash', -0.3, T.tub);
-    if (e !== 0 && e !== NENG - 1) continue;
-    for (let i = 0; i <= 4; i++) {
-      const y = LEVER.pivotY - 0.11 + i * 0.055, t = R.thrs[e], here = lit && Math.abs(i / 4 - t) < 0.13;
-      K.box(xC + dx + (dx < 0 ? -0.03 : 0.014), y - 0.002, pt + 0.002, xC + dx + (dx < 0 ? -0.014 : 0.03), y + 0.002, pt + 0.006, 'dash', 0.2, i === 4 ? T.amber : here ? T.glow : T.glowDim, here || i === 4 ? 0.9 : 0.5);
+  // The quadrant's plate, screwed down at its corners, and the board behind the handles that names what's on
+  // it: up there no lever ever covers a name.
+  {
+    const y0 = 0.455, y1 = 0.72, hw = 0.174, z = rt + 0.004, mid = (LEVER.dx[1] + LEVER.dx[2]) / 2;
+    K.box(xC - hw, y0, rt - 0.012, xC + hw, y1, z, 'dash', 0.05, T.plate);
+    for (const sx of [-1, 1]) for (const y of [y0 + 0.012, y1 - 0.012]) K.rod([xC + sx * (hw - 0.012), y, z - 0.001], [xC + sx * (hw - 0.012), y, z + 0.002], 0.0045, 'dash', 0.1, T.metal, 0, 8);
+    const U = norm([0, 0.3, 1]), N = norm([0, -1, 0.3]), bc = [xC, 0.752, rt + 0.043];
+    K.obox(bc, [1, 0, 0], U, N, hw, 0.058, 0.006, 'dash', 0.05, T.panel);
+    const Bp = K.panel(add(bc, mul(N, 0.0062)), [1, 0, 0], U, 'dash', 0.15);
+    Bp.rect(-hw + 0.008, 0.006, hw - 0.008, 0.049, T.tub, 0, 0.0004);
+    Bp.text('FLAP', FLAP.dx, 0.0275, 0.02, T.white, panel ? 0.85 : 0.45, 0.0012);
+    Bp.text('THRUST', mid, 0.0275, 0.02, T.white, panel ? 0.85 : 0.45, 0.0012);
+  }
+  // The thrust drum: a half-round barrel slotted for the four levers, a tick every quarter on each outer
+  // land (the one at that side's levers lit, the full one amber).
+  {
+    const c = [xC, LEVER.pivotY, rt - 0.012], r = LEVER.drum, sl = 0.0065, X = LEVER.dx, a = X[0] - 0.03, b = X[NENG - 1] + 0.03;
+    const arc = (x, rr, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * i / n; return [c[0] + x, c[1] - Math.cos(t) * rr, c[2] + Math.sin(t) * rr]; });
+    const cuts = [a, ...X.flatMap((x) => [x - sl, x + sl]), b];
+    for (let i = 0; i < cuts.length; i += 2) {
+      sweep(K, [arc(cuts[i], r), arc(cuts[i + 1], r)], 'dash', 0.05, T.graphite);
+      for (const [x, n] of [[cuts[i], -1], [cuts[i + 1], 1]]) K.face(arc(x, r), [n, 0, 0], 'dash', 0, T.graphiteLt);
+    }
+    sweep(K, [arc(a + 0.002, r - 0.007), arc(b - 0.002, r - 0.007)], 'dash', -0.3, T.tub);
+    for (const [x, e] of [[X[0] - 0.019, 0], [X[NENG - 1] + 0.019, NENG - 1]]) for (let i = 0; i <= 4; i++) {
+      const ang = (i / 2 - 1) * LEVER.swing, d = [0, Math.sin(ang), Math.cos(ang)], here = lit && Math.abs(i / 4 - R.thrs[e]) < 0.13;
+      K.obox(add([c[0] + x, c[1], c[2]], mul(d, r + 0.0005)), [1, 0, 0], [0, Math.cos(ang), -Math.sin(ang)], d, 0.0085, 0.0022, 0.0008, 'dash', 0.2, i === 4 ? T.amber : here ? T.white : T.glowDim, here || i === 4 ? 0.9 : lit ? 0.4 : 0);
     }
   }
-  // The four levers, engines 1 to 4 from the left, and a crossbar between the grips that moves the set.
-  // Each grip lights as the hand comes to it, and all four for the hand on the crossbar.
-  const grips = [];
-  for (let e = 0; e < NENG; e++) {
-    const lv = leverAt(P, R, e), t = R.thrs[e];
-    const hand = near('thr' + e, ['thr' + e, 'throttle']);
-    K.rod(lv.pivot, lv.end, 0.008, 'dash', 0.2, T.metal, 0, 8);
-    const gripEnd = add(lv.end, mul(lv.dir, 0.05)), side = norm(cross([1, 0, 0], lv.dir));
-    K.obox(mul(add(lv.end, gripEnd), 0.5), [1, 0, 0], lv.dir, side, 0.016, 0.03, 0.016, 'dash', 0.1, T.graphiteLt);
-    K.obox(add(gripEnd, mul(lv.dir, 0.002)), [1, 0, 0], side, lv.dir, 0.013, 0.01, 0.003, 'dash', 0.3, T.glow, lit ? 0.3 + t * 0.5 + hand * 0.2 : 0);
-    K.obox(add(mul(add(lv.end, gripEnd), 0.5), mul(side, 0.0165)), [1, 0, 0], lv.dir, side, 0.017, 0.004, 0.001, 'dash', 0.3, al.rgb, lit ? 0.2 + hand * 0.8 : 0);
-    grips.push(mul(add(lv.end, gripEnd), 0.5));
-  }
+  // The four levers, engines 1 to 4 from the left, and the bar that joins them and moves the set. Each
+  // paddle lights as the hand comes to it, and all four for the hand on the bar.
   {
+    const joints = [];
+    for (let e = 0; e < NENG; e++) {
+      const lv = leverAt(P, R, e), hand = near('thr' + e, ['thr' + e, 'throttle']);
+      K.posed('lev76:lever' + e, xfTurn(lv.pivot, [1, 0, 0], -lv.ang), (...a) => thrustLever(K, ...a), lv.pivot, e, q20(lit ? 0.35 + hand * 0.65 : 0), al.rgb, panel);
+      joints.push(barAt(lv));
+    }
     const bar = near('throttle', ['throttle']);
-    for (let e = 0; e + 1 < NENG; e++) K.rod(add(grips[e], [0, -0.022, 0.012]), add(grips[e + 1], [0, -0.022, 0.012]), 0.004, 'dash', 0.2, bar > 0.05 ? al.rgb : T.metal, lit ? bar * 0.8 : 0, 6);
+    K.tube([add(joints[0], [-0.012, 0, 0]), ...joints, add(joints[NENG - 1], [0.012, 0, 0])], 0.006, 'dash', 0.1, bar > 0.05 ? al.rgb : T.alloy, lit ? q20(bar * 0.8) : 0, { sides: 10 });
   }
-  // The flap gate on the riser: four detents lettered UP 1 2 F, the lever and its lit knob.
+  // The flap gate inboard of them: a slot with four detents, and the lever, whose handle
+  // is a wing's section, the way flap levers are the world over.
   {
-    const gx = xC + FLAP.dx;
-    K.box(gx - 0.008, FLAP.y0 - 0.012, rt - 0.003, gx + 0.008, FLAP.y1 + 0.012, rt + 0.005, 'dash', -0.3, T.tub);
-    const Fp = K.panel([gx - 0.06, (FLAP.y0 + FLAP.y1) / 2, rt + 0.0055], [1, 0, 0], [0, 1, 0], 'dash', 0.3);
-    ['F', '2', '1', 'UP'].forEach((s, i) => {
-      const v = lerp(FLAP.y0, FLAP.y1, i / 3) - (FLAP.y0 + FLAP.y1) / 2;
-      Fp.rect(0.04, v - 0.0015, 0.052, v + 0.0015, 3 - i === R.flap ? T.white : T.glowDim, 0.8, 0.001);
-      Fp.text(s, 0.018, v - 0.006, 0.013, 3 - i === R.flap ? T.white : T.dim, panel ? 0.7 : 0.35, 0.001);
-    });
-    const kb = flapKnob(P, R), base = [gx, kb[1], rt];
+    const gx = xC + FLAP.dx, z = rt + 0.004;
+    K.box(gx - 0.007, FLAP.y0 - 0.014, z - 0.003, gx + 0.007, FLAP.y1 + 0.014, z + 0.003, 'dash', -0.3, T.tub);
+    const Fp = K.panel([gx, 0, z], [1, 0, 0], [0, 1, 0], 'dash', 0.1);
+    for (let i = 0; i < 4; i++) {
+      const v = lerp(FLAP.y1, FLAP.y0, i / 3), on = i === R.flap;
+      Fp.rect(-0.021, v - 0.0012, -0.009, v + 0.0012, on ? T.stitch : T.ink, on && lit ? 0.6 : 0, 0.0008);
+    }
+    // Their names stand up on a tab beside the slot: flat on the plate they're too foreshortened to read.
+    const TU = norm([0, 0.3, 1]), TN = norm([0, -1, 0.3]), tc = [gx - 0.041, FLAP.y1 - 0.02, rt + 0.042];
+    K.obox(tc, [1, 0, 0], TU, TN, 0.0125, 0.039, 0.003, 'dash', 0.05, T.tub);
+    const Np = K.panel(add(tc, mul(TN, 0.0032)), [1, 0, 0], TU, 'dash', 0.2);
+    ['UP', '1', '2', 'F'].forEach((s, i) => Np.text(s, 0, (1.5 - i) * 0.018, 0.0135, i === R.flap ? T.white : T.dim, i === R.flap ? 0.9 : (panel ? 0.6 : 0.3), 0.001));
+    const kb = flapKnob(P, R), base = [gx, kb[1], z];
     const press = !!live && live.press === 'ck:flaps', hand = near('flaps', ['ck:flaps']);
     const dip = eased('lev76:flapdip', press ? 0.008 : 0, 30);
-    K.rod(base, add(kb, [0, 0, -0.012 - dip]), 0.006, 'dash', 0.2, T.metal, 0, 6);
-    K.obox(add(kb, [0, 0, -dip]), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.026, 0.012, 0.014, 'dash', 0.15, [214, 218, 220]);
-    K.obox(add(kb, [0, 0, 0.0125 - dip]), [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.022, 0.006, 0.001, 'dash', 0.3, T.glow, lit ? 0.6 + hand * 0.4 : 0);
-    K.obox(add(kb, [0, -0.0125, -dip]), [1, 0, 0], [0, 0, 1], [0, -1, 0], 0.027, 0.003, 0.001, 'dash', 0.3, al.rgb, lit ? 0.15 + hand * 0.85 : 0);
+    K.obox(mul(add(base, add(kb, [0, 0, -dip])), 0.5), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.005, (kb[2] - base[2] - dip) / 2, 0.009, 'dash', 0.1, T.alloy);
+    K.posed('lev76:flapknob', [1, 0, 0, kb[0], 0, 1, 0, kb[1], 0, 0, 1, kb[2] - dip], (...a) => flapHandle(K, ...a), q20(lit ? 0.35 + hand * 0.65 : 0), al.rgb);
     const flash = pressPulse('lev76:flap', R.flap);
     if (flash > 0.02) facingPanel(K, kb, 'dash', 0).annulus(0, 0, 0.034, 0.039, HALO, flash, 0.003, 18);
   }
@@ -752,24 +789,19 @@ export function lev76Fit(P, live, push) {
       const y = lerp(-0.3, con[1] + 0.1, i / 8);
       crings.push(roundSection(con[0], y, 0.065, zF, con[2] - 0.005, 0.1));
     }
-    sweep(K, crings, 'dash', 0.05, T.graphite);
-    K.face(crings[0].slice(), [0, -1, 0], 'dash', 0.05, T.graphiteLt);
-    K.face(crings[8].slice().reverse(), [0, 1, 0], 'dash', 0.05, T.graphiteLt);
+    sweep(K, crings, 'dash', 0.05, T.panel);
+    K.face(crings[0].slice(), [0, -1, 0], 'dash', 0.05, T.panel);
+    K.face(crings[8].slice().reverse(), [0, 1, 0], 'dash', 0.05, T.panel);
     for (let i = 0; i <= 6; i++) pads.push(roundSection(con[0], lerp(-0.28, con[1] - 0.05, i / 6), 0.055, con[2] - 0.008, con[2] + 0.014, 0.018));
-    sweep(K, pads, 'dash', 0.1, T.seat);
+    sweep(K, pads, 'dash', 0.1, T.hide);
     lightLine(K, crings.map((r) => add(r[s < 0 ? 0 : 10], [-s * 0.002, 0, 0.11])), 0.003, al.rgb, lineK(0.7 * amb / Math.max(0.05, amb)));
     const hand = own ? stHand : 0;
-    stickColumn(K, arm, zF, T.tub, T.metal);
-    K.rod(add(arm, [0, 0, -0.01]), add(arm, [0, 0, 0.012]), 0.035, 'dash', 0.1, T.tub, 0, 14);
-    K.torus(add(arm, [0, 0, 0.012]), [1, 0, 0], [0, 1, 0], 0.036, 0.004, 18, 'dash', 0.2, R.handsOn && own ? C.green : al.rgb, lit ? 0.5 + 0.5 * hand : 0);
-    K.rod(add(arm, [0, 0, 0.012]), add(arm, mul(st.dir, 0.04)), 0.022, 'dash', -0.1, T.tub, 0, 10);
-    K.rod(add(arm, mul(st.dir, 0.03)), st.top, 0.011, 'dash', 0.2, T.metal, 0, 8);
-    const gdir = norm(add(st.dir, [0, 0.12, 0]));
-    const gTop = add(st.top, mul(gdir, 0.09));
-    K.rod(st.top, gTop, 0.022, 'dash', 0.05, T.graphiteLt, 0, 12);
-    K.rod(add(gTop, mul(gdir, -0.005)), add(gTop, mul(gdir, 0.008)), 0.016, 'dash', 0.2, T.graphite, 0, 12);
-    K.obox(add(gTop, mul(gdir, 0.009)), [1, 0, 0], [0, 1, 0], gdir, 0.007, 0.007, 0.002, 'dash', 0.3, T.glow, lit ? 0.6 + 0.4 * hand : 0);
-    K.obox(add(st.top, add(mul(gdir, 0.05), [0, 0.021, 0])), [1, 0, 0], gdir, [0, 1, 0], 0.006, 0.012, 0.005, 'dash', 0.2, T.graphite);
+    // The column: a ribbed alloy post, heavier than the Mule's, up to the collar the gaiter is clipped into.
+    const foot = [arm[0], arm[1], zF];
+    K.rod(foot, add(foot, [0, 0, 0.02]), 0.09, 'dash', 0.1, T.alloy, 0, 20);
+    K.tube([0, 0.06, 0.1, 0.36, 0.42, 0.46, STICK.z - 0.016].map((h) => add(foot, [0, 0, h + 0.012])), (i) => [0.064, 0.05, 0.042, 0.04, 0.046, 0.057, 0.058][i], 'dash', 0.05, T.panel, 0, { sides: 18, up: [0, 1, 0] });
+    K.torus(add(arm, [0, 0, 0.006]), [1, 0, 0], [0, 1, 0], 0.053, 0.004, 24, 'dash', 0.2, R.handsOn && own ? C.green : al.rgb, lit ? 0.5 + 0.5 * hand : 0);
+    K.posed('lev76:stick' + (own ? 0 : 1), leanTo(arm, st.dir), (...a) => spadeGrip(K, ...a), arm, q20(lit ? 0.45 + 0.55 * hand : 0), T.glow);
   }
 
   // ── THE PEDALS: a pair for each seat, sliding on rails, one forward as the other comes back ──
@@ -796,7 +828,7 @@ export function lev76Fit(P, live, push) {
     for (let i = 0; i < fs.length - 1; i++) {
       const a0 = O(fs[i], 80, 0.01), a1 = O(fs[i], 100, 0.01), b0 = O(fs[i + 1], 80, 0.01), b1 = O(fs[i + 1], 100, 0.01);
       K.face([a0, b0, b1, a1], [0, 0, -1], 'hdr', 0.05, T.graphite, 0);
-      K.face([add(a0, [0, 0, -0.05]), add(a1, [0, 0, -0.05]), add(b1, [0, 0, -0.05]), add(b0, [0, 0, -0.05])], [0, 0, -1], 'hdr', 0.05, T.graphiteLt, 0);
+      K.face([add(a0, [0, 0, -0.05]), add(a1, [0, 0, -0.05]), add(b1, [0, 0, -0.05]), add(b0, [0, 0, -0.05])], [0, 0, -1], 'hdr', 0.05, T.seatDk, 0);
       for (const [p, q] of [[a0, b0], [a1, b1]]) K.face([p, q, add(q, [0, 0, -0.05]), add(p, [0, 0, -0.05])], norm([p[0] < xC ? 1 : -1, 0, 0]), 'hdr', 0.05, T.graphite, 0);
     }
     const s0 = add(O(0.855, 90, 0.01), [0, 0, -0.052]), s1 = add(O(0.935, 90, 0.01), [0, 0, -0.052]);
@@ -814,6 +846,65 @@ export function lev76Fit(P, live, push) {
   hotspotHalo(K, lev76Hotspots(P, live), live);
 }
 const PEDAL_Y = 0.96;
+
+// Eased glows go into a posed part in twentieths, so a light coming up rebuilds it a few times and not every frame.
+const q20 = (v) => Math.round(v * 20) / 20;
+// The transform that leans a part built upright at `base` over to `dir`.
+function leanTo(base, dir) {
+  const a = Math.acos(clamp(dir[2], -1, 1));
+  return xfTurn(base, a < 1e-5 ? [1, 0, 0] : norm([-dir[1], dir[0], 0]), a);
+}
+// Thread whipped along a line of points: one short stitch every `step` metres.
+function whip(K, pts, step, rgb, rad = 0.0009) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const d = sub(pts[i + 1], pts[i]), L = Math.hypot(...d), n = Math.max(1, Math.round(L / step)), u = mul(d, 1 / L);
+    for (let j = 0; j < n; j++) { const c = add(pts[i], mul(u, (j + 0.5) / n * L)); K.rod(add(c, mul(u, -step * 0.3)), add(c, mul(u, step * 0.3)), rad, 'dash', 0.2, rgb, 0, 3, false); }
+  }
+}
+
+// ── THE SPADE GRIP, built upright on its collar and leaned as one piece ──
+// Two hands' worth of grip for a hundred tonnes: a gaiter, an alloy yoke, and one closed loop of stitched
+// hide with a crossbar through it. The crossbar carries her name and the light, and no switches: she has none to put there.
+function spadeGrip(K, b, glow, rgb) {
+  const at = (h, x = 0, y = 0) => [b[0] + x, b[1] + y, b[2] + h], cz = STICK.len + LOOP.hh;
+  K.tube(Array.from({ length: 9 }, (_, i) => at(0.002 + i * 0.0058)), (i) => lerp(0.05, 0.022, i / 8) + (i % 2 ? 0.0045 : 0), 'dash', 0.05, T.boot, 0, { sides: 18, up: [0, 1, 0] });
+  K.tube([at(0.044), at(0.062), at(STICK.len + 0.004)], (i) => [0.0185, 0.0155, 0.021][i], 'dash', 0.1, T.alloy, 0, { sides: 14, up: [0, 1, 0] });
+  const N = 36, loop = Array.from({ length: N }, (_, i) => { const t = i / N * TAU; return at(cz + Math.sin(t) * LOOP.hh, Math.cos(t) * LOOP.hw); });
+  // Fatter where each hand closes on it.
+  const rad = (i) => LOOP.tube * (1 + 0.12 * Math.cos(i / N * 2 * TAU));
+  K.tube(loop, rad, 'dash', 0.05, T.hide, 0, { sides: 14, closed: true, up: [0, 1, 0] });
+  whip(K, [...loop, loop[0]].map((p, i) => add(p, [0, -(rad(i % N) + 0.0004), 0])), 0.009, T.stitch);
+  // The crossbar and what's on it.
+  K.obox(at(cz), [1, 0, 0], [0, 0, 1], [0, 1, 0], LOOP.hw - 0.006, 0.0125, 0.0065, 'dash', 0.05, T.graphiteLt);
+  const Cp = K.panel(at(cz, 0, -0.0067), [1, 0, 0], [0, 0, 1], 'dash', 0.1);
+  for (const s of [-1, 1]) Cp.disc(s * 0.044, 0, 0.0026, T.metal, 0, 0.0006, 8);
+  Cp.rect(-0.034, -0.0088, 0.034, 0.0088, T.tub, 0, 0.0004);
+  Cp.text('HARCOURT', 0, 0.0018, 0.0082, T.white, 0.35, 0.0008);
+  Cp.rect(-0.03, -0.0068, 0.03, -0.005, rgb, glow, 0.0008);
+}
+
+// ── A THRUST LEVER, built upright on its pivot: a brushed blade out of the drum and a hide paddle on it,
+// with the engine's number and its light on the face you look at ──
+function thrustLever(K, p, e, glow, rgb, lit) {
+  const h = LEVER.len, c = add(p, [0, 0, h]);
+  K.obox(add(p, [0, 0, h / 2]), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.0045, h / 2, 0.011, 'dash', 0.1, T.metal);
+  K.tube([-0.026, -0.021, 0, 0.017, 0.022].map((z) => add(c, [0, 0, z])), (i) => [0.012, 0.0155, 0.0168, 0.016, 0.013][i], 'dash', 0.05, T.hide, 0, { sides: 16, up: [0, 1, 0], flat: 0.95 });
+  const n = norm([0, -0.9, 0.436]), u = norm([0, 0.436, 0.9]), f = add(c, mul(n, 0.021));
+  K.obox(f, [1, 0, 0], u, n, 0.01, 0.0145, 0.0016, 'dash', 0.1, T.tub);
+  const Lp = K.panel(add(f, mul(n, 0.0018)), [1, 0, 0], u, 'dash', 0.2);
+  Lp.text(String(e + 1), 0, 0.0028, 0.0156, T.white, lit ? 0.8 : 0.35, 0.0004);
+  Lp.rect(-0.008, -0.0122, 0.008, -0.0096, rgb, glow, 0.0004);
+}
+
+// ── THE FLAP LEVER'S HANDLE, about its own middle: a wing's section across the hand, its trailing edge aft ──
+function flapHandle(K, glow, rgb) {
+  const sec = [[-0.019, -0.003], [-0.008, 0.0045], [0.004, 0.009], [0.014, 0.0085], [0.019, 0.002], [0.014, -0.0055], [0.002, -0.0085], [-0.009, -0.0065]];
+  const at = (x, k = 1) => sec.map(([y, z]) => [x, y * k, z * k]);
+  const rings = [at(-0.028, 0.86), at(-0.025), at(0.025), at(0.028, 0.86)];
+  sweep(K, rings, 'dash', 0.05, T.knob, 0, true);
+  K.face(rings[0], [-1, 0, 0], 'dash', 0.05, T.knob); K.face(rings[3], [1, 0, 0], 'dash', 0.05, T.knob);
+  K.obox([0, 0.009, 0.0092], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.021, 0.0018, 0.0008, 'dash', 0.2, rgb, glow);
+}
 
 function roundSection(cx, y, hw, z0, top, drop) {
   const sec = [];
@@ -970,7 +1061,7 @@ function enginesPage(Pn, R) {
     // Nine wide-chord blades on the prop phase.
     for (let b = 0; b < 9; b++) Pn.spoke(u, fv, (on ? R.phase * 3 : 0) + b * TAU / 9 + e * 0.5, 0.004, fr - 0.005, 0.002, T.white, 0.8, 0.0045, 0.0006);
     Pn.disc(u, fv, 0.004, [200, 210, 210], 0.6, 0.005, 8);
-    Pn.text(String(e + 1), u, fv + fr + 0.004, 0.012, LBL, 0.5, 0.003);
+    Pn.text(String(e + 1), u, fv + fr + 0.0036, 0.0125, LBL, 0.5, 0.003);
     // The spool as a percentage, and the lever as a bar filled to its thrust.
     Pn.digits(u - 0.024, -0.008, 0.014, String(Math.round(R.rpms[e] * 100)).padStart(3, ' '), on ? T.white : T.dim, false);
     const t = R.thrs[e];

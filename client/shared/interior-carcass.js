@@ -47,9 +47,9 @@
 //
 // Pure, like the rest of the interior: no clock, no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
-import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, xfTurn, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
-import { hotspotHalo, contactShadow, eased, pressPulse } from './interior-cockpit-kit.js';
+import { hotspotHalo, contactShadow, eased, pressPulse, lensLamp, panelGps } from './interior-cockpit-kit.js';
 
 const TAU = Math.PI * 2;
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -85,14 +85,14 @@ export const CARCASS = {
 // Zinc chromate inside (every aircraft is this yellow-green on the inside, and this one mostly still
 // is), bare aluminium where it's been sanded, and rust where the steel bits have been left out.
 const M = {
-  chromate: [132, 146, 72], chromateDk: [104, 116, 58], alu: [150, 154, 156], aluDk: [112, 116, 120],
+  chromate: [132, 146, 72], chromateDk: [120, 133, 66], alu: [150, 154, 156], aluDk: [112, 116, 120],
   rust: [124, 64, 30], rustDk: [86, 42, 22], ply: [150, 118, 76], plyDk: [112, 86, 54], plyRot: [74, 60, 44],
   steel: [96, 100, 104], firewall: [120, 122, 118], soot: [34, 30, 28],
   // Three donor aircraft, three paint jobs, none of them finished.
   red: [142, 54, 42], grey: [118, 120, 116], blue: [58, 80, 112], cream: [196, 186, 160],
-  vinyl: [44, 34, 30], vinylHi: [70, 56, 48], foam: [214, 190, 110], tape: [150, 152, 150], gaffer: [30, 30, 32],
-  orange: [226, 108, 30], webbing: [40, 44, 52], rubberRed: [170, 40, 36], glove: [230, 196, 50],
-  brass: [182, 146, 74], wood2x4: [176, 142, 94], cork: [176, 128, 80], leaf: [60, 168, 84],
+  vinyl: [44, 34, 30], vinylHi: [70, 56, 48], foam: [214, 190, 110], tape: [126, 128, 124], gaffer: [30, 30, 32],
+  orange: [206, 100, 32], level: [196, 162, 42], webbing: [40, 44, 52], rubberRed: [170, 40, 36], glove: [230, 196, 50],
+  brass: [182, 146, 74], knob: [40, 116, 58], wood2x4: [176, 142, 94], cork: [176, 128, 80], leaf: [44, 104, 58],
   scaffold: [128, 132, 136], clamp: [80, 84, 88], panelGrey: [70, 72, 70], hole: [8, 8, 9],
   wireR: [180, 40, 32], wireY: [210, 180, 40], wireB: [30, 30, 34], wireW: [200, 200, 196],
   plyPaint: [96, 104, 86], vinylRoll: [52, 40, 34],
@@ -104,19 +104,19 @@ PANE.set(M.shade, 0.22);
 SHINY.set(M.brass, { spec: 0.7, pow: 20, ramp: [[80, 58, 22], [240, 208, 130]], glint: 0.25, albedo: [240, 200, 130], envK: 0.5 });
 SHINY.set(M.scaffold, { spec: 0.45, pow: 14, ramp: [[56, 60, 64], [200, 204, 208]], glint: 0.1, albedo: [220, 224, 228], envK: 0.4 });
 SHINY.set(M.alu, { spec: 0.35, pow: 10 });
-SHINY.set(M.tape, { spec: 0.4, pow: 8 });
 // Marker ink for the hand-lettered labels: two pens, neither of them new.
 const INK = { blue: [34, 40, 92], black: [26, 24, 24] };
 // Surface texture, by the same colour identity (interior-kit.js TEXTURE). Lamps, dial faces, the
 // perspex and the phone's screen are deliberately left out: they're light, not surface.
 for (const [kind, keys] of Object.entries({
-  paint: ['chromate', 'chromateDk', 'red', 'grey', 'blue', 'cream', 'panelGrey', 'plate'],
-  brushed: ['alu', 'aluDk', 'brass', 'tape'],
+  paint: ['chromate', 'chromateDk', 'red', 'grey', 'blue', 'cream', 'panelGrey', 'plate', 'plyPaint', 'level'],
+  brushed: ['alu', 'aluDk', 'brass'],
   cast: ['rust', 'rustDk', 'steel', 'clamp', 'firewall', 'scaffold', 'soot'],
-  wood: ['ply', 'plyDk', 'plyRot', 'plyPaint', 'wood2x4', 'cork'],
+  wood: ['ply', 'plyDk', 'plyRot', 'wood2x4', 'cork'],
   leather: ['vinyl', 'vinylHi', 'vinylRoll'],
-  fabric: ['foam', 'gaffer', 'orange', 'webbing'],
+  fabric: ['foam', 'gaffer', 'orange', 'webbing', 'tape'],
   rubber: ['rubberRed', 'glove'],
+  plastic: ['knob'],
 })) for (const k of keys) TEXTURE.set(M[k], kind);
 const PATCH = { spec: 0.3, pow: 12 };
 const GRAIN = { grain: 0.18 }, GRAIN_HI = { grain: 0.3 }, SHEEN = { spec: 0.25, pow: 10, grain: 0.1 };
@@ -262,8 +262,11 @@ function buildRoom(G) {
   const [fO0, fO1] = K0.open;
   // Grid stations: the opening's edges are grid lines, so no wall quad straddles one.
   const lin = (a, b, n) => Array.from({ length: n }, (_, i) => lerp(a, b, i / n));
-  const fs = [...lin(K0.back, fO0, 5), ...lin(fO0, fO1, 18), ...lin(fO1, K0.fire, 14), K0.fire];
-  const inOpen = (f0, f1) => f0 >= fO0 - 1e-9 && f1 <= fO1 + 1e-9;
+  // ⚠ THE SKIN IS CUT BACK TO THE PANEL, not to the opening's front edge: the tube's crown between the
+  // two is a red arch across the panel's lower half from the seat. The glareshield covers the cut.
+  const fCut = K0.panelF;
+  const fs = [...lin(K0.back, fO0, 5), ...lin(fO0, fO1, 18), ...lin(fO1, fCut, 2), ...lin(fCut, K0.fire, 13), K0.fire];
+  const inOpen = (f0, f1) => f0 >= fO0 - 1e-9 && f1 <= fCut + 1e-9;
   const inner = fs.map((f) => { const R = ringAt(T, f); return { f, c: R.c, pts: insetRing(R, w) }; });
   const NA = inner[0].pts.length;
 
@@ -287,7 +290,7 @@ function buildRoom(G) {
       // Chromate, a sanded patch of bare metal, and rust that blooms round the lower wall where the
       // water sat for however many years it sat there.
       const hs = hash(i, j), low = ctr[2] < floorZ + 0.22;
-      const rgb = hs < (low ? 0.34 : 0.10) ? (hs < 0.08 ? M.rustDk : M.rust) : hs > 0.86 ? M.alu : ((i + j) & 1 ? M.chromate : M.chromateDk);
+      const rgb = hs < (low ? 0.34 : 0.10) ? (hs < 0.08 ? M.rustDk : M.rust) : hs > 0.92 ? M.alu : (hash(i + 5, j + 11) < 0.3 ? M.chromateDk : M.chromate);
       put(poly, n, 'pil', -0.05, rgb, 0, GRAIN_HI);
     }
   }
@@ -295,7 +298,7 @@ function buildRoom(G) {
   // ── THE FORMERS AND STRINGERS: the structure the lining used to hide ──
   const formers = [-0.24, -0.10, 0.02, 0.14, 0.26, 0.38];
   const Kr = makeKit((fs2, tone, k, fwd, rgb, emis) => { for (const f of fs2) put(f.p, f.n, tone, k, rgb, emis); }, false);
-  const ok = (q, f) => q[2] > floorZ + 0.01 && (!(f > fO0 && f < fO1) || q[2] < sillZ - 0.02);
+  const ok = (q, f) => q[2] > floorZ + 0.01 && (!(f > fO0 && f <= fCut) || q[2] < sillZ - 0.02);
   for (const f of formers) {
     const R = ringAt(T, f), pts = insetRing(R, w + 0.012 / G.m);
     for (let j = 0; j < pts.length; j++) {
@@ -357,8 +360,8 @@ function buildRoom(G) {
   }
 
   // ── THE OPENING: the cut edge of the skin, and a coaming roll round it ──
-  // The rim path: the left sill forward, across the front arc, the right sill aft, across the back.
-  const sillPts = (side) => fs.filter((f) => f >= fO0 - 1e-9 && f <= fO1 + 1e-9).map((f) => {
+  // The rim path: the right sill aft from the panel, across the back, the left sill forward again.
+  const sillPts = (side) => fs.filter((f) => f >= fO0 - 1e-9 && f <= fCut + 1e-9).map((f) => {
     const R = ringAt(T, f), xs = crossings(insetRing(R, w), G.hSill), xo = crossings(R.pts, G.hSill);
     return { f, i: side < 0 ? xs[0] : xs[xs.length - 1], o: side < 0 ? xo[0] : xo[xo.length - 1] };
   });
@@ -374,11 +377,10 @@ function buildRoom(G) {
     const a = side[k], b = side[k + 1];
     put([[X(a.i), Y(a.f), sillZ], [X(b.i), Y(b.f), sillZ], [X(b.o), Y(b.f), sillZ], [X(a.o), Y(a.f), sillZ]], [0, 0, 1], 'pil', 0.2, M.alu);
   }
-  const front = arc(fO1), rear = arc(fO0);
-  const rim = [...L.map((s) => [X(s.i), Y(s.f), sillZ]), ...front.slice().reverse(), ...Rt.slice().reverse().map((s) => [X(s.i), Y(s.f), sillZ]), ...rear];
+  const rim = [...Rt.slice().reverse().map((s) => [X(s.i), Y(s.f), sillZ]), ...arc(fO0), ...L.map((s) => [X(s.i), Y(s.f), sillZ])];
   // The coaming roll: leather, split in places and gaffer-taped where it split.
-  for (let k = 0; k < rim.length; k++) {
-    const a = rim[k], b = rim[(k + 1) % rim.length];
+  for (let k = 0; k < rim.length - 1; k++) {
+    const a = rim[k], b = rim[k + 1];
     if (Math.hypot(...sub(b, a)) < 1e-4) continue;
     const up = (q) => [q[0] * 0.985, q[1], q[2] + 0.012];
     const hs = hash(k, 3);
@@ -388,7 +390,7 @@ function buildRoom(G) {
   // ── THE OUTSIDE: the top of the tube you look out over, in three donors' paint ──
   // The upper half of the exterior ring, drawn as the exterior draws it (no inset), from the nose
   // back to over your shoulder, minus the opening. What you see over the windscreen is the nose.
-  const outF = [...lin(K0.skinAft, fO0, 6), ...lin(fO0, fO1, 12), ...lin(fO1, 0.693, 10), ...lin(0.693, T.st[T.st.length - 1].f, 3), T.st[T.st.length - 1].f];
+  const outF = [...lin(K0.skinAft, fO0, 6), ...lin(fO0, fO1, 12), fO1, ...lin(fCut, 0.693, 9), ...lin(0.693, T.st[T.st.length - 1].f, 3), T.st[T.st.length - 1].f];
   const outer = outF.map((f) => ({ f, R: ringAt(T, f) }));
   for (let i = 0; i < outF.length - 1; i++) {
     const A = outer[i], B = outer[i + 1], open = inOpen(A.f, B.f);
@@ -422,7 +424,7 @@ function buildRoom(G) {
   pb = pb.map((q) => [q[0] * 0.985, yP, q[2] > 0 ? q[2] : q[2] - 0.004]);
   put(pb, [0, -1, 0], 'dash', 0.05, M.panelGrey, 0, GRAIN);
   // A plywood patch where the old panel was cut away for a radio that was never fitted.
-  put([[-0.07, yP - 0.001, -0.405], [0.07, yP - 0.001, -0.405], [0.07, yP - 0.001, -0.335], [-0.07, yP - 0.001, -0.335]], [0, -1, 0], 'dash', 0, M.ply, 0, GRAIN);
+  put([[-0.066, yP - 0.003, -0.425], [0.092, yP - 0.003, -0.418], [0.09, yP - 0.003, -0.326], [-0.062, yP - 0.003, -0.331]], [0, -1, 0], 'dash', 0, M.ply, 0, GRAIN);
 
   // Heights the fit-out needs, measured off the tube so it sits on the tube.
   const skinTopAt = (f) => Z(Math.max(...ringAt(T, f).pts.map((p) => p[1])));
@@ -457,8 +459,9 @@ function buildRoom(G) {
     }
   }
   // The panel board carried up to meet it.
-  const lo = Math.max(...pb.map((q) => q[2]));
-  put([[-GS.half, yP, lo - 0.01], [GS.half, yP, lo - 0.01], [GS.half, yP, GS.z0 - 0.01], [-GS.half, yP, GS.z0 - 0.01]], [0, -1, 0], 'dash', 0.05, M.panelGrey, 0, GRAIN);
+  // It comes down over the tube's own section to where that is as wide as it is, a millimetre proud.
+  const lo = -0.55, yB1 = yP - 0.001;
+  put([[-GS.half, yB1, lo], [GS.half, yB1, lo], [GS.half, yB1, GS.z0 - 0.01], [-GS.half, yB1, GS.z0 - 0.01]], [0, -1, 0], 'dash', 0.05, M.panelGrey, 0, GRAIN);
   // The underside of the lip, so the panel sits in shadow under it.
   put([[-GS.half, GS.y0, GS.z0 - 0.012], [GS.half, GS.y0, GS.z0 - 0.012], [GS.half, yP, GS.z0 - 0.012], [-GS.half, yP, GS.z0 - 0.012]], [0, 0, -1], 'dash', -0.4, M.plyDk, 0, GRAIN);
   put([[-GS.half, GS.y0, GS.z0 - 0.012], [GS.half, GS.y0, GS.z0 - 0.012], [GS.half, GS.y0, GS.z0], [-GS.half, GS.y0, GS.z0]], [0, -1, 0], 'dash', 0, M.plyDk, 0, GRAIN);
@@ -472,6 +475,8 @@ function buildRoom(G) {
       const hs = hash(k, s + 9);
       Kr.rod(a, b, 0.016, 'pil', 0.05, hs < 0.2 ? M.gaffer : hs < 0.3 ? M.foam : M.vinylRoll, 0, 6, false);
     }
+    // A strip of ply where the cheek stops short of the panel's side: you could see out through it.
+    put([[s * (GS.half - 0.002), yB - 0.001, sillZ - 0.05], [s * 0.284, yB - 0.001, sillZ - 0.05], [s * 0.284, yB - 0.001, K0.cheekZ + 0.01], [s * (GS.half - 0.002), yB - 0.001, GS.z0 - 0.01]], [0, -1, 0], 'pil', -0.05, M.plyPaint, 0, GRAIN);
     // The roll carried round the front, over the glareshield's back edge.
     Kr.rod([x + s * 0.006, yB, K0.cheekZ + 0.012], [s * GS.half * 0.98, yB, GS.z0 + 0.008], 0.016, 'pil', 0.05, M.vinylRoll, 0, 6, false);
   }
@@ -498,20 +503,36 @@ function layout(P, live) {
   const ail = clamp(num(L.stickX), -1, 1), elev = clamp(num(L.stickY), -1, 1);
   const thr = clamp(num(L.throttle), 0, 1), trim = clamp(num(L.trim), -1, 1);
   const flap = clamp(num(L.flapNotch), 0, 3) / 3;
-  const ta = -0.75 + thr * 1.5;                       // throttle lever angle, forward is more
-  const thrPivot = [-0.235, 0.14, -0.64];
-  const fa = 0.12 + flap * 0.95;                      // handbrake: nearly flat to hauled up
-  const flapPivot = [0.205, -0.06, fz + 0.07];
+  // ⚠ EVERYTHING YOU HOLD IS FORWARD OF THE KNEES, in the view straight ahead at every stop: the
+  // throttle on the left cheek, the trim on the panel's lower left, the handbrake on the right cheek.
+  const ta = (thr * 2 - 1) * 0.45;                    // throttle lever angle, forward is more
+  const thrPivot = [-0.24, 0.36, -0.42];
+  const fa = 0.1 + flap * 0.5;                        // handbrake: nearly flat to hauled up
+  const flapPivot = [0.225, 0.12, -0.47];
+  const ra = trim * 0.6;                              // trim lever: up its slot and down
+  const trimPivot = [-0.16, D.panelY - 0.004, -0.43];
+  const stickBase = [0, 0.42, fz + 0.01], stickTip = [ail * 0.08, 0.45 - elev * 0.05, -0.505];
   return {
     L, ail, elev, thr, trim, flap,
-    stickBase: [0, 0.24, fz + 0.01],
-    stickTip: [ail * 0.085, 0.27 - elev * 0.085, -0.42],
-    thrPivot, thrKnob: add(thrPivot, [0.012, Math.sin(ta) * 0.13, Math.cos(ta) * 0.13]),
-    trimPivot: [-0.24, -0.16, -0.62], trimTip: add([-0.24, -0.16, -0.62], [0.01, Math.sin(trim * 0.7) * 0.10, Math.cos(trim * 0.7) * 0.10]),
-    flapPivot, flapTip: add(flapPivot, [0, -Math.cos(fa) * 0.24, Math.sin(fa) * 0.24]),
+    stickBase, stickTip, stickDir: norm(sub(stickTip, stickBase)),
+    thrPivot, ta, thrKnob: add(thrPivot, mul([0, Math.sin(ta), Math.cos(ta)], THR_LEN)),
+    trimPivot, ra, trimTip: add(trimPivot, mul([0, -Math.cos(ra), Math.sin(ra)], TRIM_LEN)),
+    flapPivot, fa, flapTip: add(flapPivot, mul([0, Math.cos(fa), Math.sin(fa)], FLAP_LEN)),
     // Panel switch positions, in the panel's own (a, b) coordinates.
-    sw: { panel: [0.075, -0.075], land: [0.105, -0.075], dome: [0.135, -0.075], magL: [-0.205, 0.075], magR: [-0.175, 0.075] },
+    sw: { panel: [0.1, -0.075], land: [0.148, -0.075], dome: [0.196, -0.075], magL: [-0.215, 0.068], magR: [-0.167, 0.068] },
   };
+}
+// The levers' lengths, pivot to the middle of the knob (to the tip, for the handbrake).
+const THR_LEN = 0.13, TRIM_LEN = 0.085, FLAP_LEN = 0.3;
+// A strip of masking tape with a name on it in marker, on whatever panel it's stuck to.
+function tapeName(Pn, str, a, b, w, ink = INK.black, h = 0.0105) {
+  Pn.rect(a - w / 2, b - h * 0.78, a + w / 2, b + h * 0.78, M.paper, 0.05, 0.003);
+  Pn.fitText(str, a, b, w - 0.005, h, ink, 0, 0.0042);
+}
+// A thing built upright about its foot and leaned there as one piece, so it's made once and only moved.
+function leanTo(at, dir) {
+  const a = cross([0, 0, 1], dir), s = Math.hypot(a[0], a[1], a[2]);
+  return xfTurn(at, s < 1e-6 ? [1, 0, 0] : mul(a, 1 / s), Math.atan2(s, dir[2]));
 }
 // ── THE WINDSCREEN, AND WHAT'S LEFT OF ITS PERSPEX ──────────────────────────
 // A square military screen standing on the glareshield's back edge, raked back 5 cm, top bar a hand
@@ -533,21 +554,21 @@ export function carcassGlass(D) {
   const { onScreen } = screenOf(D);
   return CARCASS_SHARDS.map((sh) => sh.map(([x, t]) => onScreen(x, t)));
 }
-// The phone on the left sill, which is the GPS: drawn there and clicked there ('ck:gps').
-const phoneAt = (P) => [-0.215, 0.20, P.carcass.sillZ + 0.035];
+// The phone, which is the GPS: bungeed over the plywood where a radio would go, drawn and clicked there.
+const PHONE = { a: 0.012, b: -0.122, hw: 0.068, hh: 0.036 };
 const panelOf = (K, P) => K.panel([0, P.carcass.panelY - 0.004, P.carcass.panelTop - 0.13], [1, 0, 0], [0, 0, 1], 'dash', 0.1);
 
 export function carcassHotspots(P, live) {
   const Y = layout(P, live), Pn = panelOf(makeKit(() => {}), P), out = [];
   // ⚠ THE MAGS ARE THE MASTER. A Fly Baby has no electrical master; its two magneto switches are
   // what start and stop the engine, so both are cockpit.js's engine master ('ck:master').
-  for (const id of ['magL', 'magR']) out.push({ id: 'ck:master', p: Pn.pt(...Y.sw[id], 0.01), r: 0.013, kind: 'click' });
-  for (const id of ['panel', 'land', 'dome']) out.push({ id: 'ck:' + id, p: Pn.pt(...Y.sw[id], 0.01), r: 0.014, kind: 'click' });
-  out.push({ id: 'yoke', p: add(Y.stickTip, [0, 0.01, 0.06]), r: 0.07, kind: 'yoke' });
+  for (const id of ['magL', 'magR']) out.push({ id: 'ck:master', p: Pn.pt(...Y.sw[id], 0.01), r: 0.018, kind: 'click' });
+  for (const id of ['panel', 'land', 'dome']) out.push({ id: 'ck:' + id, p: Pn.pt(...Y.sw[id], 0.01), r: 0.019, kind: 'click' });
+  out.push({ id: 'yoke', p: add(Y.stickTip, mul(Y.stickDir, 0.06)), r: 0.054, kind: 'yoke' });
   out.push({ id: 'throttle', p: Y.thrKnob, r: 0.035, kind: 'throttle' });
-  out.push({ id: 'trim', p: Y.trimTip, r: 0.04, kind: 'trim' });
-  out.push({ id: 'ck:flaps', p: Y.flapTip, r: 0.035, kind: 'click' });
-  out.push({ id: 'ck:gps', p: phoneAt(P), r: 0.05, kind: 'click' });
+  out.push({ id: 'trim', p: Y.trimTip, r: 0.028, kind: 'trim' });
+  out.push({ id: 'ck:flaps', p: Y.flapTip, r: 0.034, kind: 'click' });
+  out.push({ id: 'ck:gps', p: Pn.pt(PHONE.a, PHONE.b, 0.014), r: 0.05, kind: 'click' });
   return out;
 }
 
@@ -568,77 +589,84 @@ export function carcassFit(P, live, push) {
 
   // ── THE PANEL ──
   const Pn = panelOf(K, P);
-  // The ASI. Cracked across, and the bezel held in with tape because the screws went with the
-  // previous owner.
-  Pn.dial(-0.095, 0.045, 0.034, clamp(ias / (vne * 1.1), 0, 1), { ticks: 16, major: 4, arcs: [[0.25, 0.78, C.green], [0.78, 0.9, C.amber]], red: 0.9, name: 'IAS' });
-  Pn.spoke(-0.095, 0.045, 0.6, -0.034, 0.034, 0.0012, M.wireB, 0, 0.0085);
-  Pn.rect(-0.14, 0.074, -0.05, 0.086, M.tape, 0.05, 0.010);
-  Pn.rect(-0.14, 0.003, -0.05, 0.015, M.tape, 0.05, 0.010);
+  // The top row: speed, height and climb, side by side under the lamp. The ASI is cracked across, and
+  // its bezel's held in with tape because the screws went with the previous owner.
+  Pn.dial(-0.1, 0.03, 0.036, clamp(ias / (vne * 1.1), 0, 1), { ticks: 16, major: 4, arcs: [[0.25, 0.78, C.green], [0.78, 0.9, C.amber]], red: 0.9, name: 'IAS' });
+  Pn.spoke(-0.1, 0.03, 0.6, -0.036, 0.036, 0.0012, M.wireB, 0, 0.0085);
+  for (const [a, b, w] of [[-0.128, 0.065, 0.017], [-0.07, 0.066, 0.015], [-0.099, -0.0085, 0.022]]) Pn.rect(a - w, b - 0.0045, a + w, b + 0.0045, M.tape, 0, 0.010);
   // The altimeter, which works, and is the only thing on the board that has ever been calibrated.
-  Pn.dial(0, 0.095, 0.034, (alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (alt % 10000) / 10000, name: 'ALT' });
+  Pn.dial(0, 0.03, 0.036, (alt % 1000) / 1000, { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: (alt % 10000) / 10000, name: 'ALT' });
   // The VSI, out of something else entirely, one size too small for its hole.
-  Pn.disc(0.095, 0.045, 0.036, M.hole, 0, 0.0006, 18);
-  Pn.dial(0.095, 0.045, 0.027, clamp(0.5 + vsi / 2000, 0, 1), { a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, bezel: M.rust, name: 'VSI' });
+  Pn.disc(0.1, 0.03, 0.041, M.hole, 0, 0.0016, 22);
+  Pn.dial(0.1, 0.03, 0.033, clamp(0.5 + vsi / 2000, 0, 1), { a0: Math.PI, sweep: Math.PI * 1.8, ticks: 8, major: 2, bezel: M.rust, name: 'VSI' });
   // The tach, with its redline, and the oil temp beside it.
-  Pn.dial(-0.10, -0.06, 0.034, clamp(rpm / 1.05, 0, 1), { ticks: 12, major: 3, arcs: [[0.45, 0.85, C.green]], red: 0.9, name: 'RPM' });
-  Pn.dial(-0.195, -0.07, 0.022, oil, { a0: Math.PI * 1.2, sweep: Math.PI * 1.4, ticks: 6, major: 3, arcs: [[0.3, 0.75, C.green]], red: 0.85, name: 'OIL T' });
-  // Oil pressure: the gauge is gone, the hole isn't. A tyre-pressure gauge is cable-tied under it,
-  // reading the same number it always reads.
-  Pn.disc(-0.19, 0.012, 0.022, M.hole, 0, 0.0008, 16);
-  Pn.dial(-0.19, -0.018, 0.012, 0.35, { ticks: 4, major: 2, bezel: M.brass });
-  Pn.text('PSI', -0.158, -0.018, 0.008, INK.black, 0, 0.004);
-  Pn.rect(-0.205, -0.004, -0.175, -0.001, M.wireB, 0, 0.012);
+  Pn.dial(-0.1, -0.06, 0.036, clamp(rpm / 1.05, 0, 1), { ticks: 12, major: 3, arcs: [[0.45, 0.85, C.green]], red: 0.9, name: 'RPM' });
+  Pn.dial(-0.2, -0.06, 0.029, oil, { a0: Math.PI * 1.2, sweep: Math.PI * 1.4, ticks: 6, major: 3, arcs: [[0.3, 0.75, C.green]], red: 0.85, name: 'OIL T' });
+  // Oil pressure: the gauge is gone, the hole isn't. A tyre-pressure gauge is wedged in it, reading the
+  // same number it always reads.
+  Pn.disc(-0.214, 0.008, 0.023, M.hole, 0, 0.0018, 18);
+  Pn.dial(-0.212, 0.007, 0.0165, 0.35, { ticks: 6, major: 2, bezel: M.brass });
+  tapeName(Pn, 'PSI', -0.168, 0.008, 0.032, INK.black, 0.011);
   // Two mag switches, hand-labelled L and R on masking tape in two different pens.
   for (const id of ['magL', 'magR']) {
-    const [a, b] = Y.sw[id]; Pn.toggle(a, b, powered); Pn.rect(a - 0.009, b + 0.012, a + 0.009, b + 0.020, M.paper, 0.05, 0.003);
-    Pn.text(id === 'magL' ? 'L' : 'R', a, b + 0.016, 0.0065, id === 'magL' ? INK.blue : INK.black, 0, 0.004);
+    const [a, b] = Y.sw[id]; Pn.disc(a, b, 0.0145, M.alu, 0, 0.0016, 18); Pn.toggle(a, b, powered);
+    tapeName(Pn, id === 'magL' ? 'L' : 'R', a, b + 0.023, 0.024, id === 'magL' ? INK.blue : INK.black, 0.011);
   }
   // A hiking compass, taped on at an angle nobody has corrected for.
-  Pn.rect(0.165, 0.02, 0.215, 0.08, M.tape, 0.05, 0.002);
-  Pn.compass(0.19, 0.05, 0.022, hdg + 7);
+  Pn.disc(0.196, 0.044, 0.034, M.gaffer, 0, 0.0018, 7);
+  Pn.compass(0.196, 0.044, 0.027, hdg + 7);
   // The switch row: the panel light, the landing light, the dome. Each on a strip of masking tape.
   for (const id of ['panel', 'land', 'dome']) {
     const [a, b] = Y.sw[id], on = id === 'panel' ? panelOn : id === 'land' ? !!L.landingLight : !!L.dome;
     const f = eased('carcass:' + id, on ? 1 : 0, 18) - pressPulse('carcass:' + id, on) * 0.3;
-    Pn.rect(a - 0.0095, b - 0.016, a + 0.0095, b + 0.016, [14, 14, 16], 0, 0.003);
-    Pn.stud(a, b + (f * 2 - 1) * 0.0045, 0.0068, 0.0078, 0.006 + f * 0.004, [232, 230, 222], 0, 0.003);
-    Pn.rect(a - 0.0145, b + 0.018, a + 0.0145, b + 0.028, M.paper, 0.05, 0.003);
-    Pn.fitText(id.toUpperCase(), a, b + 0.023, 0.027, 0.0065, INK.black, 0, 0.004);
+    Pn.rect(a - 0.0125, b - 0.0165, a + 0.0125, b + 0.0165, [14, 14, 16], 0, 0.003);
+    Pn.stud(a, b + (f * 2 - 1) * 0.0045, 0.0092, 0.009, 0.006 + f * 0.004, [206, 202, 190], 0, 0.003);
+    tapeName(Pn, id.toUpperCase(), a, b + 0.026, 0.044, id === 'land' ? INK.blue : INK.black, 0.0115);
   }
   // Warning lamps: GEAR (it's fixed, the lamp came with the panel and reads green out of habit), STALL,
   // and a bar gauge labelled BITS LEFT in marker, wired to the hull.
-  // Their names go to the left: under GEAR is STALL.
-  Pn.lamp(0.195, -0.06, 0.008, 0.006, powered && gearDown, C.green);
-  Pn.fitText('GEAR', 0.170, -0.06, 0.024, 0.0065, C.tick, 0.35, 0.004);
-  Pn.lamp(0.195, -0.085, 0.008, 0.006, powered && stall, C.red);
-  Pn.fitText('STALL', 0.170, -0.085, 0.024, 0.0065, C.tick, 0.35, 0.004);
-  Pn.bar(0.215, -0.14, -0.10, 0.007, hull, hull < 0.3 ? C.red : C.amber);
-  Pn.rect(0.145, -0.128, 0.199, -0.112, M.paper, 0.05, 0.003);
-  Pn.fitText('BITS LEFT', 0.172, -0.120, 0.05, 0.0065, INK.black, 0, 0.004);
-  // The radio hole: a plywood patch, two wires and a connector that fits nothing.
-  Pn.rect(-0.04, -0.145, 0.04, -0.095, M.hole, 0, 0.0015);
-  const conn = Pn.pt(0.01, -0.13, 0.01);
-  const sway = rpm * 0.006;
-  for (const [a, b, rgb, dz] of [[-0.03, -0.11, M.wireR, 0.12], [0.0, -0.105, M.wireY, 0.16], [0.03, -0.115, M.wireB, 0.10], [0.02, -0.12, M.wireW, 0.14]]) {
-    const s0 = Pn.pt(a, b, 0.002), s1 = [s0[0] + a * 0.4 + sway, s0[1] - 0.05, s0[2] - dz * 0.5], s2 = [s0[0] + a + sway * 2, s0[1] - 0.07, s0[2] - dz];
-    K.rod(s0, s1, 0.0028, 'dash', 0, rgb, 0, 4); K.rod(s1, s2, 0.0028, 'dash', 0, rgb, 0, 4);
-  }
-  K.box(conn[0] - 0.012, conn[1] - 0.012, conn[2] - 0.035, conn[0] + 0.012, conn[1] + 0.004, conn[2] - 0.02, 'dash', 0.1, M.wireB);
-  // An INSPECTED sticker, the date struck through twice.
-  Pn.rect(0.09, 0.09, 0.15, 0.12, M.paper, 0.05, 0.002);
-  Pn.rect(0.095, 0.10, 0.145, 0.104, C.red, 0.1, 0.003);
-  Pn.fitText('INSPECTED', 0.12, 0.112, 0.054, 0.007, INK.black, 0, 0.004);
-  // The slip ball is a builder's spirit level, cable-tied to the bottom of the panel. The bubble runs
-  // uphill, so it reads the wrong way round, and everybody learns that on their first turn.
-  const lvl = Pn.pt(0, -0.165, 0.015);
-  K.box(lvl[0] - 0.09, lvl[1] - 0.012, lvl[2] - 0.011, lvl[0] + 0.09, lvl[1] + 0.012, lvl[2] + 0.011, 'dash', 0.2, C.yellow);
+  lensLamp(Pn, 0.196, -0.003, 0.05, 0.016, powered && gearDown, C.green, 'GEAR');
+  lensLamp(Pn, 0.196, -0.027, 0.05, 0.016, powered && stall, C.red, 'STALL');
+  Pn.bar(0.232, -0.142, -0.104, 0.009, hull, hull < 0.3 ? C.red : C.amber);
+  tapeName(Pn, 'BITS LEFT', 0.183, -0.124, 0.072, INK.black, 0.0125);
+  // An INSPECTED sticker, the date under it struck through.
+  Pn.rect(0.118, -0.19, 0.186, -0.15, M.paper, 0.05, 0.002);
+  Pn.fitText('INSPECTED', 0.152, -0.162, 0.062, 0.0115, INK.black, 0, 0.004);
+  Pn.rect(0.127, -0.181, 0.177, -0.1785, INK.blue, 0, 0.003); Pn.rect(0.123, -0.183, 0.181, -0.178, C.red, 0.1, 0.004);
+  // The slip ball is a builder's spirit level, cable-tied under the altimeter. The bubble runs uphill,
+  // so it reads the wrong way round, and everybody learns that on their first turn.
+  const lvl = Pn.pt(0, -0.027, 0.012);
+  K.box(lvl[0] - 0.056, lvl[1] - 0.01, lvl[2] - 0.011, lvl[0] + 0.056, lvl[1] + 0.01, lvl[2] + 0.011, 'dash', 0, M.level);
+  for (const s of [-1, 1]) K.box(lvl[0] + s * 0.046 - 0.0025, lvl[1] - 0.0115, lvl[2] - 0.0125, lvl[0] + s * 0.046 + 0.0025, lvl[1] + 0.01, lvl[2] + 0.0125, 'dash', 0, M.wireB);
   const slip = clamp(-bank / 45 + rud * 0.3, -1, 1);
-  K.box(lvl[0] - 0.035, lvl[1] - 0.0135, lvl[2] - 0.005, lvl[0] + 0.035, lvl[1] - 0.012, lvl[2] + 0.005, 'dash', 0.2, [170, 220, 90], 0.25);
-  K.box(lvl[0] + slip * 0.028 - 0.006, lvl[1] - 0.0145, lvl[2] - 0.004, lvl[0] + slip * 0.028 + 0.006, lvl[1] - 0.0135, lvl[2] + 0.004, 'dash', 0.3, M.wireW, 0.3);
+  K.box(lvl[0] - 0.034, lvl[1] - 0.0115, lvl[2] - 0.006, lvl[0] + 0.034, lvl[1] - 0.01, lvl[2] + 0.006, 'dash', 0.2, [150, 196, 84], 0.25);
+  K.box(lvl[0] + slip * 0.026 - 0.007, lvl[1] - 0.0125, lvl[2] - 0.0045, lvl[0] + slip * 0.026 + 0.007, lvl[1] - 0.0115, lvl[2] + 0.0045, 'dash', 0.3, M.wireW, 0.3);
+  for (const s of [-1, 1]) K.box(lvl[0] + s * 0.0105 - 0.0006, lvl[1] - 0.013, lvl[2] - 0.006, lvl[0] + s * 0.0105 + 0.0006, lvl[1] - 0.0125, lvl[2] + 0.006, 'dash', 0, M.wireB);
   // The bicycle lamp that lights all this, cable-tied under the coaming.
-  const bl = [0, D.panelY - 0.04, D.panelTop - 0.02];
-  K.box(bl[0] - 0.025, bl[1] - 0.02, bl[2] - 0.018, bl[0] + 0.025, bl[1] + 0.02, bl[2] + 0.004, 'dash', 0, M.gaffer);
-  K.box(bl[0] - 0.018, bl[1] - 0.021, bl[2] - 0.016, bl[0] + 0.018, bl[1] - 0.019, bl[2] - 0.004, 'dash', 0, panelOn ? M.lamp : C.lampOff, panelOn ? 1 : 0);
+  const bl = [0, D.panelY - 0.04, D.panelTop - 0.012];
+  K.tube([[0, bl[1] + 0.022, bl[2] - 0.006], [0, bl[1] - 0.012, bl[2] - 0.006], [0, bl[1] - 0.02, bl[2] - 0.006]], (i) => [0.012, 0.0155, 0.0165][i], 'dash', 0, M.gaffer, 0, { sides: 16, up: [0, 0, 1], flat: 1 });
+  K.rod([0, bl[1] - 0.02, bl[2] - 0.006], [0, bl[1] - 0.0215, bl[2] - 0.006], 0.0135, 'dash', 0, panelOn ? M.lamp : C.lampOff, panelOn ? 1 : 0, 16);
+
+  // ── THE PHONE: in the hole a radio was meant for, running somebody's moving map ──
+  // It's the best instrument on board by a distance and it's on eleven per cent.
+  {
+    const { a, b, hw, hh } = PHONE, c = Pn.pt(a, b, 0.008);
+    K.obox(c, [1, 0, 0], [0, 0, 1], [0, 1, 0], hw, hh, 0.0045, 'dash', 0.1, C.black);
+    const Sp = K.panel(Pn.pt(a, b, 0.0127), [1, 0, 0], [0, 0, 1], 'dash', 0.1);
+    panelGps(Sp, 0, 0, hw - 0.003, hh - 0.003, L, { label: false, bezel: [16, 18, 20] });
+    if (powered) { Sp.rect(hw - 0.034, hh - 0.017, hw - 0.021, hh - 0.0115, [60, 66, 64], 0.3, 0.005); Sp.rect(hw - 0.034, hh - 0.017, hw - 0.0322, hh - 0.0115, C.red, 1, 0.006); }
+    // Two bungees round it, hooked on screws in the plywood.
+    for (const s of [-1, 1]) {
+      const x = a + s * (hw - 0.011), p = (db, l) => Pn.pt(x + s * db * 0.05, b + db, l);
+      K.tube([p(-hh - 0.008, 0.004), p(-hh, 0.021), p(0, 0.0225), p(hh, 0.021), p(hh + 0.008, 0.004)], 0.0026, 'dash', 0, M.orange, 0, { sides: 8, up: [1, 0, 0] });
+      for (const db of [-hh - 0.008, hh + 0.008]) K.rod(p(db, 0.002), p(db, 0.007), 0.0042, 'dash', 0.2, M.steel, 0, 8);
+    }
+    tapeName(Pn, 'MAP', a, b + hh + 0.0165, 0.036, INK.blue, 0.0105);
+  }
+  // What's left of the radio: three wires out from under the plywood, and a connector that fits nothing.
+  const wire = (a, b, da, dz, rgb) => { const p = Pn.pt(a, b, 0.002); K.tube([p, add(p, [da * 0.3, -0.016, -dz * 0.2]), add(p, [da * 0.8, -0.02, -dz * 0.6]), add(p, [da, -0.01, -dz])], 0.0026, 'dash', 0, rgb, 0, { sides: 6, up: [1, 0, 0] }); };
+  wire(0.062, -0.172, 0.012, 0.09, M.wireR); wire(0.072, -0.171, 0.03, 0.07, M.wireY); wire(0.08, -0.17, 0.02, 0.105, M.wireW);
+  { const c = Pn.pt(0.1, -0.278, 0.012); K.box(c[0] - 0.009, c[1] - 0.007, c[2] - 0.012, c[0] + 0.009, c[1] + 0.007, c[2] + 0.004, 'dash', 0.1, M.wireB); }
 
   // ── THE DECKING, THE WINDSCREEN AND THE THINGS BOLTED TO IT ──
   // A square military windscreen on the glareshield's back edge, its top bar a hand above the eye line
@@ -659,8 +687,8 @@ export function carcassFit(P, live, push) {
     const a = sh[i], b = sh[(i + 1) % sh.length];
     K.rod(onScreen(a[0], a[1]), onScreen(b[0], b[1]), 0.0018, 'pil', 0.2, [214, 222, 216], 0.15, 4);
   }
-  for (const [x, t, h] of [[-0.10, 0.33, 0.012], [0.15, 0.94, 0.010], [0.16, 0.8, 0.012]]) {
-    const c = onScreen(x, t); K.box(c[0] - 0.04, c[1] - 0.003, c[2] - h, c[0] + 0.04, c[1] + 0.002, c[2] + h, 'pil', 0.2, M.tape);
+  for (const [x, t, h] of [[-0.10, 0.33, 0.007], [0.15, 0.94, 0.007], [0.166, 0.8, 0.007]]) {
+    const c = onScreen(x, t); K.box(c[0] - 0.02, c[1] - 0.003, c[2] - h, c[0] + 0.02, c[1] + 0.002, c[2] + h, 'pil', 0, M.tape);
   }
   // The yaw string: a tuft of red wool taped to the top of the frame, streaming back at you. It shows
   // the slip, so it's the most honest instrument on the aeroplane.
@@ -669,8 +697,8 @@ export function carcassFit(P, live, push) {
   K.rod([ys * 0.025, yW - 0.10, tz - 0.004], [ys * 0.06, yW - 0.15, tz - 0.014], 0.0022, 'pil', 0, C.red, 0.2, 4);
   // The landing light is a torch, gaffer-taped to the left post, lens forward.
   const tA = [-0.215, yW - 0.03, -0.03], tB = [-0.215, yW + 0.07, -0.03];
-  K.rod(tA, tB, 0.018, 'pil', 0.1, M.orange, 0, 8);
-  K.rod(tB, add(tB, [0, 0.006, 0]), 0.0205, 'pil', 0.3, C.chrome, 0, 10);
+  K.rod(tA, tB, 0.018, 'pil', 0.1, M.orange, 0, 18);
+  K.rod(tB, add(tB, [0, 0.006, 0]), 0.0205, 'pil', 0.3, C.chrome, 0, 18);
   K.rod(add(tB, [0, 0.006, 0]), add(tB, [0, 0.008, 0]), 0.016, 'pil', 0.1, land ? M.lamp : [150, 156, 150], land ? 1 : 0.1, 10);
   for (const dy of [0.01, 0.05]) K.box(-0.235, tA[1] + dy - 0.008, -0.05, -0.195, tA[1] + dy + 0.008, -0.01, 'pil', 0.1, M.tape);
   // A pine-tree air freshener off the top rail. It swings with the turn and the pitch, it smells
@@ -683,7 +711,7 @@ export function carcassFit(P, live, push) {
     const d = norm(sub(bob, hang)), r = norm(cross(d, [0, 1, 0])), n = norm(cross(r, d));
     const nn = dot(n, bob) > 0 ? mul(n, -1) : n;
     const T = (u, v) => add(bob, add(mul(r, u), mul(d, v)));
-    K.face([T(0, 0), T(0.018, 0.022), T(0.008, 0.02), T(0.022, 0.045), T(-0.022, 0.045), T(-0.008, 0.02), T(-0.018, 0.022)], nn, 'pil', 0, M.leaf, 0.1);
+    K.face([T(0, 0), T(0.018, 0.022), T(0.008, 0.02), T(0.022, 0.045), T(-0.022, 0.045), T(-0.008, 0.02), T(-0.018, 0.022)], nn, 'pil', 0, M.leaf);
   }
   // The fuel gauge: a wire up through the decking in front of the windscreen, a cork on top, and a
   // float in the tank under it. Low cork, low fuel. Bingo is when you can't see it.
@@ -697,14 +725,27 @@ export function carcassFit(P, live, push) {
 
   // ── THE STICK: scaffold pipe, a bicycle grip, and a washing-up glove for a boot ──
   const { stickBase: sb, stickTip: st } = Y;
-  K.rod(sb, st, 0.013, 'dash', 0.1, M.scaffold, 0, 8);
-  K.rod(st, add(st, mul(norm(sub(st, sb)), 0.12)), 0.018, 'dash', 0.1, M.rubberRed, 0, 8);
-  K.rod(sb, add(sb, mul(sub(st, sb), 0.18)), 0.034, 'dash', 0, M.glove, 0, 8);
-  for (const s of [-1, 1]) {
-    const f0 = add(sb, mul(sub(st, sb), 0.16)), dir = norm(sub(st, sb));
-    K.rod(add(f0, [s * 0.02, 0, 0]), add(add(f0, [s * 0.04, 0.01, 0]), mul(dir, 0.05)), 0.007, 'dash', 0, M.glove, 0, 5);
+  {
+    const S = { sides: 16, up: [0, 1, 0] };
+    // Its length follows the hand as well as its lean, so the pipe is drawn to it and the grip is posed.
+    K.tube([sb, st], 0.0125, 'dash', 0.1, M.scaffold, 0, S);
+    K.posed('stickgrip', leanTo(st, Y.stickDir), (o) => {
+      const at = (h) => add(o, [0, 0, h]);
+      // The bicycle grip: a flange at the bottom, ribs, and a domed end.
+      const g = [[-0.004, 0.017], [-0.002, 0.026], [0.004, 0.026], [0.008, 0.0185]];
+      for (let k = 0; k < 9; k++) g.push([0.012 + k * 0.0105, 0.0178], [0.0165 + k * 0.0105, 0.0202]);
+      g.push([0.109, 0.0185], [0.114, 0.0205], [0.119, 0.018], [0.122, 0.009]);
+      K.tube(g.map(([h]) => at(h)), (i) => g[i][1], 'dash', 0.05, M.rubberRed, 0, S);
+      // The hose clamp that holds it on, and its screw.
+      K.tube([at(-0.022), at(-0.009)], 0.0165, 'dash', 0.3, M.alu, 0, S);
+      K.rod(add(at(-0.0155), [-0.008, -0.0165, 0]), add(at(-0.0155), [0.008, -0.0165, 0]), 0.004, 'dash', 0.2, M.steel, 0, 8);
+    }, st);
+    K.posed('stickboot', leanTo(sb, Y.stickDir), (o) => {
+      const at = (h) => add(o, [0, 0, h]), b = [[0, 0.042], [0.02, 0.036], [0.035, 0.038], [0.05, 0.028], [0.066, 0.03], [0.078, 0.017]];
+      K.tube(b.map(([h]) => at(h)), (i) => b[i][1], 'dash', 0, M.glove, 0, S);
+      for (const s of [-1, 1]) K.tube([add(at(0.06), [s * 0.018, 0, 0]), add(at(0.075), [s * 0.034, 0.008, 0]), add(at(0.108), [s * 0.036, 0.014, 0])], (i) => [0.009, 0.0085, 0.006][i], 'dash', 0, M.glove, 0, { sides: 8, up: [0, 1, 0] });
+    }, sb);
   }
-  K.rod(add(st, mul(norm(sub(st, sb)), 0.005)), add(st, mul(norm(sub(st, sb)), 0.02)), 0.021, 'dash', 0.3, M.steel, 0, 8);   // the hose clamp
   contactShadow(K, [0, sb[1], fz + 0.001], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.06, 0.05);
 
   // ── THE RUDDER BAR: a length of four-by-two on a bolt, and a pair of sandal straps ──
@@ -720,36 +761,61 @@ export function carcassFit(P, live, push) {
     K.rod(end, [s * 0.15, D.Y(CARCASS.back) + 0.02, fz + 0.03], 0.0022, 'floor', 0.2, s < 0 ? M.steel : M.rust, 0, 4);
   }
 
-  // ── THE THROTTLE: a quadrant made of angle iron and a brass doorknob ──
-  const tp = Y.thrPivot;
-  K.box(tp[0] - 0.02, tp[1] - 0.10, tp[2] - 0.02, tp[0] + 0.004, tp[1] + 0.12, tp[2] + 0.005, 'dash', 0, M.rust);
-  K.box(tp[0] + 0.004, tp[1] - 0.10, tp[2] - 0.02, tp[0] + 0.03, tp[1] + 0.12, tp[2] - 0.016, 'dash', 0, M.rust);
-  K.rod(tp, Y.thrKnob, 0.005, 'dash', 0.2, M.steel, 0, 5);
-  K.rod(Y.thrKnob, add(Y.thrKnob, [0.012, 0, 0]), 0.022, 'dash', 0.3, M.brass, 0, 10);
-  K.rod(add(Y.thrKnob, [0.012, 0, 0]), add(Y.thrKnob, [0.016, 0, 0]), 0.012, 'dash', 0.3, M.brass, 0, 10);
-  // The Bowden cable forward to the carb, cable-tied to the stringers.
-  K.rod(add(tp, [0, 0.02, 0]), [-0.22, D.Y(CARCASS.fire) - 0.01, tp[2] + 0.05], 0.004, 'dash', 0, M.wireB, 0, 4);
-  // Where the carb heat knob was, on the wall behind the quadrant: the hole, and the tape over it. The
-  // sim has no carb heat, so a knob would do nothing.
-  const Ch = K.panel([-0.2495, 0.30, -0.535], [0, 1, 0], [0, 0, 1], 'dash', 0.1);
-  Ch.disc(0, -0.022, 0.007, M.hole, 0, 0.001, 10);
-  Ch.rect(-0.045, -0.0075, 0.045, 0.0075, M.tape, 0.05, 0.002);
-  Ch.fitText('NO CARB HEAT', 0, 0, 0.084, 0.0075, INK.blue, 0, 0.004);
-  // The trim: a lever on a bungee, green knob, in a slot cut with a hacksaw that wandered.
-  K.box(-0.265, -0.21, -0.66, -0.25, -0.11, -0.58, 'dash', 0, M.plyDk);
-  K.rod(Y.trimPivot, Y.trimTip, 0.004, 'dash', 0.2, M.steel, 0, 5);
-  K.rod(Y.trimTip, add(Y.trimTip, [0.012, 0, 0.02]), 0.012, 'dash', 0.2, [40, 130, 60], 0, 8);
-  K.rod(Y.trimTip, [-0.25, -0.30, -0.70], 0.005, 'dash', 0, M.orange, 0, 4);
+  // ── THE THROTTLE: a brass doorknob on a lever, in angle iron on a shelf off the left cheek ──
+  const tp = Y.thrPivot, wx = -CARCASS.cheekX + 0.001;
+  K.box(wx, tp[1] - 0.105, tp[2] - 0.022, tp[0] + 0.062, tp[1] + 0.125, tp[2] - 0.012, 'dash', 0, M.ply);
+  for (const s of [-1, 1]) {
+    K.box(tp[0] + s * 0.009 - 0.002, tp[1] - 0.075, tp[2] - 0.012, tp[0] + s * 0.009 + 0.002, tp[1] + 0.075, tp[2] + 0.012, 'dash', 0, M.rust);
+    K.box(tp[0] + s * 0.02 - 0.011, tp[1] - 0.075, tp[2] - 0.012, tp[0] + s * 0.02 + 0.011, tp[1] + 0.075, tp[2] - 0.009, 'dash', -0.1, M.rustDk);
+  }
+  K.rod(add(tp, [-0.017, 0, 0]), add(tp, [0.017, 0, 0]), 0.0055, 'dash', 0.2, M.steel, 0, 6);
+  K.posed('throttle', xfTurn(tp, [1, 0, 0], -Y.ta), (p) => {
+    const at = (h) => add(p, [0, 0, h]), S = { sides: 18, up: [0, 1, 0] };
+    K.tube([at(0), at(THR_LEN * 0.6), at(THR_LEN - 0.018)], (i) => [0.0075, 0.0062, 0.006][i], 'dash', 0.2, M.scaffold, 0, { sides: 12, up: [0, 1, 0] });
+    const k = [[-0.024, 0.0115], [-0.0215, 0.0145], [-0.018, 0.012], [-0.013, 0.018], [-0.006, 0.0245], [0.003, 0.0272], [0.012, 0.0245], [0.0185, 0.017], [0.0225, 0.007]];
+    K.tube(k.map(([h]) => at(THR_LEN + h)), (i) => k[i][1], 'dash', 0.3, M.brass, 0, S);
+  }, tp);
+  {
+    const U = norm([0, 0.8, 0.6]), Tn = K.panel(add(tp, [0.041, 0.04, 0.0]), [1, 0, 0], U, 'dash', 0.1);
+    Tn.rect(-0.021, -0.019, 0.021, 0.013, M.plyDk, 0, 0); tapeName(Tn, 'THR', 0, 0, 0.038, INK.black, 0.0125);
+  }
+  // The Bowden cable forward to the carb, through a hole drilled in the panel's edge.
+  K.tube([add(tp, [0.0, 0.03, -0.004]), add(tp, [0.004, 0.09, 0.004]), [tp[0] + 0.012, D.panelY - 0.002, tp[2] + 0.014]], 0.0035, 'dash', 0, M.wireB, 0, { sides: 8, up: [0, 0, 1] });
 
-  // ── THE FLAP LEVER: a car's handbrake, on the right, bolted through the floor ──
+  // ── THE TRIM: a lever on a bungee, green knob, in a slot cut with a hacksaw that wandered ──
+  {
+    const tr = Y.trimPivot, ta = tr[0], tb = tr[2] - (D.panelTop - 0.13);
+    Pn.plate([[ta - 0.033, tb - 0.066], [ta + 0.031, tb - 0.064], [ta + 0.033, tb + 0.064], [ta - 0.031, tb + 0.066]], M.ply, 0, 0.0035);
+    Pn.plate([[ta - 0.0055, tb - 0.056], [ta + 0.0035, tb - 0.056], [ta + 0.0065, tb - 0.01], [ta + 0.0045, tb + 0.036], [ta - 0.004, tb + 0.036], [ta - 0.0035, tb - 0.012]], M.hole, 0, 0.0045);
+    for (const [x, y] of [[-0.026, -0.057], [0.025, -0.056]]) Pn.disc(ta + x, tb + y, 0.004, M.steel, 0.1, 0.0045, 8);
+    tapeName(Pn, 'TRIM', ta, tb + 0.0515, 0.052, INK.blue, 0.0125);
+    K.posed('trimlever', xfTurn(tr, [1, 0, 0], -Y.ra), (p) => {
+      const at = (d) => add(p, [0, -d, 0]), S = { sides: 16, up: [0, 0, 1] };
+      K.tube([at(0), at(TRIM_LEN)], 0.0042, 'dash', 0.2, M.scaffold, 0, { sides: 10, up: [0, 0, 1] });
+      const k = [[-0.016, 0.0075], [-0.012, 0.012], [-0.004, 0.0158], [0.004, 0.0162], [0.011, 0.0125], [0.0145, 0.005]];
+      K.tube(k.map(([d]) => at(TRIM_LEN + d)), (i) => k[i][1], 'dash', 0.2, M.knob, 0, S);
+    }, tr);
+    // The bungee that holds it where you leave it.
+    const hk = Pn.pt(ta + 0.02, tb - 0.05, 0.006), mid = add(tr, mul(sub(Y.trimTip, tr), 0.55));
+    K.rod(hk, mid, 0.0026, 'dash', 0, M.orange, 0, 8);
+  }
+
+  // ── THE FLAP LEVER: a car's handbrake, bolted to the right cheek, grip forward ──
   const hp = Y.flapPivot;
-  K.box(hp[0] - 0.02, hp[1] - 0.05, fz, hp[0] + 0.02, hp[1] + 0.05, hp[2], 'dash', 0, M.steel);
-  K.rod(hp, Y.flapTip, 0.012, 'dash', 0.1, M.steel, 0, 6);
-  const hDir = norm(sub(Y.flapTip, hp));
-  K.rod(add(hp, mul(hDir, 0.12)), Y.flapTip, 0.017, 'dash', 0.05, C.black, 0, 8);
-  K.rod(Y.flapTip, add(Y.flapTip, mul(hDir, 0.012)), 0.008, 'dash', 0.3, C.red, 0, 8);
-  // Ratchet teeth on the side, one tooth per notch actually wired to anything.
-  for (let i = 0; i < 4; i++) K.box(hp[0] + 0.02, hp[1] - 0.03 + i * 0.012, hp[2] - 0.02, hp[0] + 0.024, hp[1] - 0.026 + i * 0.012, hp[2] + 0.004, 'dash', 0, M.clamp);
+  K.box(hp[0] + 0.012, hp[1] - 0.05, hp[2] - 0.035, CARCASS.cheekX - 0.001, hp[1] + 0.06, hp[2] + 0.03, 'dash', 0, M.steel);
+  K.rod(add(hp, [-0.016, 0, 0]), add(hp, [0.02, 0, 0]), 0.012, 'dash', 0.2, M.scaffold, 0, 12);
+  K.posed('handbrake', xfTurn(hp, [1, 0, 0], Y.fa), (p) => {
+    const at = (d, h = 0) => add(p, [0, d, h]), S = { sides: 16, up: [0, 0, 1] };
+    K.tube([at(0), at(FLAP_LEN - 0.1)], 0.0105, 'dash', 0.1, M.steel, 0, S);
+    // The grip: leatherette with a seam, swelling to the end the button's in.
+    const g = [[-0.125, 0.0125], [-0.12, 0.0165], [-0.09, 0.0175], [-0.05, 0.0195], [-0.018, 0.021], [-0.004, 0.0205], [0.002, 0.016]];
+    K.tube(g.map(([d]) => at(FLAP_LEN + d)), (i) => g[i][1], 'dash', 0.05, M.vinylHi, 0, S);
+    K.tube([at(FLAP_LEN - 0.008), at(FLAP_LEN - 0.003)], 0.0214, 'dash', 0.2, M.alu, 0, S);
+    K.tube([at(FLAP_LEN), at(FLAP_LEN + 0.011), at(FLAP_LEN + 0.014)], (i) => [0.0095, 0.0095, 0.006][i], 'dash', 0.2, C.red, 0, S);
+  }, hp);
+  // Ratchet teeth on the bracket, one tooth per notch actually wired to anything.
+  for (let i = 0; i < 4; i++) { const a = 0.35 + i * 0.22; K.box(hp[0] + 0.008, hp[1] + Math.cos(a) * 0.045 - 0.003, hp[2] + Math.sin(a) * 0.045 - 0.003, hp[0] + 0.013, hp[1] + Math.cos(a) * 0.045 + 0.003, hp[2] + Math.sin(a) * 0.045 + 0.003, 'dash', 0, M.clamp); }
+  tapeName(Pn, 'FLAP', 0.156, -0.222, 0.052, INK.black, 0.0125);
 
   // ── THE SEAT: out of a hatchback, bolted down with ratchet straps ──
   const sz = P.seatZ, [sy0, sy1] = P.seatY, sh = P.seatHalf;
@@ -797,7 +863,7 @@ export function carcassFit(P, live, push) {
   // ── THE FLOOR: a licence plate over half the hole, and an extinguisher that's been used ──
   K.box(-0.20, 0.60, fz, -0.12, 0.72, fz + 0.004, 'floor', 0.2, M.plate);
   K.box(-0.19, 0.64, fz + 0.004, -0.13, 0.68, fz + 0.005, 'floor', 0.2, [40, 60, 120]);
-  K.rod([0.15, 0.30, fz + 0.05], [0.15, 0.56, fz + 0.05], 0.042, 'floor', 0.1, C.fireRed, 0, 10);
+  K.rod([0.15, 0.30, fz + 0.05], [0.15, 0.56, fz + 0.05], 0.042, 'floor', 0.05, C.fireRed, 0, 20);
   K.rod([0.15, 0.56, fz + 0.05], [0.15, 0.60, fz + 0.05], 0.014, 'floor', 0.2, C.black, 0, 8);
 
   // Tuck-and-roll pleats across the cushion, because the hatchback was a GTi.
@@ -805,21 +871,6 @@ export function carcassFit(P, live, push) {
     const y = lerp(sy0 + 0.03, sy1 - 0.03, i / 6);
     K.rod([-sh + 0.045, y, sz + 0.004], [sh - 0.045, y, sz + 0.004], 0.006, 'seat', 0.1, i % 2 ? M.vinylHi : M.vinyl, 0, 5, false);
   }
-  // A phone in a sandwich bag, bungeed to the left sill, running somebody's moving map. It's the
-  // best instrument on board by a distance and it's on eleven per cent.
-  const ph = phoneAt(P);
-  const phN = norm([0.55, -0.35, 0.76]), phR = norm(cross([0, 1, 0], phN)), phU = cross(phN, phR);
-  K.obox(ph, phR, phU, phN, 0.036, 0.07, 0.006, 'dash', 0.1, C.black);
-  const Sp = K.panel(add(ph, mul(phN, 0.0065)), phR, phU, 'dash', 0);
-  Sp.rect(-0.031, -0.062, 0.031, 0.062, powered ? [26, 60, 44] : C.screen, powered ? 0.9 : 0, 0);
-  if (powered) {
-    const h = -hdg * Math.PI / 180;
-    for (let k = -3; k <= 3; k++) Sp.spoke(0, -0.02, h + k * 0.5 + Math.PI / 2, 0.012, 0.05, 0.0012, [70, 120, 90], 0.9, 0.001);
-    Sp.spoke(0, -0.02, Math.PI / 2, -0.008, 0.016, 0.006, C.amber, 1, 0.002, 0);
-    Sp.bar(0.024, 0.045, 0.058, 0.003, 0.11, C.red);
-  }
-  Sp.rect(-0.04, -0.075, 0.04, 0.075, [210, 220, 224], 0.05, 0.0012);
-  K.rod(add(ph, [-0.02, -0.02, -0.03]), add(ph, [0.02, 0.03, 0.02]), 0.004, 'dash', 0, M.orange, 0, 4);
   // A coil of rope on the floor behind the seat, for when it stops.
   for (let r = 0; r < 3; r++) K.torus([0.03, -0.60 + r * 0.004, fz + 0.012 + r * 0.012], [1, 0, 0], [0, 1, 0], 0.07 - r * 0.008, 0.009, 14, 'floor', 0, [170, 150, 100]);
   hotspotHalo(K, carcassHotspots(P, live), live);

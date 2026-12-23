@@ -40,10 +40,10 @@
 // boot, the alert's rings); every readout moves only on live values.
 import { nightAt } from './sky-keys.js';
 import { brandTrim } from './interior-brands.js';
-import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE, xfTurn } from './interior-kit.js';
 import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pressPulse, HALO,
   bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand, holoFrame, holoProjector, windscreenHud,
-  wallSec, HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED, stickColumn } from './interior-cockpit-kit.js';
+  wallSec, HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED } from './interior-cockpit-kit.js';
 import { MESH_ROWS } from './vehicle-meshes.js';
 import { SH76_M_PER_UNIT, SH76_STATIONS, SH76_RING, SH76_K, SH76_GLASS, SH76_BAY, SH76_INSIDE, SH76_WING, SH76_INTAKE, SH76_NOZZLE,
   sh76Station, sh76Half, sh76Point } from './cabin-shrike-2076.js';
@@ -102,18 +102,23 @@ export const SH76_TRIM = {
   leather: [46, 48, 50], leatherDk: [32, 34, 36], bolster: [26, 28, 30], red: [190, 40, 32],
   glow: [100, 232, 212], glowDim: [34, 88, 82], floor: [34, 36, 38], floorEdge: [24, 26, 28],
   metal: [150, 156, 162], harness: [64, 62, 58], buckle: [176, 182, 190], hazard: [222, 182, 40], black: [16, 16, 18],
+  // What the hands are on: hide over bare metal, and one rubber-tyred wheel.
+  grip: [54, 50, 47], deck: [30, 31, 33], alloy: [74, 78, 82], tyre: [38, 39, 41], pickle: [196, 42, 34],
   screen: [6, 11, 13], amber: [255, 176, 64], warn: [240, 64, 52], white: [230, 244, 238], dim: [150, 190, 182], dive: [214, 36, 28],
 };
 const T = SH76_TRIM;
 for (const k of ['lining', 'liningDk']) TEXTURE.set(T[k], 'paint');
-for (const k of ['carbon', 'carbonLt', 'tub']) TEXTURE.set(T[k], 'plastic');
-for (const k of ['leather', 'leatherDk', 'bolster']) TEXTURE.set(T[k], 'leather');
+for (const k of ['carbon', 'carbonLt']) TEXTURE.set(T[k], 'carbon');
+TEXTURE.set(T.tub, 'plastic'); TEXTURE.set(T.leather, 'perf');
+for (const k of ['leatherDk', 'bolster']) TEXTURE.set(T[k], 'leather');
+for (const [k, kind] of [['grip', 'leather'], ['deck', 'suede'], ['alloy', 'brushed'], ['tyre', 'rubber'], ['pickle', 'plastic'], ['hazard', 'plastic']]) TEXTURE.set(T[k], kind);
 for (const k of ['floor', 'floorEdge']) TEXTURE.set(T[k], 'carpet');
 for (const k of ['metal', 'buckle']) TEXTURE.set(T[k], 'brushed');
 TEXTURE.set(T.harness, 'fabric');
-SHINY.set(T.carbon, { spec: 0.45, pow: 30 });
-SHINY.set(T.carbonLt, { spec: 0.4, pow: 26 });
+SHINY.set(T.carbon, { spec: 0.22, pow: 40 });
+SHINY.set(T.carbonLt, { spec: 0.22, pow: 36 });
 SHINY.set(T.lining, { spec: 0.18, pow: 14 });
+SHINY.set(T.alloy, { spec: 0.45, pow: 26 });
 SHINY.set(T.metal, { spec: 0.7, pow: 36 });
 SHINY.set(T.buckle, { spec: 0.8, pow: 40 });
 SHINY.set(T.screen, { spec: 0.6, pow: 60 });
@@ -395,18 +400,21 @@ const RACK = 4;                     // the rack's stations, as the type carries 
 // ── WHERE THE CONTROLS ARE ───────────────────────────────────────────────────
 // One place says where each thing you can grab is; the drawing and the hotspots both read it. The
 // stick is on a column ahead of the pilot, the throttle and the trim wheel on the left, at arm's rest.
-const CONSOLE = { x: 0.3, top: 0.42, w: 0.065, y0: -0.12, y1: 0.46 };   // top: z off the floor
-const STICK = { x: 0, y: 0.3, len: 0.14 };
-const LEVER = { x: -0.3, pivotY: 0.14, len: 0.14 };
-const TRIMW = { x: -0.3, y: 0.38, r: 0.04 };
+const CONSOLE = { x: 0.3, top: 0.42, w: [0.1, 0.065], y0: -0.12, y1: 0.46 };   // top: z off the floor; the left one is the wide one
+const STICK = { x: 0, y: 0.33, len: 0.05, grip: 0.088 };
+// ⚠ BOTH ARE AT THE CONSOLE'S FORE END, short of the dash: a lever has to be on the frame at idle, and that
+// is anything under 1.2 m down for each metre ahead. The throttle is pivoted 8 cm under the console's top,
+// so the grip slides nearly level.
+const LEVER = { x: -0.338, pivotY: 0.375, drop: 0.08, len: 0.185, swing: 0.2 };
+const TRIMW = { x: -0.258, y: 0.42, r: 0.04 };
 function stickAt(P, R) {
   const base = [STICK.x, STICK.y, P.sh76.zF + CONSOLE.top + 0.012];
   const dir = norm([R.ail * 0.25, -R.elev * 0.25 + 0.06, 1]);
-  return { base, top: add(base, mul(dir, STICK.len)), dir };
+  return { base, hand: add(base, mul(dir, STICK.len + 0.052)), dir };
 }
 function leverAt(P, R) {
-  const pivot = [LEVER.x, LEVER.pivotY, P.sh76.zF + CONSOLE.top];
-  const ang = -0.6 + R.thr * 1.2;
+  const pivot = [LEVER.x, LEVER.pivotY, P.sh76.zF + CONSOLE.top - LEVER.drop];
+  const ang = (R.thr * 2 - 1) * LEVER.swing;
   const dir = [0, Math.sin(ang), Math.cos(ang)];
   return { pivot, end: add(pivot, mul(dir, LEVER.len)), dir, ang };
 }
@@ -458,9 +466,8 @@ const screenPanel = (K, sc) => bandPanel(K, sc.x, PAGE_V, 0.013);
 export function sh76Hotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), out = [];
   BTN.ids.forEach((id, i) => out.push({ id: 'ck:' + id, p: bandPanel(K, BTN_X[i], KEY_V).pt(0, 0, 0.01), r: KEY_R + 0.002, kind: 'click' }));
-  out.push({ id: 'yoke', p: add(stickAt(P, R).top, [0, 0, 0.04]), r: 0.055, kind: 'yoke' });
-  const lv = leverAt(P, R);
-  out.push({ id: 'throttle', p: add(lv.end, mul(lv.dir, 0.03)), r: 0.045, kind: 'throttle' });
+  out.push({ id: 'yoke', p: stickAt(P, R).hand, r: 0.055, kind: 'yoke' });
+  out.push({ id: 'throttle', p: leverAt(P, R).end, r: 0.045, kind: 'throttle' });
   out.push({ id: 'trim', p: [TRIMW.x, TRIMW.y, P.sh76.zF + CONSOLE.top + 0.01], r: 0.045, kind: 'trim' });
   out.push(gpsHotspot(bandPanel(K, MAP.x, MAP.v, 0.008), 0, 0, 0.045));
   return out;
@@ -524,16 +531,19 @@ export function sh76Fit(P, live, push) {
   // ── THE DASH: a wing swept along the band's curve, held inside the hull ──
   const curve = dashCurve();
   const gt = [DASH.h * DASH.lean / Math.hypot(1, DASH.lean), DASH.h / Math.hypot(1, DASH.lean)];
-  const SEC = [[0, 0], gt, [0.11, gt[1] + 0.022], [0.19, gt[1] + 0.01], [0.22, gt[1] - 0.03], [0.18, -0.05], [0.08, -0.11], [-0.04, -0.08], [-0.05, -0.035], [0, 0]];
+  // 4 mm in behind the glass, or the weave shows through it in stripes.
+  const g0 = 0.004;
+  const SEC = [[g0, 0], [gt[0] + g0, gt[1]], [0.11, gt[1] + 0.022], [0.19, gt[1] + 0.01], [0.22, gt[1] - 0.03], [0.18, -0.05], [0.08, -0.11], [-0.04, -0.08], [-0.05, -0.035], [g0, 0]];
   const N = 28, rings = [];
   for (let i = 0; i <= N; i++) {
     const s = i / N, c = curve(s), e = Math.abs(2 * s - 1) ** 3, tap = 1 - 0.5 * e;
     rings.push(SEC.map(([f, z]) => {
-      const ff = f > gt[0] ? gt[0] + (f - gt[0]) * tap : f < 0 ? f * tap : f;
+      const ff = f > gt[0] + g0 ? gt[0] + g0 + (f - gt[0] - g0) * tap : f < 0 ? f * tap : f;
       return clampIn(G, [c.p[0] + c.f[0] * ff, c.p[1] + c.f[1] * ff, c.p[2] + z], 0.01);
     }));
   }
-  sweep(K, rings, 'dash', 0.1, T.carbon);
+  // Suede on the wing, since the weave flares white where the sun strikes the lip under the glass.
+  sweep(K, rings, 'dash', 0.05, T.deck);
   for (const r of [rings[0], rings[N]]) {
     const n = norm(cross(sub(r[3], r[1]), sub(r[6], r[1])));
     K.face(r.slice(0, -1), n, 'dash', 0.05, T.carbonLt);
@@ -626,7 +636,7 @@ export function sh76Fit(P, live, push) {
     for (let i = 0; i <= 8; i++) {
       const y = lerp(CONSOLE.y0, CONSOLE.y1, i / 8), sec = [];
       for (let j = 0; j <= 8; j++) {
-        const a = Math.PI * j / 8, x = s * CONSOLE.x - Math.cos(a) * CONSOLE.w, z = zF + CONSOLE.top - (1 - Math.sin(a)) * 0.05;
+        const a = Math.PI * j / 8, x = s * CONSOLE.x - Math.cos(a) * CONSOLE.w[s < 0 ? 0 : 1], z = zF + CONSOLE.top - (1 - Math.sin(a)) * 0.05;
         sec.push(clampIn(G, [x, y, j === 0 || j === 8 ? zF + CONSOLE.top - 0.2 : z], 0.006));
       }
       crings.push(sec);
@@ -636,51 +646,41 @@ export function sh76Fit(P, live, push) {
     lightLine(K, crings.map((r) => add(r[s > 0 ? 1 : 7], [0, 0, 0.004])), 0.0022, al.rgb, lineK(0.85));
   }
   const ct = zF + CONSOLE.top;
-  // The throttle: one lever in its gate (one engine), a HOTAS grip lit with the throttle, the gate's
-  // detents lit at the setting.
+  // The throttle: one lever in its slot (one engine) with a tick every quarter, the one at the setting lit,
+  // and an upright grip a whole hand closes on.
   const lv = leverAt(P, R), lvNear = eased('sh76:near:throttle', live && (live.hover === 'throttle' || live.press === 'throttle') ? 1 : 0, 12);
-  K.box(LEVER.x - 0.012, LEVER.pivotY - 0.14, ct - 0.004, LEVER.x + 0.012, LEVER.pivotY + 0.14, ct + 0.006, 'dash', -0.3, T.tub);
-  for (let i = 0; i <= 4; i++) {
-    const y = LEVER.pivotY - 0.12 + i * 0.06, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
-    K.box(LEVER.x + 0.016, y - 0.002, ct + 0.003, LEVER.x + 0.03, y + 0.002, ct + 0.007, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.5);
-  }
-  K.rod(lv.pivot, lv.end, 0.009, 'dash', 0.2, T.metal, 0, 8);
   {
-    const side = norm(cross([1, 0, 0], lv.dir)), gc = add(lv.end, mul(lv.dir, 0.03));
-    K.obox(gc, [1, 0, 0], lv.dir, side, 0.022, 0.035, 0.02, 'dash', 0.1, T.carbon);
-    K.obox(add(gc, mul(side, 0.021)), [1, 0, 0], lv.dir, side, 0.016, 0.025, 0.002, 'dash', 0.2, T.leather);
-    // The thumb's hat switch and the red pickle under the finger.
-    K.rod(add(gc, [0.012, 0.01, 0.026]), add(gc, [0.012, 0.01, 0.034]), 0.006, 'dash', 0.3, T.metal, 0, 8);
-    K.obox(add(add(lv.end, mul(lv.dir, 0.068)), [0, 0, 0]), [1, 0, 0], side, lv.dir, 0.018, 0.012, 0.003, 'dash', 0.3, al.rgb, lit ? 0.4 + R.thr * 0.4 + lvNear * 0.2 : 0);
+    const reach = LEVER.drop * LEVER.swing, x = LEVER.x, z = ct + 0.004;
+    K.box(x - 0.038, 0.29, ct - 0.008, x + 0.036, 0.45, z, 'dash', 0.05, T.alloy);
+    K.box(x - 0.007, LEVER.pivotY - reach - 0.014, z - 0.003, x + 0.007, LEVER.pivotY + reach + 0.014, z + 0.002, 'dash', -0.3, T.tub);
+    const Tp = K.panel([x, 0, z], [1, 0, 0], [0, 1, 0], 'dash', 0.1);
+    for (let i = 0; i <= 4; i++) {
+      const v = LEVER.pivotY + (i / 2 - 1) * reach, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
+      Tp.rect(0.012, v - 0.0012, 0.03, v + 0.0012, i === 4 ? T.amber : here ? T.white : T.glowDim, here || i === 4 ? 0.9 : lit ? 0.4 : 0, 0.0008);
+    }
+    Tp.text('THROTTLE', 0, 0.306, 0.0088, panel ? T.white : T.tub, panel ? 0.7 : 0, 0.0008);
+    K.posed('sh76:lever', xfTurn(lv.pivot, [1, 0, 0], -lv.ang), (...a) => throttleGrip(K, ...a), lv.pivot, q20(lit ? 0.35 + lvNear * 0.65 : 0), al.rgb, panel);
   }
-  // The trim wheel: a knurled disc in a slot, its index line turning with the trim.
+  // The trim wheel: rubber-tyred, half out of its slot, one rib lit so you can see it turn, and its name on
+  // a plate behind it.
   {
     const tc = [TRIMW.x, TRIMW.y, ct + 0.01], tNear = eased('sh76:near:trim', live && (live.hover === 'trim' || live.press === 'trim') ? 1 : 0, 12);
-    K.box(TRIMW.x - 0.012, TRIMW.y - 0.055, ct - 0.004, TRIMW.x + 0.012, TRIMW.y + 0.055, ct + 0.005, 'dash', -0.3, T.tub);
-    K.rod(add(tc, [-0.008, 0, 0]), add(tc, [0.008, 0, 0]), TRIMW.r, 'dash', 0.1, T.carbonLt, 0, 20);
-    for (let k = 0; k < 16; k++) {
-      const a = k * TAU / 16 + R.trim * 2.5;
-      K.rod(add(tc, [-0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), add(tc, [0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), 0.0025, 'dash', 0.2, T.carbon, 0, 4, false);
-    }
-    const ia = R.trim * 2.5 + Math.PI / 2;
-    K.rod(add(tc, [0.0095, 0, 0]), add(tc, [0.0095, Math.cos(ia) * TRIMW.r * 0.95, Math.sin(ia) * TRIMW.r * 0.95]), 0.0022, 'dash', 0.3, al.rgb, lit ? 0.6 + 0.4 * tNear : 0.1, 4);
-    K.torus(add(tc, [0.011, 0, 0]), [0, 1, 0], [0, 0, 1], TRIMW.r + 0.004, 0.0025, 20, 'dash', 0.2, T.glow, lit ? 0.15 + 0.6 * tNear : 0);
+    K.box(TRIMW.x - 0.017, TRIMW.y - 0.047, ct - 0.008, TRIMW.x + 0.017, TRIMW.y + 0.045, ct + 0.0045, 'dash', 0.05, T.alloy);
+    K.posed('sh76:trimwheel', xfTurn(tc, [1, 0, 0], -R.trim * 2.5), (...a) => trimWheel(K, ...a), tc, q20(lit ? 0.6 + 0.4 * tNear : 0.1), al.rgb);
+    const U = norm([0, 0.6, 0.8]), N = norm([0, -0.8, 0.6]), pc = [TRIMW.x, TRIMW.y - 0.062, ct + 0.014];
+    K.obox(pc, [1, 0, 0], U, N, 0.027, 0.012, 0.004, 'dash', 0.05, T.tub);
+    const Pp = K.panel(add(pc, mul(N, 0.0042)), [1, 0, 0], U, 'dash', 0.2);
+    Pp.text('TRIM', 0, 0, 0.0125, T.white, panel ? 0.85 : 0.4, 0.0006);
   }
-  // The stick on a column ahead of the pilot: a short force stick, its grip canted in, a ring at its foot lit
-  // as the hand comes near, the pickle (the bomb button) red on its top.
+  // The stick on a column ahead of the pilot: a short force stick, a ring at its foot lit as the hand comes
+  // near, and the pickle (the bomb button) red on its head, lit once she's armed.
   {
     const st = stickAt(P, R), stNear = eased('sh76:near:yoke', live && (live.hover === 'yoke' || live.press === 'yoke') ? 1 : 0, 12);
-    const b = st.base;
-    stickColumn(K, b, zF, T.tub, T.metal);
-    K.rod(add(b, [0, 0, -0.012]), add(b, [0, 0, 0.004]), 0.034, 'dash', 0.1, T.tub, 0, 16);
-    K.torus(add(b, [0, 0, 0.004]), [1, 0, 0], [0, 1, 0], 0.034, 0.003, 18, 'dash', 0.2, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
-    K.rod(add(b, [0, 0, 0.004]), add(b, mul(st.dir, 0.03)), 0.014, 'dash', 0.2, T.metal, 0, 8);
-    const g0 = add(b, mul(st.dir, 0.03)), gTop = st.top;
-    K.rod(g0, gTop, 0.022, 'dash', 0.05, T.carbon, 0, 12);
-    K.obox(add(mul(add(g0, gTop), 0.5), [-0.02, 0, 0]), [0, 1, 0], st.dir, [1, 0, 0], 0.016, 0.045, 0.004, 'dash', 0.05, T.leather);
-    K.rod(gTop, add(gTop, mul(st.dir, 0.012)), 0.018, 'dash', 0.2, T.carbonLt, 0, 12);
-    K.rod(add(gTop, mul(st.dir, 0.012)), add(gTop, mul(st.dir, 0.018)), 0.007, 'dash', 0.3, T.warn, lit ? 0.45 + 0.4 * stNear : 0, 8);
-    K.rod(add(add(gTop, mul(st.dir, -0.03)), [0, 0.022, 0]), add(add(gTop, mul(st.dir, -0.055)), [0, 0.026, 0]), 0.005, 'dash', 0.3, T.metal, 0, 6);
+    const b = st.base, foot = [b[0], b[1], zF], h = b[2] - zF;
+    K.rod(foot, add(foot, [0, 0, 0.014]), 0.06, 'dash', 0.1, T.alloy, 0, 18);
+    K.tube([0.012, 0.04, h * 0.6, h - 0.07, h - 0.04, h - 0.006].map((z) => add(foot, [0, 0, z])), (i) => [0.04, 0.027, 0.023, 0.025, 0.037, 0.038][i], 'dash', 0.05, T.carbon, 0, { sides: 16, up: [0, 1, 0] });
+    K.torus(add(b, [0, 0, -0.004]), [1, 0, 0], [0, 1, 0], 0.034, 0.003, 18, 'dash', 0.2, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
+    K.posed('sh76:stick', leanTo(b, st.dir), (...a) => forceStick(K, ...a), b, q20(lit ? 0.45 + 0.55 * stNear : 0), T.glow, lit && R.armed);
     contactShadow(K, [b[0], b[1], zF + 0.0005], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.04, 0.04);
   }
 
@@ -704,6 +704,58 @@ export function sh76Fit(P, live, push) {
   }
 
   hotspotHalo(K, sh76Hotspots(P, live), live);
+}
+
+// Eased glows go into a posed part in twentieths, so a light coming up rebuilds it a few times and not every frame.
+const q20 = (v) => Math.round(v * 20) / 20;
+// The transform that leans a part built upright at `base` over to `dir`.
+function leanTo(base, dir) {
+  const a = Math.acos(clamp(dir[2], -1, 1));
+  return xfTurn(base, a < 1e-5 ? [1, 0, 0] : norm([-dir[1], dir[0], 0]), a);
+}
+
+// ── THE STICK, built upright on its collar and leaned as one piece ──
+// A force stick: hardly any shaft, an oval grip in hide with a seam down the face you look at, a rest under
+// the heel of the hand, and a metal head cut back toward the pilot with the pickle in the middle of it.
+function forceStick(K, b, glow, rgb, armed) {
+  const at = (h, y = 0) => [b[0], b[1] + y, b[2] + h], L = STICK.len, G = STICK.grip;
+  K.tube(Array.from({ length: 7 }, (_, i) => at(-0.002 + i * 0.0062)), (i) => lerp(0.032, 0.018, i / 6) + (i % 2 ? 0.0035 : 0), 'dash', 0.05, T.tyre, 0, { sides: 14, up: [0, 1, 0] });
+  K.tube([at(0.034), at(L - 0.008), at(L), at(L + 0.006)], (i) => [0.0125, 0.0135, 0.03, 0.022][i], 'dash', 0.1, T.alloy, 0, { sides: 16, up: [0, 1, 0] });
+  const N = 12, lean = (t) => 0.002 + 0.016 * t * t, gr = (t) => 0.0185 + 0.0042 * Math.sin(Math.PI * (0.05 + 1.2 * t));
+  const pts = Array.from({ length: N + 1 }, (_, i) => at(L + 0.004 + (G - 0.004) * i / N, lean(i / N)));
+  K.tube(pts, (i) => gr(i / N), 'dash', 0.05, T.grip, 0, { sides: 18, up: [0, 1, 0], flat: 1.22 });
+  K.tube(pts.map((p, i) => add(p, [0, -gr(i / N) * 1.22 - 0.0007, 0])), 0.0011, 'dash', 0, T.red, 0.1, { sides: 5 });
+  const top = at(L + G, lean(1)), U = norm([0, 0.38, 1]), F = norm([0, 1, -0.38]), n = norm([0, -0.8, 0.6]), u = norm([0, 0.6, 0.8]);
+  K.tube([add(top, mul(U, -0.003)), add(top, mul(U, 0.005)), add(top, mul(U, 0.015)), add(top, mul(U, 0.02))], (i) => [0.0195, 0.024, 0.0225, 0.0165][i], 'dash', 0.1, T.alloy, 0, { sides: 8, up: F, flat: 1.1 });
+  const bp = add(add(top, mul(U, 0.0085)), mul(n, 0.0235));
+  K.rod(add(bp, mul(n, -0.006)), add(bp, mul(n, 0.001)), 0.0122, 'dash', 0.05, T.tub, 0, 16);
+  K.rod(bp, add(bp, mul(n, 0.0065)), 0.0084, 'dash', 0.15, armed ? T.warn : T.pickle, armed ? 0.6 : 0.05, 16);
+  K.torus(add(bp, mul(n, 0.0012)), [1, 0, 0], u, 0.0108, 0.0011, 16, 'dash', 0.2, rgb, glow);
+}
+
+// ── THE THROTTLE, built upright on its pivot: a metal arm, and a grip that stands up in the fist, hide on
+// the side the palm takes, with its name and its light on the face you look at ──
+function throttleGrip(K, p, glow, rgb, lit) {
+  const c = add(p, [0, 0, LEVER.len]), at = (z, y = 0) => add(c, [0, y, z]);
+  K.obox(add(p, [0, 0, (LEVER.len - 0.03) / 2]), [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.005, (LEVER.len - 0.03) / 2, 0.012, 'dash', 0.1, T.alloy);
+  K.tube([at(-0.036), at(-0.031), at(-0.026)], (i) => [0.02, 0.027, 0.022][i], 'dash', 0.1, T.alloy, 0, { sides: 14, up: [0, 1, 0] });
+  K.tube([-0.028, -0.014, 0.004, 0.02, 0.027].map((z) => at(z, z * 0.18)), (i) => [0.02, 0.0225, 0.0235, 0.022, 0.017][i], 'dash', 0.05, T.grip, 0, { sides: 16, up: [0, 1, 0], flat: 0.95 });
+  const n = norm([0, -0.75, 0.66]), u = norm([0, 0.66, 0.75]), f = add(at(0.004), mul(n, 0.0228));
+  K.obox(f, [1, 0, 0], u, n, 0.0185, 0.0135, 0.002, 'dash', 0.1, T.tub);
+  const Lp = K.panel(add(f, mul(n, 0.0022)), [1, 0, 0], u, 'dash', 0.2);
+  Lp.text('THR', 0, 0.0025, 0.0125, T.white, lit ? 0.8 : 0.4, 0.0004);
+  Lp.rect(-0.0155, -0.0112, 0.0155, -0.0085, rgb, glow, 0.0004);
+}
+
+// ── THE TRIM WHEEL about its own axle: a tyre, its ribs, and the one rib that's lit ──
+function trimWheel(K, c, glow, rgb) {
+  const r = TRIMW.r, w = 0.0105;
+  K.rod(add(c, [-w, 0, 0]), add(c, [w, 0, 0]), r - 0.002, 'dash', 0.05, T.tyre, 0, 24);
+  for (const s of [-1, 1]) K.rod(add(c, [s * w, 0, 0]), add(c, [s * (w + 0.001), 0, 0]), r - 0.011, 'dash', 0.1, T.alloy, 0, 18);
+  for (let k = 0; k < 18; k++) {
+    const a = Math.PI / 2 + k * TAU / 18, q = add(c, [0, Math.cos(a) * (r - 0.0015), Math.sin(a) * (r - 0.0015)]);
+    K.rod(add(q, [-w, 0, 0]), add(q, [w, 0, 0]), 0.0022, 'dash', 0.1, k ? T.tyre : rgb, k ? 0 : glow, 5, false);
+  }
 }
 
 // ── THE HOLOGRAM: the striker in miniature, a hand's width long ──
@@ -838,8 +890,8 @@ function engPage(Pn, R) {
   // Three bars down the right: the turbine's heat, the fuel and the hull.
   const bar = (v, label, val, rgb) => {
     Pn.text(label, 0.022, v, 0.011, T.dim, 0.5, 0.003);
-    Pn.rect(0.036, v - 0.004, 0.07, v + 0.004, [24, 34, 34], 0.3, 0.002);
-    if (val > 0.01) Pn.rect(0.036, v - 0.0035, 0.036 + 0.034 * clamp(val, 0, 1), v + 0.0035, rgb, 0.9, 0.003);
+    Pn.rect(0.042, v - 0.004, 0.072, v + 0.004, [24, 34, 34], 0.3, 0.002);
+    if (val > 0.01) Pn.rect(0.042, v - 0.0035, 0.042 + 0.03 * clamp(val, 0, 1), v + 0.0035, rgb, 0.9, 0.003);
   };
   bar(0.026, 'TMP', R.temp, R.temp > 0.85 ? T.warn : R.temp > 0.7 ? T.amber : T.glow);
   bar(0.002, 'FUEL', R.fuel, R.fuel < 0.15 ? T.warn : R.fuel < 0.3 ? T.amber : T.glow);

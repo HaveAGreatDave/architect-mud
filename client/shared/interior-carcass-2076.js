@@ -41,7 +41,8 @@
 // static and the hologram's glitch are decoration on wall time; no readout moves except on a live value.
 import { nightAt } from './sky-keys.js';
 import { brandTrim } from './interior-brands.js';
-import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, xfTurn, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { legendWidth } from './legend-font.js';
 import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pressPulse, HALO, wallSec,
   bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand, holoFrame, holoProjector, windscreenHud,
   HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED } from './interior-cockpit-kit.js';
@@ -73,7 +74,7 @@ export const CR76_TRIM = {
   glow: [120, 236, 210], glowDim: [40, 92, 84], floor: [42, 42, 40], floorEdge: [28, 28, 27],
   metal: [150, 154, 158], harness: [64, 68, 74], cargo: [226, 108, 30], buckle: [176, 182, 190],
   screen: [6, 12, 14], dead: [3, 4, 5], crack: [214, 232, 230], tape: [150, 152, 148], gaffer: [30, 30, 32], alu: [170, 174, 176],
-  orange: [240, 110, 24], foam: [214, 190, 110], leaf: [60, 168, 84], wire: [200, 200, 196],
+  orange: [240, 110, 24], foam: [214, 190, 110], leaf: [44, 104, 58], pipe: [128, 132, 136], brass: [182, 146, 74], paper: [206, 198, 172], ink: [30, 28, 28], wire: [200, 200, 196],
   red: [235, 60, 48], amber: [255, 176, 64], white: [230, 244, 238], dim: [150, 190, 182], bio: [214, 160, 40],
 };
 const T = CR76_TRIM;
@@ -81,14 +82,16 @@ for (const k of ['lining', 'liningDk', 'chromate']) TEXTURE.set(T[k], 'paint');
 for (const k of ['carbon', 'carbonLt', 'tub']) TEXTURE.set(T[k], 'plastic');
 for (const k of ['leather', 'leatherDk', 'bolster']) TEXTURE.set(T[k], 'leather');
 for (const k of ['floor', 'floorEdge']) TEXTURE.set(T[k], 'carpet');
-for (const k of ['metal', 'buckle', 'alu', 'tape']) TEXTURE.set(T[k], 'brushed');
-for (const k of ['harness', 'cargo', 'gaffer', 'foam']) TEXTURE.set(T[k], 'fabric');
+for (const k of ['metal', 'buckle', 'alu', 'brass']) TEXTURE.set(T[k], 'brushed');
+TEXTURE.set(T.pipe, 'cast');
+for (const k of ['harness', 'cargo', 'gaffer', 'foam', 'tape']) TEXTURE.set(T[k], 'fabric');
 SHINY.set(T.carbon, { spec: 0.4, pow: 26 });
 SHINY.set(T.carbonLt, { spec: 0.36, pow: 22 });
 SHINY.set(T.lining, { spec: 0.16, pow: 12 });
 SHINY.set(T.metal, { spec: 0.7, pow: 36 });
 SHINY.set(T.alu, { spec: 0.5, pow: 20 });
 SHINY.set(T.buckle, { spec: 0.8, pow: 40 });
+SHINY.set(T.brass, { spec: 0.7, pow: 24 });
 SHINY.set(T.screen, { spec: 0.6, pow: 60 });
 SHINY.set(T.dead, { spec: 0.7, pow: 70 });
 brandTrim(T, 'carcass', TEXTURE, SHINY);
@@ -366,21 +369,34 @@ export const fuelFlow = (R) => (R.powered && R.rpm > 0.02 ? 2 + (BURN_LPH - 2) *
 
 // ── WHERE THE CONTROLS ARE ───────────────────────────────────────────────────
 // One place says where each thing you can grab is; the drawing and the hotspots both read it. The
-// stick stands between the knees, the throttle and the trim wheel are on the left console, as in the
-// old tub.
-const STICK = { base: [0, 0.3, 0.04], len: 0.38 };                  // z off the floor
-const LEVER = { x: -0.22, pivotY: 0.08, top: 0.42, len: 0.15 };     // on the left console, z off the floor
-const TRIMW = { x: -0.22, y: 0.32, z: 0.42, r: 0.042 };
+// stick stands between the knees. The throttle and the trim wheel are on the front of the left console,
+// beside the band's end, so both are in the view straight ahead at every stop.
+const STICK = { base: [0, 0.46, 0.04], len: 0.35 };                 // z off the floor
+const LEVER = { x: -0.235, pivotY: 0.335, top: 0.45, len: 0.085, swing: 0.46 };   // on the left console, z off the floor
+const TRIMW = { x: -0.222, y: 0.455, z: 0.445, r: 0.042 };
+const GRIP = 0.045;                                                 // the middle of what you hold, past the lever's end or the pipe's
 function stickAt(P, R) {
   const base = [STICK.base[0], STICK.base[1], P.cr76.zF + STICK.base[2]];
-  const dir = norm([R.ail * 0.3, -R.elev * 0.3 - 0.06, 1]);
+  const dir = norm([R.ail * 0.3, -R.elev * 0.2 - 0.06, 1]);
   return { base, top: add(base, mul(dir, STICK.len)), dir };
 }
 function leverAt(P, R) {
   const pivot = [LEVER.x, LEVER.pivotY, P.cr76.zF + LEVER.top];
-  const ang = -0.55 + R.thr * 1.1;
+  const ang = (R.thr * 2 - 1) * LEVER.swing;
   const dir = [0, Math.sin(ang), Math.cos(ang)];
   return { pivot, end: add(pivot, mul(dir, LEVER.len)), dir, ang };
+}
+// A grip is built upright about its pivot and turned there as one piece, so it's made once and only moved.
+const UP = [0, 0, 1];
+function leanTo(at, dir) {
+  const a = cross(UP, dir), s = Math.hypot(a[0], a[1], a[2]);
+  return xfTurn(at, s < 1e-6 ? [1, 0, 0] : mul(a, 1 / s), Math.atan2(s, dir[2]));
+}
+// A lever's name on a small plate stood on the console, tilted square to the eye.
+function namePlate(K, at, str, ink = T.ink, emis = 0, back = T.paper) {
+  const h = 0.0105, w = legendWidth(str, h) / 2 + 0.006, U = norm([0, 0.62, 0.78]);
+  K.obox(at, [1, 0, 0], U, norm([0, -0.78, 0.62]), w, h * 0.95, 0.002, 'dash', 0.1, back);
+  K.panel(add(at, mul(norm([0, -0.78, 0.62]), 0.0025)), [1, 0, 0], U, 'dash', 0.2).text(str, 0, 0, h, ink, emis, 0.0012);
 }
 
 // ── THE DASH: a sculpted wing across the cabin, and on its face toward you one band of glass ──
@@ -429,10 +445,10 @@ const screenPanel = (K, sc) => bandPanel(K, sc.x, PAGE_V, 0.012);
 export function cr76Hotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), out = [];
   BTN.ids.forEach((id, i) => out.push({ id: 'ck:' + id, p: bandPanel(K, BTN_X[i], KEY_V).pt(0, 0, 0.01), r: KEY_R + 0.002, kind: 'click' }));
-  out.push({ id: 'yoke', p: add(stickAt(P, R).top, [0, 0, 0.05]), r: 0.06, kind: 'yoke' });
+  out.push({ id: 'yoke', p: (({ top, dir }) => add(top, mul(dir, 0.05)))(stickAt(P, R)), r: 0.06, kind: 'yoke' });
   const lv = leverAt(P, R);
-  out.push({ id: 'throttle', p: add(lv.end, mul(lv.dir, 0.03)), r: 0.045, kind: 'throttle' });
-  out.push({ id: 'trim', p: [TRIMW.x, TRIMW.y, P.cr76.zF + TRIMW.z], r: 0.05, kind: 'trim' });
+  out.push({ id: 'throttle', p: add(lv.end, mul(lv.dir, GRIP)), r: 0.036, kind: 'throttle' });
+  out.push({ id: 'trim', p: [TRIMW.x, TRIMW.y, P.cr76.zF + TRIMW.z], r: 0.046, kind: 'trim' });
   out.push(gpsHotspot(bandPanel(K, MAP.x, MAP.v, 0.008), 0, 0, 0.042));
   return out;
 }
@@ -659,13 +675,14 @@ export function cr76Fit(P, live, push) {
   }
 
   // ── THE LEFT CONSOLE: the throttle in its gate and the trim wheel, along the wall ──
+  const ct = zF + LEVER.top;
   {
     const crings = [];
     for (let i = 0; i <= 8; i++) {
-      const y = lerp(-0.14, 0.46, i / 8), sec = [];
+      const y = lerp(-0.14, 0.5, i / 8), sec = [];
       for (let j = 0; j <= 8; j++) {
-        const a = Math.PI * j / 8, x = LEVER.x - Math.cos(a) * 0.06, z = zF + LEVER.top - (1 - Math.sin(a)) * 0.05;
-        sec.push(clampIn(G, [x, y, j === 0 || j === 8 ? zF + LEVER.top - 0.16 : z], 0.006));
+        const a = Math.PI * j / 8, x = LEVER.x - Math.cos(a) * 0.06, z = ct - (1 - Math.sin(a)) * 0.04;
+        sec.push(clampIn(G, [x, y, j === 0 || j === 8 ? ct - 0.22 : z], 0.006));
       }
       crings.push(sec);
     }
@@ -677,36 +694,44 @@ export function cr76Fit(P, live, push) {
     sweep(K, rrings, 'dash', 0.1, T.carbon);
     K.face(rrings[8].slice(), [0, 1, 0], 'dash', 0.05, T.carbonLt);
     lightLine(K, rrings.slice(0, 6).map((r) => add(r[1], [0, 0, 0.004])), 0.0022, al.rgb, lineK(0.85));
-    const ct = zF + LEVER.top;
-    K.box(0.2, 0.06, ct - 0.002, 0.25, 0.14, ct + 0.003, 'dash', 0.1, T.tape);
-    K.rod([0.225, 0.1, ct + 0.003], [0.225, 0.1, ct + 0.006], 0.008, 'dash', 0.1, T.dead, 0, 10);
+    K.box(0.215, 0.32, ct - 0.002, 0.265, 0.4, ct + 0.003, 'dash', 0.1, T.tape);
+    K.rod([0.24, 0.36, ct + 0.003], [0.24, 0.36, ct + 0.006], 0.008, 'dash', 0.1, T.dead, 0, 10);
+    // Their names, in marker on masking tape like the dome's.
+    namePlate(K, [LEVER.x + 0.062, 0.375, ct - 0.008], 'THR');
+    namePlate(K, [TRIMW.x + 0.066, TRIMW.y, ct - 0.032], 'TRIM');
   }
   const lv = leverAt(P, R), lvNear = eased('cr76:near:throttle', live && (live.hover === 'throttle' || live.press === 'throttle') ? 1 : 0, 12);
-  const ct = zF + LEVER.top;
-  K.box(LEVER.x - 0.01, LEVER.pivotY - 0.15, ct - 0.004, LEVER.x + 0.01, LEVER.pivotY + 0.15, ct + 0.006, 'dash', -0.3, T.tub);
+  // The gate: a slot with an alloy lip and five marks down its side, the one at the lever lit.
+  K.box(LEVER.x - 0.013, LEVER.pivotY - 0.075, ct - 0.004, LEVER.x + 0.013, LEVER.pivotY + 0.055, ct + 0.004, 'dash', 0.1, T.alu);
+  K.box(LEVER.x - 0.007, LEVER.pivotY - 0.068, ct + 0.003, LEVER.x + 0.007, LEVER.pivotY + 0.048, ct + 0.0055, 'dash', -0.3, T.dead);
   for (let i = 0; i <= 4; i++) {
-    const y = LEVER.pivotY - 0.13 + i * 0.065, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
-    K.box(LEVER.x + 0.014, y - 0.002, ct + 0.003, LEVER.x + 0.028, y + 0.002, ct + 0.007, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.5);
+    const y = LEVER.pivotY - 0.06 + i * 0.025, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
+    K.box(LEVER.x + 0.016, y - 0.002, ct + 0.001, LEVER.x + 0.03, y + 0.002, ct + 0.005, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.5);
   }
-  K.rod(lv.pivot, lv.end, 0.009, 'dash', 0.2, T.metal, 0, 8);
-  const gripEnd = add(lv.end, mul(lv.dir, 0.055));
-  // The grip is the old tub's brass doorknob, kept: the 2076 lever's own knob is in the field.
-  K.rod(lv.end, gripEnd, 0.008, 'dash', 0.2, T.metal, 0, 8);
-  K.rod(gripEnd, add(gripEnd, mul(lv.dir, 0.012)), 0.022, 'dash', 0.3, [182, 146, 74], 0, 12);
-  K.rod(add(gripEnd, mul(lv.dir, 0.012)), add(gripEnd, mul(lv.dir, 0.018)), 0.012, 'dash', 0.3, [182, 146, 74], 0, 10);
-  K.torus(add(gripEnd, mul(lv.dir, 0.006)), [1, 0, 0], [0, 1, 0], 0.024, 0.002, 18, 'dash', 0.2, al.rgb, lit ? 0.3 + R.thr * 0.4 + lvNear * 0.3 : 0);
+  // The grip is the old tub's brass doorknob on its own spindle, kept: the 2076 lever's knob is in the field.
+  K.posed('lever', xfTurn(lv.pivot, [1, 0, 0], -lv.ang), (p) => {
+    const at = (h) => add(p, [0, 0, h]), g = LEVER.len + GRIP;
+    K.tube([at(0), at(LEVER.len * 0.6), at(g - 0.02)], (i) => [0.0085, 0.0075, 0.007][i], 'dash', 0.2, T.metal, 0, { sides: 12, up: [0, 1, 0] });
+    K.tube([at(LEVER.len - 0.01), at(LEVER.len + 0.012)], 0.0105, 'dash', 0.1, T.gaffer, 0, { sides: 12, up: [0, 1, 0] });
+    const kn = [[-0.0225, 0.012], [-0.02, 0.0145], [-0.017, 0.0125], [-0.013, 0.0175], [-0.006, 0.0235], [0.003, 0.026], [0.012, 0.0235], [0.018, 0.0165], [0.0215, 0.007]];
+    K.tube(kn.map(([h]) => at(g + h)), (i) => kn[i][1], 'dash', 0.3, T.brass, 0, { sides: 18, up: [0, 1, 0] });
+  }, lv.pivot);
+  K.torus(add(lv.pivot, mul(lv.dir, LEVER.len + 0.018)), [1, 0, 0], norm(cross([1, 0, 0], lv.dir)), 0.015, 0.0022, 18, 'dash', 0.2, al.rgb, lit ? 0.3 + R.thr * 0.4 + lvNear * 0.3 : 0);
   // The trim wheel: a knurled disc standing in a slot, its index line turning with the trim.
   {
     const tc = [TRIMW.x, TRIMW.y, zF + TRIMW.z], tNear = eased('cr76:near:trim', live && (live.hover === 'trim' || live.press === 'trim') ? 1 : 0, 12);
-    K.box(TRIMW.x - 0.012, TRIMW.y - 0.06, ct - 0.004, TRIMW.x + 0.012, TRIMW.y + 0.06, ct + 0.005, 'dash', -0.3, T.tub);
-    K.rod(add(tc, [-0.008, 0, 0]), add(tc, [0.008, 0, 0]), TRIMW.r, 'dash', 0.1, T.carbonLt, 0, 20);
-    for (let k = 0; k < 16; k++) {
-      const a = k * TAU / 16 + R.trim * 2.5;
-      K.rod(add(tc, [-0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), add(tc, [0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), 0.0025, 'dash', 0.2, T.carbon, 0, 4, false);
-    }
-    const ia = R.trim * 2.5 + Math.PI / 2;
-    K.rod(add(tc, [0.0095, 0, 0]), add(tc, [0.0095, Math.cos(ia) * TRIMW.r * 0.95, Math.sin(ia) * TRIMW.r * 0.95]), 0.0022, 'dash', 0.3, al.rgb, lit ? 0.6 + 0.4 * tNear : 0.1, 4);
-    K.torus(add(tc, [0.011, 0, 0]), [0, 1, 0], [0, 0, 1], TRIMW.r + 0.004, 0.0025, 20, 'dash', 0.2, T.glow, lit ? 0.15 + 0.6 * tNear : 0);
+    K.box(TRIMW.x - 0.016, TRIMW.y - 0.05, ct - 0.004, TRIMW.x + 0.016, TRIMW.y + 0.046, ct + 0.004, 'dash', -0.1, T.alu);
+    K.posed('trimwheel', xfTurn(tc, [1, 0, 0], R.trim * 2.5), (c) => {
+      K.rod(add(c, [-0.0105, 0, 0]), add(c, [0.0105, 0, 0]), TRIMW.r, 'dash', 0.1, T.carbonLt, 0, 28);
+      K.rod(add(c, [0.0105, 0, 0]), add(c, [0.0125, 0, 0]), TRIMW.r * 0.72, 'dash', 0.1, T.carbon, 0, 24);
+      for (let k = 0; k < 22; k++) {
+        const a = k * TAU / 22, e = [0, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r];
+        K.rod(add(c, add([-0.0095, 0, 0], e)), add(c, add([0.0095, 0, 0], e)), 0.0024, 'dash', 0.2, T.metal, 0, 5, false);
+      }
+    }, tc);
+    const ia = R.trim * 2.5 + Math.PI / 2, tip = (k, x) => add(tc, [x, Math.cos(ia) * TRIMW.r * k, Math.sin(ia) * TRIMW.r * k]);
+    K.rod(tip(0.1, 0.0135), tip(0.98, 0.0135), 0.0026, 'dash', 0.3, al.rgb, lit ? 0.7 + 0.3 * tNear : 0.1, 5);
+    K.rod(tip(1.03, -0.0095), tip(1.03, 0.0095), 0.0032, 'dash', 0.3, al.rgb, lit ? 0.7 + 0.3 * tNear : 0.1, 5);
   }
 
   // ── THE STICK between the knees: the factory's grip on a length of the old tub's scaffold pipe ──
@@ -715,14 +740,21 @@ export function cr76Fit(P, live, push) {
     const b = st.base;
     K.rod(add(b, [0, 0, -0.02]), add(b, [0, 0, 0.012]), 0.05, 'dash', 0.1, T.tub, 0, 16);
     K.torus(add(b, [0, 0, 0.012]), [1, 0, 0], [0, 1, 0], 0.05, 0.004, 18, 'dash', 0.2, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
-    K.rod(add(b, [0, 0, 0.012]), add(b, mul(st.dir, 0.06)), 0.028, 'dash', -0.1, T.tub, 0, 10);
-    K.rod(add(b, mul(st.dir, 0.05)), st.top, 0.012, 'dash', 0.2, [128, 132, 136], 0, 8);
-    // The hose clamp where the pipe meets the grip's stub.
-    K.rod(add(st.top, mul(st.dir, -0.02)), add(st.top, mul(st.dir, -0.005)), 0.016, 'dash', 0.3, T.metal, 0, 8);
-    const gTop = add(st.top, mul(st.dir, 0.1));
-    K.rod(st.top, gTop, 0.02, 'dash', 0.05, T.carbon, 0, 12);
-    K.rod(add(gTop, mul(st.dir, -0.004)), add(gTop, mul(st.dir, 0.008)), 0.015, 'dash', 0.2, T.carbonLt, 0, 12);
-    K.obox(add(gTop, mul(st.dir, 0.009)), [1, 0, 0], [0, 1, 0], st.dir, 0.006, 0.006, 0.002, 'dash', 0.3, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
+    K.posed('stick', leanTo(b, st.dir), (o) => {
+      const at = (h, fw = 0) => add(o, [0, fw, h]), L = STICK.len;
+      K.tube([at(0.008), at(0.03), at(0.05), at(0.07)], (i) => [0.036, 0.03, 0.024, 0.016][i], 'dash', -0.1, T.gaffer, 0, { sides: 14, up: [0, 1, 0] });
+      K.tube([at(0.05), at(L * 0.6), at(L)], 0.0125, 'dash', 0.2, T.pipe, 0, { sides: 14, up: [0, 1, 0] });
+      // The hose clamp where the pipe meets the grip's stub, with its screw.
+      K.tube([at(L - 0.022), at(L - 0.008)], 0.0165, 'dash', 0.3, T.metal, 0, { sides: 16, up: [0, 1, 0] });
+      K.rod(at(L - 0.015, -0.0155).map((v, k) => v - (k ? 0 : 0.008)), at(L - 0.015, -0.0155).map((v, k) => v + (k ? 0 : 0.008)), 0.0042, 'dash', 0.3, T.metal, 0, 8);
+      // The factory's grip: a palm swell and a flared foot, moulded carbon, half of it wound in gaffer.
+      const G2 = [[-0.004, 0.0195], [0.004, 0.0225], [0.014, 0.0185], [0.034, 0.0205], [0.056, 0.0215], [0.076, 0.0185], [0.088, 0.0195], [0.1, 0.0215], [0.108, 0.0185], [0.112, 0.011]];
+      K.tube(G2.map(([h]) => at(L + h, h * 0.06)), (i) => G2[i][1], 'dash', 0.05, T.carbonLt, 0, { sides: 18, up: [0, 1, 0], flat: 1.12 });
+      const W2 = [0.018, 0.0255, 0.026, 0.0335, 0.034, 0.0415, 0.042, 0.0495, 0.05, 0.0575];
+      K.tube(W2.map((h) => at(L + h, h * 0.06)), (i) => 0.0208 + (i % 2 ? 0.0012 : 0), 'dash', 0, T.gaffer, 0, { sides: 18, up: [0, 1, 0], flat: 1.12 });
+    }, b);
+    const gTop = add(st.top, mul(st.dir, 0.113));
+    K.rod(gTop, add(gTop, mul(st.dir, 0.003)), 0.0075, 'dash', 0.3, al.rgb, lit ? 0.5 + 0.5 * stNear : 0, 12);
     contactShadow(K, [b[0], b[1], zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.06, 0.06);
   }
 

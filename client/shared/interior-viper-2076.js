@@ -43,7 +43,7 @@
 // Pure: no clock, no camera, no DOM. `live` arrives as an argument.
 import { nightAt } from './sky-keys.js';
 import { brandTrim } from './interior-brands.js';
-import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, xfTurn, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
 import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pressPulse, HALO,
   bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand, holoFrame, holoProjector, windscreenHud,
   HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED } from './interior-cockpit-kit.js';
@@ -66,7 +66,7 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 export const VP76_TRIM = {
   lining: [74, 80, 80], liningDk: [56, 62, 62], headliner: [66, 72, 72],
   carbon: [30, 33, 35], carbonLt: [48, 52, 55], tub: [24, 26, 28],
-  fabric: [92, 96, 84], fabricDk: [60, 64, 56], bolster: [40, 44, 44], sand: [176, 152, 104],
+  fabric: [92, 96, 84], fabricDk: [60, 64, 56], bolster: [40, 44, 44], sand: [150, 130, 92],
   glow: [120, 236, 214], glowDim: [40, 92, 84],
   floor: [34, 36, 36], floorEdge: [24, 26, 26], metal: [140, 146, 152], grip: [28, 30, 32],
   screen: [6, 12, 14], harness: [64, 70, 58], buckle: [176, 182, 190],
@@ -371,10 +371,12 @@ const dronesOut = () => 0;
 const pylonLean = (R) => clamp(R.ias / 120, 0, 1) * 12;
 
 // ── WHERE THE CONTROLS ARE ───────────────────────────────────────────────────
-// The cyclic between the pilot's knees; the collective at the left hand, hinged beside the hip on
-// the console's edge, rising as it is pulled; the pedals on rails.
-const CYC = { base: [0, 0.3, 0.22], len: 0.36 };                    // z off the floor
-const COLL = { x: -0.28, pivotY: -0.42, z: 0.42, len: 0.42 };       // pivot z off the floor
+// The cyclic between the pilot's knees; the collective at the left hand, on a cross tube off the
+// console's edge beside the thigh, its grip forward of the knee so it's in the view ahead from the
+// bottom of its travel to the top; the pedals on rails.
+const CYC = { base: [0, 0.46, 0.22], len: 0.31 };                   // z off the floor
+const COLL = { x: -0.28, pivotY: 0.03, z: 0.43, len: 0.42 };        // pivot z off the floor
+const GRIP = 0.035;                                                 // the middle of the switch box, past the tube's end
 const PED = { x: 0.12, y: 0.74, z: 0.14 };
 function cyclicAt(P, R) {
   const base = [CYC.base[0], CYC.base[1], P.vp76.zF + CYC.base[2]];
@@ -386,6 +388,13 @@ function collectiveAt(P, R) {
   const a = (6 + R.thr * 20) * DEG;                                  // 6 degrees up at bottom, 26 at full pull
   const dir = [0, Math.cos(a), Math.sin(a)];
   return { pivot, end: add(pivot, mul(dir, COLL.len)), dir, a };
+}
+
+// A grip is built upright about its pivot and turned there as one piece, so it's made once and only moved.
+const UP = [0, 0, 1];
+function leanTo(at, dir) {
+  const a = cross(UP, dir), s = Math.hypot(a[0], a[1], a[2]);
+  return xfTurn(at, s < 1e-6 ? [1, 0, 0] : mul(a, 1 / s), Math.atan2(s, dir[2]));
 }
 
 // ── THE DASH: a sculpted wing across the deck and on its face one band of glass ──
@@ -406,7 +415,7 @@ const bandPanel = (K, P, x, v, lift = 0.005) => bandFrame(dashCurve(P), DASH.lea
 // the band's right end; the map is clicked for destinations. The cyclic, the collective and the
 // pedals sit low, so each is mirrored in the windscreen HUD.
 const BTN = { ids: ['master', 'land', 'panel', 'dome', 'arm', 'gear'], names: { master: 'PWR', land: 'LAND', panel: 'PANEL', dome: 'CABIN', arm: 'ARM', gear: 'GEAR' } };
-const BTN_AT = (i) => (i < 3 ? { x: [0.17, 0.235, 0.3][i], v: 0.18, w: 0.031 } : i === 3 ? { x: 0.17, v: 0.11, w: 0.031 } : i === 5 ? { x: 0.365, v: 0.18, w: 0.031 } : { x: 0.268, v: 0.11, w: 0.062 });
+const BTN_AT = (i) => (i < 3 ? { x: [0.17, 0.235, 0.3][i], v: 0.18, w: 0.031 } : i === 3 ? { x: 0.17, v: 0.11, w: 0.031 } : i === 5 ? { x: 0.235, v: 0.11, w: 0.031 } : { x: 0.31, v: 0.11, w: 0.041 });
 function switchOn(id, R) {
   if (id === 'master') return R.powered;
   if (id === 'land') return R.land;
@@ -427,14 +436,14 @@ const SCREENS = [
 ];
 const SCREEN_H = 0.1, PAGE_V = 0.145;
 const screenPanel = (K, P, sc) => bandPanel(K, P, sc.x, PAGE_V, 0.014);
-const LAMP_X = [-1.24, -0.98, -0.72, -0.46, -0.2];
+const LAMP_X = [-1.2, -0.95, -0.7, -0.45, -0.2];
 
 export function vp76Hotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), out = [];
   BTN.ids.forEach((id, i) => { const b = BTN_AT(i); out.push({ id: 'ck:' + id, p: bandPanel(K, P, b.x, b.v).pt(0, 0, 0.01), r: id === 'arm' ? 0.034 : 0.026, kind: 'click' }); });
-  out.push({ id: 'yoke', p: add(cyclicAt(P, R).top, [0, 0, 0.05]), r: 0.07, kind: 'yoke' });
+  out.push({ id: 'yoke', p: (({ top, dir }) => add(top, mul(dir, 0.06)))(cyclicAt(P, R)), r: 0.065, kind: 'yoke' });
   const cl = collectiveAt(P, R);
-  out.push({ id: 'throttle', p: add(cl.end, mul(cl.dir, 0.05)), r: 0.05, kind: 'throttle' });
+  out.push({ id: 'throttle', p: add(cl.end, mul(cl.dir, GRIP)), r: 0.042, kind: 'throttle' });
   const zF = P.vp76.zF;
   out.push({ id: 'rudderL', p: [-PED.x, PED.y, zF + PED.z + 0.04], r: 0.05, kind: 'rudder' });
   out.push({ id: 'rudderR', p: [PED.x, PED.y, zF + PED.z + 0.04], r: 0.05, kind: 'rudder' });
@@ -573,7 +582,7 @@ export function vp76Fit(P, live, push) {
       Kp.annulus(0, 0, 0.029, 0.031, T.glow, (lit ? 0.25 : 0) + hand * 0.75, 0.0012, 20);
       Kp.stud(0, 0, 0.026, 0.026, depth, rgb.map((c, k) => lerp([40, 46, 50][k], c, glow * 0.8)), glow * 0.85 + hand * 0.15, 0.0015);
     }
-    Kp.fitText(BTN.names[id], 0, -0.004, id === 'arm' ? 0.08 : 0.044, 0.012, glow > 0.5 ? [10, 24, 22] : [214, 222, 220], glow > 0.5 ? 0 : (panel ? 0.6 : 0.25), depth + 0.0025);
+    Kp.fitText(BTN.names[id], 0, -0.004, id === 'arm' ? 0.066 : 0.044, 0.012, glow > 0.5 ? [10, 24, 22] : [214, 222, 220], glow > 0.5 ? 0 : (panel ? 0.6 : 0.25), depth + 0.0025);
     const flash = pressPulse('v76:key:' + id, on);
     if (flash > 0.02) Kp.annulus(0, 0, w + 0.003, w + 0.007, HALO, flash, 0.004, 18);
   });
@@ -620,40 +629,64 @@ export function vp76Fit(P, live, push) {
   // ── THE COLLECTIVE: a tube from its hinge, a friction collar, the grip with its switch box ──
   {
     const cl = collectiveAt(P, R), near = eased('v76:near:throttle', live && (live.hover === 'throttle' || live.press === 'throttle') ? 1 : 0, 12);
-    // The hinge housing on the console's flank and the gate with a lit scale against its travel.
-    K.obox(cl.pivot, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.03, 0.05, 0.035, 'dash', 0.05, T.carbon);
+    // The cross tube off the console's flank, its flange, and the hinge housing on the end of it.
+    const pv = cl.pivot, wall = xC + 0.105;
+    K.tube([[wall, pv[1], pv[2]], pv], 0.017, 'dash', 0.1, T.carbonLt, 0, { sides: 14, up: [0, 0, 1] });
+    K.tube([[wall, pv[1], pv[2]], [wall + 0.022, pv[1], pv[2]]], 0.034, 'dash', 0.1, T.metal, 0, { sides: 18, up: [0, 0, 1] });
+    K.tube([add(pv, [-0.028, 0, 0]), add(pv, [0.028, 0, 0])], 0.03, 'dash', 0.05, T.carbon, 0, { sides: 18, up: [0, 0, 1] });
+    // The quadrant: five lit marks beside the travel, the one at the lever bright.
     for (let i = 0; i <= 4; i++) {
-      const a = (6 + i * 5) * DEG, p = add(cl.pivot, [0.04, Math.cos(a) * 0.3, Math.sin(a) * 0.3]);
+      const a = (6 + i * 5) * DEG, p = add(pv, [-0.042, Math.cos(a) * 0.35, Math.sin(a) * 0.35]);
       const here = lit && Math.abs(i / 4 - R.thr) < 0.13;
-      K.box(p[0] - 0.002, p[1] - 0.008, p[2] - 0.002, p[0] + 0.006, p[1] + 0.008, p[2] + 0.002, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.4);
+      K.box(p[0] - 0.006, p[1] - 0.01, p[2] - 0.002, p[0] + 0.004, p[1] + 0.01, p[2] + 0.002, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.4);
     }
-    K.rod(cl.pivot, cl.end, 0.016, 'dash', 0.1, T.metal, 0, 8);
-    K.rod(add(cl.pivot, mul(cl.dir, 0.18)), add(cl.pivot, mul(cl.dir, 0.21)), 0.022, 'dash', 0.1, T.carbon, 0, 8);
-    const g0 = add(cl.end, mul(cl.dir, -0.1));
-    K.rod(g0, cl.end, 0.022, 'dash', 0.05, T.grip, 0, 10);
-    const box = add(cl.end, mul(cl.dir, 0.035)), up = norm(cross([1, 0, 0], cl.dir));
-    K.obox(box, [1, 0, 0], cl.dir, up, 0.03, 0.035, 0.028, 'dash', 0.1, T.carbon);
+    K.posed('collective', xfTurn(pv, [1, 0, 0], cl.a), (o) => {
+      const at = (d, h = 0, x = 0) => add(o, [x, d, h]), L = COLL.len, S = { sides: 16, up: [0, 0, 1] };
+      K.tube([at(0), at(L)], 0.0155, 'dash', 0.1, T.metal, 0, S);
+      K.tube([at(0.17), at(0.175), at(0.205), at(0.21)], (i) => [0.019, 0.023, 0.023, 0.019][i], 'dash', 0.1, T.carbon, 0, S);
+      // The handgrip: moulded rubber, ribbed where the fingers close.
+      const g = [[-0.125, 0.02], [-0.12, 0.0245], [-0.108, 0.0235]];
+      for (let k = 0; k < 7; k++) g.push([-0.1 + k * 0.012, 0.0215], [-0.094 + k * 0.012, 0.0238]);
+      g.push([-0.012, 0.0225], [0.002, 0.021]);
+      K.tube(g.map(([d]) => at(L + d)), (i) => g[i][1], 'dash', 0.05, T.grip, 0, S);
+      // The switch box, a chamfered head, with the lever's name on top where you read it.
+      const box = at(L + GRIP);
+      K.obox(box, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.036, 0.035, 0.02, 'dash', 0.1, T.carbon);
+      K.obox(add(box, [0, 0, 0.0225]), [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.031, 0.03, 0.0035, 'dash', 0.15, T.carbonLt);
+      K.panel(add(box, [0, 0, 0.0262]), [1, 0, 0], [0, 1, 0], 'dash', 0.3).text('COLL', 0, -0.009, 0.0145, [236, 240, 244], 0.85, 0.0008);
+    }, pv);
     // The grip's light ring eases on with the hand; a lamp on the head shows the landing light.
-    K.torus(add(cl.end, mul(cl.dir, -0.1)), [1, 0, 0], up, 0.024, 0.003, 14, 'dash', 0.2, al.rgb, lit ? 0.4 + 0.6 * near : 0);
-    K.obox(add(box, mul(up, 0.03)), [1, 0, 0], cl.dir, up, 0.008, 0.008, 0.003, 'dash', 0.3, R.land && lit ? [255, 236, 190] : [60, 60, 60], R.land && lit ? 0.9 : 0);
+    const up = norm(cross([1, 0, 0], cl.dir)), box = add(cl.end, mul(cl.dir, GRIP));
+    K.torus(add(cl.end, mul(cl.dir, -0.004)), [1, 0, 0], up, 0.0235, 0.0028, 18, 'dash', 0.2, al.rgb, lit ? 0.4 + 0.6 * near : 0);
+    K.obox(add(box, add(mul(up, 0.027), mul(cl.dir, 0.014))), [1, 0, 0], cl.dir, up, 0.012, 0.005, 0.002, 'dash', 0.3, R.land && lit ? [255, 236, 190] : [60, 60, 60], R.land && lit ? 0.9 : 0);
   }
 
   // ── THE CYCLIC between the knees, its weapons grip leaning with the hand ──
+  // ⚠ NO SWITCH THE SIM DOESN'T HAVE: two hats were on its head and did nothing. The trigger is the gun's.
   {
     const cy = cyclicAt(P, R), near = eased('v76:near:yoke', live && (live.hover === 'yoke' || live.press === 'yoke') ? 1 : 0, 12);
     K.obox([cy.base[0], cy.base[1], zF + 0.02], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.08, 0.08, 0.02, 'dash', 0.0, T.carbon);
-    const bootTop = add(cy.base, mul(cy.dir, 0.12));
-    K.rod([cy.base[0], cy.base[1], zF + 0.04], bootTop, 0.04, 'dash', 0, T.grip, 0, 10);
+    K.tube([[cy.base[0], cy.base[1], zF + 0.035], [cy.base[0], cy.base[1], zF + CYC.base[2]]], 0.026, 'dash', 0, T.tub, 0, { sides: 16, up: [0, 1, 0] });
     K.torus(add(cy.base, [0, 0, 0.0]), [1, 0, 0], [0, 1, 0], 0.05, 0.004, 18, 'dash', 0.2, al.rgb, lit ? 0.5 + 0.5 * near : 0);
-    K.rod(bootTop, cy.top, 0.013, 'dash', 0.1, T.metal, 0, 8);
-    const gTop = add(cy.top, mul(cy.dir, 0.13)), fw = norm(cross([1, 0, 0], cy.dir));
-    K.rod(cy.top, gTop, 0.022, 'dash', 0.05, T.grip, 0, 10);
-    // The trigger, red while the master arm is on; its guard; the hats on top.
-    K.obox(add(add(cy.top, mul(cy.dir, 0.06)), mul(fw, 0.028)), [1, 0, 0], cy.dir, fw, 0.007, 0.014, 0.008, 'dash', 0.2, R.armed && lit ? T.red : T.tub, R.armed && lit ? 0.7 : 0);
-    K.rod(add(add(cy.top, mul(cy.dir, 0.03)), mul(fw, 0.022)), add(add(cy.top, mul(cy.dir, 0.095)), mul(fw, 0.034)), 0.003, 'dash', 0.1, T.tub, 0, 4);
-    K.obox(add(gTop, mul(cy.dir, 0.008)), [1, 0, 0], fw, cy.dir, 0.024, 0.02, 0.012, 'dash', 0.1, T.carbonLt);
-    for (const [s, rgb] of [[-0.012, T.tub], [0.012, T.metal]]) K.obox(add(gTop, add(mul(cy.dir, 0.022), [s, 0, 0])), [1, 0, 0], fw, cy.dir, 0.006, 0.006, 0.005, 'dash', 0.2, rgb);
-    K.obox(add(gTop, mul(cy.dir, 0.024)), [1, 0, 0], fw, cy.dir, 0.004, 0.004, 0.002, 'dash', 0.3, T.glow, lit ? 0.5 + 0.5 * near : 0);
+    K.posed('cyclic', leanTo(cy.base, cy.dir), (o) => {
+      const at = (h, fwd = 0, x = 0) => add(o, [x, fwd, h]), L = CYC.len, S = { sides: 18, up: [0, 1, 0] };
+      const bt = [[-0.005, 0.044], [0.014, 0.045], [0.024, 0.036], [0.038, 0.039], [0.048, 0.03], [0.062, 0.033], [0.072, 0.024], [0.09, 0.02]];
+      K.tube(bt.map(([h]) => at(h)), (i) => bt[i][1], 'dash', 0, T.grip, 0, S);
+      K.tube([at(0.07), at(L)], 0.0125, 'dash', 0.1, T.metal, 0, S);
+      // The weapons grip: a palm rest at its foot, a swell for the hand and a head canted at you.
+      const g = [[-0.012, 0.016], [-0.008, 0.03], [0.002, 0.031], [0.01, 0.0235], [0.034, 0.0225], [0.062, 0.0255], [0.088, 0.0225], [0.1, 0.0235]];
+      K.tube(g.map(([h]) => at(L + h, h * 0.12)), (i) => g[i][1], 'dash', 0.05, T.grip, 0, { ...S, flat: 1.2 });
+      const hd = [[0.098, 0.025], [0.106, 0.0275], [0.126, 0.0275], [0.136, 0.022], [0.139, 0.012]];
+      K.tube(hd.map(([h]) => at(L + h, h * 0.02 + 0.01)), (i) => hd[i][1], 'dash', 0.1, T.carbonLt, 0, { ...S, flat: 1.15 });
+      // The guard in front of the trigger.
+      K.tube([at(L + 0.028, 0.026), at(L + 0.036, 0.046), at(L + 0.062, 0.054), at(L + 0.092, 0.048), at(L + 0.104, 0.034)], 0.0032, 'dash', 0.1, T.metal, 0, { sides: 8, up: [1, 0, 0] });
+    }, cy.base);
+    const f2 = norm(cross(cy.dir, [1, 0, 0]));                       // forward, square to the stick
+    // The trigger, red while the master arm is on.
+    K.obox(add(add(cy.top, mul(cy.dir, 0.066)), mul(f2, 0.041)), [1, 0, 0], cy.dir, f2, 0.006, 0.013, 0.006, 'dash', 0.2, R.armed && lit ? T.red : T.metal, R.armed && lit ? 0.7 : 0);
+    // The crown's lamp: red with the master arm, else the room's light, brighter as the hand nears.
+    const crown = add(add(cy.top, mul(cy.dir, 0.139)), mul(f2, 0.0125));
+    K.rod(crown, add(crown, mul(cy.dir, 0.0025)), 0.0095, 'dash', 0.3, R.armed && lit ? T.red : T.glow, lit ? 0.5 + 0.5 * near : 0, 14);
   }
 
   // ── THE PEDALS: two plates sliding on rails, one forward as the other comes back ──
@@ -870,8 +903,8 @@ function effectsPage(Pn, R, out) {
     Pn.rect(u - 0.0075, v - 0.0012, u + 0.0075, v + 0.0012, col, out > 0.02 ? 1 : 0.5, 0.004);
     Pn.rect(u - 0.0012, v - 0.005, u + 0.0012, v + 0.005, col, out > 0.02 ? 1 : 0.5, 0.004);
   });
-  Pn.text('8 ON BOARD', -0.075, -0.09, 0.011, [160, 196, 190], 0.5, 0.003);
-  Pn.digits(0.065, -0.096, 0.014, String(Math.round(out * 100)).padStart(3, ' '), out > 0.02 ? T.glow : [90, 120, 116], false);
+  Pn.text('8 ON BOARD', -0.075, -0.08, 0.011, [160, 196, 190], 0.5, 0.003);
+  Pn.digits(0.065, -0.086, 0.014, String(Math.round(out * 100)).padStart(3, ' '), out > 0.02 ? T.glow : [90, 120, 116], false);
 }
 
 // ── THE ENGINES: two turboshafts on one drive, torque from the collective, rotor speed, fuel ──

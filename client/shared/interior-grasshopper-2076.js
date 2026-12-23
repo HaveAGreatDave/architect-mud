@@ -40,7 +40,8 @@
 // alert breathing, the boot); every readout moves only on live values.
 import { nightAt } from './sky-keys.js';
 import { brandTrim } from './interior-brands.js';
-import { makeKit, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { makeKit, xfTurn, C, clamp, lerp, SHINY, PANE, TEXTURE } from './interior-kit.js';
+import { legendWidth } from './legend-font.js';
 import { contactShadow, hotspotHalo, panelGps, gpsHotspot, lensLamp, eased, pressPulse, HALO,
   bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand, holoFrame, holoProjector, windscreenHud,
   HOLO, HOLO_LINE, HOLO_AMBER, HOLO_RED } from './interior-cockpit-kit.js';
@@ -63,7 +64,7 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 // that runs round the room and every display's normal colour is teal; amber is caution, red a warning.
 export const GH76_TRIM = {
   lining: [212, 216, 206], liningDk: [176, 182, 172], carbon: [34, 38, 36], carbonLt: [54, 60, 56], tub: [26, 29, 28],
-  leather: [118, 132, 106], leatherDk: [80, 92, 72], bolster: [44, 50, 44], green: [95, 143, 58],
+  leather: [60, 67, 53], leatherDk: [46, 52, 42], perf: [40, 45, 36], bolster: [44, 50, 44], green: [95, 143, 58],
   glow: [120, 236, 210], glowDim: [40, 92, 84], floor: [40, 44, 40], floorEdge: [26, 29, 27],
   metal: [150, 156, 162], harness: [72, 80, 70], buckle: [176, 182, 190],
   screen: [6, 12, 14], solar: [30, 46, 82], solarLit: [70, 110, 200], sun: [255, 214, 120],
@@ -76,6 +77,7 @@ for (const k of ['leather', 'leatherDk', 'bolster']) TEXTURE.set(T[k], 'leather'
 for (const k of ['floor', 'floorEdge']) TEXTURE.set(T[k], 'carpet');
 for (const k of ['metal', 'buckle']) TEXTURE.set(T[k], 'brushed');
 TEXTURE.set(T.harness, 'fabric');
+TEXTURE.set(T.perf, 'perf');
 SHINY.set(T.carbon, { spec: 0.45, pow: 30 });
 SHINY.set(T.carbonLt, { spec: 0.4, pow: 26 });
 SHINY.set(T.lining, { spec: 0.2, pow: 16 });
@@ -384,10 +386,12 @@ const drawKw = (R) => (R.powered ? 1.5 + MOTOR_KW * clamp(R.thr * R.rpm, 0, 1) :
 
 // ── WHERE THE CONTROLS ARE ───────────────────────────────────────────────────
 // One place says where each thing you can grab is; the drawing and the hotspots both read it. The
-// stick stands between the knees, the throttle and the trim wheel are on the left console.
+// stick stands between the knees. The throttle and the trim wheel are on the front of the left console,
+// beside the band's end, so both are in the view straight ahead at every stop.
 const STICK = { base: [0, 0.6, 0.06], len: 0.3 };                   // z off the floor
-const LEVER = { x: -0.21, pivotY: 0.12, top: 0.4, len: 0.16 };      // on the left console, z off the floor
-const TRIMW = { x: -0.21, y: 0.36, z: 0.4, r: 0.045 };
+const LEVER = { x: -0.24, pivotY: 0.345, top: 0.505, len: 0.095, swing: 0.45 };   // on the left console, z off the floor
+const TRIMW = { x: -0.226, y: 0.465, z: 0.5, r: 0.042 };
+const GRIP = 0.028;                                                 // the middle of the T-handle, past the lever's end
 function stickAt(P, R) {
   const base = [STICK.base[0], STICK.base[1], P.gh76.zF + STICK.base[2]];
   const dir = norm([R.ail * 0.3, -R.elev * 0.3 - 0.12, 1]);
@@ -395,9 +399,21 @@ function stickAt(P, R) {
 }
 function leverAt(P, R) {
   const pivot = [LEVER.x, LEVER.pivotY, P.gh76.zF + LEVER.top];
-  const ang = -0.55 + R.thr * 1.1;
+  const ang = (R.thr * 2 - 1) * LEVER.swing;
   const dir = [0, Math.sin(ang), Math.cos(ang)];
   return { pivot, end: add(pivot, mul(dir, LEVER.len)), dir, ang };
+}
+// A grip is built upright about its pivot and turned there as one piece, so it's made once and only moved.
+const UP = [0, 0, 1];
+function leanTo(at, dir) {
+  const a = cross(UP, dir), s = Math.hypot(a[0], a[1], a[2]);
+  return xfTurn(at, s < 1e-6 ? [1, 0, 0] : mul(a, 1 / s), Math.atan2(s, dir[2]));
+}
+// A lever's name on a small plate stood on the console, tilted square to the eye.
+function namePlate(K, at, str, ink = T.glow, emis = 0.8, back = T.tub) {
+  const h = 0.0105, w = legendWidth(str, h) / 2 + 0.006, U = norm([0, 0.62, 0.78]);
+  K.obox(at, [1, 0, 0], U, norm([0, -0.78, 0.62]), w, h * 0.95, 0.002, 'dash', 0.1, back);
+  K.panel(add(at, mul(norm([0, -0.78, 0.62]), 0.0025)), [1, 0, 0], U, 'dash', 0.2).text(str, 0, 0, h, ink, emis, 0.0012);
 }
 
 // ── THE DASH: a sculpted wing across the pod, and on its face toward you one band of glass ──
@@ -442,10 +458,10 @@ const screenPanel = (K, sc) => bandPanel(K, sc.x, PAGE_V, 0.012);
 export function gh76Hotspots(P, live) {
   const R = readings(live), K = makeKit(() => {}), out = [];
   BTN.ids.forEach((id, i) => out.push({ id: 'ck:' + id, p: bandPanel(K, BTN_X[i], KEY_V).pt(0, 0, 0.01), r: KEY_R + 0.002, kind: 'click' }));
-  out.push({ id: 'yoke', p: add(stickAt(P, R).top, [0, 0, 0.05]), r: 0.06, kind: 'yoke' });
+  out.push({ id: 'yoke', p: (({ top, dir }) => add(top, mul(dir, 0.05)))(stickAt(P, R)), r: 0.06, kind: 'yoke' });
   const lv = leverAt(P, R);
-  out.push({ id: 'throttle', p: add(lv.end, mul(lv.dir, 0.03)), r: 0.045, kind: 'throttle' });
-  out.push({ id: 'trim', p: [TRIMW.x, TRIMW.y, P.gh76.zF + TRIMW.z], r: 0.05, kind: 'trim' });
+  out.push({ id: 'throttle', p: add(lv.end, mul(lv.dir, GRIP)), r: 0.036, kind: 'throttle' });
+  out.push({ id: 'trim', p: [TRIMW.x, TRIMW.y, P.gh76.zF + TRIMW.z], r: 0.046, kind: 'trim' });
   out.push(gpsHotspot(bandPanel(K, MAP.x, MAP.v, 0.008), 0, 0, 0.045));
   return out;
 }
@@ -467,7 +483,7 @@ function shell(K, P, dy, zF, pilot) {
   const panDir = norm([0, 1, 0.22]), panUp = norm(cross([1, 0, 0], panDir));
   const pc = add(hip, mul(panDir, 0.2));
   K.obox(add(pc, mul(panUp, -0.03)), [1, 0, 0], panDir, panUp, hw, 0.23, 0.025, 'seat', 0.0, T.carbon);
-  K.obox(add(pc, mul(panUp, 0.004)), [1, 0, 0], panDir, panUp, hw - 0.04, 0.21, 0.012, 'seat', 0.05, T.leather);
+  K.obox(add(pc, mul(panUp, 0.004)), [1, 0, 0], panDir, panUp, hw - 0.04, 0.21, 0.012, 'seat', 0.0, T.perf);
   K.box(-0.1, hip[1] - 0.02, zF, 0.1, hip[1] + 0.3, hip[2] - 0.06, 'seat', -0.25, T.carbon);
   // The back and the headrest.
   const bL = 0.62, bc = add(hip, mul(up, bL / 2));
@@ -611,58 +627,80 @@ export function gh76Fit(P, live, push) {
   }
 
   // ── THE LEFT CONSOLE: the throttle in its gate and the trim wheel, along the wall ──
+  const ct = zF + LEVER.top;
   {
     const crings = [];
     for (let i = 0; i <= 8; i++) {
-      const y = lerp(-0.1, 0.5, i / 8), sec = [];
+      const y = lerp(-0.1, 0.52, i / 8), sec = [];
       for (let j = 0; j <= 8; j++) {
-        const a = Math.PI * j / 8, x = LEVER.x - Math.cos(a) * 0.065, z = zF + LEVER.top - (1 - Math.sin(a)) * 0.05;
-        sec.push(clampIn(G, [x, y, j === 0 || j === 8 ? zF + LEVER.top - 0.16 : z], 0.006));
+        const a = Math.PI * j / 8, x = LEVER.x - Math.cos(a) * 0.062, z = ct - (1 - Math.sin(a)) * 0.04;
+        sec.push(clampIn(G, [x, y, j === 0 || j === 8 ? ct - 0.24 : z], 0.006));
       }
       crings.push(sec);
     }
     sweep(K, crings, 'dash', 0.1, T.carbon);
     K.face(crings[8].slice(), [0, 1, 0], 'dash', 0.05, T.carbonLt);
     lightLine(K, crings.map((r) => add(r[7], [0, 0, 0.004])), 0.0022, al.rgb, lineK(0.85));
+    namePlate(K, [LEVER.x + 0.066, LEVER.pivotY + 0.02, ct - 0.008], 'THR');
+    namePlate(K, [TRIMW.x + 0.064, TRIMW.y, ct - 0.026], 'TRIM');
   }
   const lv = leverAt(P, R), lvNear = eased('gh76:near:throttle', live && (live.hover === 'throttle' || live.press === 'throttle') ? 1 : 0, 12);
-  const ct = zF + LEVER.top;
-  K.box(LEVER.x - 0.01, LEVER.pivotY - 0.15, ct - 0.004, LEVER.x + 0.01, LEVER.pivotY + 0.15, ct + 0.006, 'dash', -0.3, T.tub);
+  // The gate: a slot with an alloy lip and five marks down its side, the one at the lever lit.
+  K.box(LEVER.x - 0.013, LEVER.pivotY - 0.075, ct - 0.004, LEVER.x + 0.013, LEVER.pivotY + 0.055, ct + 0.004, 'dash', 0.1, T.metal);
+  K.box(LEVER.x - 0.007, LEVER.pivotY - 0.068, ct + 0.003, LEVER.x + 0.007, LEVER.pivotY + 0.048, ct + 0.0055, 'dash', -0.3, T.tub);
   for (let i = 0; i <= 4; i++) {
-    const y = LEVER.pivotY - 0.13 + i * 0.065, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
-    K.box(LEVER.x + 0.014, y - 0.002, ct + 0.003, LEVER.x + 0.028, y + 0.002, ct + 0.007, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.5);
+    const y = LEVER.pivotY - 0.06 + i * 0.025, here = lit && Math.abs(i / 4 - R.thr) < 0.13;
+    K.box(LEVER.x + 0.016, y - 0.002, ct + 0.001, LEVER.x + 0.03, y + 0.002, ct + 0.005, 'dash', 0.2, here ? T.glow : T.glowDim, here ? 1 : 0.5);
   }
-  K.rod(lv.pivot, lv.end, 0.009, 'dash', 0.2, T.metal, 0, 8);
-  const gripEnd = add(lv.end, mul(lv.dir, 0.055));
-  K.obox(mul(add(lv.end, gripEnd), 0.5), [1, 0, 0], lv.dir, norm(cross([1, 0, 0], lv.dir)), 0.018, 0.03, 0.016, 'dash', 0.1, T.carbon);
-  K.obox(add(gripEnd, mul(lv.dir, 0.002)), [1, 0, 0], norm(cross([1, 0, 0], lv.dir)), lv.dir, 0.015, 0.01, 0.003, 'dash', 0.3, al.rgb, lit ? 0.4 + R.thr * 0.4 + lvNear * 0.2 : 0);
-  // The trim wheel: a knurled disc standing in a slot, its index line turning with the trim, the
-  // nose-up arc lit on the console beside it.
+  // A sailplane's T-handle: a flat alloy blade with a leather barrel lying across the top of it.
+  K.posed('lever', xfTurn(lv.pivot, [1, 0, 0], -lv.ang), (p) => {
+    const at = (h, x = 0) => add(p, [x, 0, h]), g = LEVER.len + GRIP;
+    K.tube([at(0), at(LEVER.len * 0.7), at(g)], (i) => [0.0095, 0.0075, 0.007][i], 'dash', 0.2, T.metal, 0, { sides: 12, up: [0, 1, 0], flat: 0.55 });
+    const bar = [[-0.034, 0.012], [-0.031, 0.0155], [-0.018, 0.0175], [0, 0.0185], [0.018, 0.0175], [0.031, 0.0155], [0.034, 0.012]];
+    K.tube(bar.map(([x]) => at(g, x)), (i) => bar[i][1], 'dash', 0.1, T.leather, 0, { sides: 18, up: [0, 0, 1] });
+    for (const s of [-1, 1]) {
+      K.tube([at(g, s * 0.033), at(g, s * 0.0375)], 0.0145, 'dash', 0.3, T.metal, 0, { sides: 18, up: [0, 0, 1] });
+      K.tube([at(g, s * 0.0215), at(g, s * 0.0232)], 0.0182, 'dash', 0.1, T.green, 0, { sides: 18, up: [0, 0, 1] });
+    }
+  }, lv.pivot);
+  K.torus(add(lv.pivot, mul(lv.dir, LEVER.len - 0.004)), [1, 0, 0], norm(cross([1, 0, 0], lv.dir)), 0.011, 0.0022, 16, 'dash', 0.2, al.rgb, lit ? 0.3 + R.thr * 0.4 + lvNear * 0.3 : 0);
+  // The trim wheel: a knurled disc standing in a slot, its index line turning with the trim.
   {
     const tc = [TRIMW.x, TRIMW.y, zF + TRIMW.z], tNear = eased('gh76:near:trim', live && (live.hover === 'trim' || live.press === 'trim') ? 1 : 0, 12);
-    K.box(TRIMW.x - 0.012, TRIMW.y - 0.06, ct - 0.004, TRIMW.x + 0.012, TRIMW.y + 0.06, ct + 0.005, 'dash', -0.3, T.tub);
-    K.rod(add(tc, [-0.008, 0, 0]), add(tc, [0.008, 0, 0]), TRIMW.r, 'dash', 0.1, T.carbonLt, 0, 20);
-    for (let k = 0; k < 16; k++) {
-      const a = k * TAU / 16 + R.trim * 2.5;
-      K.rod(add(tc, [-0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), add(tc, [0.009, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r]), 0.0025, 'dash', 0.2, T.carbon, 0, 4, false);
-    }
-    const ia = R.trim * 2.5 + Math.PI / 2;
-    K.rod(add(tc, [0.0095, 0, 0]), add(tc, [0.0095, Math.cos(ia) * TRIMW.r * 0.95, Math.sin(ia) * TRIMW.r * 0.95]), 0.0022, 'dash', 0.3, al.rgb, lit ? 0.6 + 0.4 * tNear : 0.1, 4);
-    K.torus(add(tc, [0.011, 0, 0]), [0, 1, 0], [0, 0, 1], TRIMW.r + 0.004, 0.0025, 20, 'dash', 0.2, T.glow, lit ? 0.15 + 0.6 * tNear : 0);
+    K.box(TRIMW.x - 0.016, TRIMW.y - 0.05, ct - 0.004, TRIMW.x + 0.016, TRIMW.y + 0.046, ct + 0.004, 'dash', -0.1, T.metal);
+    K.posed('trimwheel', xfTurn(tc, [1, 0, 0], R.trim * 2.5), (c) => {
+      K.rod(add(c, [-0.0105, 0, 0]), add(c, [0.0105, 0, 0]), TRIMW.r, 'dash', 0.1, T.carbonLt, 0, 28);
+      K.rod(add(c, [0.0105, 0, 0]), add(c, [0.0125, 0, 0]), TRIMW.r * 0.72, 'dash', 0.1, T.leatherDk, 0, 24);
+      for (let k = 0; k < 22; k++) {
+        const a = k * TAU / 22, e = [0, Math.cos(a) * TRIMW.r, Math.sin(a) * TRIMW.r];
+        K.rod(add(c, add([-0.0095, 0, 0], e)), add(c, add([0.0095, 0, 0], e)), 0.0024, 'dash', 0.2, T.metal, 0, 5, false);
+      }
+    }, tc);
+    const ia = R.trim * 2.5 + Math.PI / 2, tip = (k, x) => add(tc, [x, Math.cos(ia) * TRIMW.r * k, Math.sin(ia) * TRIMW.r * k]);
+    K.rod(tip(0.1, 0.0135), tip(0.98, 0.0135), 0.0026, 'dash', 0.3, al.rgb, lit ? 0.7 + 0.3 * tNear : 0.1, 5);
+    K.rod(tip(1.03, -0.0095), tip(1.03, 0.0095), 0.0032, 'dash', 0.3, al.rgb, lit ? 0.7 + 0.3 * tNear : 0.1, 5);
   }
 
-  // ── THE STICK between the knees ──
+  // ── THE STICK between the knees: a glider's, slim, the grip wrapped in the seat's leather ──
   const st = stickAt(P, R), stNear = eased('gh76:near:yoke', live && (live.hover === 'yoke' || live.press === 'yoke') ? 1 : 0, 12);
   {
     const b = st.base;
     K.rod(add(b, [0, 0, -0.02]), add(b, [0, 0, 0.012]), 0.05, 'dash', 0.1, T.tub, 0, 16);
     K.torus(add(b, [0, 0, 0.012]), [1, 0, 0], [0, 1, 0], 0.05, 0.004, 18, 'dash', 0.2, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
-    K.rod(add(b, [0, 0, 0.012]), add(b, mul(st.dir, 0.06)), 0.028, 'dash', -0.1, T.tub, 0, 10);
-    K.rod(add(b, mul(st.dir, 0.05)), st.top, 0.011, 'dash', 0.2, T.metal, 0, 8);
-    const gTop = add(st.top, mul(st.dir, 0.1));
-    K.rod(st.top, gTop, 0.02, 'dash', 0.05, T.carbon, 0, 12);
-    K.rod(add(gTop, mul(st.dir, -0.004)), add(gTop, mul(st.dir, 0.008)), 0.015, 'dash', 0.2, T.carbonLt, 0, 12);
-    K.obox(add(gTop, mul(st.dir, 0.009)), [1, 0, 0], [0, 1, 0], st.dir, 0.006, 0.006, 0.002, 'dash', 0.3, al.rgb, lit ? 0.5 + 0.5 * stNear : 0);
+    K.posed('stick', leanTo(b, st.dir), (o) => {
+      const at = (h, fw = 0) => add(o, [0, fw, h]), L = STICK.len;
+      K.tube([at(0.008), at(0.03), at(0.055), at(0.08)], (i) => [0.036, 0.029, 0.02, 0.013][i], 'dash', -0.1, T.leatherDk, 0, { sides: 16, up: [0, 1, 0] });
+      K.tube([at(0.06), at(L * 0.6), at(L)], (i) => [0.0115, 0.0105, 0.0105][i], 'dash', 0.2, T.metal, 0, { sides: 14, up: [0, 1, 0] });
+      const g = [[-0.006, 0.014], [0, 0.0165], [0.02, 0.0175], [0.045, 0.0205], [0.068, 0.0185], [0.082, 0.0185], [0.09, 0.0195]];
+      K.tube(g.map(([h]) => at(L + h, h * 0.05)), (i) => g[i][1], 'dash', 0.05, T.leather, 0, { sides: 18, up: [0, 1, 0], flat: 1.12 });
+      // The stitch down the side toward you, and the carbon cap the wrap is tucked under.
+      K.tube([0.004, 0.02, 0.045, 0.068, 0.088].map((h, i) => at(L + h, h * 0.05 - [0.0185, 0.0196, 0.023, 0.0207, 0.0218][i])), 0.0013, 'dash', 0.2, T.green, 0, { sides: 6, up: [1, 0, 0] });
+      const cap = [[0.088, 0.0205], [0.094, 0.0215], [0.104, 0.0205], [0.11, 0.015], [0.112, 0.008]];
+      K.tube(cap.map(([h]) => at(L + h, h * 0.05)), (i) => cap[i][1], 'dash', 0.1, T.carbonLt, 0, { sides: 18, up: [0, 1, 0], flat: 1.12 });
+      K.tube([at(L - 0.012), at(L - 0.004)], 0.0155, 'dash', 0.3, T.metal, 0, { sides: 16, up: [0, 1, 0] });
+    }, b);
+    const gTop = add(add(st.top, mul(st.dir, 0.113)), [0, 0.0055, 0]);
+    K.rod(gTop, add(gTop, mul(st.dir, 0.002)), 0.0065, 'dash', 0.3, al.rgb, lit ? 0.5 + 0.5 * stNear : 0, 12);
     contactShadow(K, [b[0], b[1], zF], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.06, 0.06);
   }
 
