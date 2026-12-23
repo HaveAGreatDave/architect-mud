@@ -20,7 +20,7 @@ async function withLook(o, fn) {
   try { return await fn(); } finally { globalThis.__houseComic = was; Object.assign(RENDER_TUNE, keep); }
 }
 const optsOf = (s, o) => ({ armed: s.armed, w: o.w || 1280, h: o.h || 720, yaw: o.yaw || 0, pitch: o.pitch || 0, hour: o.hour ?? 13,
-  frames: o.frames || 5, dome: o.dome, instr: { ...((o.hour ?? 13) > 19 || (o.hour ?? 13) < 6 ? { panelLight: 1 } : {}), powered: true, engineOn: true, ...(o.instr || {}) },
+  frames: o.frames || 5, dome: o.dome, instr: { ...((o.hour ?? 13) > 19 || (o.hour ?? 13) < 6 ? { panelLight: 1 } : {}), powered: true, engineOn: true, ...(s.live || {}), ...(o.instr || {}) },
   extra: { ...seatExtra(s), ...(o.extra || {}) } });
 
 export async function shotSeat(id, o = {}) {

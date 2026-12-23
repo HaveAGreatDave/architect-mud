@@ -47,12 +47,12 @@ function hideAt(u, v, p, s) {
 }
 
 export const CABIN_PAINT = {
-  // full-grain leather: pebbles of 2 to 3 mm, and the long shallow creases a hide takes where it's bent
+  // full-grain leather: pebbles of 2 to 3 mm, and faint creases (deep ones came out as the same loop every 21 cm)
   leather: { bump: 2.6, at(u, v, i, N) {
     const g = hide(u, v, i, N), slow = fbm(u, v, 3, 3, 203);
     const cr = 1 - sstep(0.0, 0.05, Math.abs(fbm(u, v, 4, 3, 204) - 0.5)), pore = sstep(0.8, 0.95, vnoise(u, v, 170, 170, 205));
-    const h = 0.35 + 0.5 * g.top - 0.35 * cr - 0.15 * pore;
-    return { h, c: 1 + 0.2 * (g.top - 0.7) + 0.1 * (g.id - 0.5) + 0.22 * (slow - 0.5) - 0.12 * cr, g: 0.5 + 0.3 * (g.top - 0.6) + 0.25 * (slow - 0.5) - 0.15 * cr };
+    const h = 0.35 + 0.5 * g.top - 0.1 * cr - 0.15 * pore;
+    return { h, c: 1 + 0.2 * (g.top - 0.7) + 0.1 * (g.id - 0.5) + 0.22 * (slow - 0.5) - 0.03 * cr, g: 0.5 + 0.3 * (g.top - 0.6) + 0.25 * (slow - 0.5) - 0.05 * cr };
   } },
   // a woven seat cloth: a plain weave of 1.7 mm yarns, each its own shade, with the fibre showing on it
   fabric: { bump: 3.4, at(u, v) {
@@ -98,10 +98,10 @@ export const CABIN_PAINT = {
   } },
   // painted metal: the peel of a sprayed coat, hairline scratches, and chips down to the bright metal with a lip round each
   paint: { bump: 1.5, at(u, v) {
-    const peel = fbm(u, v, 44, 2, 281), dirt = fbm(u, v, 3, 4, 282);
-    const near = sstep(0.6, 0.76, fbm(u, v, 3, 3, 283)), n = fbm(u, v, 26, 3, 284), chip = near * sstep(0.735, 0.765, n), lip = near * sstep(0.70, 0.735, n) - chip;
+    const peel = fbm(u, v, 70, 2, 281), dirt = fbm(u, v, 3, 4, 282);
+    const near = sstep(0.6, 0.76, fbm(u, v, 8, 3, 283)), n = fbm(u, v, 48, 3, 284), chip = near * sstep(0.735, 0.765, n), lip = near * sstep(0.70, 0.735, n) - chip;
     const s1 = 1 - sstep(0, 0.05, Math.abs(vnoise(u, v, 3, 34, 285) - 0.5) * (0.4 + 3 * vnoise(u, v, 7, 5, 286))), scratch = s1 * sstep(0.55, 0.75, vnoise(u, v, 5, 9, 287));
-    return { h: 0.55 + 0.22 * (peel - 0.5) - 0.4 * chip + 0.12 * lip - 0.1 * scratch, c: 1 + 0.18 * (dirt - 0.5) + 0.7 * chip - 0.3 * lip + 0.22 * scratch, g: 0.5 + 0.12 * (peel - 0.5) - 0.3 * (dirt - 0.5) + 0.3 * chip - 0.2 * scratch };
+    return { h: 0.55 + 0.22 * (peel - 0.5) - 0.4 * chip + 0.12 * lip - 0.1 * scratch, c: 1 + 0.18 * (dirt - 0.5) + 0.42 * chip - 0.18 * lip + 0.16 * scratch, g: 0.5 + 0.12 * (peel - 0.5) - 0.3 * (dirt - 0.5) + 0.3 * chip - 0.2 * scratch };
   } },
   // walnut: the growth rings cut lengthways, so they run as wandering bands and close into a flame here and there, dark
   // vessel lines in them, and pores: short dark dashes along the grain
@@ -161,7 +161,7 @@ export const CABIN_MATS = {
   rubber:    { m: [0.2, 0.2], bump: 0.8, wear: 0.8, rough: 0.85, spec: 0.3, fuzz: 0, seam: 0, edge: 0.2 },
   brushed:   { m: [0.4, 0.1], bump: 0.7, wear: 0.4, rough: 0.35, spec: 1.0, fuzz: 0, seam: 0, edge: 0.5 },
   cast:      { m: [0.16, 0.16], bump: 1.0, wear: 0.7, rough: 0.55, spec: 0.7, fuzz: 0, seam: 0, edge: 0.6 },
-  paint:     { m: [0.34, 0.34], bump: 0.8, wear: 0.6, rough: 0.42, spec: 0.7, fuzz: 0, seam: 0, edge: 0.8 },
+  paint:     { m: [0.55, 0.55], bump: 0.8, wear: 0.6, rough: 0.42, spec: 0.7, fuzz: 0, seam: 0, edge: 0.8 },
   wood:      { m: [0.85, 0.24], bump: 0.5, wear: 0.25, rough: 0.2, spec: 1.0, fuzz: 0, seam: 0, edge: 0.1 },
   carpet:    { m: [0.26, 0.26], bump: 0.9, wear: 0.4, rough: 1.0, spec: 0.0, fuzz: 0.3, seam: 0, edge: 0 },
   tread:     { m: [0.16, 0.16], bump: 1.0, wear: 0.8, rough: 0.55, spec: 0.7, fuzz: 0, seam: 0, edge: 0.6, layer: 'cast' },

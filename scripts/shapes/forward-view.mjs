@@ -60,6 +60,7 @@ const cells = (keys) => keys.map((key) => ({ key, label: key, on: false, enabled
 const TRUCK = { ctl: { left: cells(['key', 'heads', 'dome', 'jake', 'cruise', 'horn']), right: cells(['park', 'trailer', 'pump', 'exit', 'latch', 'galley']) } };
 
 export function measureSeat(seat, live = REST) {
+  if (seat.live) live = { ...live, ...seat.live };
   if (seat.cls === 'truck' && !live.ctl) live = { ...live, ...TRUCK };
   const P = shellProfileFor(seat.cls, seat.armed, seat.trim);
   if (!P) return null;

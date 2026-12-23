@@ -91,7 +91,7 @@ const KEYS = (xC) => [['master', 'START'], ['land', 'LIGHTS'], ['panel', 'PANEL'
   .map(([id, name], i) => ({ id, name, x: xC - 0.18 + (i - 3.5) * 0.05, drive: i > 3 }));   // left of the wheel's rim, which hides anything in front of the driver
 const HUD = { x: 0.165, v: 0.054 };
 // The dial: on a pod on the tray in the middle of the car, turned to the driver.
-const DIAL = { y: 0.8, zOver: 0.12, rad: 0.085, r: norm([0.94, 0.342, 0]), u: [0, 0, 1] };
+const DIAL = { y: 0.8, zOver: 0.137, rad: 0.085, r: norm([0.94, 0.342, 0]), u: [0, 0, 1] };
 const dialAt = (P) => ({ o: [P.xCentre, DIAL.y, DASH.z0 + DASH.h + DIAL.zOver], r: DIAL.r, u: DIAL.u, n: norm(cross(DIAL.r, DIAL.u)) });
 // The sat-nav: a small screen on a stalk, between the dial and the wheel.
 const NAV = { x: -0.145, y: 0.78, zOver: 0.085, hw: 0.05, hh: 0.036, r: norm([0.985, 0.17, 0]), u: norm([0, 0.2, 0.98]) };
@@ -378,9 +378,11 @@ function wheelBody(K, W, lit, near, line) {
   K.rod(add(c, mul(a, -0.3)), add(c, mul(a, -0.04)), 0.034, 'dash', 0.1, T.carbon, 0, 12);
   K.torus(add(c, mul(a, -0.03)), u, v, 0.03, 0.003, 16, 'dash', 0.2, line, lit ? 0.4 + 0.6 * near : 0);
   // The rim: grey, squared, with a magenta mark at the top, level when it's straight.
-  for (let i = 1; i < RIM.length; i++) {
-    const top = Math.abs(RIM[i][0]) < 0.04 && RIM[i][1] > 0;
-    K.rod(P(RIM[i - 1][0], RIM[i - 1][1]), P(RIM[i][0], RIM[i][1]), WHEEL.tube, 'dash', 0.1, top ? T.accent : T.grey, top && lit ? 0.2 : 0, 8);
+  // One tube right round, or every joint in it takes an ink line.
+  {
+    const n = RIM.length - 1, pts = RIM.slice(0, n).map(([x, y]) => P(x, y));
+    const top = (i) => { const q = RIM[((i % n) + n) % n]; return Math.abs(q[0]) < 0.05 && q[1] > 0; };
+    K.tube(pts, WHEEL.tube, 'dash', 0.1, (i) => (top(i) ? T.accent : T.grey), 0, { sides: 12, closed: true, up: WHEEL_REST.a });
   }
   // Two flat spokes and the pad, with Vex's V in a circle.
   for (const s of [-1, 1]) K.obox(P(s * 0.105, 0, -0.004), u, v, a, 0.06, 0.03, 0.007, 'dash', 0.1, T.carbonLt);

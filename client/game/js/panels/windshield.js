@@ -18603,6 +18603,9 @@ function cabWorldPoints(rec) {
 }
 // What a polished part has behind it to reflect. The numbers in the shader are the Drake's walnut and hide, and every
 // other cab was showing them too, so chrome in a carbon boat came out brown: any room that isn't his is plain grey.
+// A random shade per facet stood in for grain before the materials were painted. Over a painted one it reads as tiles,
+// so it keeps only enough to break a big panel up.
+const FACE_GRAIN = () => (RENDER_TUNE.cabDetail > 0 ? 0.12 : 1);
 const PLAIN_CABIN_ENV = { back: [40, 41, 45], low: [62, 64, 70], high: [196, 199, 206] };
 const cabEnvOf = (P, v) => P.cabinEnv || (v.cls === 'drake' ? null : PLAIN_CABIN_ENV);
 function pushInteriorShell(cam, v) {
@@ -18788,7 +18791,7 @@ function pushInteriorShell(cam, v) {
         for (const q of f.p) { cx += q[0]; cy += q[1]; cz += q[2]; }
         cx /= f.p.length; cy /= f.p.length; cz /= f.p.length;
         const hs = Math.sin(cx * 1271.1 + cy * 3117.7 + cz * 747.3) * 43758.5453, h01 = hs - Math.floor(hs);
-        if (f.mat && f.mat.grain && P.normalLit && f.n) { const g = 1 + f.mat.grain * (h01 - 0.5); alb = [Math.min(255, alb[0] * g), Math.min(255, alb[1] * g), Math.min(255, alb[2] * g)]; }
+        if (f.mat && f.mat.grain && P.normalLit && f.n) { const g = 1 + f.mat.grain * FACE_GRAIN() * (h01 - 0.5); alb = [Math.min(255, alb[0] * g), Math.min(255, alb[1] * g), Math.min(255, alb[2] * g)]; }
         if (f.n) { cab[0] = f.n[0]; cab[1] = f.n[1]; cab[2] = f.n[2]; }
         cab[3] = f.k || 0; cab[4] = f.emis || 0;
         cab[5] = f.mat && f.mat.spec ? f.mat.spec : 0; cab[6] = (f.mat && f.mat.pow) || 12;
@@ -18947,7 +18950,7 @@ function pushInteriorShell(cam, v) {
       // GRAIN: a textured plastic or a leather is modelled as many small faces, and each takes a hashed
       // nudge to its value off where it is, so the surface stipples instead of reading as a flat fill.
       // Hashed off the position, never random, so it is the same grain every frame.
-      if (f.mat && f.mat.grain) { const hs = Math.sin(cx * 1271.1 + cy * 3117.7 + cz * 747.3) * 43758.5453; fac *= 1 + f.mat.grain * (hs - Math.floor(hs) - 0.5); }
+      if (f.mat && f.mat.grain) { const hs = Math.sin(cx * 1271.1 + cy * 3117.7 + cz * 747.3) * 43758.5453; fac *= 1 + f.mat.grain * FACE_GRAIN() * (hs - Math.floor(hs) - 0.5); }
       shaded = fac <= 1 ? [base[0] * fac, base[1] * fac, base[2] * fac] : mix([Math.min(255, base[0] * fac), Math.min(255, base[1] * fac), Math.min(255, base[2] * fac)], KEY, clamp((fac - 1.2) * 0.4, 0, 0.35));
       // The sheen: a window highlight on anything that asks for one — soft-touch plastic, leather,
       // lacquer — which is most of what tells two surfaces of a similar colour apart.

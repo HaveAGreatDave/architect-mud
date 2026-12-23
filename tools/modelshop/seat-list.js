@@ -5,11 +5,13 @@
 // `view` is what the game's view adds to paintWindshield for that seat, so a survey is framed as a player
 // sees it: the truck cab's own eye height and lens (cab-view.js), a boat's sea metre (boat-view.js).
 const TRUCK_VIEW = { eyeH: 0.12, fovMul: 1.22 };
-const S = (id, cls, o = {}) => ({ id, cls, armed: !!o.armed, trim: o.trim || null, view: o.view || null });
+const S = (id, cls, o = {}) => ({ id, cls, armed: !!o.armed, trim: o.trim || null, view: o.view || null, live: o.live || null });
 export const SEATS = [
   S('drake', 'drake'), S('drake-noir', 'drake', { trim: 'noir' }), S('drake-quackhawk', 'drake', { trim: 'quackhawk' }), S('drake-2076', 'drake', { trim: '2076' }),
   S('merlin', 'merlin'), S('hornet', 'hornet'), S('wolverine', 'wolverine'), S('wraith', 'wraith'),
-  S('truck', 'truck', { view: TRUCK_VIEW }),
+  // The four trucks share a cab and fit it out by tier: Barrow, Courier, Drayman, Continental.
+  S('truck-barrow', 'truck', { view: TRUCK_VIEW, live: { tier: 0 } }), S('truck', 'truck', { view: TRUCK_VIEW, live: { tier: 1 } }),
+  S('truck-drayman', 'truck', { view: TRUCK_VIEW, live: { tier: 2 } }), S('truck-continental', 'truck', { view: TRUCK_VIEW, live: { tier: 3 } }),
   S('truck-hauler-2076', 'truck', { trim: 'hauler~e2076', view: TRUCK_VIEW }),
   S('truck-continental-2076', 'truck', { trim: 'continental~e2076', view: TRUCK_VIEW }),
   S('truck-drayman-2076', 'truck', { trim: 'drayman~e2076', view: TRUCK_VIEW }),

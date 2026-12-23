@@ -22,7 +22,7 @@
 //
 // Every reader below has a resting value, so the gate can build any seat with no live object at
 // all and a seat whose sim has not sent a field yet shows a parked control rather than NaN.
-import { makeKit, C, clamp, roundWheel, pedal, richSeat } from './interior-kit.js';
+import { makeKit, C, clamp, roundWheel, pedal, richSeat, TEXTURE } from './interior-kit.js';
 // The clickable switch row and the grab points, shared with every craft cockpit.
 import { craftControls } from './interior-fit-craft.js';
 import { memoPart } from './interior-memo.js';
@@ -144,6 +144,9 @@ export function truckHotspots(P, live) {
   return switchLayout(P, truckSwitchCells(live || {})).filter((s) => s.c.enabled)
     .map((s) => ({ id: s.c.key, p: [s.p[0], s.p[1], s.p[2] + 0.004], r: 0.02, kind: 'click' }));
 }
+// Grey rockers on a mid grey plate: black on black, the row was six names under nothing.
+const SW_PLATE = [46, 49, 55], SW_ROCKER = [118, 122, 130], SW_DEAD = [58, 60, 64];
+for (const c of [SW_PLATE, SW_ROCKER]) TEXTURE.set(c, 'plastic');
 function truckSwitchBanks(S) {
   const { K, P, ctl, glow, on } = S;
   const lay = switchLayout(P, ctl);
@@ -154,12 +157,12 @@ function truckSwitchBanks(S) {
     const mine = lay.filter((s) => Math.sign(s.p[0]) === side);
     if (!mine.length) continue;
     const a0 = Math.min(...mine.map((s) => s.p[0])) - 0.028, a1 = Math.max(...mine.map((s) => s.p[0])) + 0.028;
-    Pn.rect(a0, -0.034, a1, 0.024, [24, 26, 30], 0, 0);
+    Pn.rect(a0, -0.034, a1, 0.024, SW_PLATE, 0, 0);
     Pn.rect(a0, 0.022, a1, 0.024, glow, on ? 0.5 : 0.05, 0.001);
   }
   for (const s of lay) {
     const lit = s.c.on && s.c.enabled;
-    Pn.rocker(s.p[0], 0.004, lit, s.c.enabled ? C.black : [58, 60, 64]);
+    Pn.rocker(s.p[0], 0.004, lit, s.c.enabled ? SW_ROCKER : SW_DEAD);
     // The name under it, fitted to the pitch rather than the kit's default, or neighbours run together.
     Pn.fitText(s.c.label, s.p[0], -0.0235, SW_PITCH - 0.005, 0.0085, C.tick, 0.35, 0.004);
   }
@@ -178,20 +181,20 @@ function barrowCluster(S) {
   hoverDisplay(B, 0.30, 0.0, 0.10, S);
   // The plate's own bolts, and a scab of tape across a crack in it.
   for (const [a, b] of [[-0.24, -0.10], [0.34, -0.10], [-0.24, 0.10], [0.34, 0.10]]) B.knob(a, b, 0.008, 0.006, C.chrome, 0.05);
-  B.rect(0.05, 0.075, 0.20, 0.098, [150, 148, 136], 0, 0.002);
+  B.rect(0.215, -0.10, 0.33, -0.08, [150, 148, 136], 0, 0.002);
   // Its back, down to the dash: a bent sheet rather than a moulding.
   K.box(-0.27, 0.62, -0.42, 0.37, 0.66, -0.19, 'dash', -0.10, [70, 74, 80]);
-  B.dial(-0.10, 0.0, 0.085, clamp(mph * MPH_KMH / 140, 0, 1), { ticks: 14, major: 2, face: C.paper, tick: C.black, needle: C.red, bezel: C.chrome, name: 'KM/H' });
-  B.dial(0.10, 0.045, 0.038, fuel, { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 4, major: 2, arcs: [[0, 0.15, C.red]], name: 'FUEL' });
+  // Everything stands above the rim, which crosses the plate's foot.
+  B.dial(-0.165, 0.005, 0.085, clamp(mph * MPH_KMH / 140, 0, 1), { ticks: 14, major: 2, face: C.paper, tick: C.black, needle: C.red, bezel: C.chrome, name: 'KM/H' });
+  B.dial(-0.035, 0.046, 0.038, fuel, { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 4, major: 2, arcs: [[0, 0.15, C.red]], name: 'FUEL' });
   // The rad counter: a needle on a log scale and a lamp that ticks when it moves.
   const rad = clamp(num(L.rad), 0, 1);
-  B.dial(0.10, -0.055, 0.034, rad, { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 5, major: 1, face: [30, 26, 12], arcs: [[0.6, 1, C.red]], needle: C.amber, name: 'RAD' });
-  B.lamp(0.19, -0.055, 0.008, 0.008, on && rad > 0.05, C.amber);
-  B.rect(0.16, -0.02, 0.24, 0.035, C.screen, 0, 0.002);
-  B.digits(0.168, -0.013, 0.032, S.gear, C.lcd);
-  // Three tell-tales, hand-labelled: charge, oil, heads. A centimetre up off the plate's bottom
-  // edge, or the names under them hang off it.
-  [[!on, C.red, 'CHG'], [on && S.rpm > 0.95, C.red, 'OIL'], [S.heads, C.blue, 'HDS']].forEach(([lit, rgb, nm], i) => B.lamp(-0.23 + i * 0.03, -0.09, 0.009, 0.009, lit, rgb, nm));
+  B.dial(0.055, 0.046, 0.036, rad, { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 5, major: 1, face: [30, 26, 12], arcs: [[0.6, 1, C.red]], needle: C.amber, name: 'RAD' });
+  B.lamp(0.010, 0.088, 0.006, 0.006, on && rad > 0.05, C.amber);
+  B.rect(0.11, 0.03, 0.19, 0.085, C.screen, 0, 0.002);
+  B.digits(0.118, 0.037, 0.032, S.gear, C.lcd);
+  // Three tell-tales, hand-labelled: charge, oil, heads.
+  [[!on, C.red, 'CHG'], [on && S.rpm > 0.95, C.red, 'OIL'], [S.heads, C.blue, 'HDS']].forEach(([lit, rgb, nm], i) => B.lamp(0.115 + i * 0.035, 0.0, 0.009, 0.009, lit, rgb, nm));
   // The loom. Every panel it passes was taken off something else, so the wires were never tidied —
   // they hang in bights under the dash between the plate and the fuse block by your knee.
   const loom = [C.red, C.yellow, C.blue, C.green, C.black, C.white];
@@ -207,15 +210,17 @@ function barrowCluster(S) {
 }
 
 // ── OSTREK COURIER: THE WORKING BINNACLE ─────────────────────────────────────
+// The binnacle's moulding: mid grey, so its grain shows; it was black on black.
+const COWL = [62, 66, 73]; TEXTURE.set(COWL, 'plastic');
 function courierCluster(S) {
   const { K, L, on, rpm, mph, fuel, heads, braking } = S;
   // Raked back so you look DOWN onto it over the top of the wheel, which is where a truck puts it.
   const B = K.panel([0, 0.60, -0.30], [1, 0, 0], [0, 0.30, 0.95]);
   const HW = 0.35, HH = 0.125;
   B.rect(-HW, -HH, HW, HH, [20, 22, 26], 0, 0);
-  K.box(-HW - 0.02, 0.60, -0.195, HW + 0.02, 0.84, -0.172, 'dash', 0.30);
-  K.box(-HW - 0.02, 0.64, -0.40, HW + 0.02, 0.84, -0.195, 'dash', -0.05);
-  for (const s of [-1, 1]) K.box(s * (HW + 0.02) - 0.012, 0.57, -0.42, s * (HW + 0.02) + 0.012, 0.84, -0.172, 'dash', 0.05);
+  K.box(-HW - 0.02, 0.60, -0.195, HW + 0.02, 0.84, -0.172, 'dash', 0.30, COWL);
+  K.box(-HW - 0.02, 0.64, -0.40, HW + 0.02, 0.84, -0.195, 'dash', -0.05, COWL);
+  for (const s of [-1, 1]) K.box(s * (HW + 0.02) - 0.012, 0.57, -0.42, s * (HW + 0.02) + 0.012, 0.84, -0.172, 'dash', 0.05, COWL);
   B.dial(-0.155, 0.0, 0.078, on ? rpm : 0, { red: 0.82, ticks: 12, major: 3, label: C.amber, name: 'RPM' });
   B.dial(0.155, 0.0, 0.078, clamp(mph * MPH_KMH / 180, 0, 1), { ticks: 18, major: 2, label: C.lampOn, name: 'KM/H' });
   B.dial(-0.29, 0.052, 0.034, fuel, { a0: Math.PI * 0.85, sweep: Math.PI * 0.7, ticks: 4, major: 2, arcs: [[0, 0.15, C.red]], name: 'FUEL' });
@@ -225,8 +230,8 @@ function courierCluster(S) {
   const lamps = [[!!L.indL, C.green, 'L'], [heads, C.blue, 'HI'], [braking, C.red, 'BRK'], [!on, C.amber, 'CHG'], [fuel < 0.12, C.amber, 'LOW'], [!!L.indR, C.green, 'R']];
   // Lettered on the lens: at 23 mm pitch a name under each lamp runs into the next one's.
   lamps.forEach(([lit, rgb, nm], i) => annun(B, nm, -0.0575 + i * 0.023, 0.085, 0.009, 0.007, lit, rgb));
-  B.digits(-0.03, -0.075, 0.05, S.gear, C.amber);
-  B.digits(-0.045, 0.025, 0.018, String(Math.round(mph)).padStart(3, ' '), C.lcd, true);
+  B.digits(-0.03, -0.05, 0.05, S.gear, C.amber);
+  B.digits(-0.045, 0.032, 0.018, String(Math.round(mph)).padStart(3, ' '), C.lcd, true);
 }
 
 // ── DRAYMAN AND CONTINENTAL: THE GLASS CLUSTER ───────────────────────────────
@@ -282,8 +287,8 @@ function glassCluster(S) {
   B.digits(-0.035, -0.02, 0.06, S.gear, glow);
   // Fuel and brake temperature as two bars, each with its own threshold colour.
   const bt = clamp(num(L.brakeTemp) / 600, 0, 1);
-  B.bar(-0.08, -0.085, 0.06, 0.008, fuel, fuel < 0.15 ? C.red : C.green, 'FUEL');
-  B.bar(0.08, -0.085, 0.06, 0.008, bt, L.fading || bt > 0.75 ? C.red : bt > 0.5 ? C.amber : C.blue, 'BRK');
+  B.bar(-0.08, -0.058, 0.06, 0.008, fuel, fuel < 0.15 ? C.red : C.green, 'FUEL');
+  B.bar(0.08, -0.058, 0.06, 0.008, bt, L.fading || bt > 0.75 ? C.red : bt > 0.5 ? C.amber : C.blue, 'BRK');
   // Tell-tales along the top of the screen.
   const lamps = [[!!L.indL, C.green, 'L'], [S.heads, C.blue, 'HI'], [S.braking, C.red, 'BRK'], [fuel < 0.12, C.amber, 'LOW'], [!!L.fading, C.red, 'HOT'], [!!L.indR, C.green, 'R']];
   lamps.forEach(([lit, rgb, nm], i) => annun(B, nm, -0.0625 + i * 0.025, 0.083, 0.010, 0.006, lit, rgb));
@@ -334,7 +339,7 @@ function truckWheel(S) {
 function barrowStack(S) {
   const { K, P, L, on, mph } = S;
   // A raw plate where the radio was, a row of aircraft toggles off a wreck, and a handheld on a clip.
-  const St = K.panel([0.62, P.dashY - 0.004, -0.60], [1, 0, 0], [0, 0, 1]);
+  const St = K.panel([0.62, P.dashY - 0.004, -0.63], [1, 0, 0], [0, 0, 1]);   // under the switch bank
   St.rect(-0.18, -0.16, 0.18, 0.14, [64, 68, 72], 0, 0);
   for (const [a, b] of [[-0.16, -0.14], [0.16, -0.14], [-0.16, 0.12], [0.16, 0.12]]) St.knob(a, b, 0.007, 0.005, C.chrome, 0.05);
   const tn = ['HEAD', 'TAIL', 'DOME', 'BCN', 'SPARE'];
@@ -368,7 +373,7 @@ function barrowStack(S) {
 
 function courierStack(S) {
   const { K, P, L, on, mph, heads, dome, braking } = S;
-  const St = K.panel([0.62, P.dashY - 0.004, -0.60], [1, 0, 0], [0, 0, 1]);
+  const St = K.panel([0.62, P.dashY - 0.004, -0.655], [1, 0, 0], [0, 0, 1]);   // under the switch bank
   St.rect(-0.19, -0.19, 0.19, 0.17, [26, 28, 32], 0, 0);
   St.rect(-0.17, 0.07, 0.17, 0.155, [14, 15, 18], 0, 0.002);
   St.digits(-0.07, 0.093, 0.035, on ? '1071' : '    ', C.lcd);
@@ -436,7 +441,8 @@ function modernStack(S) {
   const big = tier === 3;
   // Turned 18° toward the driver, which is what a stack is for.
   const yaw = -0.32, r = [Math.cos(yaw), Math.sin(yaw), 0];
-  const St = K.panel([0.64, P.dashY - 0.07, -0.58], r, [0, 0, 1]);
+  // Outboard of the switch bank: nearer, its corner stood in front of the last switch.
+  const St = K.panel([0.775, P.dashY - 0.07, -0.58], r, [0, 0, 1]);
   St.rect(-0.21, -0.22, 0.21, 0.19, [18, 20, 24], 0, 0);
   // The screen.
   const sh = big ? 0.17 : 0.15, sb = big ? -0.02 : 0.0;
@@ -1722,13 +1728,13 @@ export const screenY = (P, x) => { const u = (x - P.xCentre) / P.halfW; return P
 
 // The materials. `lv` scales the colourway key, `spec`/`pow` are the sheen, `grain` the stipple.
 export const TRUCK_MAT = {
-  hard:   { lv: 1.05, spec: 0.42, pow: 22, grain: 0.13 },   // textured hard plastic: the dash, the fascia
-  soft:   { lv: 0.82, spec: 0.20, pow: 8,  grain: 0.07 },   // soft-touch: the dash top, the armrests
-  card:   { lv: 1.22, spec: 0.28, pow: 14, grain: 0.11 },   // the door cards' upper panel
-  lower:  { lv: 0.80, spec: 0.30, pow: 16, grain: 0.14 },   // kick panels, scuffed
+  hard:   { lv: 1.65, spec: 0.42, pow: 22, grain: 0.13 },   // textured hard plastic: the dash, the fascia
+  soft:   { lv: 1.30, spec: 0.20, pow: 8,  grain: 0.07 },   // soft-touch: the dash top, the armrests
+  card:   { lv: 1.70, spec: 0.28, pow: 14, grain: 0.11 },   // the door cards' upper panel
+  lower:  { lv: 1.20, spec: 0.30, pow: 16, grain: 0.14 },   // kick panels, scuffed
   fabric: { lv: 1.85, spec: 0,    pow: 1,  grain: 0.06 },   // the headliner and the pillar wraps
-  floor:  { lv: 0.55, spec: 0.05, pow: 4,  grain: 0.16 },
-  metal:  { lv: 1.10, spec: 0.55, pow: 26, grain: 0.05 },   // the Barrow: bare painted steel everywhere
+  floor:  { lv: 0.90, spec: 0.05, pow: 4,  grain: 0.16 },
+  metal:  { lv: 1.65, spec: 0.55, pow: 26, grain: 0.05 },   // the Barrow: bare painted steel everywhere
 };
 const SEAM = [8, 9, 11];
 
