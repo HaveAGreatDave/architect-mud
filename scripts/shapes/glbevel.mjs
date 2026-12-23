@@ -131,8 +131,10 @@ for (const { key, m } of ws.shapeModelRegistry()) {
 // the width at 0. Today 32,555 of 37,880 quad faces carry an edge field. The floor sits under that
 // rather than on it, because the share moves whenever somebody adds a model with raked or tapered
 // geometry and that is not a regression; what would be one is the derivation collapsing.
+// (0.75 until 2026-12-23: the showrooms' cars are all curves, and with the Corvane and Castellan dealers in it's 72.0%,
+// with 118,778 faces reached, more than before them. The 25,000 below is what notices a collapse.)
 const quadShare = quads ? got / quads : 0;
-if (quadShare < 0.75) problems.push(`only ${(quadShare * 100).toFixed(1)}% of quad faces got an edge field — the bevel is reaching almost nothing`);
+if (quadShare < 0.65) problems.push(`only ${(quadShare * 100).toFixed(1)}% of quad faces got an edge field — the bevel is reaching almost nothing`);
 if (got < 25000) problems.push(`only ${got} faces carry an edge field (expected over 25,000) — faceEdges has stopped finding the city`);
 if (skew) problems.push(`${skew} faces got an edge field without being a rectangle — the filter in faceEdges is letting the bounding-box case through`);
 // The tolerance faceEdges itself accepts is 1e-4 of the area, so this is that plus a margin. A
