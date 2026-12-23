@@ -147,6 +147,9 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
   pod, and its keys on a carbon pod on the tank ahead of the filler cap (Corvane's skin: a smoked face, the
   violet light line, flush glass keys, Michroma). The figure seen from outside reads the row's `rider`,
   `grips` and `pegs`; that pose isn't checked yet.
+- Two paints (2026-12-22, `content/liveries/aircraft_swift_*.json`): Race Red, as delivered, and Nero,
+  Corvane's black and violet, which matches the Merlin's. Nero is painted by part, so the mesh has no
+  schemes. Eddie Mount's own Swift stays red: a ridden sky lane keeps the default paint.
 - Its BOOST hits far harder than the cars' (2026-12-18): `boostK` 2.2 in the air and on the road, and
   `boostPush`, a straight-ahead shove in kt/s that moves it even flying level (70 in the air, 30 on the
   road). Flying level from 120 kt it makes about 270 kt in six seconds; on the road it reaches about

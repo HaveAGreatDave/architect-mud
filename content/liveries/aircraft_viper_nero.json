@@ -1,0 +1,32 @@
+{
+  "blurb": "House black, with violet light strips down the doors and the tail. Nobody has ever hidden in this one.",
+  "default": false,
+  "exterior": {
+    "base": "#121214",
+    "finish": "flake",
+    "parts": {
+      "belly": "#1a1a1e",
+      "drone": "#2a2830",
+      "led": "#baa8ff",
+      "metal": "#464a50",
+      "radome": "#1c1c20",
+      "screen": "#baa8ff",
+      "seam": "#3a3252",
+      "seat": "#2c263c",
+      "trim": "#8674d8",
+      "walk": "#26242c"
+    },
+    "pattern": "solid",
+    "trim": "#a896ff",
+    "variant": "2076"
+  },
+  "id": "nero",
+  "interior": {
+    "cabin": "#18161c",
+    "uphol": "mesh"
+  },
+  "kind": "aircraft",
+  "model": "viper",
+  "name": "Nero",
+  "unlock": null
+}

@@ -1561,6 +1561,15 @@ paint shop doesn't know, or a class with no default. Read them through `client/s
   the `factory` pattern that shows them. `scripts/shapes/liveries.mjs` fails a mesh with fewer
   slots or a default that isn't `factory`. A slot marked base or trim takes a player's colours, so
   a respray keeps the layout: the Viper's hand-placed khaki blotches stay blotches in Racing Red.
+- **A set can paint by part.** `exterior.parts` in a livery file is the same slot-to-colour map the Paint
+  page saves, for the slots base and trim don't reach. That's how a set repaints a 2076 body: its
+  `variant` is already spent on naming the body, so it can't also name a mesh scheme. The liveries gate
+  fails a slot the body doesn't have. The colours ride on the contact too (`contactPaint`), only when
+  there are some, so other pilots see them.
+- **Nero is Corvane's house livery**: black (`#121214`), violet (`#a896ff`) and violet running lights, on
+  the Merlin (a mesh scheme) and on the Swift, Viper 2076, Reaper 2076 and Shrike 2076 (by part). The id is
+  `nero` on every one. The old stock bodies don't have it: they're retired, and a craft stored as stock
+  draws the 2076.
 - **Nothing chosen renders as the default, not grey.** `liveryPalette(lv, cls, armed)` fills an
   empty livery from the model's default set, so a shop lot or a card with no livery still shows the
   factory paint.

@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "modelshop-corvane-livery",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5786"
+      ],
+      "port": 5786
+    },
+    {
       "name": "modelshop-night",
       "runtimeExecutable": "node",
       "runtimeArgs": [

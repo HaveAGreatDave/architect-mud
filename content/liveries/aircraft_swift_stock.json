@@ -1,0 +1,19 @@
+{
+  "blurb": "Race red with a blue slash edged in white. Corvane builds every one of them in this.",
+  "default": true,
+  "exterior": {
+    "base": "#c4161e",
+    "finish": "gloss",
+    "pattern": "factory",
+    "trim": "#1c3296"
+  },
+  "id": "stock",
+  "interior": {
+    "cabin": "#1c1c1e",
+    "uphol": "leather"
+  },
+  "kind": "aircraft",
+  "model": "swift",
+  "name": "Race Red",
+  "unlock": null
+}

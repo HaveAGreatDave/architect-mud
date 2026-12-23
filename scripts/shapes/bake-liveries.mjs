@@ -31,11 +31,13 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const changed = (given, got) => Object.keys(given).filter((k) => String(got[k]).toLowerCase() !== String(given[k]).toLowerCase());
 const ADAPTERS = {
   aircraft: {
-    exterior: ['base', 'trim', 'accent', 'ground', 'pattern', 'finish', 'decal', 'variant'],
+    exterior: ['base', 'trim', 'accent', 'ground', 'pattern', 'finish', 'decal', 'variant', 'parts'],
     interior: ['cabin', 'uphol', 'itrim'],
     check(ext, int, model) {
       const got = sanitizeLivery({ ...ext, ...int }, { ...LIVERY_DEFAULT, variant: '\u0000', itrim: '\u0000' });
-      const bad = changed({ ...ext, ...int }, got);
+      const { parts, ...flat } = ext;
+      const bad = changed({ ...flat, ...int }, got);
+      if (parts && (!got.parts || changed(parts, got.parts).length)) bad.push('parts');
       // A factory scheme belongs to one class's mesh and cockpit; sanitizeLivery only knows it exists.
       const owns = (table, id) => id === 'stock' || (table[model] || []).some((t) => t.id === id);
       if (ext.variant && !bad.includes('variant') && !owns(TRIMS, ext.variant)) bad.push('variant');
@@ -120,6 +122,7 @@ function lit(v) {
   if (v === null || typeof v === 'boolean') return String(v);
   if (typeof v === 'string') return JSON.stringify(v);
   if (Array.isArray(v)) return '[' + v.map(lit).join(', ') + ']';
+  if (!Object.keys(v).length) return '{ }';
   return '{ ' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ': ' + lit(v[k])).join(', ') + ' }';
 }
 

@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { bakeToString, OUT } from './bake-liveries.mjs';
 import { LIVERY_MODELS } from '../../client/shared/livery-schema.js';
 import { defaultLivery } from '../../client/shared/livery-sets.js';
+import { LIVERIES } from '../../client/shared/liveries.js';
 import { MESH_ROWS } from '../../client/shared/vehicle-meshes.js';
 
 const problems = [];
@@ -39,6 +40,13 @@ for (const [id, params] of Object.entries(MESH_ROWS)) {
   if (slots < MIN_SLOTS) problems.push('mesh_' + id + ' has ' + slots + ' paint slot(s); every aircraft gets at least ' + MIN_SLOTS + ' so its factory scheme lands on chosen parts');
   const d = defaultLivery('aircraft', model);
   if (d && d.exterior.pattern !== 'factory') problems.push('aircraft/' + model + ' default is pattern "' + d.exterior.pattern + '"; it must be "factory" or its mesh\'s slots never show');
+}
+// 5. A colour painted by part names a slot the body it sits on has, or it paints nothing.
+for (const l of LIVERIES) {
+  if (l.kind !== 'aircraft' || !l.exterior.parts) continue;
+  const mesh = l.model === 'viper' ? 'heli_armed' : l.model;
+  const body = MESH_ROWS[MESH_ROWS[mesh]?.variants?.[l.exterior.variant] || mesh];
+  for (const slot of Object.keys(l.exterior.parts)) if (!body?.paints?.[slot]) problems.push('aircraft/' + l.model + '/' + l.id + ' paints "' + slot + '", which its mesh has no slot for');
 }
 
 if (problems.length) {

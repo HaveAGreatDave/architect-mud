@@ -214,7 +214,7 @@ export function streetSlot(lane, slot, now, hour) {
     // run: metres along the whole pass, which only ever grows; a held car's follower measures its clock by it
     street: 1, x, y, alt, hdg, ias: v, run: p, bank, pitch, vs: 0, wash: washOf(rise, work),
     band: onLane ? 'street' : 'low', onGround: false, onLane, air, arriving, hullPct: 100, cls, reg: 'CW-' + String(hash(seed) % 900 + 100),
-    ...(livery ? { livery: { base: livery.base, trim: livery.trim, pattern: livery.pattern, finish: livery.finish, variant: livery.variant } } : {}),
+    ...(livery ? { livery: { base: livery.base, trim: livery.trim, pattern: livery.pattern, finish: livery.finish, variant: livery.variant, ...(livery.parts ? { parts: livery.parts } : {}) } } : {}),
   };
 }
 

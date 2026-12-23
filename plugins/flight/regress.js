@@ -7,7 +7,7 @@ import { withinShift, pilotTarget, charterOwnsPilot, stepToward, charterFare, pi
 import { parsePartsArg, cleanParts, normalizeLivery as _normLv } from './livery.js';
 import { signatureMult, signatureScore, colorName, describeExterior,
   normalizeLivery, sanitizeLivery, conspicuousnessMult, paintCost, isPaintable,
-  readSchemes, schemeOf, classDefault, liveryFromSet, lineName, onLine, LIVERY_DEFAULT } from './livery.js';
+  readSchemes, schemeOf, classDefault, liveryFromSet, lineName, onLine, contactPaint, LIVERY_DEFAULT } from './livery.js';
 import { LIVERIES } from '../../client/shared/liveries.js';
 import { LIVERY_MODELS } from '../../client/shared/livery-schema.js';
 import { liveriesFor, liveryById, unlockedLiveries, aircraftLiveryModel } from '../../client/shared/livery-sets.js';
@@ -615,6 +615,13 @@ async function regressBody({ run, check, getPlayer }) {
   const qhLook = qh && liveryFromSet(qh);
   check('Quackhawk Down is a Drake set: paint, cockpit and nameplate together',
     !!qhLook && qhLook.variant === 'quackhawk' && qhLook.itrim === 'quackhawk' && qhLook.plate === 'QUACKHAWK DOWN', JSON.stringify(qhLook));
+  // Corvane's house livery paints by part, on the body the line builds, and another pilot's view gets the parts.
+  for (const m of ['swift', 'viper', 'gunship', 'divebomber']) {
+    const nero = liveryFromSet(liveryById('aircraft', m, 'nero')), c = contactPaint(nero);
+    check('nero on the ' + m + ' is violet lights on the right body, and the contact carries them',
+      nero.parts.led && c.parts?.led === nero.parts.led && onLine(nero, m).variant === classDefault(m).variant);
+  }
+  check('a contact with no part colours sends none', !('parts' in contactPaint(classDefault('merlin'))));
   check('a set replaces the whole look (no decal carried over from before)', liveryFromSet({ exterior: { base: '#101010' }, interior: {} }).decal === 'none');
   check('a generic (any) set is offered on every class', LIVERY_MODELS.aircraft.every(cls => liveriesFor('aircraft', cls).some(l => l.model === 'any')));
   check("a Drake's own editions are not offered on a Mule", !liveriesFor('aircraft', 'prop').some(l => l.id === 'quackhawk'));
