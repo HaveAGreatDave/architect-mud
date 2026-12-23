@@ -729,7 +729,8 @@ export function carcassFit(P, live, push) {
     const S = { sides: 16, up: [0, 1, 0] };
     // Its length follows the hand as well as its lean, so the pipe is drawn to it and the grip is posed.
     K.tube([sb, st], 0.0125, 'dash', 0.1, M.scaffold, 0, S);
-    K.posed('stickgrip', leanTo(st, Y.stickDir), (o) => {
+    const lean = leanTo([0, 0, 0], Y.stickDir); lean[3] += st[0]; lean[7] += st[1]; lean[11] += st[2];
+    K.posed('stickgrip', lean, (o) => {
       const at = (h) => add(o, [0, 0, h]);
       // The bicycle grip: a flange at the bottom, ribs, and a domed end.
       const g = [[-0.004, 0.017], [-0.002, 0.026], [0.004, 0.026], [0.008, 0.0185]];
@@ -739,7 +740,7 @@ export function carcassFit(P, live, push) {
       // The hose clamp that holds it on, and its screw.
       K.tube([at(-0.022), at(-0.009)], 0.0165, 'dash', 0.3, M.alu, 0, S);
       K.rod(add(at(-0.0155), [-0.008, -0.0165, 0]), add(at(-0.0155), [0.008, -0.0165, 0]), 0.004, 'dash', 0.2, M.steel, 0, 8);
-    }, st);
+    }, [0, 0, 0]);
     K.posed('stickboot', leanTo(sb, Y.stickDir), (o) => {
       const at = (h) => add(o, [0, 0, h]), b = [[0, 0.042], [0.02, 0.036], [0.035, 0.038], [0.05, 0.028], [0.066, 0.03], [0.078, 0.017]];
       K.tube(b.map(([h]) => at(h)), (i) => b[i][1], 'dash', 0, M.glove, 0, S);

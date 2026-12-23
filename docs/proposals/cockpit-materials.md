@@ -17,7 +17,9 @@ Two things are wanted of every cockpit: surfaces that hold up at half a metre, a
 
 A seat gets all this from the material its colours are already registered under. A roof or a wall registered as `fabric` is drawn as lining. `suede`, `carbon`, `perf` and `quilt` have to be asked for.
 
-**What it costs.** On the Merlin at 1920 by 1080 over the Modelshop's city, twelve interleaved runs, whole frame with the GPU waited for: 41.1 ms off and 42.2 ms on with the stick still, 50.0 ms off and 49.1 ms on with it moving. The paired differences (+0.5 and -2.4 ms) are inside the noise. It wasn't measured in the live game or on a phone.
+**What it costs.** On the Merlin at 1920 by 1080 over the Modelshop's city, twelve interleaved runs, whole frame with the GPU waited for: 41.1 ms off and 42.2 ms on with the stick still, 50.0 ms off and 49.1 ms on with it moving. The paired differences (+0.5 and -2.4 ms) are inside the noise. It wasn't measured in the live game or on a phone. The new layouts draw more, since more of a board is lettered and rounded: the Merlin went from 7,261 faces to 8,247 and the Leviathan 2076 from 9,609 to 12,184.
+
+**Building a cab's faces** is cheaper in the dearest cabs than before, with every reading moving: the Mule 2076 went from 6.0 to 2.7 ms a frame, the Leviathan 2076 from 8.2 to 3.3, the Reaper 2076 from 3.6 to 1.8 and the Drake 2076 from 5.0 to 3.9. The small aircraft and the Skiff cost up to 0.4 ms more, and none of them is over 1 ms. Two faults were behind the high numbers. The part memo (`interior-memo.js`) counted every call in one line, so a speed tape drawing 12 ticks in place of 11 rebuilt the rest of the cab; it counts by name now. And a tube whose size is a function was never recognised, so the kit reads the function out to a list first.
 
 ## The gate
 

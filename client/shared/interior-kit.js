@@ -222,7 +222,7 @@ export function makeKit(push, fwd = true) {
   // rods had at every joint. `rad` and `rgb` are a value, or a function of the point's number (`rgb` of the length's).
   // `flat` squashes it along `up` (a grip is an oval, not a pipe). An open tube is closed with a cap at each end.
   function tube(pts, rad, tone, k, rgb, emis, { sides = 10, closed = false, up = [0, 0, 1], flat = 1 } = {}) {
-    const N = pts.length, R = typeof rad === 'function' ? rad : () => rad, Q = typeof rgb === 'function' ? rgb : () => rgb;
+    const N = pts.length, R = Array.isArray(rad) ? (i) => rad[i] : () => rad, Q = rgb && Array.isArray(rgb[0]) ? (i) => rgb[i] : () => rgb;
     if (N < 2) return;
     const at = (i) => pts[(i + N) % N], rings = [];
     for (let i = 0; i < N; i++) {
@@ -524,7 +524,11 @@ export function makeKit(push, fwd = true) {
   }
 
   const KF = [fwd];
-  const Kobj = { face, obox: cached('obox', obox, KF), box: cached('box', box, KF), rod: cached('rod', rod, KF), torus: cached('torus', torus, KF), tube: cached('tube', tube, KF), panel,
+  // A size or a colour given as a function is read out to a list here, because the cache can't tell two functions apart:
+  // handed on as they were, every tube like that was built again each frame.
+  const listed = (v, n) => (typeof v === 'function' ? Array.from({ length: n }, (_, i) => v(i)) : v), tubeC = cached('tube', tube, KF);
+  const tubeOf = (pts, rad, tone, k, rgb, emis, o) => tubeC(pts, listed(rad, pts.length), tone, k, listed(rgb, pts.length - (o && o.closed ? 0 : 1)), emis, o);
+  const Kobj = { face, obox: cached('obox', obox, KF), box: cached('box', box, KF), rod: cached('rod', rod, KF), torus: cached('torus', torus, KF), tube: tubeOf, panel,
     posed: posedIn(KF) };
   Kobj.group = group(Kobj, KF);
   return Kobj;

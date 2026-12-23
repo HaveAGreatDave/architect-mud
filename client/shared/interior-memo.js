@@ -178,17 +178,30 @@ export function memoPart(push, id, root, run, wire) {
 // ── KIT CALLS ────────────────────────────────────────────────────────────────
 //
 // Inside a part that did rebuild, each kit primitive (a bezel, a knob, a plate) is itself pure in
-// its arguments, so it is cached on them — keyed by its ORDINAL in the part, so a part that takes a
-// different branch just misses rather than being handed the wrong faces. One context per kit instance.
+// its arguments, so it is cached on them, keyed by its name and its ORDINAL among the calls of that name,
+// so a part that takes a different branch just misses rather than being handed the wrong faces. One
+// context per kit instance.
+// ⚠ COUNTED PER NAME. With one count over every call, a speed tape that drew 11 ticks on one frame and 12 on the
+// next moved the number of every call after it, and a 2076 cab rebuilt 2,000 to 5,000 faces a frame for it.
 export function kitMemo(push) {
   const M = push && push.memo;
   if (!M) return null;
   M.kits = (M.kits || 0) + 1;
-  // One slot array per kit instance, indexed by call ordinal, so a hit costs no key string.
+  // One slot array per name in each kit instance, indexed by ordinal, so a hit costs no key string.
   const k = M.tag + M.kits;
   let slots = M.store.get(k);
-  if (!slots) { slots = []; M.store.set(k, slots); }
-  return { M, n: 0, slots, fok: new Map(), fsnap: new Map() };
+  if (!slots) { slots = new Map(); M.store.set(k, slots); }
+  return { M, slots, lanes: new Map(), fok: new Map(), fsnap: new Map() };
+}
+// The calls of one name in this build: `n` counts from 0, `s` is what earlier builds kept.
+function laneOf(ctx, name) {
+  let l = ctx.lanes.get(name);
+  if (!l) {
+    let s = ctx.slots.get(name);
+    if (!s) { s = []; ctx.slots.set(name, s); }
+    l = { n: 0, s }; ctx.lanes.set(name, l);
+  }
+  return l;
 }
 // A frame (the panel's origin and axes, or the kit's fwd) is shared by every call on that panel, so it
 // is snapshotted once per build and checked once per build rather than once per call.
@@ -218,13 +231,13 @@ function callEntry(ctx, name, frame, args, faces) {
   return { name, fs, a, s: sv, faces };
 }
 export function memoCall(ctx, name, frame, args, run) {
-  const M = ctx.M, n = ctx.n++;
-  const e = ctx.slots[n];
+  const M = ctx.M, lane = laneOf(ctx, name), n = lane.n++;
+  const e = lane.s[n];
   if (e && !e.posed && sameCall(ctx, e, name, frame, args)) { const out = M.out, f = e.faces; for (let j = 0; j < f.length; j++) out.push(f[j]); STATS.khit++; return; }
   STATS.kmiss++;
   const faces = [];
   run(M.collect(faces));
-  ctx.slots[n] = callEntry(ctx, name, frame, args, faces);
+  lane.s[n] = callEntry(ctx, name, frame, args, faces);
   const out = M.out;
   for (let j = 0; j < faces.length; j++) out.push(faces[j]);
 }
@@ -246,8 +259,8 @@ export function memoCall(ctx, name, frame, args, run) {
 const clonePosed = (f, e) => ({ ...f, p: f.p.map((q) => q.slice()), n: f.n ? f.n.slice() : f.n, mv: 0, rp: f.rp || f.p, src: f, pe: e, vn: null });
 function sameX(a, b) { if (!a) return false; for (let i = 0; i < 12; i++) if (a[i] !== b[i]) return false; return true; }
 export function memoPosed(ctx, name, frame, args, X, run) {
-  const M = ctx.M, n = ctx.n++;
-  let e = ctx.slots[n];
+  const M = ctx.M, lane = laneOf(ctx, name), n = lane.n++;
+  let e = lane.s[n];
   if (e && e.posed && sameCall(ctx, e, name, frame, args)) STATS.phit++;
   else {
     STATS.pmiss++;
@@ -255,7 +268,7 @@ export function memoPosed(ctx, name, frame, args, X, run) {
     run(M.collect(faces));
     e = callEntry(ctx, name, frame, args, faces);
     e.posed = faces.map((f) => clonePosed(f, e)); e.x = null;
-    ctx.slots[n] = e;
+    lane.s[n] = e;
   }
   if (!sameX(e.x, X)) {
     STATS.pmove++;
