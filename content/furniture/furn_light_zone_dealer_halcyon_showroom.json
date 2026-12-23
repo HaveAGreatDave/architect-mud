@@ -1,0 +1,11 @@
+{
+  "description": "An outline of white light on the ceiling over each stand, the same shape as the stand. The rest of the hall is left dark.",
+  "flags": {},
+  "id": "furn_light_zone_dealer_halcyon_showroom",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the showroom lights",
+  "object_type": "light",
+  "power_draw_kw": 0.03,
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

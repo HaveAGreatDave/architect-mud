@@ -2049,10 +2049,11 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
     out.sign = { text: line(s.text, 24), wall: ['back', 'left', 'right', 'front'].includes(s.wall) ? s.wall : 'back', y: clampN(s.y, 0.5, h - 0.2, Math.min(h - 0.6, 2.6)), size: clampN(s.size, 0.08, 1.2, 0.32), at: Number.isFinite(s.at) ? s.at : 0 };
     if (typeof s.sub === 'string' && line(s.sub, 32)) out.sign.sub = line(s.sub, 32);
   }
-  // its own colours: { wall, trim, ceiling, accent }, each a hex, accent a metal run round the room
+  // its own colours: { wall, trim, ceiling, accent, metal }, each a hex: accent a metal run round the room, metal what a
+  // lift's surround and doors and an open deck's handrail are made of, bronze when unset
   if (base.tone && typeof base.tone === 'object') {
     const t = {};
-    for (const k of ['wall', 'trim', 'ceiling', 'accent', 'floor']) if (/^#[0-9a-f]{6}$/i.test(base.tone[k] || '')) t[k] = base.tone[k];
+    for (const k of ['wall', 'trim', 'ceiling', 'accent', 'floor', 'metal']) if (/^#[0-9a-f]{6}$/i.test(base.tone[k] || '')) t[k] = base.tone[k];
     if (Object.keys(t).length) out.tone = t;
   }
   // how it's finished past the plain walls (gl/room-decor.js): cladding, a ceiling, lights, a runner, plants,
@@ -2143,8 +2144,9 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   if (base.bay === 'truck') out.bay = 'truck';
   return out;
 }
-// A showroom's display cars, from `flags.room.display`: a list of `{ bay, at: [u, v], turn, r, h }`. `bay` names a
-// bay of client/shared/dealer-display.js (which car that is lives there, never here), `at` the plinth's middle on
+// A showroom's display cars, from `flags.room.display`: a list of `{ bay, at: [u, v], turn, r, h, dealer }`. `bay` names a
+// bay of client/shared/dealer-display.js (which car that is lives there, never here), `dealer` whose floor it is there
+// (none is Brakk's), `at` the plinth's middle on
 // the floor, `turn` the car's nose in degrees clockwise from the front wall, `r` the plinth's radius (2.2 m) and
 // `h` its height (0.14 m). Kept inside the room. The Stage draws them (panels/room-hoist.js `displays`).
 export function displaysOf(list, w, d) {
@@ -2155,7 +2157,7 @@ export function displaysOf(list, w, d) {
     const r = clampN(s.r, 1.2, 3.2, 2.2), h = clampN(s.h, 0.04, 0.5, 0.14);
     const at = Array.isArray(s.at) && s.at.length === 2 && s.at.every(Number.isFinite) ? s.at : [0, d / 2];
     const u = clampN(at[0], -w / 2 + r, w / 2 - r, 0), v = clampN(at[1], r, Math.max(r, d - r), d / 2);
-    out.push({ bay: s.bay, at: [u, v], turn: clampN(s.turn, -360, 360, 0), r, h, box: [u - r, u + r, v - r, v + r] });
+    out.push({ bay: s.bay, ...(typeof s.dealer === 'string' ? { dealer: s.dealer } : {}), at: [u, v], turn: clampN(s.turn, -360, 360, 0), r, h, box: [u - r, u + r, v - r, v + r] });
   }
   return out;
 }

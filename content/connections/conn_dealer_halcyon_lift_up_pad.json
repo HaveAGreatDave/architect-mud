@@ -1,0 +1,9 @@
+{
+  "a": "zone_dealer_halcyon_lift",
+  "b": "zone_dealer_halcyon_pad",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_dealer_halcyon_lift_up_pad",
+  "lockable": false,
+  "one_way": true
+}

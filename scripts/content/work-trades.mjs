@@ -38,7 +38,7 @@ const BY_TYPE = [
   // and the like dress as themselves
   [/^(?:butcher|grocery|bodega|shop|chem_supply|gun_shop|water_seller|mercantile|outfitter|off_licence|hardware|laundromat|cobbler|locksmith|taxidermist)$/, 'shop'],
   [/^(?:dept_store|souvenir_shop|fuel_yard)$/, 'retail'],
-  [/^(?:hotel|bead_tower|atrium_court|members_club|sky_court|lens_hall|land_office|office|corporate_office|bank|civic|auction_house|lending_library|museum|box_office|concert_hall|vtol_dealer|harbour_office|transit_halt|palais_foyer)$/, 'office'],
+  [/^(?:hotel|bead_tower|atrium_court|members_club|sky_court|lens_hall|land_office|office|corporate_office|bank|civic|auction_house|lending_library|museum|box_office|concert_hall|vtol_dealer|vtol_salon|harbour_office|transit_halt|palais_foyer)$/, 'office'],
 ];
 const SKIP = new Set(['stripper', 'tv_host', 'robot', 'mercenary', 'dealer', 'gambler', 'consort', 'lowlife', 'vagrant', 'thug']);
 // a customer, a covert dealer or a regular who happens to have a work zone isn't staff

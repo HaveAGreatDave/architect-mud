@@ -1,0 +1,10 @@
+{
+  "description": "A Shrike dive bomber, a real one, hung from the roof on two steel rods in the hall behind the glass. It is held nose down in a dive with its wheels up. The plate on the wall says DISPLAY ONLY. NOT FOR SALE. The bomb racks are empty.",
+  "flags": {
+    "aliases": "shrike,dive bomber,bomber,warplane,plane,plate,dive hall"
+  },
+  "id": "furn_dealer_halcyon_shrike",
+  "name": "the Shrike",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

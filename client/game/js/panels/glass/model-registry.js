@@ -447,6 +447,10 @@ export const TYPE_MODEL = {
   vtol_bridge:      { type: 'vtol_bridge', pal: 'ty_atc_white' },
   // A hover car dealership: a glass showroom under a roof pad, a car on a pylon (glass/models/dealership.js).
   vtol_dealer:      { type: 'vtol_dealer', pal: 'ty_sdeck_black', neon: '#e8f4ff' },
+  // The other maker's showroom (glass/models/dealership-corvane.js), one building on two tiles: the facade and the low
+  // end behind it. `dealer` is its row in dealer-display.js DEALERSHIPS, `at` how far the tile is from the facade's.
+  vtol_salon:       { type: 'vtol_salon', pal: 'ty_sdeck_black', neon: '#dcd8ff', noKit: true, noBloom: true, dealer: 'corvane' },
+  vtol_salon_wing:  { type: 'vtol_salon', pal: 'ty_sdeck_black', neon: '#dcd8ff', noKit: true, noBloom: true, dealer: 'corvane', at: 1 },
   chip_shop:        { type: 'shop',      pal: 'ty_unit_brick', neon: '#ffd27a' },
   butcher:          { type: 'butcher',   pal: 'ty_butcher', neon: '#ff3e4a' },
   // St Garneau's. NO NEON, and that is the point: it is the one building on the

@@ -610,10 +610,12 @@ function plaques(K, L, map) {
 // indicator over them with an amber arrow lit, and a call plate beside them with its button lit.
 export function liftPortal(K, L, o, { DH, H, lampOn }) {
   const s = toward(o.wall), m = (o.a + o.b) / 2, top = Math.min(H - 0.12, DH + 0.24);
-  for (const [p0, p1] of [[o.a - 0.16, o.a - 0.005], [o.b + 0.005, o.b + 0.16]]) onWall(K, L, o.wall, p0, p1, 0.005, 0.06, 0, top, BRONZE, 1.08, null, METAL);
-  onWall(K, L, o.wall, o.a - 0.16, o.b + 0.16, 0.005, 0.06, DH + 0.005, top, BRONZE, 1.08, null, METAL);
+  // in the room's own metal where it has one (spec.tone.metal), its reeded line in the room's accent
+  const own = L.spec?.tone?.metal, METAL_HEX = own || BRONZE, REED = own ? L.spec.tone.accent || own : '#c8a46a';
+  for (const [p0, p1] of [[o.a - 0.16, o.a - 0.005], [o.b + 0.005, o.b + 0.16]]) onWall(K, L, o.wall, p0, p1, 0.005, 0.06, 0, top, METAL_HEX, 1.08, null, METAL);
+  onWall(K, L, o.wall, o.a - 0.16, o.b + 0.16, 0.005, 0.06, DH + 0.005, top, METAL_HEX, 1.08, null, METAL);
   // a fine reeded line on the architrave's face
-  for (const p of [o.a - 0.09, o.b + 0.09]) onWall(K, L, o.wall, p - 0.006, p + 0.006, 0.06, 0.066, 0.12, top - 0.04, '#c8a46a', 1.15, null, METAL);
+  for (const p of [o.a - 0.09, o.b + 0.09]) onWall(K, L, o.wall, p - 0.006, p + 0.006, 0.06, 0.066, 0.12, top - 0.04, REED, 1.15, null, METAL);
   if (top + 0.3 < H) {
     onWall(K, L, o.wall, m - 0.32, m + 0.32, 0.005, 0.03, top + 0.08, top + 0.26, '#0b0a09', 1, null, GLOSS);
     const out = outOf(K, o.wall), y = top + 0.17, col = K.C(lampOn ? '#ffb040' : '#6a4a20', lampOn ? 2.2 : 1);
@@ -1112,6 +1114,27 @@ export function drawDecorForm(K, F, p) {
   if (drawHotelForm(K, F, p)) return true;
   switch (p.form) {
     case 'reception': {
+      if (p.tone === 'black') {
+        // tone 'black': one black block leaning out over a line of light in the room's accent, with a slim screen,
+        // a pen and a stack of paper on it
+        const lit = K.L?.spec?.tone?.accent || '#ffd9a0', lean = 0.24, yT = h - 0.045;
+        pbox(-hw + 0.1, hw - 0.1, 0, 0.06, -hd + 0.06, hd - lean - 0.05, '#08080a', 1, null, GLOSS);
+        pbox(-hw + 0.1, hw - 0.1, 0.028, 0.046, hd - lean - 0.05, hd - lean - 0.042, lit, 1.7, null, GLOW);
+        // the front leans, so it's two faces and their ends rather than a box
+        const at = (x, y, z) => { const [u, v] = P(x, 0, z); return [u, v, y]; };
+        const o0 = P(0, 0, 0), o1 = P(0, 0, 1), o2 = P(1, 0, 0), fz = [o1[0] - o0[0], o1[1] - o0[1]], fx = [o2[0] - o0[0], o2[1] - o0[1]];
+        const zf = hd - lean, front = [at(-hw, 0.06, zf), at(hw, 0.06, zf), at(hw, yT, hd), at(-hw, yT, hd)];
+        K.quad(K.solid, front, [fz[0] * 0.97, -0.24, fz[1] * 0.97], K.C('#17171b', 1), GLOSS, null, true);
+        for (const s of [-1, 1]) K.quad(K.solid, [at(s * hw, 0.06, -hd), at(s * hw, 0.06, zf), at(s * hw, yT, hd), at(s * hw, yT, -hd)], [fx[0] * s, 0, fx[1] * s], K.C('#121215', 1), GLOSS, null, true);
+        pbox(-hw, hw, 0.06, yT, -hd, -hd + 0.02, '#121215', 1, null, SATIN);
+        pbox(-hw - 0.01, hw + 0.01, yT, h, -hd, hd + 0.012, '#24242a', 1, null, GLOSS);
+        pbox(hw - 0.72, hw - 0.6, h, h + 0.012, -0.1, 0.02, '#2c2c33', 1, null, METAL);
+        pbox(hw - 0.67, hw - 0.65, h + 0.012, h + 0.12, -0.05, -0.03, '#2c2c33', 1, null, METAL);
+        pbox(hw - 0.93, hw - 0.39, h + 0.1, h + 0.42, -0.03, -0.012, '#0c0c0f', 1, null, GLOSS);
+        pbox(-hw + 0.5, -hw + 0.72, h, h + 0.03, -0.16, 0.15, '#d9d9de', 1, null, MATTE);
+        pbox(-hw + 0.8, -hw + 0.81, h, h + 0.009, -0.07, 0.07, '#8c8c98', 1, null, METAL);
+        return true;
+      }
       // a recessed dark plinth with a warm light along its toe, a fluted bronze front, marble ends and a
       // marble top on a gold band; behind, a lower walnut worktop for whoever's on the desk
       pbox(-hw + 0.06, hw - 0.06, 0, 0.09, -hd + 0.04, hd - 0.07, '#141110', 1, null, GLOSS);

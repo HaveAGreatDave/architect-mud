@@ -1,0 +1,10 @@
+{
+  "description": "A Corvane Swift, a hover sport bike in black and violet with a full fairing and one seat. The card says ONE RIDER in the space where the others list the luggage.",
+  "flags": {
+    "aliases": "swift,swift stand,bike,hover bike"
+  },
+  "id": "furn_dealer_halcyon_bay_b",
+  "name": "the Swift",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

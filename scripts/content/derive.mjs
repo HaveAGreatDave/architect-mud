@@ -653,6 +653,8 @@ export const BUILDING_TYPE_ICON = Object.freeze({
   vtol_park: 'bldg_vtol_park',
   // A hover car dealership (docs/proposals/vtol-dealership.md): a wedge car over a pad ring.
   vtol_dealer: 'bldg_vtol_dealer',
+  // The arms maker's one (docs/proposals/corvane-dealership.md): the plate climbing to its point, an aeroplane in its dive.
+  vtol_salon: 'bldg_vtol_salon',
   // The Coldwater Palais (docs/proposals/coldwater-palais.md): a ticket on the box office, a coupe
   // on the bar. The stage tile has no door, so the facade gate keeps its proscenium off the map
   // today; it is registered so the type is never the one without an icon.

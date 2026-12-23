@@ -1,0 +1,92 @@
+{
+  "ambient_events": [
+    "The lamps round the landing circle brighten and dim together.",
+    "The wind breaks on the point of the roof and leaves the pad alone.",
+    "Traffic goes by below on the boulevard."
+  ],
+  "ambient_theme": "urban",
+  "bg_color": "#0e0e12",
+  "color": "#c8c2ff",
+  "description": "The roof of Strike Price, a flat black deck with a landing circle in the middle. Two walls of the roof rise on the street sides and meet at a sharp point over the corner, and they keep the wind off. Cars bought downstairs are parked here. The lift down to the showroom is <b>in</b>.",
+  "exits": {
+    "in": "zone_dealer_halcyon_lift"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "Strike Price",
+    "floor": "metal",
+    "hangar_ramp": "zone_district_898_909",
+    "is_building": true,
+    "is_interior": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 10.4,
+      "decor": {
+        "downlights": false,
+        "pad": {
+          "at": [
+            1.58,
+            6.8
+          ],
+          "hex": "#d8d4f4",
+          "lamp": "#a096ff",
+          "line": "#a096ff",
+          "r": 3
+        },
+        "rug": false
+      },
+      "display": [
+        {
+          "at": [
+            1.58,
+            6.8
+          ],
+          "bay": "none",
+          "dealer": "corvane_roof",
+          "h": 0.04,
+          "r": 3,
+          "turn": 0
+        }
+      ],
+      "doors": {
+        "in": -3.82
+      },
+      "face": 270,
+      "finish": "fine",
+      "ground": "rubber",
+      "h": 3,
+      "open": true,
+      "parapet": 1.1,
+      "slab": 0.92,
+      "stand": {
+        "at": [
+          1.58,
+          6.8
+        ],
+        "face": "front",
+        "from": "below",
+        "kind": "aircraft",
+        "len": 5.2,
+        "wid": 3
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#a096ff",
+        "metal": "#4a4a54",
+        "trim": "#2c2c33",
+        "wall": "#17171b"
+      },
+      "w": 11.16,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_district_898_909"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_dealer_halcyon_pad",
+  "map_id": "map_int_dealer_halcyon",
+  "name": "Strike Price Roof Pad",
+  "parent_zone": "zone_district_898_909"
+}

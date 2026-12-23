@@ -1,0 +1,315 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"You can sit in it. Mind the sill, it's low.\"",
+    "squares the stack of contracts against the edge of the desk",
+    "\"No, the plane isn't for sale. Everyone asks.\"",
+    "\"They come in other colours. Nobody asks for them once they've seen this one.\"",
+    "looks out at somebody looking in",
+    "\"Hire it for an hour. If you don't like it, bring it back.\""
+  ],
+  "description": "A woman in a black suit with her hair cut very short and a small Corvane pin on the lapel. She lets you look round on your own for as long as you like, and she always knows which car you went to first.",
+  "dialogue_tree": {
+    "buying": {
+      "options": [
+        {
+          "label": "Can I try one first?",
+          "next": "hire"
+        },
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Right here. Say <b>buy</b> to see the list, or <b>buy merlin</b> if you've made your mind up. It'll be on the roof when you get up there. You need a licence to fly it home.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"No problem.\""
+    },
+    "cars": {
+      "options": [
+        {
+          "label": "How do I buy one?",
+          "next": "buying"
+        },
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"The Merlin's a car. Two seats, doors, a roof. The Swift's a bike, so it's just you and the weather. Both of them are quick.\""
+    },
+    "hire": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Sure. <b>rent</b> one for an hour and put it back on the roof when you're done.\""
+    },
+    "plane": {
+      "options": [
+        {
+          "label": "So why is it here?",
+          "next": "why"
+        },
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"It isn't for sale. That's a Shrike, it's a dive bomber. Corvane makes those too, but you'd have to be a government.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What's the difference?",
+          "next": "cars"
+        },
+        {
+          "label": "How do I buy one?",
+          "next": "buying"
+        },
+        {
+          "label": "Can I try one first?",
+          "next": "hire"
+        },
+        {
+          "label": "How much is the plane?",
+          "next": "plane"
+        },
+        {
+          "label": "Do you buy them back?",
+          "next": "selling"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Just looking.",
+          "next": "bye"
+        }
+      ],
+      "text": [
+        "\"Hi. Which one can I help with?\"",
+        "\"Have a look round. I'm here if you want anything.\""
+      ],
+      "text_by_relation": {
+        "familiar": "\"Hey, good to see you. How's it flying?\"",
+        "first": "\"Hi, I'm Maren. We've got the Merlin and the Swift, and you can try either one today. The plane's just for show.\"",
+        "known": "\"Hello again. Still thinking about it?\""
+      }
+    },
+    "selling": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"We do. Land it on the roof, come down here and <b>sell</b>. You won't get back what you paid, I'll be honest.\""
+    },
+    "why": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"People come in to look at it. Then they see the cars.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a black single-breasted suit with a silver Corvane pin",
+      "a black high-necked top",
+      "flat black shoes",
+      "black briefs"
+    ],
+    "personality": "vendor",
+    "post": "furn_dealer_halcyon_desk",
+    "post_gap": 0.5
+  },
+  "home_activities": [],
+  "home_zone": "zone_filament_u1_2",
+  "hp": 22,
+  "hp_max": 22,
+  "id": "npc_maren_lomax",
+  "name": "Maren Lomax",
+  "npc_type": "vendor",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "mon": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sat": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sun": [
+      {
+        "from": 9,
+        "to": 17
+      }
+    ],
+    "thu": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "tue": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "wed": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ]
+  },
+  "vendor_shop_name": "Strike Price",
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_dealer_halcyon_showroom"
+}

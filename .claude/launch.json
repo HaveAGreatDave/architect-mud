@@ -901,6 +901,15 @@
       },
       "port": 3210,
       "autoPort": false
+    },
+    {
+      "name": "modelshop-corvane",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5641"
+      ],
+      "port": 5641
     }
   ]
 }

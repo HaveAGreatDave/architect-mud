@@ -1,0 +1,18 @@
+{
+  "description": "A small concrete room under the showroom. The junction box is on one wall and the charger for the roof pad is on the other. Somebody has painted the floor grey and kept it clean.",
+  "exits": {
+    "up": "zone_dealer_halcyon_showroom"
+  },
+  "flags": {
+    "floor": "concrete",
+    "is_interior": true,
+    "world_exit_zone": "zone_district_898_909"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": -1,
+  "id": "zone_util_zone_dealer_halcyon_showroom",
+  "map_id": "map_int_dealer_halcyon",
+  "name": "Strike Price Plant Room",
+  "parent_zone": "zone_district_898_909"
+}

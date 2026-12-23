@@ -4,7 +4,6 @@
   "description": "A wide run of packed gravel and grit, graded flat by traffic and rain into something almost like a road. Puddles stand in the ruts, skinned with a chemical sheen. Nothing grows in the margins.",
   "exits": {
     "east": "zone_district_899_910",
-    "north": "zone_district_898_909",
     "south": "zone_parkside_898_911",
     "west": "zone_ballpark_897_910"
   },

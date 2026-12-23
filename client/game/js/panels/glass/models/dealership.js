@@ -61,7 +61,7 @@ const STEEL_RGB = [176, 190, 204];
 const mix = (a, b, k) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k);
 const cl = (c) => c.map((v) => Math.round(clamp(v, 0, 255)));
 // Newell's normal of a polygon.
-function normalOf(q) {
+export function normalOf(q) {
   let nx = 0, ny = 0, nz = 0;
   for (let i = 0; i < q.length; i++) {
     const a = q[i], b = q[(i + 1) % q.length];
@@ -79,10 +79,10 @@ function normalOf(q) {
 const _cars = new Map();
 function carModel(car, fine) {
   const lv = car.livery || {};
-  const key = `${car.cls}|${lv.variant || ''}|${lv.base || ''}|${lv.trim || ''}|${fine ? 1 : 0}`;
+  const key = `${car.cls}|${lv.variant || ''}|${lv.base || ''}|${lv.trim || ''}|${fine ? 1 : 0}${car.clean ? '|clean' : ''}|${lv.pattern || ''}|${lv.parts ? JSON.stringify(lv.parts) : ''}`;
   let mdl = _cars.get(key);
   if (mdl) return mdl;
-  const variant = lv.pattern === 'factory' ? (lv.variant || '') : '';
+  const variant = lv.variant && lv.variant !== 'stock' ? lv.variant : '';   // a paint scheme, or a 2076 body under any paint
   let faces;
   try {
     const coarse = aircraftFaces(car.cls, 0, false, variant) || [];
@@ -93,6 +93,7 @@ function carModel(car, fine) {
   const out = [];
   for (const fc of faces) {
     if (!fc.p || fc.p.length < 3 || fc.role === 'rotor') continue;
+    if (car.clean && (fc.role === 'gear' || fc.role === 'strut')) continue;   // wheels up: one that hangs as if it's flying
     for (const p of fc.p) { f0 = Math.min(f0, p[0]); f1 = Math.max(f1, p[0]); g0 = Math.min(g0, p[1]); g1 = Math.max(g1, p[1]); h0 = Math.min(h0, p[2]); }
     // the coarse ducts carry no paint slot, so they take the body's colour, a shade down: a Brakk's are painted
     const c = faceBaseRgb(fc, pal) || [120, 120, 120];
@@ -105,24 +106,30 @@ function carModel(car, fine) {
 }
 // A painted face's colour after dark, standing in light: its own paint, brighter by enough that the shader takes
 // it for lit (the ⚠ at the top). Black stays black: what's added goes in with the paint, in the paint's own hue.
-const litPaint = (c) => { const m = Math.max(c[0], c[1], c[2], 1), add = 40 * clamp(m / 90, 0.25, 1); return c.map((v) => v * 1.10 + add * v / m); };
+// `k` is how hard the lamp over it is.
+export const litPaint = (c, k = 1) => { const m = Math.max(c[0], c[1], c[2], 1), add = 40 * k * clamp(m / 90, 0.25, 1); return c.map((v) => v * 1.10 + add * v / m); };
 // Stand `car` with its middle over local (cx, cy), its lowest point at `z`, its nose along `nose`,
-// pitched nose-up by `pitch` radians. `fine` false keeps to the mesh's far level however near you are.
-function displayCar(ctx, cam, W3, car, cx, cy, z, nose, pitch, alpha, dn, fine = true) {
+// pitched nose-up by `pitch` radians. `fine` false keeps to the mesh's far level however near you are. `roll` drops its
+// right side by that many radians, and `own(x, y)` says whether a face with its middle there is this tile's to draw,
+// for a building on more than one.
+export function displayCar(ctx, cam, W3, car, cx, cy, z, nose, pitch, alpha, dn, fine = true, roll = 0, own = null) {
   if (SHAPE_SINK || flatsDropped()) return;
   const mdl = carModel(car, fine && nearOrMesh());
   if (!mdl.faces.length) return;
   const s = (car.metres || 4.6) / TILE_M / mdl.len;
   const [nx, ny] = nose, rx = -ny, ry = nx;          // the car's right, in a frame where +y is toward the viewer's street
-  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   for (const fc of mdl.faces) {
     const q = fc.p.map((p) => {
-      const f = (p[0] - mdl.cf) * s, g = (p[1] - mdl.cg) * s, hh = (p[2] - mdl.h0) * s;
+      const f = (p[0] - mdl.cf) * s;
+      let g = (p[1] - mdl.cg) * s, hh = (p[2] - mdl.h0) * s;
+      if (roll) [g, hh] = [g * cr + hh * sr, hh * cr - g * sr];
       const f2 = f * cp - hh * sp, h2 = f * sp + hh * cp;
       return [cx + f2 * nx + g * rx, cy + f2 * ny + g * ry, z + h2];
     });
+    if (own && !own(q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length)) continue;
     const n = normalOf(q), k = clamp(0.62 + 0.30 * Math.abs(n[2]) + 0.10 * (n[1] * 0.8 - n[0] * 0.4), 0.42, 1.08), day = fc.c.map((v) => v * k);
-    emitFlat(ctx, cam, q.map((p) => W3(p[0], p[1], p[2])), rgb(cl(dn ? mix(day, litPaint(day), dn) : day)), alpha, { lift: DETAIL_LIFT });
+    emitFlat(ctx, cam, q.map((p) => W3(p[0], p[1], p[2])), rgb(cl(dn ? mix(day, litPaint(day, car.lamp || 1), dn) : day)), alpha, { lift: DETAIL_LIFT });
   }
 }
 

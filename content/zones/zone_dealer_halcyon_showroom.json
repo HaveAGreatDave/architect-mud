@@ -1,0 +1,181 @@
+{
+  "ambient_events": [
+    "Somebody stops outside, looks at the Merlin, and checks their reflection.",
+    "The Shrike turns a finger's width on its rods and turns back.",
+    "It is quiet enough to hear the lift arrive."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#0e0e12",
+  "color": "#c8c2ff",
+  "description": "A dark, quiet hall of black glass and black stone. A black Merlin and a black Swift bike, each with a violet line round it, stand on low stands with lit tops. Through the glass wall to the north a Shrike dive bomber hangs nose down over an empty floor. The sales desk and the showroom computer are at the back. The lift, <b>in</b>, goes up to the roof pad. Halcyon Boulevard is <b>west</b>.",
+  "exits": {
+    "down": "zone_util_zone_dealer_halcyon_showroom",
+    "in": "zone_dealer_halcyon_lift",
+    "west": "zone_district_898_909"
+  },
+  "flags": {
+    "building_name": "Strike Price",
+    "building_type": "vtol_salon",
+    "floor": "stone",
+    "hangar_ramp": "zone_district_898_909",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 10.44,
+      "decor": {
+        "doors": [
+          {
+            "at": 8.9,
+            "finish": "steel",
+            "w": 1,
+            "wall": "left"
+          }
+        ],
+        "downlights": false,
+        "rug": false,
+        "signs": [
+          {
+            "along": -3.78,
+            "font": "Michroma",
+            "h": 0.09,
+            "hex": "#c8c2ff",
+            "plateHex": "#101013",
+            "style": "plate",
+            "text": "ROOF PAD",
+            "track": 0.14,
+            "wall": "back",
+            "y": 2.98
+          },
+          {
+            "along": 9.4,
+            "font": "Michroma",
+            "h": 0.075,
+            "hex": "#c8c2ff",
+            "plateHex": "#101013",
+            "style": "plate",
+            "sub": "DISPLAY ONLY. NOT FOR SALE",
+            "subFont": "Michroma",
+            "text": "SHRIKE",
+            "track": 0.14,
+            "wall": "right",
+            "y": 1.75
+          },
+          {
+            "along": 8.9,
+            "font": "Michroma",
+            "h": 0.08,
+            "hex": "#a8a8b4",
+            "plateHex": "#101013",
+            "style": "plate",
+            "text": "STAFF",
+            "track": 0.14,
+            "wall": "left",
+            "y": 2.3
+          }
+        ]
+      },
+      "display": [
+        {
+          "at": [
+            2.74,
+            2.95
+          ],
+          "bay": "a",
+          "dealer": "corvane",
+          "h": 0.23,
+          "r": 2.63,
+          "turn": -37
+        },
+        {
+          "at": [
+            -0.81,
+            5.94
+          ],
+          "bay": "b",
+          "dealer": "corvane",
+          "h": 0.23,
+          "r": 1.58,
+          "turn": 27
+        }
+      ],
+      "doors": {
+        "in": -3.78,
+        "west": -3.87
+      },
+      "face": 270,
+      "finish": "fine",
+      "ground": "marble",
+      "h": 6.71,
+      "kiosk": {
+        "at": [
+          -0.95,
+          9.45
+        ],
+        "face": "front",
+        "kept": "On the roof pad",
+        "label": "SHOWROOM"
+      },
+      "panes": [
+        {
+          "a": -5.46,
+          "b": -4.8,
+          "wall": "front",
+          "y0": 0.05,
+          "y1": 6.59
+        },
+        {
+          "a": -2.94,
+          "b": 5.46,
+          "wall": "front",
+          "y0": 0.05,
+          "y1": 6.59
+        },
+        {
+          "a": 0.12,
+          "b": 3.78,
+          "wall": "left",
+          "y0": 0.05,
+          "y1": 6.59
+        },
+        {
+          "a": 0.12,
+          "b": 8.45,
+          "wall": "right",
+          "y0": 0.05,
+          "y1": 6.59
+        }
+      ],
+      "street_door": {
+        "glass": "#5a5e74",
+        "kind": "sliding",
+        "trim": "#101013",
+        "w": 1.73
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#a096ff",
+        "ceiling": "#131316",
+        "floor": "#2a2a32",
+        "metal": "#4a4a54",
+        "trim": "#2c2c33",
+        "wall": "#1d1d22"
+      },
+      "w": 11.16
+    },
+    "window": {
+      "description": "One sheet of glass from the floor to the ceiling, looking onto Halcyon Boulevard. It goes round the corner with no post in it. People stop outside to look at the cars.",
+      "light": 0.7,
+      "name": "the front glass",
+      "visibility": 0.95
+    },
+    "world_exit_zone": "zone_district_898_909"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_dealer_halcyon_showroom",
+  "map_id": "map_int_dealer_halcyon",
+  "name": "Strike Price Showroom",
+  "parent_zone": "zone_district_898_909"
+}

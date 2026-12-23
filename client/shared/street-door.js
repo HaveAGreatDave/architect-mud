@@ -106,7 +106,7 @@ export function streetDoorLook(sd) {
 // type not listed is read off its name (a `tower` turns, a `_yard` or `_plant` is a grille), else a shop's door.
 const TYPE_DOOR = {
   revolving: ['chrome_tower', 'bead_tower', 'torque_tower', 'glass_prism', 'corporate_office', 'exchange', 'asc_spire'],
-  sliding: ['clinic', 'asc_clinic', 'dept_store', 'grocery', 'transit_halt', 'departures', 'arrivals', 'vtol_dealer',
+  sliding: ['clinic', 'asc_clinic', 'dept_store', 'grocery', 'transit_halt', 'departures', 'arrivals', 'vtol_dealer', 'vtol_salon',
     'chrome_slab', 'cascade_block', 'atrium_court', 'sky_court', 'office', 'vertical_farm', 'institute', 'lens_hall',
     'vet', 'greenhouse', 'winter_garden', 'ice_rink', 'asc_vats', 'asc_weave', 'control_tower'],
   swing: ['hotel', 'bank', 'civic', 'members_club', 'palais_foyer', 'palais_bar', 'concert_hall', 'cinema', 'casino',
