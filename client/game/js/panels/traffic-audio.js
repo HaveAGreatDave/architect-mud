@@ -131,6 +131,7 @@ const HORNS = {
   wolverine: { notes: [185, 233], wave: 'sawtooth', bright: 1.9, len: 0.65, gain: 0.15 },
   hornet:    { notes: [880], wave: 'square', bright: 2.8, len: 0.18, gain: 0.12, taps: 2 },
   hedgehog:  { notes: [988], wave: 'square', bright: 2.6, len: 0.14, gain: 0.1, taps: 2 },
+  courser:   { notes: [349, 440], wave: 'sawtooth', bright: 1.7, len: 0.3, gain: 0.1 },
   car:       { notes: [440, 554], wave: 'square', bright: 2.2, len: 0.45, gain: 0.13 },
 };
 export const hornOf = (cls) => HORNS[cls] || HORNS.car;

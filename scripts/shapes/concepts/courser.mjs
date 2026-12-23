@@ -1,9 +1,8 @@
-// The Castellan Courser: the third hover bike (docs/proposals/hover-bikes.md). A rough model to steer by.
+// The Castellan Courser: the third hover bike (docs/proposals/hover-bikes.md).
 //
-//   node scripts/shapes/concepts/courser.mjs
+//   node scripts/shapes/concepts/courser.mjs && npm run vehicles:bake
 //
-// It isn't registered yet, so this writes tools/mesh-gen/out/courser/draft.json. Put a reference's mesh in the
-// same folder and the Modelshop's Reference page lays the two over each other. Edit this file, not the draft.
+// Writes content/vehicle_models/mesh_courser.json. Edit this file, never the mesh.
 //
 // A gentleman's express: two deep, flowing wings, front and rear, with a girder fork, a chrome-sided tank and
 // a polished V-twin in the open between them. The repulsors are inside the wings, so all that shows of
@@ -128,20 +127,20 @@ const sideBadge = ([x, g, y], sz, s) => emblem('castellan', [0, 0, 0], 1, { fiel
 const WING = { shoulder: 0.97, exp: [0.68, 0.95, 0.5] }, fw = body(FRONT, WING), rw = body(REAR, WING);
 const hemLine = (B, xs, s, dy, dg = 0) => xs.map((x) => [x, s * (B.half(x) + dg), B.hem(x) + dy]);
 function wing(name, B, n, [xa, xb], glowAt) {
-  const xs = xsOf(B, n), hx = span(xa, xb, 12);
+  const xs = xsOf(B, n), hx = span(xa, xb, 10);
   return [
-    skinOf(name, B, n, 28, { paint: 'hull' }),
+    skinOf(name, B, n, 20, { paint: 'hull' }),
     // The coachline follows the crest down each side; chrome runs along the hem.
     poly(name + ' coachline', both(B, xs.filter((x) => x < B.x0 - 0.02 && x > B.x1 + 0.03), 52, 55, { paint: 'trim', sh: 0.95 }), FINE),
-    ...SIDES.map((s) => pipe(name + ' hem', hemLine(B, hx, s, 0.012, 0.002), 0.009, 'chrome', { sides: 6 })),
+    ...SIDES.map((s) => pipe(name + ' hem', hemLine(B, hx, s, 0.012, 0.002), 0.009, 'chrome', { sides: 5 })),
     // Under it: the dark of the housing, the repulsor, and its light spilling past the hem.
     poly(name + ' lift', [disc([glowAt.x, 0, B.hem(glowAt.x) - 0.004], glowAt.r, [0, 0, -1], 20, { paint: 'dark', sh: 0.3 }), disc([glowAt.x, 0, B.hem(glowAt.x) - 0.007], glowAt.r * 0.86, [0, 0, -1], 20, { paint: 'glow', sh: 1 }), disc([glowAt.x, 0, B.hem(glowAt.x) - 0.009], glowAt.r * 0.34, [0, 0, -1], 12, { paint: 'chrome', sh: 0.6 })]),
-    ...SIDES.map((s) => pipe(name + ' glow', hemLine(B, span(glowAt.x + glowAt.w, glowAt.x - glowAt.w, 8), s, -0.002, -0.014), 0.009, 'glow', { sides: 5, sh: 1 })),
+    ...SIDES.map((s) => pipe(name + ' glow', hemLine(B, span(glowAt.x + glowAt.w, glowAt.x - glowAt.w, 6), s, -0.002, -0.014), 0.009, 'glow', { sides: 4, sh: 1 })),
   ];
 }
 const wings = [
-  ...wing('front wing', fw, 22, [1.33, 0.32], { x: 0.92, r: 0.14, w: 0.3 }),
-  ...wing('rear wing', rw, 24, [-0.05, -1.36], { x: -0.68, r: 0.18, w: 0.36 }),
+  ...wing('front wing', fw, 18, [1.33, 0.32], { x: 0.92, r: 0.14, w: 0.3 }),
+  ...wing('rear wing', rw, 19, [-0.05, -1.36], { x: -0.68, r: 0.18, w: 0.36 }),
   // A chrome spine down the front wing's crest.
   poly('front spine', band(fw, span(1.38, 0.62, 14), 86, 94, { paint: 'chrome', sh: 0.95 }, 0.006), FINE),
 ];
@@ -150,20 +149,20 @@ const wings = [
 const tk = body(TANK, { shoulder: 0.5, exp: [0.85, 0.9, 0.8] });
 const lens = (x) => { const t = Math.max(0, Math.min(1, (x + 0.01) / 0.5)); return Math.sin(t * Math.PI) ** 0.6; };
 const tank = [
-  skinOf('tank', tk, 16, 26, { paint: 'hull' }),
-  poly('tank plating', both(tk, span(0.49, -0.01, 12), (x) => 2 - 34 * lens(x), (x) => 2 + 26 * lens(x), { paint: 'chrome', sh: 0.92 }, 0.004, 6)),
+  skinOf('tank', tk, 14, 20, { paint: 'hull' }),
+  poly('tank plating', both(tk, span(0.49, -0.01, 12), (x) => 2 - 34 * lens(x), (x) => 2 + 26 * lens(x), { paint: 'chrome', sh: 0.92 }, 0.004, 4)),
   poly('tank coachline', both(tk, span(0.5, -0.02, 14), (x) => 3 + 27 * lens(x), (x) => 6 + 29 * lens(x), { paint: 'trim', sh: 0.95 }, 0.005), FINE),
   ...SIDES.map((s) => poly('tank badge (' + sideName(s) + ')', sideBadge([0.29, tk.half(0.29) + 0.009, 0.855], 0.05, s), FINE)),
   poly('filler cap', [disc([0.33, 0, 1.007], 0.042, [0, 0, 1], 16, { paint: 'chrome', sh: 1 }), disc([0.33, 0, 1.0085], 0.02, [0, 0, 1], 12, { paint: 'metal', sh: 0.6 })], FINE),
-  fine('filler rim', Array.from({ length: 17 }, (_, k) => [0.33 + Math.cos(k / 8 * Math.PI) * 0.042, Math.sin(k / 8 * Math.PI) * 0.042, 0.999]), 0.009),
+  fine('filler rim', Array.from({ length: 13 }, (_, k) => [0.33 + Math.cos(k / 6 * Math.PI) * 0.042, Math.sin(k / 6 * Math.PI) * 0.042, 0.999]), 0.009, 'chrome', { sides: 4 }),
 ];
 
 // ── The saddle, fluted, on two springs ─────────────────────────────────────────
 const st = body(SEAT, { shoulder: 0.5, exp: [0.8, 0.7, 0.8] });
 const saddle = [
-  skinOf('saddle', st, 14, 22, { paint: 'seat', shade: { base: 0.6, amp: 0.34 } }),
+  skinOf('saddle', st, 12, 16, { paint: 'seat', shade: { base: 0.6, amp: 0.34 } }),
   poly('saddle flutes', span(-0.1, -0.44, 9).flatMap((x) => Array.from({ length: 6 }, (_, k) => { const a = 30 + k * 20, b = a + 20, n = (a + b) / 2 * DEG; return faceOut([st.on(x, a, 0.002), st.on(x - 0.006, a, 0.002), st.on(x - 0.006, b, 0.002), st.on(x, b, 0.002)].map(M), [0, Math.cos(n), Math.sin(n)], { paint: 'stitch', sh: 0.6 }); })), FINE),
-  ...SIDES.map((s) => fine('saddle spring', Array.from({ length: 33 }, (_, k) => [-0.42 + Math.cos(k / 32 * Math.PI * 9) * 0.026, s * 0.09 + Math.sin(k / 32 * Math.PI * 9) * 0.026, 0.695 + k / 32 * 0.09]), 0.006, 'chrome', { sides: 5 })),
+  ...SIDES.map((s) => fine('saddle spring', Array.from({ length: 25 }, (_, k) => [-0.42 + Math.cos(k / 24 * Math.PI * 8) * 0.026, s * 0.09 + Math.sin(k / 24 * Math.PI * 8) * 0.026, 0.695 + k / 24 * 0.09]), 0.006, 'chrome', { sides: 3 })),
   ...SIDES.map((s) => pipe('saddle rail', [[-0.03, s * 0.045, 0.765], [-0.2, s * 0.075, 0.735], [-0.45, s * 0.09, 0.7]], 0.011, 'dark')),
 ];
 
@@ -210,7 +209,7 @@ const engine = [
 const pipes = SIDES.flatMap((s) => {
   const { g, y } = PIPE;
   return [
-    pipe('exhaust', bend([[0.27, s * 0.06, 0.56], [0.37, s * 0.12, 0.52], [0.4, s * 0.175, 0.38], [0.35, s * 0.21, 0.235], [0.2, s * g, y], [-0.1, s * g, y], [-0.8, s * g, y + 0.004]], 4), 0.026, 'chrome', { sides: 10 }),
+    pipe('exhaust', bend([[0.27, s * 0.06, 0.56], [0.37, s * 0.12, 0.52], [0.4, s * 0.175, 0.38], [0.35, s * 0.21, 0.235], [0.2, s * g, y], [-0.1, s * g, y], [-0.8, s * g, y + 0.004]], 3), 0.026, 'chrome', { sides: 8 }),
     { kind: 'group', name: 'fishtail (' + sideName(s) + ')', xf: { t: [0, R(s * g / U), 0] }, parts: [{ kind: 'loft', name: 'fishtail', sides: 14, section: 'ellipse', role: 'nacelle', paint: 'chrome',
       stations: [[-0.74, 0.027, 0.027], [-0.8, 0.042, 0.042], [-0.98, 0.043, 0.045], [-1.08, 0.03, 0.05], [-1.24, 0.013, 0.078]].map(([x, rg, rv]) => ({ f: R(x / U), rg: R(rg / U), rv: R(rv / U), rvT: R(rv / U), rvB: R(rv / U), cz: R((y + 0.008) / U + H0) })),
       capFore: { kind: 'flat', sh: 0.6 }, capAft: { kind: 'flat', sh: 0.12, paint: 'dark' } }] },
@@ -229,7 +228,7 @@ const fork = [
   ]),
   ...[[0.95, 0.03], [0.82, 0.09]].map(([y, dx]) => pipe('fork link', [[HEAD.x + dx, -0.1, y], [HEAD.x + dx, 0.1, y]], 0.018, 'alloy', { sides: 8, caps: 1 })),
   // The fork spring, between the blades.
-  fine('fork spring', Array.from({ length: 57 }, (_, k) => [HEAD.x + 0.07 + k / 56 * 0.075 + Math.cos(k / 56 * Math.PI * 14) * 0.026, Math.sin(k / 56 * Math.PI * 14) * 0.026, 0.91 - k / 56 * 0.18]), 0.007, 'chrome', { sides: 5 }),
+  fine('fork spring', Array.from({ length: 43 }, (_, k) => [HEAD.x + 0.07 + k / 42 * 0.075 + Math.cos(k / 42 * Math.PI * 14) * 0.026, Math.sin(k / 42 * Math.PI * 14) * 0.026, 0.91 - k / 42 * 0.18]), 0.007, 'chrome', { sides: 3 }),
 ];
 const lamp = [
   turned('headlamp', [LAMP.x, 0, LAMP.y], 'x', [[0.02, LAMP.r], [-0.03, LAMP.r * 0.985], [-0.1, LAMP.r * 0.85], [-0.17, LAMP.r * 0.56], [-0.22, LAMP.r * 0.24], [-0.235, 0.004]], 'chrome', 20),
@@ -237,10 +236,10 @@ const lamp = [
   turned('headlamp glass', [LAMP.x, 0, LAMP.y], 'x', [[0.034, LAMP.r - 0.01], [0.044, LAMP.r * 0.6], [0.048, LAMP.r * 0.05]], 'led', 20),
 ];
 const bar = SIDES.flatMap((s) => [
-  pipe('handlebar', bend([[HEAD.x - 0.02, 0, 1.02], [HEAD.x - 0.015, s * 0.09, 1.045], [HEAD.x - 0.05, s * 0.2, 1.082], GRIP.in.map((v, i) => (i === 1 ? s * v : v))], 4), 0.0125, 'chrome', { sides: 8 }),
+  pipe('handlebar', bend([[HEAD.x - 0.02, 0, 1.02], [HEAD.x - 0.015, s * 0.09, 1.045], [HEAD.x - 0.05, s * 0.2, 1.082], GRIP.in.map((v, i) => (i === 1 ? s * v : v))], 3), 0.0125, 'chrome', { sides: 7 }),
   pipe('grip', [GRIP.in, GRIP.out].map(([x, g, y]) => [x, s * g, y]), 0.0185, 'grip', { sides: 10, caps: 1 }),
   fine('grip end', [[GRIP.out[0] + 0.004, s * (GRIP.out[1] - 0.002), GRIP.out[2]], [GRIP.out[0] - 0.01, s * (GRIP.out[1] + 0.004), GRIP.out[2] - 0.001]], 0.0215, 'chrome', { sides: 10, caps: 1 }),
-  fine('lever', bend([[0.5, s * 0.275, 1.092], [0.49, s * 0.315, 1.085], [0.4, s * 0.352, 1.07], [0.345, s * 0.372, 1.066]], 3), 0.0065),
+  fine('lever', bend([[0.5, s * 0.275, 1.092], [0.49, s * 0.315, 1.085], [0.4, s * 0.352, 1.07], [0.345, s * 0.372, 1.066]], 2), 0.0065, 'chrome', { sides: 5 }),
   fine('mirror stalk', [[0.545, s * 0.22, 1.088], [0.56, s * 0.29, 1.16], [0.545, s * 0.325, 1.21]], 0.006),
   turned('mirror (' + sideName(s) + ')', [0.55, s * 0.33, 1.25], 'x', [[-0.012, 0.05], [0.008, 0.049], [0.03, 0.03], [0.036, 0.004]], 'chrome', 16, FINE),
   poly('mirror glass (' + sideName(s) + ')', [disc([0.5375, s * 0.33, 1.25], 0.046, [-1, 0, 0], 16, { paint: 'mirror', sh: 1 })], FINE),
@@ -253,10 +252,12 @@ const dials = SIDES.flatMap((s) => {
     poly('dial face (' + sideName(s) + ')', [discAt(M(at(0.002)), 0.043 / U, dialN, 18, { paint: 'dialface', sh: 1 })], FINE)];
 });
 const fittings = [
+  // The walnut plate over the bar clamp, in a brass frame: the seat draws the three keys on it (interior-courser.js).
+  poly('switch plate', [...box([0.545, 0, 1.017], [0.078, 0.18, 0.014], 0.004, { paint: 'brass' }), ...box([0.545, 0, 1.0185], [0.07, 0.17, 0.013], 0.003, { paint: 'walnut' })], FINE),
   ...SIDES.flatMap((s) => [
     pipe('footpeg', [[PEG.x, s * 0.1, PEG.y - 0.01], [PEG.x, s * (PEG.g + 0.06), PEG.y - 0.01]], 0.013, 'chrome', { sides: 8, caps: 1 }),
     fine('peg rubber', [[PEG.x, s * (PEG.g - 0.055), PEG.y - 0.01], [PEG.x, s * (PEG.g + 0.052), PEG.y - 0.01]], 0.021, 'rubber', { sides: 8, caps: 1 }),
-    fine(s > 0 ? 'brake pedal' : 'gear pedal', bend([[PEG.x - 0.02, s * 0.2, PEG.y - 0.05], [PEG.x + 0.1, s * 0.215, PEG.y - 0.07], [PEG.x + 0.19, s * 0.23, PEG.y - 0.03], [PEG.x + 0.2, s * 0.27, PEG.y - 0.025]], 3), 0.008),
+    fine(s > 0 ? 'brake pedal' : 'gear pedal', bend([[PEG.x - 0.02, s * 0.2, PEG.y - 0.05], [PEG.x + 0.1, s * 0.215, PEG.y - 0.07], [PEG.x + 0.19, s * 0.23, PEG.y - 0.03], [PEG.x + 0.2, s * 0.27, PEG.y - 0.025]], 2), 0.008, 'chrome', { sides: 5 }),
   ]),
   // The tail lamp: a chrome bullet on the rear wing, and the plate under it.
   turned('tail lamp', [-1.27, 0, 0.475], 'x', [[0.07, 0.006], [0.04, 0.026], [-0.01, 0.036], [-0.035, 0.034]], 'chrome', 14),
@@ -281,11 +282,14 @@ finishBike({
     lamps: [
       { at: M([0.95, 0, 0.9]).map((v) => R(v)), n: [1, 0, 0], rgb: '255,240,214', kind: 'steady' },
       { at: M([-1.325, 0, 0.475]).map((v) => R(v)), n: [-1, 0, 0], rgb: '255,40,40', kind: 'steady' },
+      // The repulsors' light along each hem, close enough together to read as one line of light.
+      ...[...[1.16, 1.04, 0.92, 0.8, 0.68].map((x) => [fw, x]), ...[-0.38, -0.5, -0.62, -0.74, -0.86, -0.98].map((x) => [rw, x])].flatMap(([B, x]) => SIDES.map((s) => (
+        { at: M([x, s * (B.half(x) + 0.004), B.hem(x) - 0.012]).map((v) => R(v)), n: [0, s, 0], rgb: '60,200,184', kind: 'glow' }))),
     ],
     finish: 'satin',
     schemes: {
       racing: {},
-      claret: { hull: { rgb: [112, 18, 34] }, trim: { rgb: [236, 226, 204] }, seat: { rgb: [92, 54, 38] } },
+      claret: { hull: { rgb: [112, 18, 34] }, trim: { rgb: [236, 226, 204] }, seat: { rgb: [58, 32, 24] } },
       ivory: { hull: { rgb: [232, 224, 204] }, trim: { rgb: [22, 62, 44] }, seat: { rgb: [26, 60, 44] } },
       midnight: { hull: { rgb: [18, 26, 58] }, trim: { rgb: [198, 204, 214] }, seat: { rgb: [150, 116, 78] } },
     },
@@ -303,6 +307,8 @@ finishBike({
       stitch: { rgb: [98, 68, 42], livery: 'fixed', mat: 'satin', tex: 'leather' },
       grip: { rgb: [112, 74, 44], livery: 'fixed', mat: 'satin', tex: 'leather' },
       rubber: { rgb: [24, 24, 26], livery: 'fixed', mat: 'rubber', tex: 'rubber' },
+      brass: { rgb: [196, 160, 84], livery: 'fixed', mat: 'polished', tex: 'brushed' },
+      walnut: { rgb: [44, 24, 13], livery: 'fixed', mat: 'gloss', tex: 'wood' },
       mirror: { rgb: [170, 186, 200], livery: 'fixed', mat: 'gloss' },
       dialface: { rgb: [236, 228, 206], livery: 'fixed', mat: 'matte' },
       led: { rgb: [255, 240, 214], livery: 'fixed', mat: 'matte' },
@@ -314,4 +320,4 @@ finishBike({
     parts: [group('near', [...wings, ...tank, ...saddle, ...frame, ...engine, ...pipes, ...fork, ...lamp, ...bar, ...dials, ...fittings], FINE), ...coarse,
       riderArms(BARS, { shoulder: [-0.02, 0.075, 0.33] })],
   },
-}, { lengthM: LENGTH_M });
+}, { lengthM: LENGTH_M, content: true });

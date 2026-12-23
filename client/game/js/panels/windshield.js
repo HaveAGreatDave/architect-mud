@@ -35994,7 +35994,7 @@ const CONTACT_VS = 1.6;          // vertical exaggeration so the projected model
 // hulls, the rig and the racer keep 1.6: the sea, the road and the boat-ride gate
 // (scripts/shapes/boatride.mjs) are tuned to it. Every height that has to agree with the drawn model
 // (ground drop, mid-height, bounds, the guns, the GL ship matrix) asks vsOf, never CONTACT_VS.
-const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift']);
+const AIR_CLS = new Set(['ultralight', 'heli', 'prop', 'heavy', 'gunship', 'wreck', 'grasshopper', 'locust', 'divebomber', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift', 'courser']);
 // ── HULLS DRAWN AT TRUE SIZE ──────────────────────────────────────────────────
 // The Keel is drawn in the chase view at the scale the helm seats you in her: her own `mPerUnit`
 // over the sea's tile, which is the ruler, at true height: 4.3 m is 0.24 tiles, beside a one-tile
@@ -39732,6 +39732,15 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
           const vx = (cam.ex || 0) - W0[0], vy = (cam.ey || 0) - W0[1], vz = (cam.EH || 0) - W0[2];
           const d = (nx * vx + ny * vy + nz * vz) / (Math.hypot(nx, ny, nz) * Math.hypot(vx, vy, vz) || 1);
           if (d < 0.5) continue;
+        }
+        // 'glow': light spilling from under the bodywork, soft and with no lens to see (the Courser's wings).
+        if (L.kind === 'glow') {
+          const lp = [at[0] + n[0] * 0.02, at[1] + n[1] * 0.02, at[2] + n[2] * 0.02], r = clamp(3.2 / a.f, 1, 8) * big * 2, al = 0.3 * nb;
+          if (lampGL) { const w = pushedBack(lp, a); pushLight(w[0], w[1], w[2], r, L.rgb, al * fade, false, true, false, true); continue; }
+          const q = P(lp), rg = ctx.createRadialGradient(q.sx, q.sy, 0, q.sx, q.sy, r);
+          rg.addColorStop(0, `rgba(${L.rgb},${al})`); rg.addColorStop(1, `rgba(${L.rgb},0)`);
+          ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(q.sx, q.sy, r, 0, 7); ctx.fill();
+          continue;
         }
         const lit = L.kind === 'strobe' ? strobe : L.kind === 'beacon' ? beac : 1;
         lamp([at[0] + n[0] * 0.012, at[1] + n[1] * 0.012, at[2] + n[2] * 0.012], L.rgb, lit);
@@ -54780,7 +54789,7 @@ export { setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds
 // file lands rather than the day somebody remembers this list.
 export const VEHICLE_PARAM_TABLE = { prop: 'fw', heavy: 'fw', gunship: 'fw', divebomber: 'fw', locust: 'fw', hydro: 'boat',
   ...Object.fromEntries(vehicleParamIds('boat').map((id) => [id, 'boat'])) };
-export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift', 'podracer', 'column',
+export const VEHICLE_CLASSES = ['prop', 'heavy', 'ultralight', 'heli', 'gunship', 'divebomber', 'grasshopper', 'locust', 'truck', 'wreck', 'hydro', 'drake', 'merlin', 'hornet', 'wolverine', 'wraith', 'hedgehog', 'swift', 'courser', 'podracer', 'column',
   ...vehicleParamIds('boat').filter((id) => id !== 'hydro')];
 // Framing derived from the subject, exactly as a building's is derived from its roof. These
 // craft differ in size by seven times — CONTACT_SIZE runs 0.030 for a rig to 0.21 for the

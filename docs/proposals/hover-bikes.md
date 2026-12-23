@@ -1,6 +1,6 @@
 # Hover bikes: a class beside the hover cars
 
-**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; its own voice and the dash lettering are design. The second bike, the Corvane Swift, is wired in the same way (2026-12-12, [The Swift](#the-swift)): its model, rows, seat and HUD are built, and its triangle count, its own voice and its rider from outside are still to check. Getting on and off in 3D, leaning on the keys and your own figure from the saddle are built (2026-12-18, [On and off it](#on-and-off-it)). The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
+**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; its own voice and the dash lettering are design. The second bike, the Corvane Swift, is wired in the same way (2026-12-12, [The Swift](#the-swift)): its model, rows, seat and HUD are built, and its triangle count, its own voice and its rider from outside are still to check. The third, the Castellan Courser, is built whole, voice included (2026-12-22, [The Courser](#the-courser)). Getting on and off in 3D, leaning on the keys and your own figure from the saddle are built (2026-12-18, [On and off it](#on-and-off-it)). The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
 
 A hover bike is a one-rider machine, smaller and cheaper than a hover car and more exposed. It
 borrows most of what the hover cars already have ([hover-cars.md](hover-cars.md)) and adds what an
@@ -164,19 +164,34 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
 
 ## The Courser
 
-A third bike, for Castellan Coachbuilders, the firm that makes the Wraith. Only a rough model exists
-(2026-12-22): it isn't registered, so it has no type row, flight rows, seat or voice, and nothing in
-the game draws it. The name is a working one. A courser was a knight's fast horse.
+The third bike is the **Castellan Courser** (id `courser`), from the coachbuilder that makes the Wraith
+(built 2026-12-22). A courser was a knight's fast horse. It's the touring bike of the three.
 
 - **The shape.** Two deep, flowing wings with the repulsors inside them, so all that shows of the lift is a
   teal line under each hem. Between the wings, in the open: a girder fork, a chrome-sided tank, a sprung
   tan saddle and a polished V-twin. 2.88 m long.
 - **What it draws on.** The Brough Superior SS100 for the plated tank and the big lamp, the Vincent
   Black Shadow for the engine as the centrepiece, and the 1940 Indian Chief for the skirted wings.
-- **The model** is `scripts/shapes/concepts/courser.mjs`. It's written in metres, and the numbers that set
-  its shape are the tables at the top (`FRONT`, `REAR`, `TANK`, `SEAT`). It writes
-  `tools/mesh-gen/out/courser/draft.json` until David settles the look, which may come from a reference.
-- It has 6,213 faces near, more than the Swift's 4,608, so it needs cutting down before it ships.
+- **The model** is `scripts/shapes/concepts/courser.mjs`, 4,487 faces near. It's written in metres, and the
+  numbers that set its shape are the tables at the top (`FRONT`, `REAR`, `TANK`, `SEAT`). The light under
+  the hems is a row of lamps of kind `glow` (windshield.js): soft light with no lens, for any mesh.
+- **`ac_courser.json`**: one seat, segment `hover_bike`, 16,000 to buy, 215 an hour, the biggest charge of
+  the bikes. Higher Purchase lists it with no change, since it stocks the segment.
+- **`courser` and `courser_road`** in `flight-model.js`: the steadiest of the three with the highest ceiling
+  and the longest range, and the slowest to roll, yaw and pull away. Its BOOST is the cars' size, with a
+  short flame from each fishtail.
+- **The seat** (`interior-courser.js`) puts live hands on the mesh's own two chrome dials: speed with the
+  charge as a teal arc round the rim, and height with the hull round it. The mode and heading are in a small
+  window between them. The keys are cream caps on a walnut plate over the bar clamp, lettered in Castellan's
+  deco roman. It uses `bikeSeatProfile` with two options any bike can use: `gauges`, a bike's own
+  instruments in place of the pod's readings, and a `skin` given as a table.
+- **Four paints**, Castellan's own: Racing (as delivered), Claret, Ivory and Midnight.
+- **Its voice is its own** (`FE_VOICE.courser` and its pass going over in `engine-audio.js`): a slow, uneven
+  V-twin with some crackle from the fishtails, and the repulsors a quiet hum behind it. It has its
+  own start and shutdown too. Rendered offline it sits between the Hedgehog and the Wraith in level; nobody
+  has listened to it yet.
+- Not yet: a sky or street lane that flies it (`SKY_SPEED` and the lane bake already know it), and a
+  showroom bay.
 
 ## Phases
 
