@@ -38,7 +38,7 @@ const OCTAVE = /([\d.]+)\s*\*\s*sin\(\s*aw\.([xy])\s*\*\s*([\d.]+)\s*[-+]\s*aw\.
 // ⚠ THE SHADER CANNOT GO THROUGH `blank()`, which blanks template literals. GLSL only has the two
 // comment forms, so strip those and nothing else.
 const stripGlslComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
-const coastSrc = stripGlslComments(readFileSync(GL, 'utf8'));
+const coastSrc = stripGlslComments(readFileSync(GL, 'utf8').replace(/\r\n/g, '\n'));
 
 // The two axes of coastShift: [x's octaves, y's octaves].
 function axes() {
