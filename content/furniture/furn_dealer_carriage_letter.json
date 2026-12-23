@@ -1,0 +1,10 @@
+{
+  "description": "A typed letter in an oak frame. \"Dear Miss Garrod, Yes, you may have the building. Please keep the arches. R. Castellan.\" The signature is in blue ink.",
+  "flags": {
+    "aliases": "letter,framed letter,frame,signature"
+  },
+  "id": "furn_dealer_carriage_letter",
+  "name": "the framed letter",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

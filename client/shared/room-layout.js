@@ -1987,8 +1987,9 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
     const lo = q.wall === 'front' || q.wall === 'back' ? -hu + 0.12 : 0.12, hi = q.wall === 'front' || q.wall === 'back' ? hu - 0.12 : d - 0.12;
     const a = clampN(Math.min(q.a, q.b), lo, hi, lo), b = clampN(Math.max(q.a, q.b), a + 0.3, hi, hi), y0 = clampN(q.y0, 0.05, h - 0.6, 0.6);
     // `kind: 'sash'` is a timber sash in place of the black-framed glass, for a building whose model draws
-    // sash windows where its room's panes are (the Coyote's Rest, scripts/content/coyotes-rest-rooms.mjs)
-    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' ? 'sash' : 'curtain' };
+    // sash windows where its room's panes are (the Coyote's Rest, scripts/content/coyotes-rest-rooms.mjs).
+    // `bare` is the glass with no frame, where the room's `display` pieces draw the window (the Carriage House's arches)
+    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' ? 'sash' : 'curtain', ...(q.bare === true ? { bare: true } : {}) };
   }).filter((q) => q.b - q.a >= 0.3);
   if (shop.length) { out.windows = shop; out.window = [shop[0].a, shop[0].b, shop[0].y0, shop[0].y1]; }
   // Venetian blinds in a sash window, run from the room's control panel (plugins/envcontrol): the mesh hangs a

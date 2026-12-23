@@ -139,7 +139,7 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
 - The model is `scripts/shapes/concepts/swift.mjs`, traced off a reference on the Reference page. The
   picture has one ring with the fork in its hub and Hunyuan's mesh has two; it follows the picture.
 - `ac_swift.json`: one seat, segment `hover_bike`, 13,500 to buy, 180 an hour, the lightest hull of
-  the class and room for gloves. Higher Purchase lists it with no change, since it stocks the segment.
+  the class and room for gloves. Strike Price sells it.
 - `swift` and `swift_road` in `flight-model.js`: the quickest roll and the highest top speed of the
   bikes, less climb than the Hedgehog and a lower ceiling.
 - Its row in `hover-bikes.js` puts the rider tucked over the tank: `seatSlide` -0.02 and `seatEye` 0.08,
@@ -156,7 +156,7 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
 - It's on the class lists the Hedgehog is on (`AIR_CLS`, `VEHICLE_CLASSES`, `TRUE_LEN`, `CONTINUOUS_TYPES`,
   the outside voice) and borrows the Merlin's voice (`VOICE_BORROW`) and the Hedgehog's pass going over.
 - One sky lane flies it (2026-12-12): Eddie Mount's own, `eddie_run`, off a pad on Marrow Street outside
-  Higher Purchase, with him on it in an open-face helmet (figure.js `moto`). It's the first ridden lane
+  what's now The Carriage House, with him on it in an open-face helmet (figure.js `moto`). It's the first ridden lane
   ([plugins/skyriders](../../plugins/skyriders/README.md)) and the first time the Swift's rider pose is seen
   from outside on somebody else.
 - Not yet: cutting it down from 4,608 faces near (the Hedgehog has fewer), the street traffic lanes and the
@@ -176,7 +176,7 @@ The third bike is the **Castellan Courser** (id `courser`), from the coachbuilde
   numbers that set its shape are the tables at the top (`FRONT`, `REAR`, `TANK`, `SEAT`). The light under
   the hems is a row of lamps of kind `glow` (windshield.js): soft light with no lens, for any mesh.
 - **`ac_courser.json`**: one seat, segment `hover_bike`, 16,000 to buy, 215 an hour, the biggest charge of
-  the bikes. Higher Purchase lists it with no change, since it stocks the segment.
+  the bikes. [The Carriage House](carriage-house.md) sells it.
 - **`courser` and `courser_road`** in `flight-model.js`: the steadiest of the three with the highest ceiling
   and the longest range, and the slowest to roll, yaw and pull away. Its BOOST is the cars' size, with a
   short flame from each fishtail.

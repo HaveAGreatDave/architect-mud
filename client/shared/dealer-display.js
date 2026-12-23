@@ -13,8 +13,8 @@
 //
 // ⚠ ONE ENTRY PER DEALERSHIP (`DEALERSHIPS`, at the end). Each has its maker, plan, bays and set of pieces, and an
 //    arm or a room asks for its own by key with `dealership(key)`: a model's registry row carries `dealer`, and a
-//    room's `flags.room.display` rows carry `dealer`. No key is 'brakk', the first one built. The other one,
-//    Corvane's, is laid out in dealer-corvane.js. The names without a key below (DEALER_PLAN, dealerSet and the
+//    room's `flags.room.display` rows carry `dealer`. No key is 'brakk', the first one built. Corvane's is
+//    laid out in dealer-corvane.js and Castellan's in dealer-castellan.js. The names without a key below (DEALER_PLAN, dealerSet and the
 //    rest) are Brakk's, which its arm and scripts/content/vtol-dealership.mjs read.
 //
 // ⚠ THE MAKER LIVES HERE AND NOWHERE ELSE. The arm and the room take the emblem, the lettering and the
@@ -25,6 +25,7 @@
 
 import { HOVER_EMBLEMS } from './hover-car-emblems.js';
 import { CORVANE, CORVANE_ROOF } from './dealer-corvane.js';
+import { CASTELLAN, CASTELLAN_ROOF } from './dealer-castellan.js';
 
 // A livery is what `liveryPalette` (panels/aircraft3d.js) takes: the row's `exterior`.
 export const DEALER_CARS = {
@@ -255,6 +256,8 @@ export const DEALERSHIPS = {
   brakk: { maker: DEALER_FEATURE, plan: DEALER_PLAN, bays: DEALER_BAYS, cars: DEALER_CARS, style: DEALER_STYLE.Brakk, set: dealerSet },
   corvane: { ...CORVANE, set: once(() => CORVANE.build(dealerPieces(), dealerEmblem(CORVANE.maker.split(' ')[0]))) },
   corvane_roof: { ...CORVANE_ROOF, set: once(() => CORVANE_ROOF.build(dealerPieces())) },   // its roof pad: pieces and no cars
+  castellan: { ...CASTELLAN, set: once(() => CASTELLAN.build(dealerPieces(), dealerEmblem(CASTELLAN.maker.split(' ')[0]))) },
+  castellan_roof: { ...CASTELLAN_ROOF, set: once(() => CASTELLAN_ROOF.build(dealerPieces())) },
 };
 function once(make) { let v = null; return () => v || (v = make()); }
 export const dealership = (key) => DEALERSHIPS[key] || DEALERSHIPS.brakk;

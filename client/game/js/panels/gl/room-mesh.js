@@ -2112,6 +2112,7 @@ function drawPane(K, q, { hu, D, trim, fine }) {
     if (!q.mirror) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
     return null;   // an inside pane lets no daylight in: it's no window to the room's light
   }
+  else if (q.kind === 'curtain' && q.bare) glass(-0.06);   // the glass alone: the room's own pieces are its joinery
   else if (q.kind === 'curtain') {
     // ⚠ PROUD OF THE WALL. The strips of wall over and under the glass end at -0.14, and a frame ending
     // there too fights them for the same pixels, which flickers along the deck

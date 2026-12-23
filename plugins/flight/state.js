@@ -810,13 +810,18 @@ export function vtolOnlyField(field) {
 // dealership's is 'hover_car') offers only the types whose `data.segment` is that word, on top of
 // the fuel rule. Both ends are content: a new car joins every dealership when its row is marked,
 // and a dealership in another town is a tile with the flag. A field without it sells what it did.
+//
+// AND ONE MAKER'S, where the tile says so: `flags.dealer_maker` ('Brakk Motor Works' at Higher Purchase)
+// keeps only the types whose `data.maker` is that name. A type with no maker is nobody's, so it's left out.
 export async function acquirableTypes(field) {
   const fuels = airfieldOf(field)?.fuels;
   const segment = dealerStockOf(field);
   const { rows } = await query(
-    `SELECT id, name, class, seats, cargo_capacity, fuel_type, price_buy, price_rent_hourly, takeoff_mode, hardpoints, data
+    `SELECT id, name, class, seats, cargo_capacity, fuel_type, price_buy, price_rent_hourly, takeoff_mode, hardpoints,
+            cruise_speed, handling, hull_hp, fuel_capacity, fuel_burn_base, data
        FROM aircraft_types WHERE class <> 'wreck'${vtolOnlyField(field) ? " AND takeoff_mode = 'vtol'" : ''} ORDER BY price_buy, name`);
-  const stock = segment ? rows.filter(r => segment.includes(segmentOf(r))) : rows;
+  const maker = dealerMakerOf(field);
+  const stock = rows.filter(r => (!segment || segment.includes(segmentOf(r))) && (!maker || makerKey(r.data?.maker) === maker));
   if (!Array.isArray(fuels) || !fuels.length) return stock;
   return stock.filter(r => fuels.includes(r.fuel_type));
 }
@@ -832,6 +837,9 @@ export function dealerStockOf(field) {
   const list = typeof s === 'string' ? s.split(',').map((w) => w.trim()).filter(Boolean) : [];
   return list.length ? list : null;
 }
+// The one maker a field's dealer sells, as `makerKey` has it, or null for a dealer that sells everybody's.
+const makerKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+export const dealerMakerOf = (field) => makerKey(field?.flags?.dealer_maker) || null;
 
 // ── Live aircraft registry (in-memory; the aircraft owns its occupant set) ────
 export const liveAircraft = new Map();   // id -> { row, type, occupants:Set<pid>, pending, starving, hazard, persistCtr }

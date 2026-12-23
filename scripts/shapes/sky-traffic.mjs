@@ -75,7 +75,7 @@ for (const lane of SKY_LANES) {
   const { withSkyTraffic } = await import('../../client/game/js/panels/sky-feed.js');
   const ws = await loadWindshield();
   stubCanvas('__sky', 900, 500);
-  // A moment with an airborne car and one on a pad in view of Higher Purchase.
+  // A moment with an airborne car and one on a pad in view of Marrow Street's dealership.
   const X = 912, Y = 908, realNow = Date.now;
   let list = null, at = 0;
   for (let t = DAY0; t < DAY0 + 3600e3 && !list; t += 1000) {

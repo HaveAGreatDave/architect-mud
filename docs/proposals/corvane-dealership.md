@@ -57,7 +57,7 @@ road is the two violet lines meeting at the point.
 | 898,908 | grass | its sealed low end (`vtol_salon_wing`, `flags.part_of`) |
 
 It's the corner where Halcyon Boulevard turns, with Kettle Lane behind. `sitecheck.mjs` passes both tiles and
-nothing was moved. It's fourteen tiles from Higher Purchase. The neighbours are pale and upright, which is
+nothing was moved. It's fourteen tiles from Marrow Street, where Higher Purchase was then. The neighbours are pale and upright, which is
 what a low black shape needs, and the boulevard is wide enough to see the whole length of it.
 
 It takes two tiles because the idea does. One tile is 18 metres. At that length the climb is a ramp on a
@@ -79,7 +79,7 @@ The GLASS arm, the room's display and the content script all read it. **Change t
 
 `client/shared/dealer-display.js` is now a register of dealerships (`DEALERSHIPS`). A building type names
 its own with `dealer` on its row in the model registry, and a room's display row names one the same way. A
-third dealership is a new file beside `dealer-corvane.js` and one line there. Higher Purchase's geometry
+third dealership is a new file beside `dealer-corvane.js` and one line there, as [Castellan's](carriage-house.md) is. Higher Purchase's geometry
 was compared face by face before and after that split, and it's identical.
 
 Two traps:

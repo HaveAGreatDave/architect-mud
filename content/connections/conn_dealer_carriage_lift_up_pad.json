@@ -1,0 +1,9 @@
+{
+  "a": "zone_dealer_carriage_lift",
+  "b": "zone_dealer_carriage_pad",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_dealer_carriage_lift_up_pad",
+  "lockable": false,
+  "one_way": true
+}

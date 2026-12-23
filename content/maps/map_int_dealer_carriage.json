@@ -1,0 +1,6 @@
+{
+  "entry_zone_id": "zone_dealer_carriage_showroom",
+  "id": "map_int_dealer_carriage",
+  "name": "The Carriage House",
+  "parent_zone_id": "zone_district_912_908"
+}

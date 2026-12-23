@@ -280,7 +280,7 @@ const COL_PITCH_RICH = 0.085;
 // ⚠ Jetty, yards and plots: their decks are unyawed boxes the kit would glaze like walls.
 const NO_KIT = new Set(['trm_wall', 'thornwall', 'damwall', 'pier', 'harbour_yard', 'lighthouse', 'quay_crane', 'pontoon', 'fuel_dock', 'car_park', 'staff_lot', 'vacant_plot', 'vtol_bridge',
   // A glass box with its own door, sign and roof pad: anything the kit hung would stand in the glass.
-  'vtol_dealer', 'vtol_salon', 'vtol_salon_wing',
+  'vtol_dealer', 'vtol_salon', 'vtol_salon_wing', 'vtol_coachhouse',
   // Each draws all four of its own sides (building-styles.md §4.3).
   'gym', 'boatshed', 'landing_stage',
   // A mole is a wall in the sea, and repeats like one.

@@ -1,7 +1,7 @@
 {
   "id": "eddie_run",
   "name": "Eddie's run",
-  "note": "Eddie Mount's time trial: off his pad on Marrow Street outside Higher Purchase, north over the rooftops to the Basin, out through the harbour mouth and away west to the rim and back. One bike, his Swift, ridden by him (rider); it stands parked on the pad between runs.",
+  "note": "Eddie Mount's time trial: off his pad on Marrow Street outside The Carriage House, north over the rooftops to the Basin, out through the harbour mouth and away west to the rim and back. One bike, his Swift, ridden by him (rider); it stands parked on the pad between runs.",
   "band": "low",
   "ends": ["pad", "rim"],
   "points": [[912, 909], [911, 902], [905, 898], [897, 897], [872, 896]],

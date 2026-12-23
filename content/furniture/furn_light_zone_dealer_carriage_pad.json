@@ -1,0 +1,11 @@
+{
+  "description": "Pale green lamps round the landing circle, and one over the lift.",
+  "flags": {},
+  "id": "furn_light_zone_dealer_carriage_pad",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the pad lights",
+  "object_type": "light",
+  "power_draw_kw": 0.2,
+  "zone_id": "zone_dealer_carriage_pad"
+}

@@ -45,7 +45,8 @@ Grid coordinates, not zone ids: east of column 914 an id is one less than its gr
 | 917-919 × 919-920 | **The Slagworks** | door 918,919, north onto Where the Weigh Was; marker `SX` |
 | 917-919 × 921-922 | **The Press** | door 917,921, **west** onto Ladle Lane; marker `PX` |
 | 916, 919-923 | **Ladle Lane** | road down the middle to the wall |
-| 912, 919-920 | **The Cylinder Dock** | concrete, the Frosthouse's loading dock |
+| 912, 919 | **Higher Purchase** | the Brakk dealership since 2026-12-22 ([vtol-dealership.md](vtol-dealership.md)), door west onto Meltwater Row |
+| 912, 920 | **The Cylinder Dock** | concrete, the Frosthouse's loading dock; it was two tiles until the dealership came |
 | 912-915, 921; 912-914, 922-923 | **The Sidings** | gravel, rusted rails and slag heaps |
 | 915, 922 | **Salvage Rites** | moved here from Ironside Street, door east onto Ladle Lane |
 | 915, 923 | **The Scrap Heap** | dirt, behind Salvage Rites |

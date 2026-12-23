@@ -451,6 +451,8 @@ export const TYPE_MODEL = {
   // end behind it. `dealer` is its row in dealer-display.js DEALERSHIPS, `at` how far the tile is from the facade's.
   vtol_salon:       { type: 'vtol_salon', pal: 'ty_sdeck_black', neon: '#dcd8ff', noKit: true, noBloom: true, dealer: 'corvane' },
   vtol_salon_wing:  { type: 'vtol_salon', pal: 'ty_sdeck_black', neon: '#dcd8ff', noKit: true, noBloom: true, dealer: 'corvane', at: 1 },
+  // The old coachbuilder's (glass/models/dealership-castellan.js): a stone carriage house with a keep on the corner.
+  vtol_coachhouse:  { type: 'vtol_coachhouse', pal: 'ty_palais_stone', neon: '#f2d08a', noKit: true, noBloom: true, dealer: 'castellan' },
   chip_shop:        { type: 'shop',      pal: 'ty_unit_brick', neon: '#ffd27a' },
   butcher:          { type: 'butcher',   pal: 'ty_butcher', neon: '#ff3e4a' },
   // St Garneau's. NO NEON, and that is the point: it is the one building on the

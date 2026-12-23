@@ -77,7 +77,7 @@ const SODIUM = 'A sodium floodlight over the Slagworks gate buzzes, dims and com
 const ICE = 'A sheet of ice slides off a pipe on the Frosthouse wall and smashes in the road.';
 const GROUND = [
   [912, 918, STREET.name, 'road',
-    'The west end of Clinker Street, where it leaves Meltwater Row. Grit and cinders are ground into the paving. To the south-east the Frosthouse stands blank and grey behind its pipes, and the Slagworks stacks rise over everything further on.',
+    'The west end of Clinker Street, where it leaves Meltwater Row. Grit and cinders are ground into the paving. The Brakk showroom is on the south corner, all glass and orange steel. Behind it the Frosthouse stands blank and grey, and the Slagworks stacks rise over everything further on.',
     [HAMMER, SODIUM]],
   [913, 918, STREET.name, 'road',
     'Clinker Street, along the front of the Frosthouse. The road is black ice in a strip under its pipes, gritted at the edges and nowhere else. Torn lagging hangs off the overhead mains in wet grey strips.',
@@ -97,11 +97,9 @@ const GROUND = [
   [918, 918, 'Where the Weigh Was', 'dirt',
     'Two long scars in the rockcrete where the weighbridge plates were lifted out. The Slagworks gate is on the south side: bronze doors under a stepped sunburst gone green, sodium lamps either side. The weigh-house is still standing at the top of the lay-by.',
     [SODIUM, 'A shift bell goes inside the Slagworks, and a line of people in grey overalls files in through the gate.']],
-  [912, 919, 'The Cylinder Dock', 'dirt',
-    'A loading dock along the Frosthouse\'s west wall, its timber edge splintered and patched with plate. Battered steel cryo-cylinders stand chained in rows waiting for trucks, frost round every valve. The dock doors leak fog onto the ground.',
-    [FOG, 'A cylinder vents with a shriek and a white plume, and then stops.']],
+  // (912,919 was the dock's north half until 2026-12-22: the Brakk dealership stands on it, vtol-dealership.mjs)
   [912, 920, 'The Cylinder Dock', 'dirt',
-    'The south end of the cylinder dock. A forklift with no forks is parked against the wall. The concrete is cracked from the cold, and black ice fills the cracks. Empty cylinders lie on their sides on a rack, waiting to go back in.',
+    'What\'s left of the Frosthouse\'s loading dock, behind the Brakk showroom. Steel cryo-cylinders stand chained in rows along the works wall with frost round every valve, and a forklift with no forks is parked beside them. Black ice fills the cracks in the concrete.',
     [FOG, ICE]],
   [912, 921, 'The Sidings', 'dirt',
     'Rail sidings behind the Frosthouse, rusted to the sleepers. The rear racks stand here unwatched: steel frames of full coolant canisters, rimed white. Somebody has cut the padlocks off one rack and left the chain on the ground.',

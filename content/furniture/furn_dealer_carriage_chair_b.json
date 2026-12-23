@@ -1,0 +1,25 @@
+{
+  "description": "The other armchair by the fire, the same as the first. People waiting for their car end up asleep in this one.",
+  "flags": {
+    "aliases": "other armchair,second armchair,armchairs,chairs",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "wingback",
+      "tone": "emerald"
+    },
+    "spot": {
+      "at": [
+        2.48,
+        7.96
+      ],
+      "turn": 155
+    }
+  },
+  "id": "furn_dealer_carriage_chair_b",
+  "name": "the other armchair",
+  "object_type": "furniture",
+  "zone_id": "zone_dealer_carriage_showroom"
+}
