@@ -148,7 +148,7 @@
           "next": "root"
         }
       ],
-      "text": "\"The Wolverine. It's ugly and nothing on it is hard to get at.\" She nods at the Merlin. \"That one's lovely until you have to change a fan.\""
+      "text": "\"The Wolverine. It's ugly and nothing on it is hard to get at.\" She nods at the Hedgehog. \"That one's fun until it rains.\""
     },
     "root": {
       "options": [
@@ -170,7 +170,7 @@
       ],
       "text": [
         "\"If it's about buying, that's him at the desk.\"",
-        "\"Mind the turntable. It moves.\""
+        "\"Mind the edge of the turntable. People trip on it.\""
       ],
       "text_by_relation": {
         "familiar": "\"Bring her round to the pad if she's pulling. I'll have a look.\"",

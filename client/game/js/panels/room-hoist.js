@@ -95,7 +95,7 @@ function modelOf(look) {
 /**
  * The stand of one open Stage. `send(cmd)` sends a verb; `walker()` is where you stand, [u, v], or null.
  */
-export function createRoomHoist({ host, send, walker, project = null }) {
+export function createRoomHoist({ host, send, walker, project = null, onUse = null }) {
   ensureStyles();
   const panel = document.createElement('div');
   panel.className = 'rh-panel'; panel.hidden = true;
@@ -104,7 +104,7 @@ export function createRoomHoist({ host, send, walker, project = null }) {
   board.type = 'button'; board.className = 'rh-board'; board.hidden = true;
   host.append(panel, board);
   // a hangar's display (room-hangar-kiosk.js), in a room whose stand has a 'kiosk'; the host must project for it
-  const kiosk = project ? createHangarKiosk({ host, project, send, walker }) : null;
+  const kiosk = project ? createHangarKiosk({ host, project, send, walker, onUse }) : null;
   panel.addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (b) { send(b.dataset.cmd); b.blur(); } });
   board.addEventListener('click', () => { if (board.dataset.cmd) { send(board.dataset.cmd); board.blur(); } });
 
@@ -502,7 +502,7 @@ export function createRoomHoist({ host, send, walker, project = null }) {
     }
   }
 
-  return { load, into, frame, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
+  return { load, into, frame, kiosk, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
     dispose() { kiosk?.dispose(); panel.remove(); board.remove(); setSolid('body', null); setSolid('water', null); } };
 }
 

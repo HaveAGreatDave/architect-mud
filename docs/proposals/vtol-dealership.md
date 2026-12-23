@@ -7,8 +7,8 @@ A showroom that sells mini VTOLs, the two-seat flying sports cars the Corvane Me
 Parking. More will follow in other places, so the building type, its sign and its sales rule carry
 nothing of Coldwater's: this branch's name, site and staff are content.
 
-Every dealership sells every maker, but a showroom puts one on display (`DEALER_FEATURE`): Higher Purchase
-shows Brakk. The cars and the three new makers are in [hover-cars.md](hover-cars.md).
+Higher Purchase is a Brakk dealer: it shows Brakk (`DEALER_FEATURE`) and, since 2026-12-22, sells and hires nothing
+else (`flags.dealer_maker`). The other makes are sold at the airport. A dealership with no `dealer_maker` sells every maker. The cars and the three new makers are in [hover-cars.md](hover-cars.md).
 
 ## 1. The site
 
@@ -121,9 +121,12 @@ into the room as into any other, and the desk and the computer are where you buy
 the technician, who talks about charge and fans. They share The Flute 7B. Neither sells through a shop panel:
 the desk opens the dealer's counter.
 
-**The showroom computer** stands beside the sales desk (`flags.room.kiosk`, a pedestal with a glass screen). Walk up to
-it in ROOM and it shows every car the dealer sells or hires, turning in 3D, with BUY and RENT keys that send `buy <type>`
-and `rent <type>`, and your own cars here with SERVICE. It's the hangar's display (room-hangar-kiosk.js) on the flight
+**The showroom computer** stands beside the sales desk (`flags.room.kiosk`, a pedestal with a glass screen). From across
+the room it goes through every car the dealer sells or hires, turning, one at a time. Press F at it and you lean in until
+the glass fills the view, as at the In Between's podium: A and D look through them, BUY and HIRE ask first and then send
+`buy <type>` or `rent <type>`, YOURS lists your own cars here with SERVICE, and Esc steps you back. The desk's own key
+goes to it too. The page is painted on a canvas (hangar-kiosk-screen.js) and drawn on the glass as part of the room, so
+whatever is in front of it covers it; until 2026-12-22 it was a web page bent over the picture, which showed through. It's the hangar's display (room-hangar-kiosk.js) on the flight
 plugin's `aircraft_desk` stand kind, the same as the airport terminal's: a room with a display and no `stand` is a desk,
 so nothing is brought down onto the showroom floor and `callup` sends you up the lift to the pad.
 
@@ -150,6 +153,9 @@ and a hover car is an aircraft row. So the dealership is a field:
   `data.segment` is one of them. That's content on both sides: a fifth
   car appears in every dealership when its row is marked, and a dealership in another town is a
   tile with the flag. A field without the flag sells what it sold before.
+- **One maker's dealer** carries `flags.dealer_maker` as well (here `Brakk Motor Works`), matched on the type row's
+  `data.maker` by `dealerMakerOf`. It holds for the counter, the screen and the typed verbs alike. A maker nothing is
+  made by is an empty lot, never everybody's stock.
 - **To the depot standard** ([depot-shell.md](../reference/depot-shell.md)) by inheritance: the
   counter is `hangar-bay.js` on the shared shell, a card seats you (`hangaract launch`), the bay
   overlay services the car on the pad, selling is held, and a purchase ends with the Fly her key.
@@ -199,7 +205,7 @@ What this leaves out is in section 7.
 - **Wall signs in every room walked in GLASS.** Until this build only a stadium's room drew its `decor.signs` and
   `decor.marks` (room-stadium.js); freelook-view.js `owSignsTick` now lays them on for every other room. Checked here
   by handing the Modelshop's room the same decals; not seen in the game itself.
-- **Not checked by eye:** the showroom computer (it's drawn only when the server sends the room's `vehicles`), the
+- **Not checked by eye:** the
   lift ride, buying a car and finding it on the pad, all of which need the game.
 
 ### The Brakk flagship (2026-12-22)

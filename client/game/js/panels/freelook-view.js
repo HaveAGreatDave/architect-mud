@@ -3213,6 +3213,7 @@ function owCardTick(s, now) {
     if (who) { c.show({ id: 'person:' + who.id, name: who.name, person: who }, [], { acts: personActs(who) }); return; }
   }
   if (!I.held && podiumFaced(s, r, v)) { c.show({ id: 'podium:' + r.zone, name: 'The computer' }, [], { acts: [{ verb: 'use', label: 'Use', cmd: 'use morphex' }] }); return; }
+  if (!I.held && kioskFaced(s, r, v)) { c.show({ id: 'kiosk:' + r.zone, name: 'The screen' }, [], { acts: [{ verb: 'kiosk', label: 'Use' }] }); return; }
   let piece = I.held ? pieceById(s, I.held.piece) : facedAlong(s, r, v, v.yaw || 0);
   // ⚠ A PIECE BESIDE A LOCKED DOOR (the control panel by Cyd's front door on the Solenne's 24th) took F from the door
   // whichever you looked at. Both in reach, F goes to the one nearer the middle of the picture.
@@ -3960,6 +3961,10 @@ function owAct(s, a, piece) {
   const I = s.inside;
   if (!I) return;
   I.held = null;
+  // a dealer's screen, used from in front of it or asked for at the sales desk (its Showroom, which deals the counter
+  // where there's no screen in the room to go to)
+  if (a.verb === 'kiosk') { owKioskStart(s); return; }
+  if (/^showroom$/i.test(a.cmd || a.verb || '') && owKioskStart(s, 'shop')) return;
   if (a.verb === 'stand') { owStand(s); return; }
   // Play poker at the card table: a chair first, then dealt in (owPokerPlay)
   if (a.verb === 'pokerplay' && piece) { owPokerPlay(s, piece); return; }
@@ -5921,16 +5926,17 @@ function cineViewNow(s) {
 let hoistMod = null, hoistW = null;
 function owHoistTick(s, now) {
   const I = s.inside, r = I?.room;
-  if (!r || !I.vehicles) { if (s.owHoist) { s.owHoist.ui.dispose(); if (s.owHoist.room) s.owHoist.room.extra = null; s.owHoist = null; } return; }
+  if (!r || !I.vehicles) { if (I) I.kioskDecals = null; if (s.owHoist) { s.owHoist.ui.dispose(); if (s.owHoist.room) s.owHoist.room.extra = null; s.owHoist = null; } return; }
   if (!hoistMod) { hoistMod = Promise.all([import('./room-hoist.js'), import('./gl/world.js')]).then(([m, w]) => { hoistMod = m; hoistW = w; }).catch(() => { hoistMod = null; }); return; }
   if (hoistMod instanceof Promise) return;
   if (!s.owHoist) s.owHoist = { ui: hoistMod.createRoomHoist({ host: s.root, send: (cmd) => s.foot.onMove(cmd), walker: () => { const v = s.freeCam.view(), rr = s.inside?.room; return v && rr ? roomUV(s, rr, v.x, v.y) : null; },
-    // the hangar's display is laid over its glass from these (room-hangar-kiosk.js), as a door's hologram is
-    project: (p, w, h) => { const rr = s.inside?.room; if (!rr || !hoistW) return null; const q = roomPt(rr.M, p), at = hoistW.glInteriorProject(s.id, q[0] + rr.gx - s.gx, q[1] + rr.gy - s.gy, q[2]); return at && at.f > 0 ? { x: at.x * w, y: at.y * h } : null; } }), room: null, fed: null, ver: -1, was: false, n: 0 };
+    // the hangar's display puts its buttons over its glass from these (room-hangar-kiosk.js), as a door's hologram does
+    project: (p, w, h) => { const rr = s.inside?.room; if (!rr || !hoistW) return null; const q = roomPt(rr.M, p), at = hoistW.glInteriorProject(s.id, q[0] + rr.gx - s.gx, q[1] + rr.gy - s.gy, q[2]); return at && at.f > 0 ? { x: at.x * w, y: at.y * h } : null; }, onUse: () => owKioskStart(s) }), room: null, fed: null, ver: -1, was: false, n: 0 };
   const H = s.owHoist;
   if (H.room !== r) { if (H.room) H.room.extra = null; H.room = r; H.ui.load(r.L, I.vehicles); H.fed = I.vehicles; H.ver = -1; }
   else if (H.fed !== I.vehicles) { H.ui.load(null, I.vehicles); H.fed = I.vehicles; }
   H.ui.frame(now);
+  I.kioskDecals = H.ui.kiosk?.decals() || null;   // its picture, on the glass (owDecals)
   const moving = H.ui.moving(now);
   if (moving || H.was || H.ver !== H.ui.ver || !r.extra) {
     H.was = moving; H.ver = H.ui.ver;
@@ -7411,6 +7417,26 @@ function owPodiumStart(s, r) {
   }).catch((e) => { console.warn('[one-world] the podium would not start:', e?.message); s.owMorph = null; });
   return true;
 }
+// A HANGAR'S OR A DEALER'S SCREEN (room-hangar-kiosk.js), used as the podium is: the camera leans in until its glass
+// fills the view, the cursor works it, and you're put back where you stood. Its picture is the room's own (kioskDecals),
+// up whether or not you're at it; the pod's tick drives the session (owMorphTick).
+function kioskFaced(s, r, v) {
+  const k = s.owHoist?.room === r ? s.owHoist.ui.kiosk : null;
+  if (!k || s.owMorph) return false;
+  const y = (v.yaw || 0) * Math.PI / 180;
+  return k.faced(roomUV(s, r, v.x, v.y), roomUV(s, r, v.x + Math.sin(y) * OW_AHEAD, v.y - Math.cos(y) * OW_AHEAD));
+}
+function owKioskStart(s, tab = null) {
+  const r = s.inside?.room, k = r && s.owHoist?.room === r ? s.owHoist.ui.kiosk : null;
+  if (!k?.active || s.owMorph || s.inside.sat) return false;
+  const from = owSeat(s, r), ext = s.extView;
+  const ui = from && k.use({ from, tab, done: () => { owMorphStop(s); owTakeCam(s, r, from, () => {}); if (ext) s.extView = ext; } });
+  if (!ui) return false;
+  s.extView = null;   // seen from your own eyes
+  s.owMorph = { room: r, ui, ver: 0 };
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch { /* nothing held */ } }   // the screen is used with the cursor
+  return true;
+}
 // A PARLOUR'S TATTOO CHAIR (room-tattoo.js), hosted as the MORPHEX is: you sit in it seen from outside, choose from the
 // flash book, and the artist works on you. Started by its `use` (the morphex_panel, freelookMorphex) or by sitting in it
 // (owSit). Its cast() puts the artist to work among the room's people (owFigTick).
@@ -7949,7 +7975,7 @@ let wallMods = null;
 function owDecals(s) {
   const I = s.inside, r = I?.room;
   if (!r) return;
-  const more = [...(r.holoLock || []), ...(r.holoLift || []), ...(r.holoEnv || []), ...(I.vitalList || []), ...(I.vendDecals || []), ...(I.stadDecals || []), ...(I.holoDecals || []), ...(I.signDecals || [])];
+  const more = [...(r.holoLock || []), ...(r.holoLift || []), ...(r.holoEnv || []), ...(I.vitalList || []), ...(I.vendDecals || []), ...(I.stadDecals || []), ...(I.holoDecals || []), ...(I.signDecals || []), ...(I.kioskDecals || [])];
   if (!(I.tags?.length || I.sheets?.length)) { r.wallDecals = null; r.decals = more.length ? more : null; return; }
   if (!wallMods) { wallMods = Promise.all([import('./room-tags.js'), import('./room-sheets.js')]).then(([t, sh]) => { wallMods = { t, sh }; sh.onArt(() => { if (st?.inside) st.inside.decalsFor = null; }, 'glass'); }).catch(() => { wallMods = null; }); return; }
   if (wallMods instanceof Promise) return;
