@@ -205,7 +205,10 @@ const move1 = (q, b, dx, dy) => { q[0] = b[0] + dx; q[1] = b[1] + dy; };
 // groups it's keeping from their live records, with the offset it last saw for each; a record moved
 // under another array, or moved and streamed, would be written back in the wrong place. So the
 // ranges are disjoint arrays (`groupsOf`), and a tile fading in the haze streams copies (`fadeOf`).
-function emitTile(t, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G) {
+// `left` (a hidden frame's, windshield.js warmWindshield): whether there's time for another of this tile's pictures. Its signs
+// and tags are painted the first time it's drawn, 60 to 125 ms on a wall with a lot of them; out of time, false, and the
+// next go carries on from there.
+function emitTile(t, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G, left = null) {
   if (!t.recs) return;
   const n = night > 0.5 ? 'n1' : 'n0';
   if (!t.live) t.live = {};
@@ -213,6 +216,7 @@ function emitTile(t, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G) {
   if (!L) {
     const R = t.recs[n];
     if (!R) return;
+    if (left) { const ch = chunks.get(t.ck); for (const d of R.d) if (ch && ch.tex[d.art] === undefined) { if (!left()) return false; artOf(t, d.art); } }
     L = t.live[n] = liveSet(t, { ...R, st: R.st === 'n0' ? t.recs.n0.st : R.st });
   }
   const near = (tune && tune.lodNear) || 20, bloom = (tune && tune.glBloomFar) || 22;
@@ -324,9 +328,9 @@ const same = (t, c) => !!t && (!c || ((t.bt || null) === (c.bt || null) && (t.bn
 // the bake (liteFacesFor doesn't ask), since the mesh never moves.
 const VIEW = {
   has: (wx, wy, c) => { const t = tiles.get(wx + ',' + wy); return same(t, c) && !t.an; },
-  emit: (wx, wy, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G) => {
+  emit: (wx, wy, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G, left) => {
     const t = tiles.get(wx + ',' + wy);
-    if (t) emitTile(t, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G || null);
+    if (t) return emitTile(t, dx, dy, alpha, night, SP, DE, ST, f, tune, LV, G || null, left);
   },
 };
 

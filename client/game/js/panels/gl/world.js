@@ -1325,6 +1325,11 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   const skyBack = g0 && g0.canvas && (g0.canvas.width !== W || g0.canvas.height !== H || !(g0.view && g0.view.hdrLive()) || opts.glTaa > 0) ? blitOf(g0) : null;
   const keepSky = !!(g0 && g0.canvas && !skyBack);
   const g = sceneGL(id, W, H, opts.msaa == null ? 1 : opts.msaa, opts.glTransfer > 0, opts.glAtlasArray, opts.glPack > 0);
+  // ⚠ THE ARENA'S PAGE SIZE BEFORE ANY HAND IS TAKEN. A change of size drops the arena (gl/solids.js setPage), and set
+  // after the take it dropped what the first hand had just filled, its reserved room too. The build's half goes on as if
+  // that room were there, so every later write was refused: no vehicle on foot had a hull, only its lamps and fan rings,
+  // until the arena was next packed or moved (2026-12-23).
+  if (g && g.view && g.view.setArenaPage) g.view.setArenaPage(opts.glArenaPage);
   // The drawing half takes the build's hand before it draws (glWorldPass's splitHand)
   if (g && g.view && opts.takeFrom) {
     const P = scenes.get(opts.takeFrom), t0 = performance.now();
@@ -1427,10 +1432,19 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   if (!handRedraw && g.view.setVertPack && g.view.setVertPack(opts.glPackVert > 0)) g.key = null;
   // the kept mass's buffer hint (context.js setMassHint); on every view, a drawing one included, since it's the GPU's side
   if (g.view.setMassHint) g.view.setMassHint(opts.glMassStatic);
-  if (g.view.setArenaPage) g.view.setArenaPage(opts.glArenaPage);
   if (opts.retainMs != null) RETAIN_TUNE.ms = opts.retainMs;
   if (opts.retainReuse != null) RETAIN_TUNE.reuse = opts.retainReuse;
-  if (handRedraw) {
+  // ⚠ A FRAME INSIDE ON THE PAINTED FACES (windshield.js panoOnly, `interiors.pano`) KEEPS THE CITY IT ISN'T DRAWING. Its
+  // cells are an empty map's, so the test below fired and packed the mass down to nothing, and the step out onto the
+  // balcony packed the whole city again and sent it: 70 MB in one frame, every time (2026-12-23). Nothing here draws it
+  // meanwhile (PLACE, skipMass), and the first frame that does checks its key as ever, so a window that moved, a
+  // blackout or a dusk step missed indoors is still built then. RENDER_TUNE.panoKeep 0 drops it as before.
+  const cityHeld = !!(opts.interiors && opts.interiors.pano) && g.key != null;
+  // …and so do the street's kept groups: their clock stops for as long as nothing asks for them (gl/retain.js `held`)
+  { const t = performance.now(); if ((cityHeld || g.wasHeld) && g.passAt) RETAIN_TUNE.held += t - g.passAt; g.passAt = t; g.wasHeld = cityHeld; }
+  RETAIN_TUNE.warm = !!opts.warm;
+  if (cityHeld) { /* the last built city stays on the card */ }
+  else if (handRedraw) {
     const w = key !== g.key ? 'key' : epoch !== g.epoch ? 'epoch' : matOn !== g.matOn ? 'mat' : surfOn !== g.surfOn ? 'surf' : liteF !== !!g.lite ? 'lite' : liteSig !== (g.liteSig || '') ? 'liteSig' : null;
     if (w) handStats.redrawWould[w] = (handStats.redrawWould[w] || 0) + 1;
   } else if (key !== g.key || epoch !== g.epoch || matOn !== g.matOn || surfOn !== g.surfOn || liteF !== !!g.lite || liteSig !== (g.liteSig || '')) build: {
@@ -1611,7 +1625,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     g.faces = nFaces;
   }
   // Every frame, built or not: the window moves under a kept buffer without changing its key.
-  if (g.view.setMassShift) g.view.setMassShift(g.anchor ? g.anchor.x - wcx : 0, g.anchor ? g.anchor.y - wcy : 0);
+  if (g.view.setMassShift && !cityHeld) g.view.setMassShift(g.anchor ? g.anchor.x - wcx : 0, g.anchor ? g.anchor.y - wcy : 0);
 
   // The ground's height for whatever stands on it (RENDER_TUNE.groundZ): the floor's own state, or null.
   const GZ = opts.floor && opts.floor.groundZ && opts.floor.height ? opts.floor : null;
@@ -1890,6 +1904,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     MW[k] = (MW[k] || 0) + 1;
   }
   if (SUB || PLACE) drawOpts.skipMass = true;   // see skipMass in context.js
+  if (cityHeld) drawOpts.cityHeld = true;   // and no occlusion pass over a city that isn't drawn (context.js ssaoPass)
   // TAA (glTaa; gl/taa.js): layers until the split below are jittered. The reprojection matrix is
   // taken unjittered, first. Last frame's float target gates it.
   let taaJit = null, taaVP = null, taaDone = false;

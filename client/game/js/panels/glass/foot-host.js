@@ -17,7 +17,7 @@
 // the element) in the view instead, black until drawn. The worker stays warm while the page paints; the page's scene is
 // kept for keepPageMs of the worker painting, then released (disposeWindshield).
 
-import { paintWindshield, disposeWindshield, RENDER_TUNE, GL_TIER } from '../windshield-lazy.js';
+import { paintWindshield, warmWindshield, disposeWindshield, RENDER_TUNE, GL_TIER } from '../windshield-lazy.js';
 import { veilHold, veilPainted } from '../glass-veil.js';
 import { createPicHost, decalsOut, screenOut, slimBatch } from './room-carry.js';
 import { REMOTE_VP } from '../gl/remote-vp.js';
@@ -313,6 +313,35 @@ function warmInside(st, view) {
   h.primeSent = now;
   sendStreet(h, view);
 }
+// ── THE CITY OFF A BALCONY, BEFORE YOU STEP OUT (RENDER_TUNE.stepWarm) ──
+// ⚠ A ROOM ON THE PAINTED FACES (`view.pano`) DRAWS NO CITY, so the step out onto its balcony was the first time the page
+// drew the one out there: every sign's lettering, awning's cloth, building's recording and texture in one frame, 1.7 s of
+// it and most of a second after (2026-12-23, Solenne Residence 24). So while you're in such a room the page paints that
+// city from the balcony under its own frame (windshield.js warmWindshield), STEP_MS of new work a go, ahead, left and
+// right, and rests STEP_REST times what the last go took. Two passes, since a building's recording is kept once two from
+// different spots agree. ⚠ NEVER BY A GROWING DRAW DISTANCE: the buildings in the fading edge are recorded again each go.
+// A go costs about 35 ms beside its work, so more, smaller goes is a longer judder, not a softer one.
+const STEP_AFTER = 600, STEP_MS = 14, STEP_REST = 4, STEP_IDLE = 500, STEP_TURNS = [0, -65, 65], STEP_PASSES = 2, STEP_MAX = 300;
+function warmBalcony(st, view) {
+  const room = st.inside?.room, B = room?.L?.spec?.balcony, c = view.freeCam;
+  if (!(RENDER_TUNE.stepWarm > 0) || GL_TIER === 'phone' || !view.pano || !B || !room.M || !c) { if (!st.inside) st.stepWarm = null; return; }
+  const key = st.inside.zone + ' ' + st.gx + ',' + st.gy, now = performance.now();
+  let W = st.stepWarm;
+  if (!W || W.key !== key) W = st.stepWarm = { key, at: now + STEP_AFTER, done: false, turn: 0, pass: 0, warm: { ms: STEP_MS, did: new Set(), more: 0 }, n: 0, ms: 0 };
+  if (W.done || now < W.at) return;
+  // the deck, a stride out from the door, and the way it faces
+  const M = room.M, L = room.L, at = (u, v) => { const p = L.world(u, v, 0); return [room.gx - st.gx + M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], room.gy - st.gy + M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13]]; };
+  // (a little to one side the second time round: a building's recording is kept once two from different spots agree)
+  const u = (B.door[0] + B.door[1]) / 2 + W.pass * 0.6, a = at(u, 0), b = at(u, -1), out = Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI;
+  const had = W.warm.did.size, took = warmWindshield(st.id, { ...view, pano: null, roofed: false, self: null, roomPeople: null, roomPeopleAll: null, roomFigs: null,
+    freeCam: { ...c, x: b[0], y: b[1], yaw: out + STEP_TURNS[W.turn], pitch: 0, roll: 0 } }, W.warm);
+  if (took < 0) { W.at = now + 100; return; }
+  W.n++; W.ms += took;
+  // (nothing taken and some left: its baked buildings are still loading, gl/lite.js)
+  W.at = performance.now() + (W.warm.more && W.warm.did.size === had ? STEP_IDLE : took * STEP_REST);
+  if (!W.warm.more && ++W.turn >= STEP_TURNS.length) { W.turn = 0; W.pass++; W.warm.did.clear(); }
+  if (W.pass >= STEP_PASSES || W.n >= STEP_MAX) W.done = true;
+}
 // the street alone: the rooms and whoever's in them are the page's, and go over whole at the hand-over (toWorker)
 function sendStreet(h, view) {
   sendView(h, { ...view, roomLive: null, liveScr: null, interiorRooms: null, roomPeople: null, roomPeopleAll: null, roomFigs: null, self: null, selfO: null, roomKeys: null });
@@ -423,7 +452,7 @@ export function paintFoot(st, view) {
       // not yet: the worker paints this frame too, over the page (below)
     } else {
       toPage(st);
-      if (!canBack) { paintWindshield(st.id, view); PAGE_AT.set(st.id, performance.now()); }
+      if (!canBack) { warmBalcony(st, view); paintWindshield(st.id, view); PAGE_AT.set(st.id, performance.now()); }
       if (h0) h0.backAt = 0;
       pageUp(st);
       if (!h0 || h0.warming) warmInside(st, view);

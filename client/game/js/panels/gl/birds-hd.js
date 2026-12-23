@@ -23,6 +23,21 @@ const UNIT = 7;             // gl/fauna.js's unit: no other layer binds it
 const TW = 1024;            // the pose texture's width; a row of the table is `lines` of these
 const BAKE_MS = 2.5;
 
+// a row of the pose texture for this vertex, and the normal packed in its w; `uLines` is how many lines a row takes
+const POSE_GLSL = `
+uniform highp sampler2D uPose;
+uniform int uLines;
+vec4 fetchRow(float row) {
+  return texelFetch(uPose, ivec2(gl_VertexID & 1023, int(row + 0.5) * uLines + (gl_VertexID >> 10)), 0);
+}
+vec3 unpackN(float w) {
+  float x = floor(w / 4096.0);
+  vec2 e = vec2(x, w - x * 4096.0) / 4095.0 * 2.0 - 1.0;
+  vec3 v = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+  if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+  return normalize(v);
+}`;
+
 const VERT = `#version 300 es
 in vec3 aA;
 in vec3 aB;
@@ -33,8 +48,7 @@ in vec4 iPos;
 in vec4 iAng;
 in vec4 iRowA;
 in vec4 iRowB;
-uniform highp sampler2D uPose;
-uniform int uLines;
+${POSE_GLSL}
 uniform mat4 uViewProj;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -49,16 +63,6 @@ out vec3 vN;
 out vec3 vW;
 out float vFog;
 out float vAlpha;
-vec4 fetchRow(float row) {
-  return texelFetch(uPose, ivec2(gl_VertexID & 1023, int(row + 0.5) * uLines + (gl_VertexID >> 10)), 0);
-}
-vec3 unpackN(float w) {
-  float x = floor(w / 4096.0);
-  vec2 e = vec2(x, w - x * 4096.0) / 4095.0 * 2.0 - 1.0;
-  vec3 v = vec3(e, 1.0 - abs(e.x) - abs(e.y));
-  if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
-  return normalize(v);
-}
 void main() {
   vec4 a0 = fetchRow(iRowA.x), a1 = fetchRow(iRowA.y);
   vec3 p = mix(a0.xyz, a1.xyz, iRowA.z), n = mix(unpackN(a0.w), unpackN(a1.w), iRowA.z);
@@ -143,6 +147,15 @@ void main() {
   } else if (kind == 7) {
     float y = fract(v), fv = fwidth(v);
     c = mix(c, vA * 0.8, k * 0.75 * (1.0 - smoothstep(0.10, 0.2 + fv, abs(y - 0.5))) * (1.0 - smoothstep(0.35, 0.9, fv)));
+  } else if (kind == 8) {
+    // a starling: near black, glossed green and purple as it turns, with a pale spangle on each feather's tip
+    float f = 1.0 - max(0.0, dot(N, V)), h = N.z * 0.4 + f * 1.3 + 0.25 * sin(v * 0.6);
+    c = mix(c, mix(vec3(0.05, 0.30, 0.24), vec3(0.26, 0.10, 0.36), smoothstep(0.35, 0.95, h)), 0.5);
+    float fw = max(fwidth(u), fwidth(v)), fade = 1.0 - smoothstep(0.3, 0.9, fw), r = floor(v);
+    vec2 q = vec2(fract(u + 0.5 * mod(r, 2.0)) - 0.5, (fract(v) - 0.72) * 0.9);
+    float spot = 1.0 - smoothstep(0.05, 0.10 + fw * 0.5, length(vec2(q.x, max(0.0, abs(q.y + abs(q.x) * 1.1) - 0.05))));
+    c = mix(c, uFringe, k * mix(0.07, spot * 0.9, fade));
+    gloss = 0.32;
   }
   float nl = dot(N, uSun.xyz), sky = 0.5 + 0.5 * N.z;
   float lit = smoothstep(-0.25, 0.9, nl) * uSun.w;
@@ -214,14 +227,14 @@ export function createBirdsHD(gl) {
     if (!rig) { groups.set(sp, null); return null; }
     const n = rig.verts, d = new Float32Array(n * 15);
     rig.looks.forEach((l, i) => d.set([...l.a, ...l.b, ...l.u, l.pu, l.pv, l.ps, l.pat, l.m, l.soft], i * 15));
-    const vao = gl.createVertexArray();
+    const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer();
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
     [[loc.a, 3, 0], [loc.b, 3, 3], [loc.u, 3, 6], [loc.pat, 4, 9], [loc.mask, 2, 13]].forEach(([l, c, o]) => {
       if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 60, o * 4); }
     });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, rig.index, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     const stream = makeVertexStream(gl, vao, STRIDE, [[loc.pos, 4, 0], [loc.ang, 4, 16], [loc.ra, 4, 32], [loc.rb, 4, 48]], STRIDE * 16);
@@ -233,7 +246,7 @@ export function createBirdsHD(gl) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, TW, lines * rig.rows);
     for (const [k, v] of [['MIN_FILTER', 'NEAREST'], ['MAG_FILTER', 'NEAREST'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
-    const g = { sp, rig, vao, stream, tex, lines, ready: new Uint8Array(rig.rows), next: 0, n: 0, buf: new Float32Array(TW * lines * 4) };
+    const g = { sp, rig, vao, vb, ib, stream, tex, lines, ready: new Uint8Array(rig.rows), next: 0, n: 0, buf: new Float32Array(TW * lines * 4) };
     groups.set(sp, g);
     bake(g, 0);
     return g;
@@ -277,14 +290,7 @@ export function createBirdsHD(gl) {
     const vp = opts.birdVP || viewProjMatrix(cam, cssH, opts.near, opts.far), f = opts.fog, sun = opts.birdSun || light.sun;
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(un.uViewProj, false, vp);
-    gl.uniform3f(un.uFog, f ? f.col[0] : 0, f ? f.col[1] : 0, f ? f.col[2] : 0);
-    gl.uniform1f(un.uFogNear, f ? f.near : 1e9); gl.uniform1f(un.uFogFar, f ? f.far : 1e9 + 1); gl.uniform1f(un.uFogAmt, f ? f.amt : 0);
-    const e = eyeOf(vp), el = sun && sun.dir ? Math.max(0, Math.min(0.98, sun.elev || 0)) : 0, up = sun && sun.dir ? Math.min(1, Math.max(0, (sun.elev || 0) + 0.05) * 6) : 0;
-    const flat = Math.sqrt(1 - el * el), dl = sun && sun.dir ? Math.hypot(sun.dir[0], sun.dir[1]) || 1 : 1, low = 1 - Math.min(1, el / 0.45);
-    gl.uniform3f(un.uEye, e[0], e[1], e[2]);
-    gl.uniform4f(un.uSun, sun && sun.dir ? sun.dir[0] / dl * flat : 0, sun && sun.dir ? sun.dir[1] / dl * flat : 0, sun && sun.dir ? el : 1, up);
-    gl.uniform3f(un.uSunCol, 1, 0.95 - 0.2 * low, 0.86 - 0.4 * low);
-    gl.uniform1f(un.uDim, 1 - 0.55 * Math.min(1, light.night || 0));
+    lightUp(un, vp, f, sun, light.night);
     gl.uniform1i(un.uPose, UNIT);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + UNIT);
@@ -302,7 +308,56 @@ export function createBirdsHD(gl) {
     gl.activeTexture(gl.TEXTURE0);
     return tris;
   }
-  return { set, draw, get birds() { return birds; }, get baked() { return baked; } };
+  /** The fog, the eye and the light, for any program on BIRD_FRAG. */
+  function lightUp(un, vp, f, sun, night) {
+    gl.uniform3f(un.uFog, f ? f.col[0] : 0, f ? f.col[1] : 0, f ? f.col[2] : 0);
+    gl.uniform1f(un.uFogNear, f ? f.near : 1e9); gl.uniform1f(un.uFogFar, f ? f.far : 1e9 + 1); gl.uniform1f(un.uFogAmt, f ? f.amt : 0);
+    const e = eyeOf(vp), el = sun && sun.dir ? Math.max(0, Math.min(0.98, sun.elev || 0)) : 0, up = sun && sun.dir ? Math.min(1, Math.max(0, (sun.elev || 0) + 0.05) * 6) : 0;
+    const flat = Math.sqrt(1 - el * el), dl = sun && sun.dir ? Math.hypot(sun.dir[0], sun.dir[1]) || 1 : 1, low = 1 - Math.min(1, el / 0.45);
+    gl.uniform3f(un.uEye, e[0], e[1], e[2]);
+    gl.uniform4f(un.uSun, sun && sun.dir ? sun.dir[0] / dl * flat : 0, sun && sun.dir ? sun.dir[1] / dl * flat : 0, sun && sun.dir ? el : 1, up);
+    gl.uniform3f(un.uSunCol, 1, 0.95 - 0.2 * low, 0.86 - 0.4 * low);
+    gl.uniform1f(un.uDim, 1 - 0.55 * Math.min(1, night || 0));
+  }
+  /**
+   * A species' mesh for a program of somebody else's (gl/fauna.js, the swarm): its buffers on fixed attribute
+   * locations 0-4 (SWARM_IN), or null until every row of `clips` is baked. ⚠ That program picks rows in its
+   * shader, so nothing can swap out one that isn't there; it waits, a few rows a frame.
+   */
+  function swarm(sp, clips, ms = BAKE_MS) {
+    const g = groupFor(sp);
+    if (!g) return null;
+    if (g.swarm) return g.swarm;
+    const t0 = performance.now();
+    for (const c of clips) {
+      const { at, n } = g.rig.clips[c];
+      for (let k = at; k < at + n; k++) if (!g.ready[k]) { if (performance.now() - t0 > ms) return null; bake(g, k); }
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.vb);
+    [[3, 0], [3, 3], [3, 6], [4, 9], [2, 13]].forEach(([c, o], l) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 60, o * 4); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib);
+    const ids = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, ids);
+    gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(5, 1);
+    gl.bindVertexArray(null);
+    g.swarm = { vao, ids, tex: g.tex, lines: g.lines, count: g.rig.index.length, fringe: g.rig.fringe,
+      clips: new Float32Array(clips.flatMap((c) => [g.rig.clips[c].at, g.rig.clips[c].n])) };
+    return g.swarm;
+  }
+  return { set, draw, swarm, lightUp, get birds() { return birds; }, get baked() { return baked; } };
 }
 
 declareProgram(VERT, FRAG);
+/** The mesh's inputs on fixed locations, its pose fetch, and the fragment half, for a program that draws it itself. */
+export const SWARM_IN = `
+layout(location = 0) in vec3 aA;
+layout(location = 1) in vec3 aB;
+layout(location = 2) in vec3 aU;
+layout(location = 3) in vec4 aPat;
+layout(location = 4) in vec2 aMask;
+layout(location = 5) in float aId;
+out vec3 vA; out vec3 vB; out vec3 vU; out vec3 vPat; flat out float vKind; out vec2 vMask; out vec3 vN; out vec3 vW; out float vFog; out float vAlpha;
+` + POSE_GLSL;
+export const BIRD_FRAG = FRAG;

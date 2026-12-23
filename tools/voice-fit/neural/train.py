@@ -10,13 +10,19 @@
 
 Carries on from <run dir>/last.pt if it's there, saves there every --save minutes (default 15)
 and writes samples to <run dir>/samples beside it. Ctrl-C saves first. --speakers a,b trains on
-those only. --batch N for a smaller card. --from <last.pt> starts a new run dir from another run's
+those only. --batch N for a smaller card. --share 0.5 gives VCTK's speakers, the ones the game casts,
+that much of every batch where <data dir> has LibriTTS's as well. --from <last.pt> starts a new run dir from another run's
 weights: its speakers keep their places, and one it never heard starts as the average of its own.
 
-Lines 001 to 024 of every speaker (Stella and the rainbow passage) are held out, so no
-speaker reads a test sentence in training.
+Lines 001 to 024 of every VCTK speaker (Stella and the rainbow passage) are held out, so no
+speaker reads a test sentence in training, and the first 3 of every LibriTTS reader. The two are
+scored apart, and VCTK's score compares from one run to the next.
+
+The speech is read from <data dir>/flat, written from the .npz files the first time, so a run's
+memory doesn't grow with the hours. Run it through ../cap.py to keep it off half the CPU.
 """
 import json, sys, time
+from itertools import groupby
 from pathlib import Path
 import numpy as np
 import soundfile as sf
@@ -25,45 +31,68 @@ import torch.nn.functional as F
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from feats import cond
-from model import Acoustic, Vocoder, Critics, Mel, MelLoss, SR, HOP, count
+from model import Acoustic, Vocoder, Critics, Mel, MelLoss, SR, HOP, count, grow
 
 DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
-HELD = 24
+HELD, HELD_BOOKS = 24, 3
+
+
+def flat(d, files):
+    """Every speaker's arrays end to end in four .npy files, a speaker in memory at a time. Built once."""
+    f = d / 'flat'; idx = f / 'index.json'
+    want = [[p.stem, p.stat().st_size, int(p.stat().st_mtime)] for p in files]
+    if idx.exists() and json.loads(idx.read_text())['files'] == want:
+        return f, json.loads(idx.read_text())['speakers']
+    f.mkdir(exist_ok=True); idx.unlink(missing_ok=True)
+    n = 0
+    for p in files:
+        with np.load(p) as z: n += int(z['frames'].sum())
+    mk = lambda k, t, shape: np.lib.format.open_memmap(f / f'{k}.npy', 'w+', t, shape)
+    A, C, P, F0 = mk('audio', np.int16, (n * HOP,)), None, mk('phone', np.int16, (n,)), mk('f0', np.float32, (n,))
+    at, S = 0, []
+    for p in files:
+        with np.load(p) as z:
+            c = cond(z['tracks'], z['aux']).astype(np.float32); m = len(c)
+            if C is None: C = mk('cond', np.float32, (n, c.shape[1]))
+            A[at * HOP:(at + m) * HOP] = z['audio']; C[at:at + m] = c; P[at:at + m] = z['phone']; F0[at:at + m] = z['f0']
+            S.append({'name': p.stem, 'f0med': float(z['f0med']), 'lines': [[at + int(s), int(k), str(l)] for s, k, l in zip(z['start'], z['frames'], z['name'])]})
+        at += m
+    for x in (A, C, P, F0): x.flush()
+    idx.write_text(json.dumps({'files': want, 'speakers': S}))
+    return f, S
 
 
 class Data:
-    """Every line end to end in main memory; a batch is a set of random crops, moved to the card."""
-    def __init__(self, d, only=None):
-        self.speakers, au, co, ph, f0, L = [], [], [], [], [], []
-        at = 0
-        self.f0med = {}
-        for p in sorted(Path(d).glob('p*.npz')):
-            if p.name.endswith('.tmp.npz') or (only and p.stem not in only):
-                continue
-            z = np.load(p)
-            k = len(self.speakers); self.speakers.append(p.stem); self.f0med[p.stem] = float(z['f0med'])
-            au.append(z['audio']); co.append(cond(z['tracks'], z['aux']).astype(np.float32)); ph.append(z['phone']); f0.append(z['f0'])
-            for s, n, name in zip(z['start'], z['frames'], z['name']):
-                L.append((at + int(s), int(n), k, int(str(name).split('_')[1]) <= HELD, str(name)))
-            at += len(ph[-1])
-        self.audio = torch.from_numpy(np.concatenate(au)); self.cond = torch.from_numpy(np.concatenate(co))
-        self.phone = torch.from_numpy(np.concatenate(ph)).long(); self.f0 = torch.from_numpy(np.concatenate(f0))
-        self.train = [l for l in L if not l[3]]; self.held = [l for l in L if l[3]]
-        self.st = np.array([l[0] for l in self.train]); self.n = np.array([l[1] for l in self.train]); self.k = np.array([l[2] for l in self.train])
+    """Every line end to end on disk; a batch is a set of random crops, read and moved to the card."""
+    def __init__(self, d, only=None, share=None):
+        d = Path(d)
+        f, S = flat(d, sorted(p for p in d.glob('[pl]*.npz') if not p.name.endswith('.tmp.npz')))
+        # VCTK first, so its held-out lines are the same ones in every run
+        S = sorted((s for s in S if not only or s['name'] in only), key=lambda s: (s['name'][0] != 'p', s['name']))
+        self.audio, self.cond, self.phone, self.f0 = (np.load(f / f'{k}.npy', mmap_mode='r') for k in ('audio', 'cond', 'phone', 'f0'))
+        self.speakers, self.f0med = [s['name'] for s in S], {s['name']: s['f0med'] for s in S}
+        L = [(at, n, k, int(name.split('_')[1]) <= (HELD if name[0] == 'p' else HELD_BOOKS), name) for k, s in enumerate(S) for at, n, name in s['lines']]
+        self.train = [l for l in L if not l[3]]
+        self.held = {k: list(g) for k, g in groupby((l for l in L if l[3]), key=lambda l: 'held out' if l[4][0] == 'p' else 'books')}
+        self.st, self.n, self.k = (np.array([l[i] for l in self.train]) for i in (0, 1, 2))
         self.hours = self.n.sum() / 360000
+        v = np.array([l[4][0] == 'p' for l in self.train]); self.w = self.n.astype(float)
+        if share and v.any() and not v.all():
+            self.w[v] *= share / self.w[v].sum(); self.w[~v] *= (1 - share) / self.w[~v].sum()
 
     def batch(self, B, T, rng):
         ok = np.flatnonzero(self.n > T + 1)
-        i = rng.choice(ok, B, p=self.n[ok] / self.n[ok].sum())
-        s = torch.from_numpy(self.st[i] + (rng.random(B) * (self.n[i] - T - 1)).astype(int))
-        fr = s[:, None] + torch.arange(T + 1); sm = s[:, None] * HOP + torch.arange(T * HOP)
-        mv = lambda x: x.pin_memory().to(DEV, non_blocking=True)
-        return mv(self.cond[fr]), mv(self.phone[fr]), mv(self.f0[fr]), mv(torch.from_numpy(self.k[i])), mv(self.audio[sm]).float() / 32768
+        i = rng.choice(ok, B, p=self.w[ok] / self.w[ok].sum())
+        s = self.st[i] + (rng.random(B) * (self.n[i] - T - 1)).astype(int)
+        cut = lambda x, a, n: torch.from_numpy(np.stack([x[j:j + n] for j in a])).to(DEV)
+        return (cut(self.cond, s, T + 1), cut(self.phone, s, T + 1).long(), cut(self.f0, s, T + 1), torch.from_numpy(self.k[i]).to(DEV),
+                cut(self.audio, s * HOP, T * HOP).float() / 32768)
 
     def line(self, l):
         s, n, k = l[:3]
-        return (self.cond[s:s + n][None].to(DEV), self.phone[s:s + n][None].to(DEV), self.f0[s:s + n][None].to(DEV),
-                torch.tensor([k], device=DEV), self.audio[s * HOP:(s + n - 1) * HOP][None].to(DEV).float() / 32768)
+        T = lambda x, a, b: torch.from_numpy(np.array(x[a:b]))[None].to(DEV)
+        return (T(self.cond, s, s + n), T(self.phone, s, s + n).long(), T(self.f0, s, s + n),
+                torch.tensor([k], device=DEV), T(self.audio, s * HOP, (s + n - 1) * HOP).float() / 32768)
 
 
 class Run:
@@ -72,8 +101,8 @@ class Run:
         (self.out / 'samples').mkdir(parents=True, exist_ok=True)
         self.ac, self.vo, self.cr = Acoustic(len(data.speakers)).to(DEV), Vocoder().to(DEV), Critics().to(DEV)
         self.mel, self.ml = Mel().to(DEV), MelLoss().to(DEV)
-        s = torch.from_numpy(np.random.default_rng(0).choice(len(data.cond), min(200000, len(data.cond)), replace=False))
-        self.ac.mean.copy_(data.cond[s].mean(0)); self.ac.std.copy_(data.cond[s].std(0).clamp(min=1e-3))
+        c = torch.from_numpy(data.cond[::max(1, len(data.cond) // 200000)].copy())
+        self.ac.mean.copy_(c.mean(0)); self.ac.std.copy_(c.std(0).clamp(min=1e-3))
         self.steps = {'acoustic': 0, 'vocoder': 0, 'joint': 0}
         self.rng = np.random.default_rng(); self.log = open(self.out / 'log.txt', 'a')
         self.oa = torch.optim.AdamW(self.ac.parameters(), 5e-4, betas=(0.9, 0.98))
@@ -92,7 +121,7 @@ class Run:
         elif start:
             c = torch.load(start, map_location=DEV, weights_only=True)
             w, had = c['ac']['spk.weight'], {s: i for i, s in enumerate(c['speakers'])}
-            c['ac']['spk.weight'] = torch.stack([w[had[s]] if s in had else w.mean(0) for s in data.speakers])
+            c['ac'] = {**grow(c['ac']), 'spk.weight': torch.stack([w[had[s]] if s in had else w.mean(0) for s in data.speakers])}
             for k in ('ac', 'vo', 'cr'):               # the optimisers start fresh: their moments are for the old table
                 self.parts[k].load_state_dict(c[k])
             self.say(f'from {start}: {len(had)} speakers known, {sum(s not in had for s in data.speakers)} new')
@@ -154,17 +183,21 @@ class Run:
     @torch.no_grad()
     def held(self, n=24):
         """Mean log-mel error on held-out lines: the acoustic half's mel, the vocoder on real mels, and the two together."""
-        r = []
-        for l in self.D.held[::max(1, len(self.D.held) // n)][:n]:
-            c, p, f, k, x = self.D.line(l)
-            m = self.mel(x); pm = self.ac(c, p, f, k)
-            r.append([F.l1_loss(pm, m).item(), self.ml(self.vo(m, f), x).item(), self.ml(self.vo(pm, f), x).item()])
-        a, v, b = np.mean(r, 0)
-        return f'held out: acoustic {a:.3f}, vocoder {v:.3f}, both {b:.3f}'
+        out = []
+        for name, L in self.D.held.items():
+            r = []
+            for l in L[::max(1, len(L) // n)][:n]:
+                c, p, f, k, x = self.D.line(l)
+                m = self.mel(x); pm = self.ac(c, p, f, k)
+                r.append([F.l1_loss(pm, m).item(), self.ml(self.vo(m, f), x).item(), self.ml(self.vo(pm, f), x).item()])
+            a, v, b = np.mean(r, 0)
+            out.append(f'{name}: acoustic {a:.3f}, vocoder {v:.3f}, both {b:.3f}')
+        return '; '.join(out)
 
     @torch.no_grad()
     def samples(self, tag):
-        for l in self.D.held[3::max(1, len(self.D.held) // 4)][:4]:
+        H = next(iter(self.D.held.values()))
+        for l in H[3::max(1, len(H) // 4)][:4]:
             c, p, f, k, x = self.D.line(l)
             for w, y in (('real', x), ('ceiling', self.vo(self.mel(x), f)), ('neural', self.vo(self.ac(c, p, f, k), f))):
                 q = self.out / 'samples' / (f'{l[4]}-real.wav' if w == 'real' else f'{l[4]}-{tag}-{w}.wav')
@@ -204,13 +237,13 @@ class Run:
 
 def main():
     a, opt = sys.argv[1:], {}
-    for flag in ('--stage', '--minutes', '--hours', '--save', '--speakers', '--batch', '--from'):
+    for flag in ('--stage', '--minutes', '--hours', '--save', '--speakers', '--batch', '--from', '--share'):
         if flag in a:
             k = a.index(flag); opt[flag] = a[k + 1]; del a[k:k + 2]
     torch.backends.cudnn.benchmark = False      # searching for faster convolutions took 5 GB more and gained 5%
-    D = Data(a[0], set(opt['--speakers'].split(',')) if '--speakers' in opt else None)
+    D = Data(a[0], set(opt['--speakers'].split(',')) if '--speakers' in opt else None, float(opt.get('--share', 0)))
     R = Run(D, a[1], int(opt.get('--batch', 32)), opt.get('--from'))
-    R.say(f'{len(D.speakers)} speakers, {len(D.train)} lines, {D.hours:.1f} h to train on, {len(D.held)} held out; '
+    R.say(f'{len(D.speakers)} speakers, {len(D.train)} lines, {D.hours:.1f} h to train on, {sum(map(len, D.held.values()))} held out; '
           f'acoustic {count(R.ac) / 1e6:.1f}M, vocoder {count(R.vo) / 1e6:.1f}M, critics {count(R.cr) / 1e6:.1f}M weights')
     save = float(opt.get('--save', 15))
     if '--stage' in opt:

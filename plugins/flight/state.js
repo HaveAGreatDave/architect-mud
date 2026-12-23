@@ -19,7 +19,7 @@ export const gearRetracts = (type) => ['gunship', 'heavy', 'drake'].includes(typ
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { biomeOf, districtBiome } from './biomes.js';
 import { thermalLiftMax, heatOfCell } from '../../client/shared/thermals.js';
-import { skylineFar, CURTAIN_FAR, BLOCKS_FAR } from '../../client/shared/skyline-tall.js';
+import { skylineFar, CURTAIN_FAR, BLOCKS_FAR, SHIP_FAR } from '../../client/shared/skyline-tall.js';
 import { lotSides } from '../../scripts/content/derive.mjs';
 import { normalizeLivery } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
@@ -284,6 +284,28 @@ function yachtTransitPose(now) {
   return { sub: { x: ddx * frac, y: ddy * frac }, heading: deltaHeading(ddx, ddy) };
 }
 
+// How a ship stands right now, from her exterior tile's flags: { heading, sub, wake, gw }. `live` false
+// is a bake, which skips the passage and the wake. The map window's cell and the far list's row
+// (skylineNear) both read it, so she can't point two ways.
+function shipState(flags, live) {
+  const now = Date.now();
+  // Underway: glide the hull sub-tile from her departure cell toward the destination by the
+  // passage's time-progress (0→1), point her bow along the course, and hold a steady wake.
+  // The yacht's own tile only commits on arrival, so her cell sits at `from`; `sub` carries
+  // the fractional lead so the windshield draws the model partway across the water.
+  const pose = live ? yachtTransitPose(now) : null;
+  // steady but calm making-way wash for the whole passage (a big hull moves slowly)
+  if (pose) return { sub: pose.sub, heading: pose.heading, wake: { spd: 0.42 } };
+  // Moored (or just arrived): hold the last course she steamed (persisted on flags.heading),
+  // so she never snaps back to bow-north for pilots overflying her.
+  const out = { heading: Number(flags?.heading) || 0 };
+  // her gangway, lowered to the pier on this side: plugins/yacht dockTo sets flags.entrance while it's down
+  const ent = String(flags?.entrance || '');
+  if (/^(n|s|e|w|north|south|east|west)$/.test(ent)) out.gw = ent[0];
+  if (live && _yachtWakeUntil > now) out.wake = { spd: (_yachtWakeUntil - now) / YACHT_WAKE_MS };   // 1 → 0 over YACHT_WAKE_MS
+  return out;
+}
+
 export function buildCoordIndex() {
   const idx = new Map();
   let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
@@ -320,7 +342,7 @@ export function bounds() { if (!_bounds) buildCoordIndex(); return _bounds; }
 // ⚠ `_bounds` GOES WITH IT. It is derived in the same pass and cached in its own variable, so
 // leaving it behind would give the next caller a fresh index inside a stale rectangle — which is
 // worse than either being stale on its own, because the two would disagree.
-export function invalidateCoordIndex() { _coordIndex = null; _bounds = null; _skyline = null; _blocks = null; _curtainIn.clear(); }
+export function invalidateCoordIndex() { _coordIndex = null; _bounds = null; _skyline = null; _blocks = null; _ships = null; _curtainIn.clear(); }
 
 // ── THE RENDER OVERLAY — GROUND THAT IS THERE WITHOUT BEING PLACED ───────────
 //
@@ -1651,27 +1673,7 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   if (cell.flags?.venue_roof) vr = !live || gatherHookSync('venue.roof', { x, y, id: cell.id }).some((r) => r && r.shut) ? 1 : 0;
   // A yacht that's recently sailed streams a decaying wake to every pilot in view.
   let wake, sub, heading, gw;
-  if (mark === 'yacht') {
-    const now = Date.now();
-    // Underway: glide the hull sub-tile from her departure cell toward the destination by the
-    // passage's time-progress (0→1), point her bow along the course, and hold a steady wake.
-    // The yacht's own tile only commits on arrival, so her cell sits at `from`; `sub` carries
-    // the fractional lead so the windshield draws the model partway across the water.
-    const pose = live ? yachtTransitPose(now) : null;
-    if (pose) {
-      sub = pose.sub;
-      heading = pose.heading;
-      wake = { spd: 0.42 };   // steady but calm making-way wash for the whole passage (a big hull moves slowly)
-    } else {
-      // Moored (or just arrived): hold the last course she steamed (persisted on flags.heading),
-      // so she never snaps back to bow-north for pilots overflying her.
-      heading = Number(cell.flags?.heading) || 0;
-      // her gangway, lowered to the pier on this side: plugins/yacht dockTo sets flags.entrance while it's down
-      const ent = String(cell.flags?.entrance || '');
-      if (/^(n|s|e|w|north|south|east|west)$/.test(ent)) gw = ent[0];
-      if (live && _yachtWakeUntil > now) wake = { spd: (_yachtWakeUntil - now) / YACHT_WAKE_MS };   // 1 → 0 over YACHT_WAKE_MS
-    }
-  }
+  if (mark === 'yacht') ({ wake, sub, heading, gw } = shipState(cell.flags, live));
   // Road piece connections, straight off the map icon suffix (road_ns, road_ne turn,
   // road_nes T, road_nesw / road_x crossroads, road_n stub, …). The windshield paints
   // lane markings toward each connected edge, so junctions, turns and Ts all read as what
@@ -1998,8 +2000,30 @@ function skylineList() {
   }
   return (_skyline = out);
 }
-export function skylineNear(x, y, radius = FLIGHT_RADIUS) {
+// The ships, on the same list with their state in the ninth slot. ⚠ SENT INSIDE THE WINDOW TOO, unlike
+// a tower: a ship moves, so nothing can be remembered about her, and a client that has cut its window
+// down for speed has to be told where she is. It draws the window's own copy when it has one.
+let _ships = null;
+function shipList() {
+  if (_ships) return _ships;
+  if (!_coordIndex) buildCoordIndex();
   const out = [];
+  for (const [key, cell] of _coordIndex) if (cell.flags.yacht) { const [x, y] = key.split(',').map(Number); out.push({ x, y, flags: cell.flags }); }
+  return (_ships = out);
+}
+function shipRows(x, y) {
+  const out = [];
+  for (const s of shipList()) {
+    const st = shipState(s.flags, true), dx = s.x + (st.sub?.x || 0) - x, dy = s.y + (st.sub?.y || 0) - y;
+    if (dx * dx + dy * dy <= SHIP_FAR * SHIP_FAR) out.push([s.x, s.y, 0, null, null, null, null, 0, st]);
+  }
+  return out;
+}
+// Which tile each ship is over and which way she points, as one string: a seat that only resends its
+// far list when it has moved itself (the truck's cab) also resends when this changes.
+export const shipsKey = () => shipList().map((s) => { const t = shipState(s.flags, true); return Math.round(s.x + (t.sub?.x || 0)) + ',' + Math.round(s.y + (t.sub?.y || 0)) + ',' + t.heading; }).join(';');
+export function skylineNear(x, y, radius = FLIGHT_RADIUS) {
+  const out = shipRows(x, y);
   for (const t of skylineList()) {
     const dx = t.x - x, dy = t.y - y;
     if (Math.abs(dx) <= radius && Math.abs(dy) <= radius) continue;

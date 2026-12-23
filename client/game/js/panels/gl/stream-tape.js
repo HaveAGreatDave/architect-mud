@@ -226,6 +226,10 @@ export function handPlain(h, why = null) {
       path.push('[]');
       for (let i = 0; i < n; i++) if (i in v) o[i] = out(v[i]);
       path.pop();
+      // ⚠ AND WHOSE MATRIX IT IS (windshield.js `xf.car`), the one named property an array in a hand carries. Walked by
+      // index alone it was left behind, so no redraw could find a car to move and every hover car stepped at the build's
+      // rate, about ten a second, with its lamps running on ahead of it (2026-12-18 to 2026-12-23).
+      if (v.car !== undefined) o.car = out(v.car);
       return o;
     }
     const o = {};

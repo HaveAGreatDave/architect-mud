@@ -64,7 +64,7 @@ import { moonFaceCanvas } from './moon-detail.js';   // the moon's face: the tel
 import { drawStreetKit, kitCell, kitDeck, kitFoot, kitMoves, kitPaved, kitPlace, kitLiftButtons, kitLiftCall, kitLiftKey, kitLiftShow, kitCarRise, KIT } from './glass/street-kit.js';   // Coldwater's lane, walkways and street furniture (drawStreetKitPass)
 import { kitWalk, KIT_WALK, kitGroundAt } from './glass/street-kit-walk.js';   // the people on it go round by the bridge or the crossing (drawStreetActors)
 import { setLanePeople } from './sky-feed.js';   // the pedestrians on the zebra, for the street cars to stop for (streetLanePeople)
-import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR, BLOCKS_FAR, BLOCKS_EYE_STOREYS } from '../../../shared/skyline-tall.js';
+import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR, BLOCKS_FAR, BLOCKS_EYE_STOREYS, shipReach, shipFade } from '../../../shared/skyline-tall.js';
 import { hnoise2, hn2h, fbm2 } from '../../../shared/landform.js';
 import { BIOME_GROUND, GROUND_BLEND_BYTES, groundBlendRow } from '../../../shared/ground-palette.js';
 import { BAND_Z, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, rangeHeight, flowAt, wildlandsRect, reliefShadePlanes, reliefGrid, driftAt, groundTierAt, groundColour } from '../../../shared/wildlands.js';
@@ -101,7 +101,9 @@ import { setMurmurAudio, murmurStartle } from './murmur-audio.js';
 // ⚠ The lattice and the cycle are SHARED with the text game — see the header in birds.js. Reading
 // them from anywhere else here would be a second answer to "are there geese in this field".
 import { thermalsNear, thermalSun, heatOfCell, THERMAL_CELL } from '../../../shared/thermals.js';
-import { flocksNear, flockState, birdDaylight, crittersAt, critterGround, groundStrike, critterTaken, MANTLE_S, flockClearance, gooseHabitat, speciesAt, habitatState, callsIn, spOf, placeOf, gullsAshore, falconStoop, lostTo, alarmAt, flockEdgeHeading, skeinSlot, perchedNow, perchesHigh, isGrandRoost, flockSize, flockDrawRange, flockSpreadScale, flockPeriod, flockCentreAt, birdEvade, BIRD_M_PER_TILE, groundSpot, groundSpotParts, groundPatchR, groundMill, GOOSE_FLAP_HZ, U_GROUND, GOOSE_SETTLE_MS } from '../../../shared/birds.js';
+import { flocksNear, flockState, birdDaylight, crittersAt, critterGround, groundStrike, critterTaken, MANTLE_S, flockClearance, gooseHabitat, speciesAt, habitatState, callsIn, spOf, placeOf, gullsAshore, falconStoop, lostTo, alarmAt, flockEdgeHeading, skeinSlot, perchedNow, perchesHigh, isGrandRoost, flockSize, flockDrawRange, flockSpreadScale, flockPeriod, flockLap, flockCentreAt, birdEvade, BIRD_M_PER_TILE, groundSpot, groundSpotParts, groundPatchR, groundMill, GOOSE_FLAP_HZ, U_GROUND, GOOSE_SETTLE_MS } from '../../../shared/birds.js';
+import { clearance, findRun, runFor, runAt, stillRun, feedParts, feedSpot, feedRough, feedReach, feedPairs } from './starling-feed.js';
+import { SCARE, NO_REACH, NO_RETURN, flushRange, scareEnd, falseAlarm, scareTurn, waryOf } from './starling-scare.js';
 import { hasMoves, birdOnGround, birdInAir, flapHzFor, MOVES as BIRD_MOVES } from '../../../shared/bird-moves.js';
 import { FLIGHT_EYE_H, FLIGHT_CLIMB_LIFT, FLIGHT_HEIGHT_FT, altitudeTiles } from '../../../shared/flight-height.js';
 import { stepDust, eachDust, DUST as HOVER_DUST } from './glass/hover-dust.js';   // dust and litter off a hover car's fans (drawHoverDust)
@@ -192,6 +194,8 @@ function interiorUploadNow(v, cam) {
   if (v.interiorInside && v.roofed !== true) list.open = true;
   // a place (docs/proposals/the-inbetween.md): no city round its rooms, so gl/world.js draws none (and no ground or sky)
   if (rooms.some((r) => r.place) || v.panoOnly) list.place = true;
+  // and on the painted faces, the GL pass keeps the city's buffers for the step out onto a balcony (gl/world.js `cityHeld`)
+  if (v.panoOnly && RENDER_TUNE.panoKeep !== 0) list.pano = true;
   // and the rooms' own windows (step 2): the shell is solid, so each pane facing you is filled from its room
   const rel = [eye[0] - ox, eye[1] - oy, eye[2]];
   // `__interiorPanes = false` in the console turns them off to compare
@@ -378,8 +382,17 @@ export const RENDER_TUNE = {
   // rocks, steam, park dressing, about 300 a frame against 7 on the street. With the eye at least `highDressEye`
   // storeys up, a tile with no building, mark, cliff or Curtain on it is dressed only to `highDressFar` tiles. Its
   // ground is still drawn (the surfaces pass), and so is everything that stands up. 0 turns it off.
+  // ⚠ BY RANGE, AND FADED OVER HIGH_DRESS_BAND (2026-12-23). It was a hard cut on the forward distance, so a yard's
+  // heaps in Old Coldwater switched on and off as you turned on a balcony: 27 of them over 60 degrees.
   highDressFar: 9,
   highDressEye: 2,
+  // THE STREETS FROM A HIGH EYE, OUT AS FAR AS THE BUILDINGS (highGround, 2026-12-23). A view with a far ring (massFar)
+  // kept its buildings to 30 tiles and its roads, street kit and camps only to `farMax`, 14 on foot: from a balcony the
+  // roads thinned from 9 tiles off and the ground's green showed where they'd been, and since that's a forward distance
+  // they came and went as you turned. As the eye rises over HIGH_GROUND_EYE they reach out to the ring too. From the
+  // street a road that far off is a few pixels behind the fronts and cost about 5 ms a build (headless), so there they
+  // still stop at the draw distance.
+  highGround: 1,
   // NOT purely a render knob: cockpit.js advances F.pos by it (through paceAt, which adds the
   // runway rush and the cruise stretch), and the CFIT sweep reads that position. Altitude is
   // gained on a real clock, so a slower pace means a pilot covers less ground per foot of climb,
@@ -1901,6 +1914,13 @@ export const RENDER_TUNE = {
   // out of the cloud one bird at a time and the wire takes the weight bird by bird. 0 hands a perched flock
   // to the per-bird path, which settles every bird together out of a formation, as shipped.
   starlingPerchGPU: 1,
+  // A landed starling flock works across a strip of clear ground as a rolling flock (starling-feed.js); 0 is the
+  // evenly spread patch it stood on before. The birds whose wingspan is over `starlingHd` CSS px are the jointed
+  // model, `starlingHdMax` a flock; `starlingHd` 0 draws none. A flock new to the window waits for its ground to be
+  // read, `starlingFitMs` of a frame between them all.
+  starlingFeed: 1, starlingHd: 14, starlingHdMax: 64, starlingFitMs: 2,
+  // Landed starlings take fright and come back (starling-scare.js); 0 and nothing puts them up, as before.
+  starlingScare: 1,
   // ── THE SHADING BEVEL, AS A WIDTH IN TILES ──────────────────────────────────
   //
   // Every edge in this city is a hard 90°, because every model is made of boxes and drums and a box
@@ -2226,6 +2246,8 @@ export const RENDER_TUNE = {
   bayOut: 1,        // bayGroup leaves a kept group's records out of the frame's BAY_SINK (sixty-fps.md, "Fewer objects, live parts and cheaper rebuilds on foot"). 0 = copied in, as before
   armLightKeep: 1,  // a kept arm whose key changed only in its light (night, power) is confirmed by one record, not probed again (drawTypeModelKept). 0 = probed again
   signalFadeKa: 1,  // a fading signal mast drawn as its kept set at a group alpha (signalMeshEmit). 0 = a copy per fade step (signalFadeKeep)
+  stepWarm: 1,      // in a room with a balcony, the city out there is drawn a little further each go under the frames inside, so the first step out isn't its first paint (glass/foot-host.js warmBalcony). 0 = all of it on that step
+  panoKeep: 1,      // on those faces, the city already on the GPU is kept, so a step out onto a balcony doesn't pack and send it all again (gl/world.js `cityHeld`). 0 = dropped
   panoCity: 1,      // inside with the worker's six faces in (v.pano), the frame builds no city and the faces stand for it (panoOnly). 0 = the city drawn as before
   // The weather's shadow on the walls and the road, baked by the cloud volume (gl/cloudshadow.js).
   // Only while the volume draws the deck: the cards bake nothing. 0 is off.
@@ -2890,7 +2912,7 @@ export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 
   // birds, and a 1.5x world (2x dash) on a 3x screen. On a desktop with the tier applied, the card
   // deck alone took a Halcyon aircraft frame from 35.9 to 31.3 ms (glass-headroom.md).
   glCloudVol: 0, cloudBank: 0, moonShadow: 0, govWindowGL: 1, lodNear: 14, glGlowFar: 28, glBloomFar: 16,
-  faunaMeshMax: 240, birdHd: 44, birdHdMax: 10, birdFacesGL: 60000, dprMax: 1.5, dashDprMax: 2,
+  faunaMeshMax: 240, birdHd: 44, birdHdMax: 10, starlingHd: 30, starlingHdMax: 10, birdFacesGL: 60000, dprMax: 1.5, dashDprMax: 2,
   // An even rate when it can't make 60: at 50-90 ms a frame an uneven cadence reads as stutter, and a
   // skipped refresh is CPU the phone gets back.
   pace30: 1,
@@ -4546,13 +4568,45 @@ const GPU_FRAME_MS = new Map();
 export function glGpuFrame(id, ms) { if (ms == null) GPU_FRAME_MS.delete(id); else GPU_FRAME_MS.set(id, ms); }
 export const glGpuFrameMs = (id) => GPU_FRAME_MS.get(id);   // for a bench or the console
 const PACE_ENTER_MS = 1000, PACE_EXIT_MS = 3000, PACE_MAX_STEP = 4;
+// ── A FRAME DRAWN UNDER THE ONE THAT'S COMING (glass/foot-host.js warmBalcony) ──
+// The same canvas painted from somewhere you're about to be, so what that place needs (its signs' lettering, its cloth,
+// its buildings' recordings, their textures and buffers) is made before you get there. The caller paints the real frame
+// straight after, in the same task, so this one is never shown. The view's own numbers are put back as they were and its
+// clock moved on by what this took, or the governor and the resolution would read the extra work as a slow machine.
+// Returns the ms it took, or -1 when the canvas is about to change size: painted now, it would be resized twice a frame.
+// ⚠ CUT BY A CLOCK (`warm` = { ms, did, more }). A whole hidden frame of a city not drawn before is the hitch it's there to
+// spare. So each go takes the tiles, street kit and vehicles it hasn't taken (`did`), for `ms` of work, and leaves the
+// rest, counted in `more`, for the next one (warmSkip).
+let WARM = null;
+function warmSkip(k) {
+  if (WARM.did.has(k)) return true;
+  const t = performance.now();
+  if (WARM.until == null) WARM.until = t + WARM.ms;
+  else if (t > WARM.until) { WARM.more++; return true; }
+  WARM.did.add(k);
+  return false;
+}
+// one more piece of the tile being drawn: false once this go's time is up, and the tile is left for the next (gl/lite.js emitTile)
+const warmLeft = () => performance.now() <= WARM.until;
+export function warmWindshield(id, view, warm) {
+  const cv = document.getElementById(id), st = _scenes.get(id), d = _wantDpr;
+  if (!cv || !st || !(d > 0) || cv.width !== Math.round(cv.clientWidth * d) || cv.height !== Math.round(cv.clientHeight * d)) return -1;
+  const was = { ...st }, t0 = performance.now();
+  WARM = warm; warm.more = 0; warm.until = null;
+  try { paintWindshieldFrame(id, { ...view, warmOnly: true, forceDpr: d }); }
+  finally { WARM = null; for (const k in was) if (typeof was[k] !== 'object') st[k] = was[k]; _wantDpr = d; }
+  const took = performance.now() - t0;
+  if (was.last) st.last = was.last + took;
+  return took;
+}
 let GOV_LAST = null;   // the governor state of the view painted last — set by governScene
 // ── INSIDE, THE CITY FROM THE WORKER'S FACES (sixty-fps.md, "The cached outlook", step 2) ──────────────────────────
 // Once a view inside carries all six of the worker's faces (v.pano, gl/pano.js), the frame builds no city: its map
 // window is empty land of the same size, nobody's on the pavement, and its rooms are a place (list.place), so
 // gl/world.js runs none of the floor, ground, sea, mass, mirror or fade passes. The rooms are drawn as ever and the
 // faces fill everything they leave, the panes included. RENDER_TUNE.panoCity 0 draws the city as before.
-// ⚠ GOING BACK OUT REBUILDS THE CITY'S WINDOW ONCE, as a recentre does: the GL pass keys its mass on the window.
+// ⚠ THE CITY'S BUFFERS ARE KEPT MEANWHILE (RENDER_TUNE.panoKeep, gl/world.js `cityHeld`). The empty map is another window to
+// the GL pass, which packed the city down to nothing and built all of it again on the step out onto a balcony.
 const PANO_BARE = { kind: 'land', biome: 'badlands', flr: 0 };
 const panoMaps = new Map();
 function panoOnly(v) {
@@ -4832,7 +4886,7 @@ function paintWindshieldFrame(id, view) {
   // recovers; the EMA damps it into a stable equilibrium instead of oscillating. 1 = full quality
   // (≤~22ms/45fps), down to 0.3 under sustained load. Read by drawVolumetricClouds below.
   st.frameMs = st.frameMs ? st.frameMs + (raw - st.frameMs) * 0.1 : raw;
-  watchStruggle(st, raw);
+  if (!v.warmOnly) watchStruggle(st, raw);
   // Adaptive Mode-7 downscale: the ground raster is a fixed-cost per-pixel software loop the canvas
   // dynamic-res dial above can't reach (its buffer is sized in CSS-px/DS space, not backing pixels), so
   // under sustained load bump DS up to +4 on top of RENDER_TUNE.pixel — quartering the texel count at
@@ -4842,7 +4896,7 @@ function paintWindshieldFrame(id, view) {
   // is read outside a frame, so a stale one cannot reach collision or capture).
   TUNE = resolveTune(v.tune);
   TUNE_BASE = TUNE;
-  GOV_Q = governScene(st, raw, now);
+  if (!v.warmOnly) GOV_Q = governScene(st, raw, now);   // (a frame nobody sees says nothing about the pace: warmWindshield)
   // ⚠ ON THE GL PATH THE GOVERNOR KEEPS THE WINDOW (RENDER_TUNE.govWindowGL, 1 shrinks it as shipped).
   // Shrinking the map is the right lever for the 2-D painter, whose cost scales with every tile it
   // paints; the GL mass is one cached buffer the GPU draws for next to nothing. And what replaces
@@ -21671,7 +21725,7 @@ let PERF_DS = 0;   // adaptive Mode-7 downscale bump (0..4), set per-frame in pa
 // The three texq keys qualify on the rule above for the same reason `pixel` and `texRes` do: they
 // decide how much work a mapping is allowed to spend on itself and decide nothing about where any
 // geometry is. A face occupies the same four screen corners at every setting.
-const VIEW_TUNABLE = new Set(['farMax', 'massFar', 'highDressFar', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
+const VIEW_TUNABLE = new Set(['farMax', 'massFar', 'highDressFar', 'highGround', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
 // The resolved tune for the frame in progress. Defaults to RENDER_TUNE itself -- so with no caller
 // override this is the same object it always was, and the sliders keep working because the merge is
 // rebuilt from RENDER_TUNE every frame rather than snapshotted once.
@@ -21779,6 +21833,20 @@ function governedFar(far) {
   if (TUNE.farMax > 0) far = Math.min(far, TUNE.farMax);
   const lo0 = GOV_AIR ? GOV_AIR_FLOOR : 0.55;
   return GOV_Q >= 1 || GOV_GL ? far : Math.min(far, Math.max(8, far * (lo0 + (1 - lo0) * GOV_Q)));
+}
+// How far up the eye is for highDressFar: 0 below `highDressEye` storeys, 1 from about half a storey past it, eased
+// between. ⚠ A STOREY HERE IS FLOOR_Z, 0.028 of a tile, so somebody standing in the street (0.09) is already 3.2 up
+// and the dressing ring is on for them. A rule for a balcony asks the height in tiles, as highGround does.
+const HIGH_DRESS_BAND = 3;
+function highEye(cam) { return smoothstep(((cam.EH || 0) / FLOOR_Z - (TUNE.highDressEye || 0) + 0.6) / 1.2); }
+// How far the roads, the street kit and the camps are drawn: `far` from the street, or out to the far ring from an eye
+// HIGH_GROUND_EYE tiles up (none of it at the first height, all of it at the second, about 4 m and 10 m).
+// ⚠ Both the ground pass and the sweep ask this, or a road's paint and the kit standing on it would end apart.
+const HIGH_GROUND_EYE = [0.2, 0.5];
+function groundFar(cam, far, winR) {
+  if (!(TUNE.highGround > 0) || !(TUNE.massFar > far)) return far;
+  const up = smoothstep(((cam.EH || 0) - HIGH_GROUND_EYE[0]) / (HIGH_GROUND_EYE[1] - HIGH_GROUND_EYE[0]));
+  return far + (Math.min(TUNE.massFar, Math.max(far, winR - 1)) - far) * up;
 }
 function resolveTune(t) {
   if (!t) return RENDER_TUNE;
@@ -22302,6 +22370,7 @@ export function noteSkyline(rows) {
   for (const r of rows) {
     if (!Array.isArray(r)) continue;
     const k = r[0] + ',' + r[1];
+    if (r[8]) continue;   // a ship moves, so she's never kept: farShips reads this frame's own list
     if (SKYLINE.has(k) || CURTAIN_SKY.has(k)) continue;
     // A Curtain tile (seventh slot, the run axis): drawn as the wall only, never as a building.
     if (r[6]) { CURTAIN_SKY.set(k, { x: r[0], y: r[1], c: { kind: 'land', cur: r[6], sky: 1 } }); continue; }
@@ -22314,6 +22383,19 @@ export function noteSkyline(rows) {
     SKYLINE.set(k, { x: r[0], y: r[1], c, reach });
     SKYLINE_GEN++;
   }
+}
+// The ships on a view's skyline list (ninth slot, plugins/flight/state.js shipRows), as cells to draw
+// where the window has none. Once per list, so a cell keeps its identity from frame to frame.
+const _farShips = new WeakMap(), NO_SHIPS = [];
+function farShips(rows) {
+  if (!Array.isArray(rows)) return NO_SHIPS;
+  let s = _farShips.get(rows);
+  if (s === undefined) {
+    s = [];
+    for (const r of rows) if (Array.isArray(r) && r[8]) s.push({ x: r[0], y: r[1], c: { kind: 'land', biome: 'water', road: 0, flr: 0, mark: 'yacht', ...r[8], sky: 1 } });
+    _farShips.set(rows, s.length ? s : (s = NO_SHIPS));
+  }
+  return s;
 }
 // Whether a view's skyline list carries the far blocks (eighth slot 1), once per list.
 const _farBlocks = new WeakMap();
@@ -25492,6 +25574,8 @@ function drawSteamPlume(ctx, cam, dx, dy, night, seed, alpha, now) {
 // ⚠ SUPERSEDED: it's laid OVER now, not added (see STEAM_OVER_CAP). `steamOver` 0 still runs the
 // additive path, chosen because adding can only lighten (multiplying gives a grey smudge, and a
 // sprite can't know what's behind it to composite over).
+// A puff of steam near the eye fades out over this many tiles from 0.12 off, about 2 to 9 m.
+const STEAM_NEAR = 0.4;
 function steamPlume(ctx, cam, od, dx, dy, night, seed, alpha, now, gain = 1, riseMul = 1, wide = 1, z0 = 0) {
   const k = (RENDER_TUNE.glSteam == null ? 1 : RENDER_TUNE.glSteam) * gain;
   if (!(k > 0)) return;
@@ -25510,7 +25594,9 @@ function steamPlume(ctx, cam, od, dx, dy, night, seed, alpha, now, gain = 1, ris
   // still in place when a flagged plume painted correctly. Whatever keeps a plume off the screen
   // at a workable rate is still unfound — see the ⚠ on glSteam.
   if (SHAPE_SINK) return;
-  const p0 = cam.proj(dx, dy, 0); if (!p0 || p0.f <= 0.12) return;
+  // ⚠ EACH PUFF GOES BY ITS OWN DISTANCE, AND FADES (STEAM_NEAR). The whole plume was dropped the frame its grate came
+  // within 0.12 of a tile, so a vent you walked up to was at full strength one frame and gone the next (2026-12-23).
+  if (dx * cam.sinh - dy * cam.cosh + (cam.fwdOff || 0) < -1) return;
   const w = windOf();
   // ⚠ THE DRIFT IS FROZEN WITH THE REST OF THE CITY, NOT DELETED WITH IT. A parked machine is
   // still a machine ('motionPhase' answers -1 and every cycle comes home to its own u = 0), and a
@@ -25581,6 +25667,7 @@ function steamPlume(ctx, cam, od, dx, dy, night, seed, alpha, now, gain = 1, ris
     const px = dx + w.dx * lean - w.dy * wob, py = dy + w.dy * lean + w.dx * wob;
     const p = cam.proj(px, py, z);
     if (!p || p.f <= 0.12) continue;
+    const nearK = smoothstep((p.f - 0.12) / STEAM_NEAR);
     // A puff SPREADS as it rises and thins as it spreads — the two together are most of what
     // separates steam from a row of dots, and neither is worth a parameter.
     const grow = (0.30 + uz * 1.5) * (0.74 + hC * 0.52) * nScale;
@@ -25603,9 +25690,9 @@ function steamPlume(ctx, cam, od, dx, dy, night, seed, alpha, now, gain = 1, ris
     // is mostly played in.
     const a = alpha * fade * k * (night ? 0.55 : 0.62) * (0.72 + hA * 0.5) * aScale;
     if (over > 0) {
-      const ao = Math.min(STEAM_OVER_CAP, a * over);
+      const ao = Math.min(STEAM_OVER_CAP, a * over) * nearK;
       if (ao > 0.004) pushLight(px, py, z, r, rgb, ao, false, false, false, true);
-    } else if (a > 0.004) pushLight(px, py, z, r, STEAM_RGB, a, false, true, false, true);
+    } else if (a * nearK > 0.004) pushLight(px, py, z, r, STEAM_RGB, a * nearK, false, true, false, true);
   }
 }
 // A BOILING PATCH on a hot spring: a pale roil on the water and a few bubbles that swell and go,
@@ -30246,8 +30333,10 @@ let FAUNA_LOD_MUL = 1;
 // the ⚠ where it is spent. 1 is every bird, which is what an unthinned flock costs today.
 let FAUNA_SHOW = 1;
 // The share of THIS flock flown: FAUNA_SHOW, held up so a roost past RENDER_TUNE.murmurFloor never drops
-// below that many birds. At or under the floor it is FAUNA_SHOW exactly.
+// below that many birds. Under the floor it is FAUNA_SHOW exactly, but for a party (trickleOf): its few dozen birds
+// cost nothing worth having back, and two in three gone from the lawn in front of you is a flock with holes in it.
 const murmurShow = (n) => {
+  if (RENDER_TUNE.murmurShowForce == null && trickleOf(n)) return 1;
   // murmurShowForce pins the controller's share for a bench, which cannot load the frame to move it.
   const show = RENDER_TUNE.murmurShowForce ?? FAUNA_SHOW;
   const floor = RENDER_TUNE.murmurFloor || 0;
@@ -30763,10 +30852,11 @@ function birdPaving(map, R, wcx, wcy, kw, x, y) {
 }
 
 // ── WHAT ONE BIRD IS DOING ───────────────────────────────────────────────────
+const sxOf = (feed, k) => runAt(feed.run, feed.t)[k];     // where a feeding flock's middle is
 // Whoever is on foot near the birds, and which way they last moved: a goose walks away from somebody
 // coming and back again after them (bird-moves.js `near`). Null for an eye that isn't walking.
 // how long a standing bird is, for its shadow, metres
-const BIRD_SHADE_M = { goose: 0.62, gull: 0.42, pigeon: 0.26, hawk: 0.3, peregrine: 0.26, vulture: 0.55, heron: 0.5, duck: 0.4 };
+const BIRD_SHADE_M = { goose: 0.62, gull: 0.42, pigeon: 0.26, hawk: 0.3, peregrine: 0.26, vulture: 0.55, heron: 0.5, duck: 0.4, songbird: 0.2 };
 const turnOf = (x) => x - Math.floor(x);        // where in a cycle; `frac` here is a hash
 const FOOT_EYE = { x: 0, y: 0, vx: 0, vy: 0, t: 0 };
 function footEye(v, x, y, now) {
@@ -31889,7 +31979,7 @@ export function perchFor(map, R, wcx, wcy, fl, wantHigh, now) {
   // inside the ground phase: the ledge was re-picked while the birds stood on it, and they were on another
   // building the next frame. The flight in (perchAim, asked at touchdown) and the flight out (asked at
   // take-off) also asked in two different laps, so a flock could land on one ledge and leave from another.
-  const lap = now == null ? 0 : Math.floor(now / flockPeriod(fl) + frac(fl.ax * 19.1 + fl.ay * 5.3));
+  const lap = now == null ? 0 : flockLap(fl, now).lap;
   if (high) {
     const top = pl.top;
     return top[Math.floor(frac(fl.ax * 5.31 + fl.ay * 7.77 + lap * 1.917) * top.length) % top.length];
@@ -32113,12 +32203,100 @@ function landPlan(map, R, wcx, wcy, fl, reach) {
   }
   wires.sort((a, b) => a.d - b.d);
   const here = at(fl.ax, fl.ay);
-  const pl = { wires, greens, home: green(here), road: !!(here && here.road), verge, map, reach };
+  const pl = { wires, greens, home: green(here), road: !!(here && here.road), verge, map, reach, whole };
   if (whole) {
     if (LAND_PLAN.size >= LAND_PLAN_MAX) LAND_PLAN.clear();
     LAND_PLAN.set(key, pl);
   }
   return pl;
+}
+// ── WHERE A STARLING PARTY CAN FEED (starling-feed.js) ──
+// Every cell round the flock a bird can't walk on: anything that isn't open ground, a park's beds, benches,
+// basins and trunks (parkWalkGrid), the trees of a wood and the lone tree on a lawn, and a strip along a wall
+// or the water, whose drawn edge isn't the tile's. `w` is how good the rest is: a lawn, then a wood's floor.
+const FEED_PER = 16;
+const feedOpen = (c, verge) => !!c && !c.bt && !c.road && !c.mark && c.kind !== 'water' && c.kind !== 'nofly' && c.biome !== 'cliff'
+  && (LAND_GREEN.has(c.biome) || verge);
+// One tile's share of that, kept by tile: flocks stand a tile or two apart and every one of them reads the same
+// lawns, so a grid built whole for each flock did most of its work over again (875 ms for the city's 294 flocks).
+const FEED_TILE = new Map(), FEED_TILE_MAX = 4096;
+function feedTile(at, x, y, verge) {
+  const c = at(x, y);
+  if (!feedOpen(c, verge)) return null;
+  const m = 1 / TILE_M, edge = (q) => (feedOpen(q, verge) ? 0 : !q || q.bt ? 3 * m : q.kind === 'water' ? 7 * m : 0.4 * m);
+  const l = edge(at(x - 1, y)), r = edge(at(x + 1, y)), t = edge(at(x, y - 1)), b = edge(at(x, y + 1));
+  const park = c.biome === 'park', key = x + ',' + y + (verge ? 'v' : ''), sig = c.biome + '|' + c.pf + '|' + (park ? focusKey(c.pfo) : '') + '|' + l + '|' + r + '|' + t + '|' + b;
+  const old = FEED_TILE.get(key);
+  if (old && old.sig === sig) return old.blk ? old : null;
+  const seed = tileSeed(x, y), out = { sig, blk: null, good: c.biome === 'forest' ? 0.4 : LAND_GREEN.has(c.biome) ? 1 : 0.15 };
+  if (FEED_TILE.size >= FEED_TILE_MAX) FEED_TILE.clear();
+  FEED_TILE.set(key, out);
+  if (park && parkVariant(seed, c.pf) > 4) return null;                // a formal garden isn't somewhere to feed
+  const G = park ? parkWalkGrid(x, y, c) : null;
+  const trees = park ? [] : c.biome === 'forest' ? forestStand(seed).map((q) => [q.ox, q.oy, 1.2 * m]) : [[loneX(seed), loneY(seed), 1.3 * m]];
+  const blk = out.blk = new Uint8Array(FEED_PER * FEED_PER);
+  for (let j = 0; j < FEED_PER; j++) for (let i = 0; i < FEED_PER; i++) {
+    const u = (i + 0.5) / FEED_PER, v = (j + 0.5) / FEED_PER;
+    if (u < l || 1 - u < r || v < t || 1 - v < b
+      || (G && G.blk[Math.floor(v * PARK_WALK_N) * PARK_WALK_N + Math.floor(u * PARK_WALK_N)])
+      || trees.some((q) => Math.hypot(u - 0.5 - q[0], v - 0.5 - q[1]) < q[2])) blk[j * FEED_PER + i] = 1;
+  }
+  return out;
+}
+function feedGrid(map, R, wcx, wcy, fl, reach, verge) {
+  const T = 2 * reach + 1, N = T * FEED_PER, blk = new Uint8Array(N * N).fill(1), w = new Float32Array(N * N);
+  const at = (x, y) => map[y - wcy + R]?.[x - wcx + R] || null;
+  for (let ty = 0; ty < T; ty++) for (let tx = 0; tx < T; tx++) {
+    const g = feedTile(at, fl.ax - reach + tx, fl.ay - reach + ty, verge);
+    if (!g) continue;
+    for (let j = 0; j < FEED_PER; j++) {
+      const k = (ty * FEED_PER + j) * N + tx * FEED_PER;
+      for (let i = 0; i < FEED_PER; i++) if (!g.blk[j * FEED_PER + i]) { blk[k + i] = 0; w[k + i] = g.good; }
+    }
+  }
+  return { d: clearance(blk, N, N), W: N, H: N, per: FEED_PER, x0: fl.ax - reach - 0.5, y0: fl.ay - reach - 0.5, w };
+}
+// ⚠ A FLOCK YOU HAVEN'T SEEN BEFORE WAITS FOR ITS GROUND, starlingFitMs of a frame between all of them. A park's
+// paths, beds and trunks are read off its geometry, and a street's worth of new flocks at once was a hitch you could
+// feel. False while this one is still waiting (it isn't drawn), as with a new roost's obstacle field.
+const FEED_SEEN = new Set();
+let FEED_FIT_LEFT = 0;
+function feedReady(map, R, wcx, wcy, fl, at, when) {
+  const key = fl.ax + ',' + fl.ay, reach = spOf(fl).land?.reach ?? 3;
+  if (FEED_SEEN.has(key) || RENDER_TUNE.starlingFeed === 0 || RENDER_TUNE.starlingSite === 0) return true;
+  if (Math.max(Math.abs(fl.ax - wcx), Math.abs(fl.ay - wcy)) + reach > R) return true;       // no feeding off a clipped window
+  if (FEED_FIT_LEFT <= 0) return false;
+  const t0 = performance.now(), cell = (x, y) => map[y - wcy + R]?.[x - wcx + R] || null;
+  let done = true;
+  for (let dy = -reach; dy <= reach && done; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    feedTile(cell, fl.ax + dx, fl.ay + dy, false);
+    if (performance.now() - t0 > FEED_FIT_LEFT) { done = false; break; }
+  }
+  if (done) {
+    landSite(map, R, wcx, wcy, fl, at, when);
+    if (FEED_SEEN.size > 4096) FEED_SEEN.clear();
+    FEED_SEEN.add(key);
+  }
+  FEED_FIT_LEFT -= performance.now() - t0;
+  return done;
+}
+// The run this landing works along, kept for the landing: the same strip whichever window asks and however
+// the flock grows while it's down. Null when no clear ground in reach will hold it.
+const FEED_RUN = new Map();
+function feedRun(map, R, wcx, wcy, fl, pl, lap, n, roll, verge) {
+  const key = fl.ax + ',' + fl.ay + '|' + lap + (verge ? 'v' : '');
+  let e = FEED_RUN.get(key);
+  if (!e || n > e.n * 1.1 || n < e.n / 2.2) {
+    // sized for a rounded-up flock, so two people who ask a little apart get the same answer
+    const nb = Math.ceil(Math.pow(1.5, Math.ceil(Math.log(n) / Math.log(1.5) - 1e-9)));
+    const secs = flockPeriod(fl) * spOf(fl).uGround / 1000 + 30;       // and the last of them leave after the flock has
+    const which = verge ? 'vergeGrid' : 'grid';
+    pl[which] ||= feedGrid(map, R, wcx, wcy, fl, pl.reach, verge);
+    e = { n: nb, run: findRun(pl[which], nb, secs, fl.ax, fl.ay, (s) => roll(1.7 + s)) };
+    if (FEED_RUN.size >= LAND_PLAN_MAX) FEED_RUN.clear();
+    FEED_RUN.set(key, e);
+  }
+  return e.run && runFor(e.run, n);
 }
 // The spot the middle bird of a perched flock takes, which is where the flight is bent to (perchLeg).
 function perchSite(L, fl, n, at) {
@@ -32129,7 +32307,8 @@ function perchSite(L, fl, n, at) {
 /**
  * Where this flock comes down on the landing that is under way at `at`: { kind: 'perch', L, x, y, z } on a
  * ledge or wire, { kind: 'ground', x, y, z: 0 } on a patch of ground, or null for its own tile as shipped.
- * A ground site with `home` set is the anchor tile itself.
+ * A ground site with `home` set is the anchor tile itself. One with a `run` is a strip of clear ground the
+ * flock works along (starling-feed.js): x, y is where its middle is now, `t` seconds after touchdown.
  */
 export function landSite(map, R, wcx, wcy, fl, at, when = null) {
   const lr = spOf(fl).land;
@@ -32142,10 +32321,20 @@ export function landSite(map, R, wcx, wcy, fl, at, when = null) {
   }
   const n = Math.max(1, flockSize(fl, when)), grand = isGrandRoost(fl);
   const pl = landPlan(map, R, wcx, wcy, fl, lr.reach ?? 3);
-  const lap = Math.floor(at / flockPeriod(fl) + frac(fl.ax * 19.1 + fl.ay * 5.3));   // the flock's own cycle, as perchFor counts it
+  const { lap, u } = flockLap(fl, at);   // the flock's own cycle, as perchFor counts it
   const roll = (s) => frac(fl.ax * 3.91 + fl.ay * 8.17 + lap * 1.6180339 + s);
   const home = { kind: 'ground', x: fl.ax, y: fl.ay, z: 0, home: true };
+  // seconds since this landing's touchdown; asked at the instant of the next one, that's nothing
+  const tDown = Math.min(u, spOf(fl).uGround) * flockPeriod(fl) / 1000;
+  const feeds = RENDER_TUNE.starlingFeed !== 0 && pl.whole;
+  const strip = (verge) => {
+    const run = feedRun(map, R, wcx, wcy, fl, pl, lap, n, roll, verge);
+    if (!run) return null;
+    const p = runAt(run, tDown);
+    return { kind: 'ground', x: p[0], y: p[1], z: 0, run, t: tDown };
+  };
   const lawn = () => {
+    if (feeds) return pl.greens.length ? strip(false) : null;
     if (pl.home) return home;
     if (!pl.greens.length) return null;
     let tot = 0;
@@ -32177,7 +32366,7 @@ export function landSite(map, R, wcx, wcy, fl, at, when = null) {
     return L ? perchSite(L, fl, n, at) : null;
   };
   // last of all its own tile, unless that is the road and there is open ground beside it
-  const last = () => (pl.road && pl.verge ? { kind: 'ground', x: pl.verge.x, y: pl.verge.y, z: 0 } : home);
+  const last = () => (feeds && !grand && strip(true)) || (pl.road && pl.verge ? { kind: 'ground', x: pl.verge.x, y: pl.verge.y, z: 0 } : home);
   if (grand) return lawn() || last();
   return (perched ? wire() || lawn() || ledge() : lawn() || wire() || ledge()) || last();
 }
@@ -32330,8 +32519,7 @@ export function perchSpot(L, fl, i, n, now, alarm, load) {
 // What changes per frame is how far each wire hangs (perchedShare below), and the head-turn's phase.
 const _starPerch = new Map();
 function starlingPerch(fl, site, n, now) {
-  const period = flockPeriod(fl), ph = frac(fl.ax * 19.1 + fl.ay * 5.3);
-  const cycle = Math.floor(now / period + ph), t0 = (cycle - ph) * period;
+  const { lap: cycle, u } = flockLap(fl, now), t0 = now - u * flockPeriod(fl);
   const key = cycle + ':' + n + ':' + site.x.toFixed(3) + ',' + site.y.toFixed(3) + ',' + site.z.toFixed(3);
   const id = fl.ax + ',' + fl.ay, old = _starPerch.get(id);
   if (old && old.key === key) return old;
@@ -32350,10 +32538,148 @@ function starlingPerch(fl, site, n, now) {
   _starPerch.set(id, spec);
   return spec;
 }
+// The same for a flock feeding on the ground: its run, how long it's been at it, and each bird's seven numbers.
+// No clear run (a big roost, or a flock too far off to have looked) and it feeds round the spot it came down on.
+const _starFeed = new Map();
+function starlingFeed(fl, site, n, now, t, alarm, z) {
+  if (RENDER_TUNE.starlingFeed === 0 || !site || site.kind !== 'ground') return null;
+  const { lap } = flockLap(fl, now), key = 'feed' + lap + ':' + n, id = fl.ax + ',' + fl.ay;
+  let e = _starFeed.get(id);
+  if (!e || e.key !== key) {
+    const part = feedParts(n, frac(fl.ax * 3.3 + fl.ay * 7.7 + lap * 0.37)), parts = new Float32Array(n * 7);
+    for (let i = 0; i < n; i++) parts.set(part(i), i * 7);
+    if (_starFeed.size > 64) _starFeed.clear();
+    _starFeed.set(id, e = { key, parts, pairs: null, run: null, turn: frac(fl.ax * 5.9 + fl.ay * 2.3 + lap * 0.71) });
+  }
+  // ⚠ WHERE A FRIGHT SENT IT IS WHERE IT STAYS (starlingScare), till it leaves: put back on its first strip when the
+  // fright ended, it went straight up again off whoever was standing there.
+  const S = RENDER_TUNE.starlingScare !== 0 && _starScare.get(id), run = (S && S.lap === lap && S.run) || site.run || stillRun(site.x, site.y, n, e.turn, undefined, z);
+  if (!e.pairs || Math.abs(e.run.L - run.L) > 1e-6) { e.pairs = feedPairs(e.parts, n, run); e.run = run; e.no = (e.no || 0) + 1; }
+  return { key: key + '/' + e.no, parts: e.parts, pairs: e.pairs, run, t, alarm };
+}
+// ── TAKING FRIGHT (starling-scare.js) ──
+// Something near enough puts the flock up: whoever's on foot, the truck you're in, an aircraft low overhead, a
+// falcon's stoop. Failing that, now and then, nothing at all. One at a time: a flock that's up already is up.
+//
+// ⚠ IT COMES DOWN SOMEWHERE ELSE IF YOU'RE STANDING IN ITS PLACE. A flock you'd walked into went up, came round and
+// landed on your boots. While you're there it looks for another strip of the same lawn, clear of you, and with none
+// to be had it stays up until you've gone.
+const _starScare = new Map();
+/** The fright a flock is having, if somebody caused it: for the benches, which film it. */
+export const starlingFright = (ax, ay) => _starScare.get(ax + ',' + ay) || null;
+export const starlingFlock = (ax, ay) => _starFeed.get(ax + ',' + ay) || null;
+let STAR_UP = null;             // the nearest flock up in a fright, for its wings (the audio pass, next frame)
+const SCARE_CLEAR_M = 11;
+function starlingScare(fl, map, R, wcx, wcy, feed, perch, n, who, now, left, spread) {
+  if (RENDER_TUNE.starlingScare === 0 || !(feed || perch)) return null;
+  const id = fl.ax + ',' + fl.ay, { lap } = flockLap(fl, now), m = 1 / TILE_M;
+  const nerve = frac(fl.ax * 1.7 + fl.ay * 4.3 + lap * 0.61), seed = nerve + frac(fl.ax * 6.1 + fl.ay * 2.9);
+  const mid = feed ? runAt(feed.run, feed.t) : perch.box, size = feed ? feedReach(feed.run) : perch.box[3];
+  let S = _starScare.get(id);
+  if (S && (S.lap !== lap || now < S.t0)) { _starScare.delete(id); S = null; }
+  // over, and a false alarm that began in the middle of it isn't taken up halfway through
+  if (S && !S.over && (now - S.t0) / 1000 > scareEnd(S)) S.over = now;
+  const after = S && S.over ? S.over : -Infinity;
+  const moved = S ? S.run : null;
+  if (S && S.over) S = null;
+  // the one the clock had coming, unless something real got there first
+  if (!S && feed) {
+    const F = falseAlarm(seed, feed.t, spOf(fl).uGround * flockPeriod(fl) / 1000, size, spread);
+    if (F && now - F.since * 1000 > after) {
+      const c = runAt(feed.run, feed.t - F.since);
+      S = { ...F, lap, t0: now - F.since * 1000, x: c[0] + Math.cos(F.dir) * size * 0.8, y: c[1] + Math.sin(F.dir) * size * 0.8, wheel: F.wheel * (SCARE.wheel * m + size * 0.4), run: moved, clock: true };
+    }
+  }
+  const away = who ? Math.hypot(mid[0] - who.x, mid[1] - who.y) : Infinity;
+  // (up on a wire they put up with somebody walking underneath, and with them standing there; not with running)
+  const range = (!who ? 0 : who.foot ? flushRange(who.v, nerve) * (perch ? SCARE.wire : 1) : who.v > 2.5 && who.z < 8 * m ? SCARE.car : 0) * m;
+  // what's close enough to put it up, as [x, y]
+  let by = null;
+  if (range && away < size + range) {
+    let d = Infinity;
+    if (perch) d = Math.hypot(Math.max(0, away - perch.box[3] * 0.6), Math.max(0, perch.box[2] - who.z));     // on a wire, how far below it you are counts
+    // the nearest bird, not the middle of the flock (a big one is asked a few hundred at a time)
+    else for (let i = 0, k = Math.ceil(n / 400); i < n && d >= range; i += k) { const p = feedRough(feed.parts, i, feed.run, feed.t); d = Math.min(d, Math.hypot(p[0] - who.x, p[1] - who.y)); }
+    if (d < range) by = [who.x, who.y];
+  }
+  for (const a of AIR_ACS) if (!by && Math.hypot(a.x - mid[0], a.y - mid[1], a.z - (mid[2] || 0)) < SCARE.plane * m + size * 0.5 && Math.hypot(a.vx, a.vy, a.vz) > 4 * m) by = [a.x, a.y];
+  if (!by && BIRD_SCARE && Math.abs(now - BIRD_SCARE.at) < 900 && Math.hypot(BIRD_SCARE.x - mid[0], BIRD_SCARE.y - mid[1]) < 40 * m) by = [BIRD_SCARE.x, BIRD_SCARE.y];
+  const near = range ? [who.x, who.y, range] : null;
+  if (!S && by) {
+    const r = frac(seed * 9.1 + Math.floor(now / 1000) * 0.37);
+    S = { lap, t0: now, x: by[0], y: by[1], reach: NO_REACH, back: SCARE.air[0] + (SCARE.air[1] - SCARE.air[0]) * r, spread, settle: SCARE.settle,
+      wheel: (r < 0.5 ? -1 : 1) * (SCARE.wheel * m + size * 0.4), run: moved };
+  }
+  if (!S) return near && away < size + range * 3 ? { near } : null;
+  const since = (now - S.t0) / 1000;
+  if (!S.small) {
+    // Still there as they come round to land: somewhere else, or not yet. Only before the first one starts back, or a
+    // bird on its way down would be sent up again.
+    const close = perch ? by && near : near && away < SCARE_CLEAR_M * m + size * 0.6;
+    if (since > SCARE.latest + SCARE.jitter + 0.6 && since < S.back - 0.1 && close) {
+      S.clock = false;
+      if (feed && since - (S.looked ?? -9) > 4) { S.looked = since; const r = awayRun(map, R, wcx, wcy, fl, n, who, mid, feed); if (r) S.run = r; }
+      if (!S.run || S.run === moved) S.back = Math.max(S.back, since + 1.2);
+    }
+    if (S.back < NO_RETURN && left < S.back - since + S.spread + S.settle + 2) S.back = NO_RETURN;     // they'd be off before they'd all landed
+  }
+  // (the oldest is forgotten first: a flock that had moved and was forgotten would jump back)
+  if (!S.clock) { if (!_starScare.has(id) && _starScare.size > 256) _starScare.delete(_starScare.keys().next().value); _starScare.set(id, S); }
+  return { x: S.x, y: S.y, since, reach: S.reach, back: S.back, spread: S.spread, settle: S.settle, wheel: S.wheel, near };
+}
+// Another strip of the ground this flock can reach, clear of whoever's in its place, begun from now.
+function awayRun(map, R, wcx, wcy, fl, n, who, mid, feed) {
+  const pl = landPlan(map, R, wcx, wcy, fl, spOf(fl).land?.reach ?? 3);
+  if (!pl.whole || !pl.greens.length) return null;
+  const g = pl.grid ||= feedGrid(map, R, wcx, wcy, fl, pl.reach, false), w = g.w.slice(), far = SCARE_CLEAR_M / TILE_M + feedReach(feed.run) * 0.7;
+  for (let j = 0; j < g.H; j++) for (let i = 0; i < g.W; i++) if (Math.hypot(g.x0 + (i + 0.5) / g.per - who.x, g.y0 + (j + 0.5) / g.per - who.y) < far) w[j * g.W + i] = 0;
+  const r = findRun({ ...g, w }, n, feed.run.secs, mid[0], mid[1], (s) => frac(fl.ax * 2.3 + feed.t + s));
+  return r && { ...r, x: r.x - r.dx * r.V * feed.t, y: r.y - r.dy * r.V * feed.t, z: feed.run.z };
+}
+// How fast the eye is going over the ground, m/s, smoothed. A jump (a new seat, a cut) isn't movement.
+const EYE_MOVE = { x: 0, y: 0, t: 0, v: 0 };
+function eyeMove(x, y, now) {
+  const E = EYE_MOVE, dt = (now - E.t) / 1000, d = Math.hypot(x - E.x, y - E.y);
+  if (!E.t || dt < 0 || dt > 1 || d > 0.5) E.v = 0; else if (dt > 0) E.v += (d * TILE_M / dt - E.v) * Math.min(1, dt * 5);
+  if (dt !== 0) { E.x = x; E.y = y; E.t = now; }
+}
+// Which of a flock that's down are close enough to be the jointed bird, nearest first (gl/fauna.js, the swarm).
+// Asked five times a second, and a bird that's in stays in until it's well out, so nobody flickers between two meshes.
+const _starNear = new Map();
+function starlingNear(id, spec, feed, n, eye, reach, max, now, show) {
+  let e = _starNear.get(id);
+  if (e && e.spec === spec.key && now - e.at < 200 && now >= e.at) return e.hd;
+  if (!e || e.spec !== spec.key) { if (_starNear.size > 64) _starNear.clear(); _starNear.set(id, e = { spec: spec.key, on: new Set(), no: 0, hd: null }); }
+  e.at = now;
+  const got = [];
+  if (Math.hypot((feed ? runAt(feed.run, feed.t)[0] : spec.box[0]) - eye[0], (feed ? runAt(feed.run, feed.t)[1] : spec.box[1]) - eye[1]) < reach * 1.2 + (feed ? feedReach(feed.run) : spec.box[3])) {
+    for (let i = 0; i < n; i++) {
+      if (rankOf(i) >= show) continue;           // thinned out of the flock (uShow in gl/murmur-gpu.js)
+      const p = feed ? feedRough(spec.parts, i, feed.run, feed.t) : (e.p ||= Array.from({ length: n }, (_, k) => spec.parts(k)))[i];
+      const d = Math.hypot(p[0] - eye[0], p[1] - eye[1], (feed ? feed.run.z : p[2]) - eye[2]) * (e.on.has(i) ? 0.8 : 1);
+      if (d < reach) got.push([d, i]);
+    }
+    got.sort((a, b) => a[0] - b[0]);
+    if (got.length > max) got.length = max;
+  }
+  const ids = got.map((g) => g[1]).sort((a, b) => a - b), old = e.hd ? e.hd.ids : [];
+  if (ids.length !== old.length || ids.some((v, k) => v !== old[k])) { e.on = new Set(ids); e.hd = ids.length ? { ids: Float32Array.from(ids), key: spec.key + '#' + (++e.no) } : null; }
+  return e.hd;
+}
 // How much of a perched party is standing on its perch now (0..1), off the same schedule the GPU flock
 // lands and lifts off by (waveTurn), counted over the flock's own ranks; and once the last bird has gone,
 // how long ago that was, for the ring. A bird's weight arrives a little before its deadline, as it touches.
-function perchedShare(n, wave, down) {
+const _perchAt = new WeakMap();
+function perchedShare(n, wave, down, fright = null, perch = null) {
+  if (fright) {
+    // up in a fright, the wire springs back as they go and takes the weight again as each one lands
+    let on = 0;
+    // (kept beside the perch, not on it: the perch goes to the worker every frame)
+    let at = _perchAt.get(perch.parts);
+    if (!at) _perchAt.set(perch.parts, at = Array.from({ length: n }, (_, i) => perch.parts(i)));
+    for (let i = 0; i < n; i++) { const T = scareTurn(fright, Math.hypot(at[i][0] - fright.x, at[i][1] - fright.y), rankOf(i)); if (!T.up && T.landing < fright.settle * 0.15) on++; }
+    return { share: on / Math.max(1, n), ringT: -1, ringK: 0 };
+  }
   if (!wave) return { share: down ? 1 : 0, ringT: -1, ringK: 0 };
   let on = 0, last = 0;
   for (let i = 0; i < n; i++) {
@@ -32958,7 +33284,12 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   const dayFade = clamp((GOOSE_NIGHT_OFF - (sky.night || 0)) / 0.25, 0, 1);
   const groundOK = height < STREET_FIGURE_MAX_H;
   const eyeX = wcx + cam.ox, eyeY = wcy + cam.oy;
-  const footed = footEye(v, eyeX, eyeY, now);
+  // ⚠ ON FOOT THE EYE ISN'T AT eyeX: that's the middle of the window, and `v.walker` is where the feet are.
+  const feet = v.walker && Number.isFinite(v.walker.x) ? v.walker : null;
+  const footed = footEye(v, feet ? feet.x : eyeX, feet ? feet.y : eyeY, now);
+  eyeMove(feet ? feet.x : eyeX, feet ? feet.y : eyeY, now);
+  // who a feeding flock minds: somebody walking, or whatever you're driving; nobody for a loose camera or from indoors
+  const who = feet ? { x: feet.x, y: feet.y, z: 1.7 / TILE_M, v: EYE_MOVE.v, foot: true } : v.freeCam ? null : { x: eyeX, y: eyeY, z: cam.EH || 0, v: EYE_MOVE.v };
   FAUNA_NIGHT = sky.night || 0;
   const kitCell = (x, y) => map[y] && map[y][x];
   const birdKit = streetKitOn() ? { at: kitCell, wide: kitWide(kitCell), R, wcx, wcy } : null;
@@ -33181,6 +33512,11 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   // nobody can tell apart, and a discrete cry on top of the bed is the same animal heard twice at
   // two scales — so the burst loop skips whichever flock the bed is covering.
   let bedFlock = null;
+  // a party going up in a fright is mostly wings, and near enough you hear it
+  if (canHear && murmurRoute() !== 'none' && STAR_UP && Math.abs(now - STAR_UP.at) < 400) {
+    const fx = STAR_UP.x - eyeX, fy = STAR_UP.y - eyeY, d = Math.hypot(fx, fy);
+    if (d < BIRD_CALL_RANGE) bedFlock = { fl: STAR_UP.fl, near: 0.8 * (1 - d / BIRD_CALL_RANGE), birds: STAR_UP.n, dist: d, pan: (fx * cam.cosh + fy * cam.sinh) / Math.max(d, 0.5) };
+  }
   // ⚠ AND ONLY A MURMURATION THAT IS DRAWN IS HEARD: with no GPU flock there is nothing in the sky to
   // go with a roar, so the bed stays silent rather than describing birds nobody can see.
   if (canHear && murmurRoute() !== 'none') {
@@ -33344,6 +33680,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   const budget = birdFaceBudget();
   let drawn = 0, spentFaces = 0, gpuBirds = 0;
   MURMUR_FRAME_BIRDS = 0;
+  FEED_FIT_LEFT = RENDER_TUNE.starlingFitMs;
   for (const fl of flocks) {
     if (drawn >= GOOSE_MAX_FLOCKS) break;
     if (spentFaces >= budget) break;
@@ -33363,6 +33700,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
     // the paint … asking the terrain put the pigeon on ONE tile in the entire world") is the same
     // sentence, and the renderer never got the other half of it.
     const habitat = habitatState(sid, placeAt(fl.ax, fl.ay) || cell.biome);
+    if (sid === 'songbird' && !feedReady(map, R, wcx, wcy, fl, now, birdWhen(v))) continue;
 
     // What this flock will not fly over. Asked before the state, because the state IS the circuit.
     const clear = flockClearance(fl, blockedAt);
@@ -33566,6 +33904,18 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       // or wire every bird has its own baked spot (perch mode, gl/murmur-gpu.js).
       const gx = site && site.kind === 'ground' ? site.x : fl.ax, gy = site && site.kind === 'ground' ? site.y : fl.ay;
       const perch = ledge && RENDER_TUNE.starlingPerchGPU !== 0 ? starlingPerch(fl, site, st.n, now) : null;
+      // the feed's clock runs on past take-off, for the birds still waiting their turn to go
+      const feedT = (st.airborne ? spR.uGround * st.period + st.t * st.period * (1 - spR.uGround) : st.u * st.period) / 1000;
+      const feed = perch || st.airborne && !lifting ? null
+        : starlingFeed(fl, site, st.n, st.airborne ? now - (st.u - uGs) * st.period - 1 : now, feedT, st.airborne || RENDER_TUNE.starlingScare !== 0 ? 0 : alarm, birdPaving(map, R, wcx, wcy, birdKit, gx, gy));
+      // Something's frightened it (starling-scare.js). Not till they're all down from the last flight; and one that's
+      // up when the shared flock leaves is already on its way.
+      const landS = waveSpread(st.n, false) + GOOSE_SETTLE_MS / 1000;
+      const fright = feedT > landS && (feed || perch) ? starlingScare(fl, map, R, wcx, wcy, feed, perch, st.n, who, now, (uGs - st.u) * st.period / 1000, landS - GOOSE_SETTLE_MS / 1000) : null;
+      if (fright && fright.since > 0.2 && fright.since < Math.min(fright.back + 2, 40) && fright.reach === NO_REACH) {
+        const d = Math.hypot(fright.x - eyeX, fright.y - eyeY);
+        if (!STAR_UP || STAR_UP.at !== now || d < STAR_UP.d) STAR_UP = { fl, at: now, d, n: st.n, x: fright.x, y: fright.y };
+      }
       let ground = null;
       if (!st.airborne) {
         const uG = spR.uGround;
@@ -33578,10 +33928,11 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           R: groundPatchR(fl, st.n) * (1 + alarm * 2), mill: groundMill(fl) * (1 + alarm * 1.4),
           millA: [turn(now * rate), turn(now * rate * 0.61)],
           landLeft: landing && st.u < uSettle ? (uSettle - st.u) * st.period / 1000 : 0,
-          lift: landing ? 0 : settle * STARLING_TAKEOFF_LIFT,
+          lift: landing || feed ? 0 : settle * STARLING_TAKEOFF_LIFT,
           bob: [turn(now * 0.004), perch ? 0 : (0.05 + alarm * 0.05) * (1 - settle) * FAUNA_TILE],
-          perch,
+          perch, feed, fright,
         };
+        if (feed) { ground.anchor = [sxOf(feed, 0), sxOf(feed, 1)]; ground.R = feedReach(feed.run); ground.mill = 0; }
       }
       // ⚠ WAVES (gl/murmur-gpu.js, uWave): coming down, the seconds since the landing began; going up, the
       // seconds into the flight, plus the patch the birds still waiting are walking on (`hold`, the ground
@@ -33597,7 +33948,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
             wave = { mode: 1, t: into, spread: up, settle: settleS, trickle };
             hold = { state: groundState, anchor: [gx, gy], R: groundPatchR(fl, st.n), mill: groundMill(fl),
               millA: [turn(now * 0.00022), turn(now * 0.00022 * 0.61)], landLeft: 0, lift: 0,
-              bob: [turn(now * 0.004), perch ? 0 : 0.05 * FAUNA_TILE], perch };
+              bob: [turn(now * 0.004), perch ? 0 : 0.05 * FAUNA_TILE], perch, feed, fright };
           }
         }
       }
@@ -33605,7 +33956,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       // and take-off schedule counted over its own ranks, so the cable bends as they arrive and straightens
       // as they go, and rings once the last has left. Written for the cable's draw too (WIRE_LOAD).
       if (perch) {
-        const on = perchedShare(st.n, wave, !!ground);
+        const on = perchedShare(st.n, wave, !!ground, fright && fright.since != null ? fright : null, perch);
         const sh = perch.sh;
         perch.sag.fill(0);
         for (let k = 0; k < sh.all.length && k < 8; k++) {
@@ -33617,10 +33968,30 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         }
         perch.wob = turn(now * 0.0004 * (1 + alarm * 4));
       }
+      // The nearest of them get the jointed model (gl/fauna.js, the swarm), and those have a shadow.
+      let hd = null;
+      if ((ground || hold) && (perch || feed) && RENDER_TUNE.starlingHd > 0) {
+        const eye = [wcx + (cam.ox || 0) + (cam.ex || 0), wcy + (cam.oy || 0) + (cam.ey || 0), cam.EH || 0];
+        const near = starlingNear(fl.ax + ',' + fl.ay, perch || feed, feed, st.n, eye, cam.FL * faunaSpanTiles('bird', sid) / RENDER_TUNE.starlingHd, RENDER_TUNE.starlingHdMax, now, murmurShow(st.n));
+        if (near) hd = { ...near, t: (now / 1000) % 3600, sun: FAUNA_SUN, night: FAUNA_NIGHT };
+        if (near && feed) for (const i of near.ids) {
+          const turnT = wave ? waveTurn(rankOf(i), wave.spread, wave.trickle) : 0;
+          if (wave && (wave.mode === 2 ? wave.t < turnT + wave.settle : wave.t > turnT)) continue;
+          let heads = feed.alarm;
+          if (fright) {
+            const at = feedRough(feed.parts, i, feed.run, feed.t - Math.max(0, fright.since ?? 0)), T = fright.since != null ? scareTurn(fright, Math.hypot(at[0] - fright.x, at[1] - fright.y), rankOf(i)) : null;
+            if (T && (T.up || T.landing > 0.15)) continue;                 // it's in the air
+            heads = Math.max(T ? T.heads : 0, fright.near ? waryOf(Math.hypot(at[0] - fright.near[0], at[1] - fright.near[1]), fright.near[2]) : 0);
+          }
+          const s = feedSpot(feed.parts.subarray(i * 7, i * 7 + 7), feed.run, feed.t, heads, feed.pairs[i]);
+          if (!s.hopping) birdShadow(s.x - wcx, s.y - wcy, feed.run.z, s.heading, 0.2, (v.worldBlend ?? 1) * dayFade);
+        }
+      }
       // Where the flock is while it is down: the shared model's centre is its anchor, and the birds are
       // round the lawn or the perch. Waiting birds circle a little over it (STARLING_WAIT_Z), and a roost
       // wheels at the species' own height as it always did.
-      const sx = !st.airborne && site ? site.x : st.cx, sy = !st.airborne && site ? site.y : st.cy, sz = !st.airborne && site ? site.z : st.z;
+      const moved = feed && !st.airborne && feed.run !== site.run && RENDER_TUNE.starlingScare !== 0 ? runAt(feed.run, feedT) : null;     // it's been put up and come down elsewhere
+      const sx = moved ? moved[0] : !st.airborne && site ? site.x : st.cx, sy = moved ? moved[1] : !st.airborne && site ? site.y : st.cy, sz = !st.airborne && site ? site.z : st.z;
       const airZ = trickleOf(st.n) ? sz + STARLING_WAIT_Z : Math.max(spR.z, sz + STARLING_WAIT_Z);
       pBegin('fauna:field');
       const __obst = murmurObstacles(map, R, wcx, wcy, fl.ax, fl.ay);
@@ -33671,7 +34042,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           if (!g && __obst) o[2] = Math.max(o[2], skylineUnder(__obst, o[0], o[1]) + MURMUR_SKY_CLEAR);
           return o;
         }))(birdWhen(v)),
-        ground, hold, wave, airZ, groundParts: (i) => groundSpotParts(fl, i, st.n), loose: looseOf(fl, st.n, now, st),
+        ground, hold, wave, hd, airZ, groundParts: (i) => groundSpotParts(fl, i, st.n), loose: looseOf(fl, st.n, now, st),
         beatOff: (i) => frac(fl.ax * 5.51 + fl.ay * 2.27 + i * 0.6180339),
         origin: [wcx, wcy], camO: [cam.ox || 0, cam.oy || 0], sc: [cam.sinh, cam.cosh], fwdOff: cam.fwdOff || 0,
         // the eye in the birds' own frame, for how much wing each one shows it
@@ -35814,7 +36185,7 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
   KIT_POOL.np = KIT_POOL.nl = KIT_POOL.nr = KIT_POOL.nf = 0;
   if ((++KIT_GEN & 63) === 0 && KIT_SETS.size > KIT_SOFT) for (const [k, s] of KIT_SETS) if (KIT_GEN - (s.at || 0) > KIT_STALE) KIT_SETS.delete(k);
   const keep = RENDER_TUNE.armKeep !== 0;
-  let ahead = keep ? KIT_AHEAD : 0;
+  let ahead = keep && !WARM ? KIT_AHEAD : 0;
   // The haze band in the solids shader, by each vertex's own distance: a tile's faces stay as the GPU
   // has them. Streaming the band was 1.1M floats a Halcyon cab frame. Its ink and lettering still fade by tile.
   if (keep && RENDER_TUNE.kitFadeGPU > 0 && TUNE.glRetain !== 0) BAY_SINK.kitFade = [cam.sinh, -cam.cosh, FAR + cam.ox * cam.sinh - cam.oy * cam.cosh, v.worldBlend ?? 1];
@@ -35854,6 +36225,7 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
     // ⚠ never the tiles round the eye: their box holds the eye itself, and the readback could call the walker's own
     // street hidden, which dropped the kit under their feet and showed the bare ground's green through it
     if ((GPU_ANS || APER) && RENDER_TUNE.gpuOccKit !== 0 && (cam.EH || 0) <= GPU_KIT_EH && range >= GPU_KIT_NEAR && gpuHidden(wx, wy, c, GPU_H_POST, GPU_KIT_HALF)) continue;
+    if (WARM && warmSkip('k' + wx + ',' + wy)) continue;
     if (!envSet) { const E = markEnvFrame(night, sun, sky); E.w[0] = wcx; E.w[1] = wcy; E.w[2] = RENDER_TUNE.kitWet ?? 1; envSet = true; }
     if (!keep) kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, night, now);
     else kitDraw(ctx, cam, c, place, rx - R, ry - R, dx, dy, f, s0, seed, near, far, alpha, night, now);
@@ -37360,10 +37732,11 @@ function bakeContacts(cam, v, W, H, sun, now) {
 // still has to skip the rest of the loop body whether or not it drew a chevron; guarding the whole
 // branch would run the occlusion probe and the model pass on a bogey that is nowhere near the frame.
 function drawContacts(ctx, cam, v, W, H, sun, now, marks = true) {
-  const cs = v.contacts; if (!cs || !cs.length) return;
+  const cs = v.contacts; if (!cs || !cs.length || WARM) return;
   ctx.save();
   const live = new Set();
   for (const c of cs) {
+    if (c._waits === PAINT_SEQ) continue;   // its faces are still to be made (CAR_EASE)
     if (c.id != null) { live.add(c.id); c.ctrl = inferContactCtrl(c, now); }   // ailerons deflect into the bogey's roll
     // Camera-space forward (f) / lateral-right (l) — same basis cam.proj uses.
     const f = c.dx * cam.sinh - c.dy * cam.cosh, l = c.dx * cam.cosh + c.dy * cam.sinh;
@@ -37543,7 +37916,12 @@ function contactRecKey(c, sun, steps, light = contactLightKey(sun)) {
     + `${steps[0]}|${steps[1]}|${steps[2]}|${c.ctrl && !isHoverCraft(c.cls) ? Math.round(c.ctrl.aileron * 8) : 0}|${liveryKey(c.livery)}|` + light;
 }
 const CAR_ROUND = 12;   // tiles
+// ⚠ THE CARS COME IN ONE A FRAME JUST AFTER YOU STEP OUT onto a balcony (off the painted faces, panoOnly, where there are
+// none). Each new one's faces are 20 to 40 ms to make, and four or five flying past were a third of what that step still cost.
+let CAR_EASE = 0;
+const CAR_EASE_FRAMES = 40;
 function collectSolidContacts(cam, v, sun, now) {
+  let made = 0;
   const cs = v && v.contacts;
   if (!cs || !cs.length) return;
   // forget the vehicles not seen for a while. ⚠ PAST 8 KEPT, NOT 64 (2026-12-18): about eight are in view at a time, and
@@ -37565,6 +37943,7 @@ function collectSolidContacts(cam, v, sun, now) {
     const rides = carsLater() && contactRides(c), round = rides && Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)) < CAR_ROUND;
     const padL = 80 + (rides && GUARD ? GUARD.padL : 0), padR = 80 + (rides && GUARD ? GUARD.padR : 0);
     if (!round && (!(pc.f > 0.12) || pc.sx < -padL || pc.sx > _frameW + padR || pc.sy < -80 || pc.sy > _frameH + 80)) { c._glSolid = false; continue; }
+    if (WARM && warmSkip('v' + c.id)) { c._glSolid = false; continue; }
     const mark = OWNSHIP_SINK.length;
     try {
       // ⚠ `solidAlpha` IS THE HAZE FADE, AND IT HAS TO TRAVEL WITH THE REQUEST. The card carried it
@@ -37577,6 +37956,7 @@ function collectSolidContacts(cam, v, sun, now) {
       const ox = c.dx + (cam.ox || 0), oy = c.dy + (cam.oy || 0);
       let K = key ? CONTACT_RECS.get(c.id) : null;
       if (key && !(K && K.key === key)) {
+        if (CAR_EASE > 0 && !WARM && !K && made++) { c._glSolid = false; c._waits = PAINT_SEQ; continue; }
         const [h0, p0, b0] = steps;
         drawAircraftModel(null, cam, { ...c, hdg: h0, pitch: p0, bank: b0, solid: true, collect: true, noLamps: true, solidAlpha: 1 }, baseWz, sun, now);
         const got = OWNSHIP_SINK.splice(mark), recs = [], film = [], metal = [];
@@ -41218,7 +41598,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
   // pilot never saw it (a 36-tile window is bigger than the 34-tile view, so the constant bit
   // first). A driver saw nothing else, because out on the corridor the road IS the ground.
   const winR = (map.length - 1) / 2;
-  const FAR = governedFar(Math.min(VISIBLE_FAR_F, Math.max(6, winR - 1)));
+  const FAR = groundFar(cam, governedFar(Math.min(VISIBLE_FAR_F, Math.max(6, winR - 1))), winR);   // further from a high eye (highGround)
   // The window's centre tile in WORLD coordinates. Anything that varies per tile and has to stay
   // put has to be hashed off this — see the worn-road dressing below.
   const wcx = v.mapCenter ? v.mapCenter.x : 0, wcy = v.mapCenter ? v.mapCenter.y : 0;
@@ -45112,7 +45492,7 @@ export function groundVisibilitySmoke(ID) {
     if (ahead > 4) return { kind: 'land', biome: 'parkland', flr: 0 };
     return { kind: 'land', biome: 'citycore', flr: 0, road: x === R ? 1 : 0, rd: x === R ? 'ns' : null, pw: 1 };
   }));
-  const prev = GROUND_TALLY, prevGl = RENDER_TUNE.gl;
+  const prev = GROUND_TALLY, prevGl = RENDER_TUNE.gl, prevRing = RENDER_TUNE.highDressFar;
   // ⚠ THE PROBE ONLY EXISTS WHEN GL OWNS THE MASS. `groundHidden` returns false on the spot without
   // GL_CELLS, because under the 2-D renderer the painter's queue is the answer and it is exact — so
   // a sweep run the way the rest of this file runs measures an inert function and passes for ever.
@@ -45132,6 +45512,9 @@ export function groundVisibilitySmoke(ID) {
     return GROUND_TALLY;
   };
   RENDER_TUNE.gl = 1;
+  // The dressing ring (highDressFar) off: it takes the far tiles away before the probe is asked, and those are the ones it
+  // hides best, so the share left over said more about the ring than about the early-out.
+  RENDER_TUNE.highDressFar = 0;
   // The hook in place before this runs goes back after it, so later smokes still have a GL world.
   const prevHook = GL_HOOK;
   installGLWorld(() => ({ canvas: { width: 8, height: 8 } }));
@@ -45160,7 +45543,7 @@ export function groundVisibilitySmoke(ID) {
     // that culls it too is not a stricter version of this — it is a pavement with nothing on it.
     if (!low.probes) out.push('the control scene probed nothing');
     else if (!behind(low)) out.push(`every one of the ${low.probes} ground objects behind a ONE-storey shed was culled — the probe has stopped answering and is simply hiding everything`);
-  } finally { GROUND_TALLY = prev; RENDER_TUNE.gl = prevGl; installGLWorld(prevHook); }
+  } finally { GROUND_TALLY = prev; RENDER_TUNE.gl = prevGl; RENDER_TUNE.highDressFar = prevRing; installGLWorld(prevHook); }
   return out;
 }
 
@@ -56919,6 +57302,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // the frame is about to render buildings as nothing at all.
   if (SHAPE_SINK) { SHAPE_SINK = null; console.error("[windshield] SHAPE_SINK leaked into a render pass — capture didn't restore"); }
   pBegin('world:build');
+  if (!WARM) CAR_EASE = v.panoOnly && RENDER_TUNE.stepWarm > 0 ? CAR_EASE_FRAMES : Math.max(0, CAR_EASE - 1);
   const map = v.map; if (!map || !map.length) { pEnd(); return; } const R = cam.R, night = sky.night;
   // The RIG's heading, for the headlight wash below. `v` here is the camera view — `heading` on it
   // is the eye's, orbit and all — and `ownHdg` is the vehicle's, set beside it for exactly the
@@ -57037,9 +57421,12 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   const BLOCKS_ON = RENDER_TUNE.farBlocks !== 0 && glOn && hasFarBlocks(v.skyline) && cam.EH >= BLOCKS_EYE_STOREYS * FLOOR_Z;
   // TUNE, not RENDER_TUNE: a frame may set its own (VIEW_TUNABLE). The first way out's film sets 0, or a park the
   // camera flies toward was undressed till it was 9 tiles off and its fountains and trees came in on screen.
-  const HIGH_DRESS = TUNE.highDressFar > 0 && cam.EH >= (TUNE.highDressEye || 0) * FLOOR_Z ? TUNE.highDressFar : 0;
+  const HIGH_EYE = highEye(cam), GROUND_FAR = groundFar(cam, FAR, winR);
+  const HIGH_DRESS = TUNE.highDressFar > 0 && HIGH_EYE > 0 && TUNE.highDressFar < FAR ? FAR + HIGH_DRESS_BAND + (TUNE.highDressFar - FAR - HIGH_DRESS_BAND) * HIGH_EYE : 0;
   const glKey = glOn ? { map, wcx, wcy, foot: RENDER_TUNE.bldgFoot, legacy: RENDER_TUNE.legacyArms, sky: SKYLINE_GEN, blocks: BLOCKS_ON } : null;
-  const glPrev = glOn ? GL_CELL_CACHE.get(GL_ID) : null;
+  // (a frame inside on the painted faces keeps its empty map's list in a slot of its own, and the city's list stands)
+  const cellSlot = v.panoOnly ? GL_ID + '#pano' : GL_ID;
+  const glPrev = glOn ? GL_CELL_CACHE.get(cellSlot) : null;
   const glHit = !!glPrev && glPrev.map === map && glPrev.wcx === wcx && glPrev.wcy === wcy
     && glPrev.foot === glKey.foot && glPrev.legacy === glKey.legacy && glPrev.sky === glKey.sky && glPrev.blocks === glKey.blocks;
   GL_CELLS = glOn ? (glHit ? glPrev.cells : []) : null;
@@ -57158,16 +57545,23 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   const HID_SMOKE = RENDER_TUNE.farPlumes > 0 && !!SPRITE_SINK && !!TUNE.glDeco && !LITE_LOADING;
   const FAR_SMOKE = HID_SMOKE && MASS_FAR > FAR;
   _farPlumeSpent = 0;
+  // A ship keeps to her own reach, which grows with the eye's height (skyline-tall.js shipReach). A view
+  // that wasn't sent the list has only its window, so there she still fades at FAR, inside the window's edge.
+  const SHIPS = farShips(v.skyline), SHIP_REACH = SHIPS.length ? Math.max(FAR, shipReach(cam.EH)) : FAR;
+  const SHIP_BAND = SHIPS.length ? shipFade(SHIP_REACH) : HAZE_BAND;
+  let shipInWindow = false;
   for (let si = 0; si < SW.n; si++) {
     const rx = SW.rx[si], ry = SW.ry[si], c = SW.c[si], wild = SW.w[si], onlyPlants = SW.pl[si];
-    const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, f = dx * cam.sinh - dy * cam.cosh;
+    const dx = (rx - R) - cam.ox, dy = (ry - R) - cam.oy, ship = c.mark === 'yacht';
+    let f = dx * cam.sinh - dy * cam.cosh;
+    // Where she is, not the tile she left: on a passage `sub` carries her many tiles from it.
+    if (ship) { shipInWindow = true; if (c.sub) f += c.sub.x * cam.sinh - c.sub.y * cam.cosh; }
     // Under the guard band (see SPLIT_BAND) the near cull asks the furthest forward the tile can be once the eye has
-    // turned and stepped inside the band (fHi), and the dressing ring the nearest (fLo). Both are `f` without it.
-    let fHi = f, fLo = f;
+    // turned and stepped inside the band (fHi). It's `f` without it.
+    let fHi = f;
     if (GUARD) {
       const l = dx * cam.cosh + dy * cam.sinh, al = Math.abs(l);
       fHi = (Math.atan2(al, f) <= Math.max(GUARD.tl, GUARD.tr) ? Math.hypot(f, l) : f * GUARD.ct + al * GUARD.st) + GUARD.move;
-      fLo = Math.min(f, f * GUARD.ct - al * GUARD.st) - GUARD.move;
     }
     // Near-clip against the CAMERA, not the craft: in the external chase view the camera sits
     // `back` tiles behind the aircraft, so a building that has slipped behind the model is still
@@ -57196,7 +57590,9 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // A skyline tower is drawn to its own reach, and the governor's shortened FAR doesn't apply to it:
     // it's the thing you can see from furthest away, so it's the last thing that should go.
     // The Curtain is held to the furthest reach too, so it stands on the horizon like the towers.
-    const reachC = skyReach(c) || (c.cur ? CURTAIN_FAR : 0);   // the gate too: at FAR it faded in, green arch and all, in the middle of a wall already standing
+    // The gate too, and the lock's roofed road either side of it: held to FAR, on foot 14 tiles, the lock thinned from 9 tiles
+    // off, so the grass showed green through its roof, and then went, leaving the gate in a wall with no way in (2026-12-23).
+    const reachC = skyReach(c) || (c.cur || c.mark === 'lock' ? CURTAIN_FAR : c.mark === 'camp' || c.mark === 'lot' ? GROUND_FAR : 0);
     if (!cornerAhead || (!offTileMark(c) && f > Math.max(FAR, reachC))) {
       if (RL) RL.why.set(Math.round((rx - R) + wcx) + ',' + Math.round((ry - R) + wcy), cornerAhead ? 'far' : 'behind');
       // in the far ring, a works' smoke over its mass (farPlumeDraw); off the side of the canvas, none
@@ -57232,14 +57628,17 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // scene stands in for her), so she must stay fully drawn even parked on her pad (worldBlend 0) —
     // otherwise she vanishes on the deck and pops in only as you climb through the crossfade. Every
     // other world object still crossfades against the airport scenery as before.
-    let alpha = smoothstep(((reachC > FAR ? reachC : FAR - jit) - f) / HAZE_BAND) * (c.mark === 'yacht' ? 1 : (v.worldBlend ?? 1));
+    let alpha = ship ? smoothstep((SHIP_REACH - f) / SHIP_BAND)
+      : smoothstep(((reachC > FAR ? reachC : FAR - jit) - f) / HAZE_BAND) * (v.worldBlend ?? 1);
     if (alpha <= 0.02) { if (RL) RL.why.set(Math.round((rx - R) + wcx) + ',' + Math.round((ry - R) + wcy), 'faded'); continue; }
     // ⚠ A TILE THAT ONLY CARRIES PLANTS IS NOT AN ITEM ON THE GPU PATH. Its billboards are depth-
     // tested, so it needs no place in the far-to-near order, no occlusion probe and no pass through
     // the item loop's branches, and making one of every planted tile was most of what the flora cost
     // a frame in garbage (perf/alloc). Drawn here with the same fade; on the 2-D painter it stays an
     // item, which is what puts a plant in front of the rock behind it.
-    if (HIGH_DRESS && fLo > HIGH_DRESS && !c.bt && !c.mark && !c.hi && !c.cur && !c.prp) { if (RL) RL.why.set(Math.round((rx - R) + wcx) + ',' + Math.round((ry - R) + wcy), 'dress'); continue; }
+    // (by range, so turning never changes it: see highDressFar; a build for redraws reaches the step the eye may take further)
+    if (HIGH_DRESS && !c.bt && !c.mark && !c.hi && !c.cur && !c.prp) alpha *= smoothstep((HIGH_DRESS - eyeRange(cam, dx, dy) + (GUARD ? GUARD.move : 0)) / HIGH_DRESS_BAND + 0.5);
+    if (alpha <= 0.02) { if (RL) RL.why.set(Math.round((rx - R) + wcx) + ',' + Math.round((ry - R) + wcy), 'dress'); continue; }
     if (RL) RL.why.set(Math.round((rx - R) + wcx) + ',' + Math.round((ry - R) + wcy), onlyPlants ? 'plants' : 'item');
     if (onlyPlants && SCATTER_SINK) {
       SCATTER_SEED = tileSeed(Math.round((rx - R) + wcx), Math.round((ry - R) + wcy));
@@ -57285,17 +57684,18 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // shadow and isn't an occluder.
     // ⚠ A building the grid has left dark emits its noon set, as powerNight makes its arm draw noon.
     // GLASS Lite, its chunk still loading: nothing yet. Its arm would capture a mesh the chunk replaces.
-    if (LITE_WAIT && c.bt && !c.mark && !(LITE_ANY && LITE_ANY.has(wx, wy, c)) && LITE_WAIT(wx, wy, RENDER_TUNE.liteWait, LITE_NOW)) { if (RL) RL.why.set(wx + ',' + wy, 'litewait'); continue; }
+    if (LITE_WAIT && c.bt && !c.mark && !(LITE_ANY && LITE_ANY.has(wx, wy, c)) && LITE_WAIT(wx, wy, RENDER_TUNE.liteWait, LITE_NOW)) { if (WARM) WARM.more++; if (RL) RL.why.set(wx + ',' + wy, 'litewait'); continue; }
     if (LITE_ANY && c.bt && !c.mark && (!LITE_R || Math.max(Math.abs(wx - LITE_CX), Math.abs(wy - LITE_CY)) > LITE_R) && LITE_ANY.has(wx, wy, c)) {
       // ⚠ hidden behind the mass on two answers running (gpuHidden), its signs, lights and masts aren't sent
       if (RL) { const k = wx + ',' + wy; if (off) RL.off.add(k); else if ((GPU_ANS || APER) && gpuHidden(wx, wy, c)) RL.occ.add(k); else RL.ran.add(k); }
+      if (WARM && !off && warmSkip(wx + ',' + wy)) continue;
       if (!off && !((GPU_ANS || APER) && gpuHidden(wx, wy, c))) {
         const wm = winModeForCell(c), nt = wm === WIN_ON || wm === WIN_BROWN ? night : 0;
         // ⚠ THE RANGE, NEVER `f`. Lite sheds lettering and window glows past `lodNear`/`glBloomFar`,
         // and `f` is r·cos(θ): asked of it, a building's signs and graffiti showed at the edge of
         // the screen and went as you turned to look at them. The arm's own ladder already asks the
         // real distance (`eyeRange`, see the ⚠ where the near-detail tier is chosen); this is that.
-        LITE_ANY.emit(wx, wy, dx, dy, alpha, nt, SPRITE_SINK, DECAL_SINK, STROKE_SINK, eyeRange(cam, dx, dy), TUNE, LITE_LIVE, LITE_G);
+        if (LITE_ANY.emit(wx, wy, dx, dy, alpha, nt, SPRITE_SINK, DECAL_SINK, STROKE_SINK, eyeRange(cam, dx, dy), TUNE, LITE_LIVE, LITE_G, WARM ? warmLeft : null) === false) { WARM.did.delete(wx + ',' + wy); WARM.more++; continue; }
         // (the tile's power, so a blacked-out works' stacks stop with its lights, as its arm's do: drawPlume asks POWER_DUTY)
         if (LITE_LIVE.length) {
           setTilePower(c, night);
@@ -57363,6 +57763,17 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     const off = !!(TUNE.frustum && offCanvasLaterally(cam, dx, dy, _frameW));
     items.push({ dx, dy, f, c, alpha, off, seed, wx: t.x, wy: t.y, rx: -99, ry: -99, wild: null });
   }
+  // …and a ship outside it, or outside the slice of it the governor kept. ⚠ ONLY WITH NONE IN THE WINDOW: the
+  // list and the window can be a push apart while she's under way, and the two would draw her twice.
+  if (!shipInWindow) for (const t of SHIPS) {
+    const dx = t.x - wcx - cam.ox, dy = t.y - wcy - cam.oy, sx = dx + (t.c.sub ? t.c.sub.x : 0), sy = dy + (t.c.sub ? t.c.sub.y : 0);
+    const f = sx * cam.sinh - sy * cam.cosh;
+    if (f <= VISIBLE_NEAR_F - 2 || f > SHIP_REACH) continue;
+    const alpha = smoothstep((SHIP_REACH - f) / SHIP_BAND);
+    if (alpha <= 0.02) continue;
+    const off = !!(TUNE.frustum && offCanvasLaterally(cam, sx, sy, _frameW, 2));
+    items.push({ dx, dy, f, c: t.c, alpha, off, seed: tileSeed(t.x, t.y), wx: t.x, wy: t.y, rx: -99, ry: -99, wild: null });
+  }
   // …and the Curtain outside it: the wall only, through the same item branch as a window tile.
   if (CURTAIN_SKY.size) for (const t of CURTAIN_SKY.values()) {
     const gx = t.x - wcx, gy = t.y - wcy;
@@ -57374,9 +57785,9 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     items.push({ dx, dy, f, c: t.c, alpha, off: false, seed: tileSeed(t.x, t.y), wx: t.x, wy: t.y, rx: -99, ry: -99, wild: null });
   }
   if (GL_DECIDE) GL_DECIDE.massWaited = massWaited;
-  if (glOn && !glHit && massWaited) GL_CELL_CACHE.delete(GL_ID);
+  if (glOn && !glHit && massWaited) GL_CELL_CACHE.delete(cellSlot);
   else if (glOn && !glHit) {
-    GL_CELL_CACHE.delete(GL_ID); GL_CELL_CACHE.set(GL_ID, { ...glKey, cells: GL_CELLS, taken: GL_TAKEN });
+    GL_CELL_CACHE.delete(cellSlot); GL_CELL_CACHE.set(cellSlot, { ...glKey, cells: GL_CELLS, taken: GL_TAKEN });
     if (GL_CELL_CACHE.size > 8) GL_CELL_CACHE.delete(GL_CELL_CACHE.keys().next().value);   // the helm mints a fresh id per open
   }
   pEnd();
@@ -57728,6 +58139,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // of the canvas (see offCanvasLaterally). Skipped before anything is built or queued — the point
     // is to not pay for it at all, not to pay and then not show it.
     if (it.off || (occluded && occluded.has(it))) { if (_rl) (it.off ? _rl.off : _rl.occ).add(it.wx + ',' + it.wy); continue; }
+    if (WARM && warmSkip(it.wx + ',' + it.wy)) continue;
     if (_rl) _rl.ran.add(it.wx + ',' + it.wy);
     // ⚠ INSIDE ON THE PAINTED FACES (panoOnly) THE MAP IS BLANK BADLANDS, and badlands grows cacti, rocks and scrub on
     // every tile. With no mass in the depth they stood over the buildings painted behind them (2026-12-03). Nothing
@@ -58403,7 +58815,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // so gated it left bare black roads from about 67 m up, and took 24 m bridges with it.
   // The street's parts are marked apart (street:kit, :lamps, :signals, :actors, :rooms) so a profile says which costs.
   pBegin('street:kit');
-  if ((v.worldBlend ?? 1) > 0.02) drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, sky);
+  if ((v.worldBlend ?? 1) > 0.02) drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, GROUND_FAR, sun, sky);
   pEnd();
   // THE PEOPLE. Queued into the same face sink for the same reason the AA sites are: a figure on
   // the far pavement must be hidden by the building between you and them, not painted over it.
@@ -58493,7 +58905,11 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       if (BAY_SINK && GL_PARK_TREES) TREE_WIND_LAST = BAY_SINK.treeWind = treeWind(v);
       pBegin('gl:hook');
       const glB = { FAR, MASS_FAR, HAZE_BAND, SKY_BAND, SNOW_COL, LITE_ANY, LITE_R, LITE_CX, LITE_CY };
-      const out = GL_HOOK(GL_CELLS, cam, glWorldOpts(cam, v, night, glB, sun, now, TUNE.splitFrame > 0 ? 'build' : undefined));
+      let WO = glWorldOpts(cam, v, night, glB, sun, now, TUNE.splitFrame > 0 ? 'build' : undefined);
+      // a hidden frame: at the room's own size (the city's upscaling would make the float target again, there and back, every
+      // go) and none of the passes that only shade the picture
+      if (WARM) WO = { ...WO, warm: true, glTaau: 0, glAO: 0, glMirror: 0, glShadow: 0, glShadowNear: 0, glCloudShadow: 0 };
+      const out = GL_HOOK(GL_CELLS, cam, WO);
       // a frame that only redraws (RENDER_TUNE.splitFrame) draws these records again with its own camera
       SPLIT_LAST = splitKeep(cam, v, night, glB, out);
       // the build worker (splitHand 4): the hand and the build's frame to post; nothing was drawn here to paste
@@ -58556,8 +58972,8 @@ const SPLIT_GUARD = { move: 0.2, turn: 0.14, rise: 0.05 };
 // A build made for redraws culls as if the eye had already turned some way left and right (below) and stepped
 // SPLIT_BAND.move any way, and the redraws drawing it may go that far before it counts as past the guard. What
 // it widens is every cull that asks where the eye looks: off the side of the canvas (offCanvasLaterally, so the
-// Lite signs and lights, the arms and the side scatter), a landmark's off-screen tests, behind the eye, and the
-// bare ground's dressing ring (HIGH_DRESS). ⚠ NOT THE FAR EDGE: a record's haze fade is baked at the build's
+// Lite signs and lights, the arms and the side scatter), a landmark's off-screen tests, and behind the eye. The
+// bare ground's dressing ring (HIGH_DRESS) goes by range, which a turn doesn't change. ⚠ NOT THE FAR EDGE: a record's haze fade is baked at the build's
 // eye, so a tile let in past it would be drawn at the alpha it had there, 0, and the fade steps at the build's
 // rate either way. `GUARD` is set for the frame's sweep by drawWorldObjects, null when not guarding.
 // RENDER_TUNE.splitGuard: 1 sizes the turn from how the eye has been turning (with splitFrame), 2 holds it at

@@ -344,6 +344,8 @@ export function skyProjectNow(...a) { return (_m || _cold('skyProjectNow')).skyP
 export function sortOrderSmoke(...a) { return (_m || _cold('sortOrderSmoke')).sortOrderSmoke(...a); }
 export function sortTruckFaces(...a) { return (_m || _cold('sortTruckFaces')).sortTruckFaces(...a); }
 export function sprayTally(...a) { return (_m || _cold('sprayTally')).sprayTally(...a); }
+export function starlingFlock(...a) { return (_m || _cold('starlingFlock')).starlingFlock(...a); }
+export function starlingFright(...a) { return (_m || _cold('starlingFright')).starlingFright(...a); }
 export function streetActorSpots(...a) { return (_m || _cold('streetActorSpots')).streetActorSpots(...a); }
 export function streetFoeSpots(...a) { return (_m || _cold('streetFoeSpots')).streetFoeSpots(...a); }
 export function streetKitDeckAt(...a) { return (_m || _cold('streetKitDeckAt')).streetKitDeckAt(...a); }
@@ -387,6 +389,7 @@ export function wallSpanAt(...a) { return (_m || _cold('wallSpanAt')).wallSpanAt
 export function wallSurf(...a) { return (_m || _cold('wallSurf')).wallSurf(...a); }
 export function wallTexMixed(...a) { return (_m || _cold('wallTexMixed')).wallTexMixed(...a); }
 export function wallTexSmoke(...a) { return (_m || _cold('wallTexSmoke')).wallTexSmoke(...a); }
+export function warmWindshield(...a) { return (_m || _cold('warmWindshield')).warmWindshield(...a); }
 export function wildLedges(...a) { return (_m || _cold('wildLedges')).wildLedges(...a); }
 export function wildTexture(...a) { return (_m || _cold('wildTexture')).wildTexture(...a); }
 export function winModeForCell(...a) { return (_m || _cold('winModeForCell')).winModeForCell(...a); }

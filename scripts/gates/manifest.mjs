@@ -273,6 +273,7 @@ export const GROUPS = [
       'scripts/shapes/murmurgpu.mjs',
       'scripts/shapes/birdseason.mjs',
       'scripts/shapes/birdrig.mjs',      // every close-up bird has a pose for all it can do, stands on the ground, and its day has no jumps
+      'scripts/shapes/starlingfeed.mjs', // a feeding starling flock stays on clear ground, spaced out, with no jumps, and the shader has the same numbers
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish
       'scripts/fish/sonar-smoke.mjs',    // every mark on the sounder is a fish the server would bite on, and it never names one
       'scripts/fish/fight-sim.mjs',      // the reel's fight, played by a simulated angler: an easy fish is easy and a sturgeon isn't
@@ -379,6 +380,7 @@ export const GROUPS = [
       'scripts/perf/retain-reuse-check.mjs', // the solids' paged arena takes new groups into the gaps the old ones left and never copies what it keeps (RENDER_TUNE.retainReuse)
       'scripts/perf/retain-world-check.mjs', // a recentre leaves the solids' retained groups and the kept casters where their records are (retainWorld)
       'scripts/perf/sprite-inst.mjs',        // this frame's lights and strokes instanced and decals indexed reach the shader exactly as six vertices each did (SPRITE_TUNE/STROKE_TUNE.inst, DECAL_TUNE.idx)
+      'scripts/perf/pano-keep-check.mjs',    // the step from a high room onto its balcony finds the city still on the GPU, and the frames inside don't draw it (RENDER_TUNE.panoKeep)
       'scripts/perf/split-check.mjs',        // a frame that only redraws draws the last build's records from the eye where it is, and builds past the guard (RENDER_TUNE.splitFrame, glass-120.md phase 5 step 3)
       'scripts/perf/hand-check.mjs',         // a drawing layer fed by a packing one through a clone calls GL as a straight layer does, upload and draw, over a Marrow walk (glass-120.md phase 5 step 5)
       'scripts/perf/guard-check.mjs',        // a build with the guard band culls nothing a redraw inside the band would see, fixed and following the eye, on Lite (RENDER_TUNE.splitGuard, glass-120.md phase 5 step 4)
@@ -449,7 +451,7 @@ export const GROUPS = [
       'scripts/voice/formant-smoke.mjs',   // the formant controller: JS matches PyTorch, every phone covered, only F1-F3 move
       'scripts/voice/heads-smoke.mjs',     // the source and consonant controllers: the same checks, on their own tracks
       'scripts/voice/worklet-smoke.mjs',   // the worklet back end: track list, fallback, stability, formants; synthiness; tension and creak
-      'scripts/voice/sibyl-smoke.mjs',     // SIBYL: off by default, who falls back to ORACLE, pieces in time, cancel, the voice file itself
+      'scripts/voice/sibyl-smoke.mjs',     // SIBYL: never loads when off, who falls back to ORACLE, pieces in time, cancel, the voice file itself
       'scripts/voice/fitted-smoke.mjs',    // the fitted voice (data/voice/fitted-voice.json) still sounds like its speaker
     ],
   },

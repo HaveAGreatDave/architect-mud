@@ -190,10 +190,11 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | Miller and Allen, "GraspIt!" (IEEE Robotics & Automation Magazine, 2004) | The grasp closed on contact: every joint of a finger folds together, and as each link meets the object the joints behind it stop while the ones past it go on. How a figure's fingers close round a bottle, a phone or a deck. | [figure-grips.js](../../client/game/js/panels/gl/figure-grips.js), [hd-figure.md](../proposals/hd-figure.md#holding-things) |
 | Cohen and Massaro, "Modeling Coarticulation in Synthetic Visual Speech" (Models and Techniques in Computer Animation, 1993) | The dominance model: each sound pulls each part of the mouth toward its shape by how much it cares, falling off with time either side, and the mouth is the weighted mean. Why an M shuts the lips and an S takes the next vowel's rounding. | [lip-sync.js](../../client/shared/lip-sync.js), [systems-expressions.md](../systems-expressions.md#lips) |
 
-### Hands
+### Hands and bodies
 
 | Source | What it gives | Where |
 |---|---|---|
+| [Gordon et al., *2012 Anthropometric Survey of U.S. Army Personnel* (ANSUR II, NATICK/TR-15/007)](https://www.openlab.psu.edu/ansur2/) | A man's mean chest depth and girth, which the fitted man's ribcage is held to. | [body-fit.mjs](../../scripts/shapes/body-fit.mjs) `ribcage` |
 | Andrew Loomis, *Figure Drawing for All It’s Worth* (1943) | The hand's proportions for drawing: the palm longer than the middle finger, the fingers stepping down from the middle, the knuckles on an arc. The longer palm and the fingers set out to the palm's edges. | [figure.js](../../client/game/js/panels/figure.js) `HAND_PALM`, `HAND_FINGER_Z`, [hd-figure.md](../proposals/hd-figure.md#the-hands-study-2026-11-28) |
 | Gottfried Bammes, *Die Gestalt des Menschen* (1964) | The hand as bone under skin: a knuckle head on each metacarpal with a hollow between, fingers full at their joints and narrower between. | [figure.js](../../client/game/js/panels/figure.js) `handSculpt` |
 | I. A. Kapandji, *The Physiology of the Joints*, volume 1, *The Upper Limb* | The thumb's opposition: its base joint is a saddle, so bringing it across the palm also turns it on its length until its pad faces the fingers'; the ranges of the finger and thumb joints. | [figure-hands.js](../../client/game/js/panels/gl/figure-hands.js) `THUMB_ROLL`, `THUMB_SPLIT` |
@@ -289,6 +290,7 @@ All in [systems-library.md](../systems-library.md) unless noted.
 | House, Williams, Hecker and Kryter 1965 | The Modified Rhyme Test's 50 six-word sets ([voicelab.js](../../client/devpanel/js/panels/voicelab.js)). |
 | The Harvard sentences | Intelligibility scoring with Whisper and a NeMo recogniser ([systems-procedural-audio.md](../systems-procedural-audio.md)). |
 | Radford et al. 2022, Whisper (base.en, through sherpa-onnx's ONNX export); eSpeak NG | Word error on the gate set without a GPU or Hugging Face, with eSpeak as a reference only ([oracle-clarity.md](../proposals/oracle-clarity.md)). |
+| Zen et al. 2019, "LibriTTS: A Corpus Derived from LibriSpeech for Text-to-Speech" ([SLR60](https://www.openslr.org/60/), CC BY 4.0) | Audiobook readers, from LibriVox, to train SIBYL's third run on beside VCTK ([README](../../tools/voice-fit/neural/README.md#adding-libritts)). |
 | Yamagishi, Veaux and MacDonald 2019, CSTR VCTK Corpus (CC BY 4.0) | 110 speakers' recordings to pre-train ORACLE's controller on ([oracle-teacher.md](../proposals/oracle-teacher.md)), and its North West and Southern English readers to fit the nw and rp accents' vowels, tune and clear L ([systems-procedural-audio.md](../systems-procedural-audio.md#the-british-accents-against-vctk-2026-12-08)). |
 | Siuzdak 2023, Vocos (arXiv 2306.00814) | The sound half of SIBYL, ORACLE's neural voice: a vocoder that predicts a spectrum and inverts it ([README](../../tools/voice-fit/neural/README.md)) |
 | Ren et al. 2020, FastSpeech 2 (arXiv 2006.04558) | Its other half: a decoder told each sound's length and pitch, which ORACLE supplies ([README](../../tools/voice-fit/neural/README.md)) |

@@ -7,6 +7,8 @@
 //     says it's fitted while the old body's key is untouched
 //   - each body's torso follows its own table: half-width below the armpit, and the front (a man's; a woman's
 //     front carries her bust), at the average or woman build and middle weight
+//   - the man's chest is a man's: 24 to 28 cm front to back at the middle weight (ANSUR II's mean is 25.4). His
+//     reference's is a barrel, 32 cm built, which body-fit.mjs takes in (`ribcage`)
 //   - the shoulder: the torso stops inside the old arm's deltoid, which caps it (a torso standing out past the arm
 //     read as a plate over it)
 //   - the seat: the glutes overhang the thigh's back, so the thigh's top doesn't stand out of them as a shelf
@@ -93,6 +95,12 @@ for (const y of [0.95, 1.05, 1.15, 1.25]) {
   report(`${who} torso at ${y}: half-width ${B.w.toFixed(3)} (table ${T.w.toFixed(3)}), front ${B.f.toFixed(3)} (table ${T.f.toFixed(3)})`);
   if (y < 1.2 && Math.abs(B.w - T.w) > 0.015) problems.push(`the ${who}'s torso at ${y} m is ${B.w.toFixed(3)} wide, the table ${T.w.toFixed(3)}`);
   if ((who === 'man' || y < 1.1) && Math.abs(B.f - T.f) > 0.015) problems.push(`the ${who}'s torso's front at ${y} m is at ${B.f.toFixed(3)}, the table ${T.f.toFixed(3)}`);
+}
+// the chest's depth, at the nipple
+if (who === 'man') {
+  const z = partCut(F, 'torso', 1.285).map((p) => p[1]), d = Math.max(...z) - Math.min(...z);
+  report(`man chest depth: ${(d * 100).toFixed(1)} cm`);
+  if (d < 0.24 || d > 0.28) problems.push(`the man's chest is ${(d * 100).toFixed(1)} cm front to back: a man's is about 25 (body-fit.mjs ribcage)`);
 }
 // the shoulder (figure.js SHOULDER_PLANE): the torso inside the arm from the armpit to the deltoid's top
 for (const y of [1.3, 1.35, 1.4]) {

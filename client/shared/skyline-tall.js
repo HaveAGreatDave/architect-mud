@@ -26,6 +26,16 @@ export const BLOCKS_FAR = 64;
 // Eye height, in storeys, from which a view keeps the ordinary buildings to BLOCKS_FAR.
 export const BLOCKS_EYE_STOREYS = 5;
 
+// A ship (the Echelon) stands low, so it isn't height that keeps her in sight, it's the eye's. Over
+// open water from high up most of what you see is past SKYLINE_BASE_FAR, and a hull three tiles long
+// that went at that line went in plain view. Her reach grows with the eye's height in tiles, to
+// SHIP_FAR, and she fades over a longer band the further out it is. From the ground it's about the
+// ordinary limit, because past that the city in front of her isn't drawn and couldn't hide her.
+export const SHIP_FAR = 260;
+const SHIP_REACH_PER_Z = 12;
+export const shipReach = (eyeZ) => Math.min(SHIP_FAR, SKYLINE_BASE_FAR + SHIP_REACH_PER_Z * Math.max(0, eyeZ || 0));
+export const shipFade = (reach) => 5 + Math.max(0, reach - SKYLINE_BASE_FAR) * 0.4;
+
 const _memo = new Map();
 // Drawn height in storeys, from the building's baked shape when it has one.
 export function drawnStoreys(bt, bn, flr) {

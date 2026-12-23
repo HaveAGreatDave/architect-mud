@@ -158,5 +158,11 @@ class MelLoss(nn.Module):
         return sum(F.l1_loss(m(a), m(b)) for m in self.ms) / len(self.ms)
 
 
+def grow(ac):
+    """An acoustic half's weights from before PHONES last grew: a phone it never had a row for was read as row 0."""
+    w = ac['phone.weight']; n = len(PHONES) - len(w)
+    return {**ac, 'phone.weight': torch.cat([w, w[:1].expand(n, -1)])} if n > 0 else ac
+
+
 def count(m):
     return sum(p.numel() for p in m.parameters())

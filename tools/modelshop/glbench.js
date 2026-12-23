@@ -18,6 +18,7 @@
 // with the machine, so what belongs in a commit message is the RATIO and the conditions.
 import { MURMUR_RULES, seedPoints, agitation, murmurEnvelope } from '/client/game/js/panels/murmur.js';
 import { createMurmurGPU, FREE_RULES } from '/client/game/js/panels/gl/murmur-gpu.js';
+import { feedParts, feedPairs, feedSpot, feedReach, runAt, stillRun, runFor } from '/client/game/js/panels/starling-feed.js';
 import { principalAxes, medianNND, FLOCK_BANDS } from '/client/shared/flock-shape.js';
 import { createGLView } from '/client/game/js/panels/gl/context.js';
 import { installGL, glLastFrame, glCapabilities } from '/client/game/js/panels/gl/install.js';
@@ -26,7 +27,7 @@ import { lastBirds } from '/client/game/js/panels/gl/birds-hd.js';
 import { perchedNow, perchesHigh, flocksNear, flockState, flockCentreAt, speciesAt, placeOf, flockSize, falconStoop, isGrandRoost, SPECIES, groundSpot, groundSpotParts, groundPatchR, groundMill, flockSpreadScale, BIRD_M_PER_TILE } from '/client/shared/birds.js';
 import { faunaPaintCount } from '/client/game/js/panels/fauna3d.js';
 import { setWeatherFxEnabled } from '/client/game/js/panels/weather-fx.js';   // a strike is off with the player's weather effects, and the game's settings never run here
-import { perchFor, perchSeat, perchSpot, perchLegState, landSite, looseOf, paintWindshield, pushLightningStrike, foamReset, shapeModelRegistry, captureModelMesh, wallPaletteInfo, makeCam, RENDER_TUNE, FLASH_FLOOR, FLASH_BANK, murmurFrameBirds, glWorldInstalled, setWindshieldProfiler, perfSnapshot } from '/client/game/js/panels/windshield.js';
+import { perchFor, perchSeat, perchSpot, perchLegState, landSite, starlingFright, starlingFlock, looseOf, paintWindshield, pushLightningStrike, foamReset, shapeModelRegistry, captureModelMesh, wallPaletteInfo, makeCam, RENDER_TUNE, FLASH_FLOOR, FLASH_BANK, murmurFrameBirds, glWorldInstalled, setWindshieldProfiler, perfSnapshot } from '/client/game/js/panels/windshield.js';
 
 const R = 16, N = R * 2 + 1;
 
@@ -5593,6 +5594,15 @@ function murmurGL() {
   const c = document.createElement('canvas'); c.width = 16; c.height = 16;
   const gl = c.getContext('webgl2');
   const mg = gl ? createMurmurGPU(gl) : { ok: false };
+  // its programs compile in the background and it steps nothing till then, so wait here, or a bench measures no birds
+  if (mg.ok) {
+    for (const t0 = performance.now(); performance.now() - t0 < 20000;) {
+      mg.step(murmurRec({ key: 'warm', n: 8, spread: 0.3, now: 1e6, cx: 0, cy: 0, heading: 0 }));
+      if (mg.readback('warm')) break;
+      gl.finish();
+    }
+    mg.sweep(1e18);
+  }
   return { gl, mg, done() { try { gl && gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* already gone */ } } };
 }
 function murmurPts(mg, key, all = false) {
@@ -6402,6 +6412,89 @@ export function runMurmurLanding({ n = 3000, dt = 33 } = {}) {
 if (typeof window !== 'undefined') window.__glMurmurLanding = runMurmurLanding;
 
 /**
+ * A FEEDING FLOCK, THE SHADER AGAINST THE SUMS IT COPIES (starling-feed.js FEED_GLSL). A flock settled on its run is
+ * stepped on the GPU for `secs`, and every bird on the ground is measured, in metres, from where feedSpot says it is
+ * now and from where it said a moment ago: it's eased onto its spot (tau in gl/murmur-gpu.js), so the second is the
+ * fair one, and a constant or a hash that differs between the two copies is metres out.
+ */
+export function runStarlingFeed({ n = 200, secs = 12, dt = 16, at = [912.2, 906.9], roll = true } = {}) {
+  const { mg, done } = murmurGL();
+  if (!mg.ok) { done(); return { ok: false, why: 'no float render targets' }; }
+  const run = roll ? runFor({ ...stillRun(at[0], at[1], n, 0.13), D: 1, secs: 160 }, n) : stillRun(at[0], at[1], n, 0.13);
+  const part = feedParts(n, 0.37), parts = new Float32Array(n * 7), key = 'feed';
+  for (let i = 0; i < n; i++) parts.set(part(i), i * 7);
+  const pairs = feedPairs(parts, n, run);
+  let spats = 0, spatM = 0;
+  let now = 1.7e12, t = 20, worst = 0, sum = 0, late = 0, m = 0;
+  for (let k = 0; k * dt < secs * 1000 + 3000; k++, now += dt, t += dt / 1000) {
+    const p = runAt(run, t);
+    mg.step(murmurRec({ key, n, spread: 0.5, now, cx: p[0], cy: p[1], cz: 0, heading: 0,
+      ground: { state: 'walk', anchor: p, R: feedReach(run), mill: 0, millA: [0, 0], landLeft: 0, lift: 0, bob: [0, 0], perch: null, feed: { key: 'a', parts, pairs, run, t, alarm: 0 } } }));
+    if (k * dt < 3000 || k % 30) continue;
+    const G = murmurPts(mg, key, true);
+    for (let i = 0; i < n; i++) {
+      const P = parts.subarray(i * 7, i * 7 + 7), a = feedSpot(P, run, t, 0, pairs[i]), b = feedSpot(P, run, t - 0.12, 0, pairs[i]);
+      if (a.hopping || feedSpot(P, run, t - 1.5).hopping) continue;
+      if (a.gait.spat > 0) spats++;
+      const d = Math.hypot(G[i].x - a.x, G[i].y - a.y) * BIRD_M_PER_TILE, e = Math.hypot(G[i].x - b.x, G[i].y - b.y) * BIRD_M_PER_TILE;
+      if (a.gait.spat > 0) spatM = Math.max(spatM, e); else worst = Math.max(worst, e); late = Math.max(late, d); sum += e; m++;
+    }
+  }
+  mg.sweep(1e18); done();
+  const out = { n, V: +(run.V * BIRD_M_PER_TILE).toFixed(3), measured: m, squabbling: spats, spatM: +spatM.toFixed(4), worstM: +worst.toFixed(4), meanM: +(sum / m).toFixed(4), worstNowM: +late.toFixed(4), ok: worst < 0.05 && spatM < 0.15 };     // (a squabble is quick, and a bird is drawn up to 0.12 s behind the sum)
+  console.log('__glStarlingFeed', JSON.stringify(out));
+  return out;
+}
+if (typeof window !== 'undefined') window.__glStarlingFeed = runStarlingFeed;
+
+/**
+ * A FEEDING FLOCK PUT UP, MEASURED (starling-scare.js). `n` birds feeding take fright at something `from` metres off
+ * the edge, on the GPU; read back every tenth of a second. What has to hold: the near half is off before the far half,
+ * everybody is up and well clear of the grass, nobody goes faster than a starling can or under it, and they all end
+ * up standing where the sum says.
+ */
+export function runStarlingScare({ n = 200, from = 3, back = 7, dt = 16, wheel = 0.6 } = {}) {
+  const { mg, done } = murmurGL();
+  if (!mg.ok) { done(); return { ok: false, why: 'no float render targets' }; }
+  const run = runFor({ ...stillRun(912.2, 906.9, n, 0.13), D: 1, secs: 160 }, n), part = feedParts(n, 0.37), parts = new Float32Array(n * 7), key = 'scare';
+  for (let i = 0; i < n; i++) parts.set(part(i), i * 7);
+  const pairs = feedPairs(parts, n, run), M = BIRD_M_PER_TILE, t0 = 24, mid0 = runAt(run, t0), size = feedReach(run);
+  const S = { x: mid0[0] + size + from / M, y: mid0[1], reach: 1e4, back, spread: 2.5, settle: 2.6, wheel };
+  let now = 1.7e12, t = 20;
+  const left = new Float32Array(n).fill(-1), landed = new Float32Array(n).fill(-1), d0 = [], rows = [];
+  let was = null, fast = 0, low = 0, top = 0, far = 0;
+  for (; t < t0 + back + 16; now += dt, t += dt / 1000) {
+    const p = runAt(run, t), since = t - t0, fright = since >= 0 ? { ...S, since } : null;
+    mg.step(murmurRec({ key, n, spread: 0.5, now, cx: p[0], cy: p[1], cz: 0, airZ: 5 / M, heading: 0,
+      ground: { state: 'walk', anchor: p, R: size, mill: 0, millA: [0, 0], landLeft: 0, lift: 0, bob: [0, 0], perch: null, feed: { key: 'a', parts, pairs, run, t, alarm: 0 }, fright } }));
+    if (Math.floor(t * 10) === Math.floor((t - dt / 1000) * 10)) continue;
+    const G = murmurPts(mg, key, true);
+    if (!d0.length && since >= -0.2) for (const g of G) d0.push(Math.hypot(g.x - S.x, g.y - S.y) * M);
+    let up = 0, h = 0;
+    G.forEach((g, i) => {
+      const z = g.z * M;
+      if (since > 0) low = Math.min(low, z);
+      if (since > 0 && z > 0.8) { up++; h += z; if (left[i] < 0) left[i] = since; }     // (after they're all down, a bird this high is only off to the front)
+      if (left[i] >= 0 && z < 0.1 && landed[i] < 0 && since > left[i] + 1) landed[i] = since;
+      if (was && since > 0) { const v = Math.hypot(g.x - was[i].x, g.y - was[i].y, g.z - was[i].z) * M / (since - was.s); fast = Math.max(fast, v); far = Math.max(far, Math.hypot(g.x - p[0], g.y - p[1]) * M); }
+      top = Math.max(top, since > 0 ? z : 0);
+    });
+    was = G; was.s = since;
+    if (Math.floor(since * 2) !== Math.floor((since - 0.1) * 2)) rows.push([+since.toFixed(1), up, up ? +(h / up).toFixed(1) : 0]);
+  }
+  let off = 0;
+  murmurPts(mg, key, true).forEach((g, i) => { const P = parts.subarray(i * 7, i * 7 + 7), a = feedSpot(P, run, t - 0.06, 0, pairs[i]); if (!a.hopping && !feedSpot(P, run, t - 1.5, 0).hopping) off = Math.max(off, Math.hypot(g.x - a.x, g.y - a.y) * M); });
+  mg.sweep(1e18); done();
+  const order = d0.map((d, i) => [d, left[i]]).sort((a, b) => a[0] - b[0]), half = n >> 1, mean = (q) => q.reduce((a, b) => a + b[1], 0) / q.length;
+  const near = mean(order.slice(0, half)), rest = mean(order.slice(half)), stay = left.filter((x) => x < 0).length, never = landed.filter((x) => x < 0).length;
+  const out = { n, nearHalfOffS: +near.toFixed(2), farHalfOffS: +rest.toFixed(2), neverLeft: stay, neverLanded: never, lastDownS: +Math.max(...landed).toFixed(1), fastestMs: +fast.toFixed(1), highestM: +top.toFixed(1), lowestM: +low.toFixed(2), widestM: +far.toFixed(1), offSpotM: +off.toFixed(3), upByTime: rows.map((r) => r.join('/')).join(' '),
+    ok: near < rest && !stay && !never && fast < 20 && low > -0.05 && off < 0.15 };
+  console.log('__glStarlingScare', JSON.stringify(out));
+  return out;
+}
+if (typeof window !== 'undefined') window.__glStarlingScare = runStarlingScare;
+
+/**
  * A STARLING PARTY COMING DOWN IN THE REAL CITY, FILMED. The cells are the baked snapshot (/api/world,
  * the same file `__street` paints), so the wires, the parapets and the grass are the ones a player
  * drives past; every other murmuration bench flies over a synthetic field with nothing to land on.
@@ -6411,10 +6504,13 @@ if (typeof window !== 'undefined') window.__glMurmurLanding = runMurmurLanding;
  * A free camera parked `dist` tiles off where the flock comes down (`landSite`, the renderer's own answer),
  * on the first side with a clear view of it (`bearing` in degrees pins one), keeps that spot in frame;
  * `zoom` lengthens the lens. `tune` sets RENDER_TUNE keys for the run (starlingSite 0 and friends are the
- * before). Posts a contact sheet to /api/shot as `name` and returns where the flock landed and on what.
+ * before). `aimS` is how many seconds after touchdown the camera is aimed for, since a feeding flock moves
+ * across the grass. `walk` { s, from, speed, stop } sends somebody on foot in at the flock: from `from` metres off at
+ * `s` seconds after touchdown, at `speed` m/s, stopping `stop` metres past the middle, and
+ * `spat` waits for the next squabble and films it from the side. `follow` moves the camera to wherever they settle after it. Posts a contact sheet to /api/shot as `name` and returns where the flock landed and on what.
  */
 export async function runStarlingLand({ name = 'starling-land', ax = 909, ay = 907, hour = 11, lead = 10000, frames = 540, every = 60,
-  dt = 33.4, dist = 2.2, camZ = 0.2, side = 0, W = 640, H = 360, cols = 3, skip = 0, warmMs = 20000, zoom = 1, aimUp = 0.15, tune = {}, bearing = null } = {}) {
+  dt = 33.4, dist = 2.2, camZ = 0.2, side = 0, W = 640, H = 360, cols = 3, skip = 0, warmMs = 20000, zoom = 1, aimUp = 0.15, tune = {}, bearing = null, aimS = 0.5, walk = null, follow = false, spat = false } = {}) {
   const w = await (await fetch('/api/world?map=map_world')).json();
   const RR = 30, NN = RR * 2 + 1;
   const bare = { kind: 'land', biome: 'badlands', flr: 0 };
@@ -6446,11 +6542,11 @@ export async function runStarlingLand({ name = 'starling-land', ax = 909, ay = 9
   }
   if (down == null) return { ok: false, why: 'the flock never landed' };
   const n = Math.floor(frames / every), rows = Math.ceil(n / cols);
-  const sheet = document.createElement('canvas'), info = [];
+  const sheet = document.createElement('canvas'), info = [], ms = [], realNow = performance.now.bind(performance);
   let sx = null, site = null;
   withBench(W, H, '__starling', (el, T) => {
     Object.assign(T, tune);
-    site = landSite(map, RR, ax, ay, A, down + 500, when) || { x: ax, y: ay, z: 0, kind: 'anchor' };
+    site = landSite(map, RR, ax, ay, A, down + aimS * 1000, when) || { x: ax, y: ay, z: 0, kind: 'anchor' };
     const view = { cls: 'truck', variant: 'hauler', phase: 'cruise', worldBlend: 1, height: 0, eyeH: 0.12, fovMul: zoom, hour, weather: 'clear',
       speed: 0, resFloor: 1, map, heading: 0, mapCenter: { x: ax, y: ay }, mapOffset: { x: 0, y: 0 }, external: true, hideOwnShip: true };
     // ⚠ PARKED IN THE OPEN, NEVER INSIDE A BUILDING: the first bearing (from due south, round the compass)
@@ -6468,11 +6564,35 @@ export async function runStarlingLand({ name = 'starling-land', ax = 909, ay = 9
     const pitch = Math.atan2(tz - cam.z + aimUp, Math.hypot(site.x - ax - cam.x, site.y - ay - cam.y));
     view.freeCam = { x: cam.x, y: cam.y, z: cam.z, yaw, pitch, roll: 0, fov: zoom };
     const seed = () => { let sd = 0x2545f49; Math.random = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff; }; };
-    const paintAt = (tt) => { performance.now = () => tt; Date.now = () => tt; seed(); paintWindshield(el.id, view); };
-    let t = down - lead - warmMs;
+    const goal = walk ? landSite(map, RR, ax, ay, A, down + walk.s * 1000, when) : null, wa = walk ? (walk.bearing ?? 90) * Math.PI / 180 : 0;
+    const paintAt = (tt) => {
+      if (walk && tt >= down + walk.s * 1000) {
+        const m = Math.max(-(walk.stop ?? 0), (walk.from ?? 20) - (walk.speed ?? 1.5) * (tt - down - walk.s * 1000) / 1000) / BIRD_M_PER_TILE;
+        view.walker = { x: goal.x + Math.sin(wa) * m, y: goal.y - Math.cos(wa) * m };
+      }
+      performance.now = () => tt; Date.now = () => tt; seed(); paintWindshield(el.id, view); };
+    let t = down - lead - warmMs, gone = null;
     for (; t < down - lead; t += dt) paintAt(t);
+    // the next squabble, from side on: the first pair to go at it more than a second from now
+    const E = spat && starlingFlock(ax, ay);
+    for (let s = (t - down) / 1000 + 1.5, hit = false; E && !hit && s < (t - down) / 1000 + 60; s += 0.1) for (let i = 0; i * 7 < E.parts.length && !hit; i++) {
+      const P = E.parts.subarray(i * 7, i * 7 + 7), a = feedSpot(P, E.run, s, 0, E.pairs[i]);
+      if (!E.pairs[i] || !(a.gait.spat > 0.3) || a.hopping || feedSpot(P, E.run, s - 0.3, 0, E.pairs[i]).gait.spat > 0) continue;
+      hit = true;
+      const h = feedSpot(P, E.run, s + 0.8, 0, E.pairs[i]), b = h.heading + Math.PI / 2;
+      Object.assign(view.freeCam, { x: h.x + Math.cos(b) * dist - ax, y: h.y + Math.sin(b) * dist - ay, yaw: Math.atan2(-Math.cos(b), Math.sin(b)) * 180 / Math.PI, pitch: Math.atan2(-camZ + aimUp, dist) });
+      for (; t < down + s * 1000 - 400; t += dt) paintAt(t);
+    }
     for (let i = 0; i < frames; i++, t += dt) {
+      const r0 = realNow();
       paintAt(t);
+      ms.push(realNow() - r0);
+      const F = walk && starlingFright(ax, ay);
+      if (F) {
+        const p = F.run ? runAt(F.run, (t - down) / 1000) : null;
+        gone = { atS: +((F.t0 - down) / 1000).toFixed(1), back: +F.back.toFixed(1), to: p && [+p[0].toFixed(2), +p[1].toFixed(2)], over: !!F.over };
+        if (follow && p) { const b = (follow.bearing ?? bearing ?? 180) * Math.PI / 180, fd = follow.dist ?? dist; Object.assign(view.freeCam, { x: p[0] + Math.sin(b) * fd - ax, y: p[1] - Math.cos(b) * fd - ay, yaw: b * 180 / Math.PI + 180, pitch: Math.atan2(-camZ + aimUp, fd) }); }
+      }
       if (!sx) { sheet.width = el.width * cols; sheet.height = el.height * rows; sx = sheet.getContext('2d'); }
       if ((i + 1) % every === 0) {
         const j = (i + 1) / every - 1, ox = (j % cols) * el.width, oy = Math.floor(j / cols) * el.height;
@@ -6480,13 +6600,13 @@ export async function runStarlingLand({ name = 'starling-land', ax = 909, ay = 9
         const s = ((t - down) / 1000).toFixed(1);
         sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.fillRect(ox, oy, 250, 26);
         sx.fillStyle = '#fff'; sx.font = '15px monospace'; sx.fillText('touchdown ' + (s >= 0 ? '+' : '') + s + 's', ox + 8, oy + 18);
-        info.push({ s: +s, birds: murmurFrameBirds() });
+        info.push({ s: +s, birds: murmurFrameBirds(), ...(gone ? { gone } : {}) });
       }
     }
   });
   const blob = await new Promise((r) => sheet.toBlob(r, 'image/png'));
   const res = await (await fetch('/api/shot?name=' + name, { method: 'POST', body: blob })).json();
-  const out = { file: res.file, n: flockSize(A, when), perched: perchedNow(A, down + 500), site: { kind: site.kind, x: +site.x.toFixed(2), y: +site.y.toFixed(2), z: +(site.z || 0).toFixed(3) }, info };
+  const out = { file: res.file, n: flockSize(A, when), perched: perchedNow(A, down + 500), site: { kind: site.kind, x: +site.x.toFixed(2), y: +site.y.toFixed(2), z: +(site.z || 0).toFixed(3) }, paintMs: { median: +ms.slice().sort((a, b) => a - b)[ms.length >> 1].toFixed(2), max: +Math.max(...ms).toFixed(1), maxAt: ms.indexOf(Math.max(...ms)) }, info };
   console.log('__glStarlingLand', JSON.stringify(out));
   return out;
 }

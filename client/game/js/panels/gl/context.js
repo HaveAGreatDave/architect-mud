@@ -2468,7 +2468,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function ssaoPass(cam, opts, W, H) {
     fogFrame = null;   // set again below when this frame draws a depth; never last frame's
     const wantAo = opts.ssao > 0, wantInk = opts.ink > 0;
-    if (!(wantAo || wantInk) || !count || !cam) return null;
+    // (`cityHeld`: inside on the painted faces the city's mass is kept and not drawn, world.js, so there's no depth to take;
+    // until it was kept the mass was empty there, and `count` said so)
+    if (!(wantAo || wantInk) || !count || !cam || opts.cityHeld) return null;
     if (!ssao && !ssaoTried) {
       ssaoTried = true;                       // one attempt per view; a driver that refused once will refuse again
       try { ssao = createSSAOLayer(gl, loc.pos); } catch { ssao = null; }

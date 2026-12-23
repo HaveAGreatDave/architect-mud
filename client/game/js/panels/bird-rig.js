@@ -30,7 +30,7 @@ function curve(T, t) {
 }
 
 // What a fragment does with a vertex's `pat` (u, v, strength): gl/birds-hd.js FRAG holds the other half.
-export const PAT = { plain: 0, scallop: 1, feather: 2, barred: 3, eye: 4, sheen: 5, streak: 6, finebar: 7 };
+export const PAT = { plain: 0, scallop: 1, feather: 2, barred: 3, eye: 4, sheen: 5, streak: 6, finebar: 7, star: 8 };
 
 // ── The species ───────────────────────────────────────────────────────────────
 // Body profile tables run rump to breast. w, top and bot are shares of the body's half width and its
@@ -129,6 +129,18 @@ const SPECIES = {
     col: { back: '#8d8578', belly: '#d8d5cd', vent: '#17181a', neck: '#1c5a3c', neckB: '#5a3322', head: '#1c5a3c', cheek: '#1c5a3c', bill: '#cfc23f', cere: '#cfc23f',
       cov: '#8a8174', covU: '#e6e4df', prim: '#5e564c', sec: '#7b7265', tert: '#9a9184', featherTip: '#f2f0ea', under: '#dcdad4', tail: '#eceae4', tailTip: '#d8d5cd', leg: '#e07b2a', web: '#e07b2a', iris: '#1c1410', fringe: '#a89f90' },
     scallop: 0.28, belly: { line: 0.35, vent: 0.2, rump: 0.16 }, flank: 0, sheenHead: 1, ring: 0.36, spec: '#3548a8', breast: '#5a3322', finebar: 1,
+  },
+  // the starling
+  songbird: {
+    La: 0.066, Lf: 0.058, W: 0.0325, T: 0.031, B: 0.035, stand: 0.074, tilt: 0.42, float: 0.02,
+    neck: { len: 0.046, root: 0.0235, top: 0.0155, base: 0.2, at: [0.58, 0.4], sock: 9 },
+    pose: { nx: 0.5, nz: 0.8, na: 0.95, nb: 1.05 }, fly: { nx: 0.93, nz: 0.12, na: 0.1, nb: 0.1 },
+    head: { len: 0.035, w: 0.0132, h: 0.0148 }, bill: { len: 0.026, w: 0.0036, h: 0.0056, tip: 0.3 }, eye: 0.003,
+    wing: { semi: 0.192, chord: 0.066, prim: 0.5, np: 9, ns: 9, tip: [0.97, 1, 0.93, 0.85, 0.77, 0.7, 0.63, 0.58, 0.54], fw: 0.2, slot: 0.05 },
+    tail: { len: 0.062, n: 7, fan: 0.22, shape: -0.05 }, leg: { tib: 0.034, tar: 0.029, r: 0.0021, foot: 0.024, web: 0, stance: 0.0135, thigh: 0.0095, at: 0.0 },
+    col: { back: '#1d2224', belly: '#1b1d22', vent: '#2a2a2c', neck: '#1c2028', neckB: '#1c2028', head: '#1d1f28', cheek: '#1d1f28', bill: '#e3bd3c', cere: '#8c98a6',
+      cov: '#1f2527', covU: '#4a4038', prim: '#231f1c', sec: '#26231f', tert: '#282622', featherTip: '#a98b62', under: '#6d6155', tail: '#24201d', tailTip: '#24201d', leg: '#b0604a', web: '#b0604a', iris: '#1a1310', fringe: '#dccaa2' },
+    scallop: 0.55, belly: { line: -9, vent: 0, rump: 0 }, flank: 0, star: 1,
   },
 };
 export const RIG_IDS = Object.keys(SPECIES);
@@ -237,6 +249,7 @@ function build(S, P, E, C) {
     if (bl.streak && m > 0 && t > 0.35) { pat = PAT.streak; ps = bl.streak * (t < 0.62 ? 1 : 0.35); pu = i * 1.0; pv = t * 9; }
     if (bl.bars && m > 0 && t < 0.86) { pat = PAT.finebar; ps = 0.8; pv = t * 17; }
     if (S.finebar && !(S.breast && t > 0.66) && m > 0) { pat = PAT.finebar; ps = 0.3; pv = t * 44; }
+    if (S.star) { pat = PAT.star; ps = s < 0.2 ? 1 : 0.8; pu = (i / SIDES) * 14; pv = (1 - t) * 12; }
     return L(base, { b, m, pat, pu, pv, ps, soft: 0.5 });
   }, false, false, true);
 
@@ -308,6 +321,7 @@ function build(S, P, E, C) {
       const u = j / (NRINGS - 1), a = (i / NSIDES) * TAU, s = Math.sin(a);
       const o = { b: S.belly.line < 0.3 ? mixC(C.neckB, C.back, ss(-0.1, 0.75, s) * 0.8) : C.neckB, m: (N.sock - u) * 8, soft: 0.05 };
       if (S.sheen) { o.pat = PAT.sheen; o.ps = 1 - ss(0.6, 0.95, u) * 0.8; }
+      if (S.star) { o.pat = PAT.star; o.ps = 0.75; o.pu = i; o.pv = (1 - u) * 6; }
       if (S.sheenHead && u > N.sock) { o.pat = PAT.sheen; o.ps = 0.45; }
       if (S.ring) { o.b = u < S.ring ? C.breast : [0.95, 0.95, 0.93]; o.m = u < S.ring - 0.05 ? 1 : (N.sock + 0.06 - u) * 8; }
       if (N.sock > 5) o.m = -9;
@@ -338,6 +352,7 @@ function build(S, P, E, C) {
     }
     if (S.sheenHead) { o.pat = PAT.sheen; o.ps = 0.8; }
     if (S.sheen) { o.pat = PAT.sheen; o.ps = 0.15; }
+    if (S.star) { o.pat = PAT.star; o.ps = 0.4; o.pu = i; o.pv = x * 8; }
     let col = C.head;
     if (S === SPECIES.hawk) col = q < 1.0 ? C.belly : q < 1.7 ? C.cheek : C.head;
     return L(col, o);
@@ -602,11 +617,13 @@ const STROKE = {
   vulture: { amp: 0.62, mid: 0.24, fold: 0.3, flex: 0.8, cup: 0.4, bend: 1.6, heave: 0.05 },
   heron: { amp: 0.62, mid: 0.06, fold: 0.26, flex: 0.9, cup: 1.1, bend: 1.8, heave: 0.02 },
   duck: { amp: 0.72, mid: 0.08, fold: 0.34, flex: 0.6, cup: 0.35, bend: 0.8, heave: 0.02, sweep: 0.1 },
+  songbird: { amp: 0.88, mid: 0.14, fold: 0.44, flex: 0.6, cup: 0.35, bend: 0.8, heave: 0.03, sweep: 0.14 },
 };
 const GLIDE = {
   goose: { di: 0.06, hd: -0.3, sp: 0.7 }, gull: { di: 0.2, hd: -0.42, sp: 0.4 }, pigeon: { di: 0.62, hd: 0.1, sp: 0.7, tf: 0.5 },
   hawk: { di: 0.08, hd: 0.16, sp: 1.3, tf: 1 }, peregrine: { di: 0.02, hd: -0.06, sw: 0.25, sp: 0.3 },
   vulture: { di: 0.3, hd: 0.14, sp: 1.35, tf: 0.5 }, heron: { di: 0.06, hd: -0.6, sp: 0.9 }, duck: { di: 0.0, hd: -0.35, sw: 0.1, sp: 0.4 },
+  songbird: { di: 0.1, hd: -0.12, sw: 0.2, sp: 0.5 },
 };
 const FLOATS = { wet: 1, tuck: 1 };
 
@@ -624,19 +641,19 @@ function posed(sp, S, clip, u) {
         lid: span(u, 0.35, 0.365, 0.37, 0.39) + span(u, 0.76, 0.775, 0.78, 0.8), ...hunch, ...(w ? { ...FLOATS, z: 0.012 * wob(u, 2), pitch: 0.02 * wob(u, 1), nz: 0.02 * wob(u, 1) - 0.08 } : { sway: 0.08 * wob(u, 1) }) };
     }
     case 'walk': {
-      const reach = mv.gait.stride * 0.62 / 2 / legs, D = { goose: [0.11, 0.05], duck: [0.17, 0.1], pigeon: [0.03, 0.03], gull: [0.05, 0.04], vulture: [0.12, 0.06], heron: [0.02, 0.01] }[sp] || [0.05, 0.03];
+      const reach = mv.gait.stride * 0.62 / 2 / legs, D = { goose: [0.11, 0.05], duck: [0.17, 0.1], pigeon: [0.03, 0.03], gull: [0.05, 0.04], vulture: [0.12, 0.06], heron: [0.02, 0.01], songbird: [0.09, 0.07] }[sp] || [0.05, 0.03];
       const g = gait(u, reach, { heron: 0.42, pigeon: 0.22, vulture: 0.3 }[sp] || 0.24);
       const o = { ...g, roll: D[0] * wob(u, 1, 0.05), yaw: D[1] * wob(u, 1, 0.3), sway: -0.3 * wob(u, 1, 0.05) * (D[0] > 0.08 ? 1 : 0.4), z: 0.02 * wob(u, 2, 0.1), ty: -D[1] * wob(u, 1, 0.3) };
       // a pigeon's head stands still in the world and then shoots forward, twice a stride; a goose nods
       const v = (u * 2) % 1, thrust = v < 0.7 ? lerp(0.5, -0.5, v / 0.7) : lerp(-0.5, 0.5, ss(0.7, 1, v));
-      const bob = { pigeon: mv.gait.stride * 0.5 * 0.7 / S.neck.len, heron: 0.1, goose: 0.045, gull: 0.06, duck: 0.08, vulture: 0.12 }[sp] || 0.05;
+      const bob = { pigeon: mv.gait.stride * 0.5 * 0.7 / S.neck.len, heron: 0.1, goose: 0.045, gull: 0.06, duck: 0.08, vulture: 0.12, songbird: 0.12 }[sp] || 0.05;
       o.nx = bob * thrust; o.nz = -bob * 0.25 * Math.abs(thrust); o.hp = 0.04 * thrust;
       if (sp === 'heron') { o.nx += 0.1; o.nz -= 0.08; }
       return o;
     }
     case 'alert': case 'walert': {
       const w = clip === 'walert', look = hold(u, [[0, 0.9], [0.28, 0.2], [0.5, -0.8], [0.8, -0.1]]);
-      const up = { goose: 0.12, heron: 0.3, vulture: 0.35, duck: 0.16, pigeon: 0.14, gull: 0.22 }[sp] ?? 0.12;
+      const up = { goose: 0.12, heron: 0.3, vulture: 0.35, duck: 0.16, pigeon: 0.14, gull: 0.22, songbird: 0.18 }[sp] ?? 0.12;
       return { nx: -0.14 - (sp === 'heron' ? 0.1 : 0), nz: up, nb: 0.25, na: 0.1, hy: look, puff: -0.25, npuff: -0.2, ...(w ? FLOATS : { z: 0.03, pitch: raptor ? 0 : 0.1 }) };
     }
     case 'sentinel': {
@@ -722,6 +739,18 @@ function posed(sp, S, clip, u) {
       return { npuff: 1.1, puff: 0.25, nx: -0.08 + 0.26 * b, nz: -0.1 - 0.42 * b, na: -0.35 * b, hp: -0.55 * b - 0.1, pitch: -0.1 - 0.34 * b, yaw: 0.75 * wob(u, 1), hy: 0.0, tf: 0.95 * b, tp: -0.22 - 0.1 * b, ...gait(u * 2, 0.16, 0.2) };
     }
     case 'sunwing': return { z: -(S.stand - S.B * 1.02) / S.stand, pitch: -S.tilt, roll: 0.3, foR: 0.22, diR: 0.95 + 0.03 * wob(u, 1), hdR: 0.2, spR: 1, nx: -0.12, nz: -0.2, lid: 0.7, puff: 0.6, tf: 0.8, lxL: 0.1, lxR: 0.2 };
+
+    // ── the starling ──
+    case 'probe': {
+      // u is how deep: lean, bill into the turf, and then opened in the ground to prise it apart
+      const k = ss(0, 0.62, u), o = ss(0.66, 1, u), b = S.pose;
+      return { pitch: -(S.tilt + 0.5) * k, z: -0.1 * k, x: -0.06 * k, nx: (0.8 - b.nx) * k, nz: -1.25 * k, bz: -0.009 * ss(0.5, 1, k), bw: ss(0.45, 1, k), na: -1.0 * k, nb: -1.3 * k, hp: -1.2 * k, gape: 0.34 * o, tp: 0.12 * k };
+    }
+    case 'sing': {
+      // head up, throat bristling, and the half-open wings waved beside it
+      const k = 0.75 + 0.25 * wob(u, 1), w = 0.5 + 0.5 * wob(u, 6), t = 0.5 + 0.5 * wob(u, 14);
+      return { nx: -0.06, nz: 0.12, na: 0.1, hp: 0.38 + 0.08 * wob(u, 2), hy: 0.25 * wob(u, 1), gape: 0.2 + 0.3 * t, npuff: 1.1 * k, fo: 0.8 - 0.1 * w, di: 0.05 + 0.35 * w, sw: 0.4, sp: 0.5, tp: -0.12, pitch: 0.06 };
+    }
 
     // ── the hunters ──
     case 'scan': {

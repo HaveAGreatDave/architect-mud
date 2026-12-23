@@ -25,6 +25,8 @@
 // cut a roost from 20,000 birds to 1,800 and jumped them into formation.
 // ⚠ NO CPU FALLBACK IN THE GAME (decided 2026-09-23): no float render target, no murmuration.
 import { flockFrame, seedPoints, scatterOf, MURMUR_RULES as R, MURMUR_MEASURED, WAVE_GROUPS, WAVE_JITTER, TRICKLE_POW } from '../murmur.js';
+import { FEED_GLSL, FEED_UNIFORMS, setFeed } from '../starling-feed.js';
+import { SCARE_GLSL, SCARE_UNIFORMS, setScare } from '../starling-scare.js';
 import { declareProgram, layerProgramAsync } from './programs.js';
 
 const W = 64;                       // birds per texture row
@@ -339,6 +341,8 @@ layout(location = 0) out vec4 oPos;
 layout(location = 1) out vec4 oVel;
 layout(location = 2) out vec4 oNbrA;
 layout(location = 3) out vec4 oNbrB;
+${FEED_GLSL}
+${SCARE_GLSL}
 const int K = ${R.K};
 const int TW = ${W};
 ivec2 at(int i) { return ivec2(i % TW, i / TW); }
@@ -424,6 +428,14 @@ void main() {
     : floor(S0.z * ${f(WAVE_GROUPS)}) / ${f(WAVE_GROUPS)} * ${f(1 - WAVE_JITTER)} + fract(S0.z * 7.13) * ${f(WAVE_JITTER)}) * uWave.z;
   bool waiting = uWave.y < myT;
   bool walk = uGround == 1 ? !(uWave.x > 1.5 && waiting) : (uWave.x > 0.5 && uWave.x < 1.5 && waiting);
+  // ⚠ A FRIGHT TAKES A BIRD OUT OF ALL THAT (starling-scare.js): from its turn to go until its turn to come back it
+  // flies with the flock below, and then it lands by the same easing a bird coming down for the first time does.
+  Fright fr; fr.up = false; fr.home = 0.0; fr.go = 0.0; fr.heads = 0.0;
+  if (walk && (uScareA.z >= 0.0 || uScareC.z > 0.0)) {
+    vec4 Q = texelFetch(uStat4, me, 0);
+    fr = scareTurn(uPerch == 1 ? Q.xy : feedPlace(Q, texelFetch(uStat5, me, 0), uFeedT.x - max(uScareA.z, 0.0)), S0.z);
+    if (fr.up) walk = false;
+  }
   if (walk) {
     vec3 tgt;
     if (uPerch == 1) {
@@ -432,6 +444,8 @@ void main() {
       vec4 Q = texelFetch(uStat4, me, 0);
       int k = clamp(int(texelFetch(uStat5, me, 0).y + 0.5), 0, 7);
       tgt = vec3(Q.xy, Q.z - uSag[k] * (1.0 - Q.w * Q.w));
+    } else if (uFeedT.z > 0.5) {
+      tgt = feedSpot(texelFetch(uStat4, me, 0), texelFetch(uStat5, me, 0), fr.heads);
     } else {
       vec4 G0 = texelFetch(uStat2, me, 0), G1 = texelFetch(uStat3, me, 0);
       float gr = uGR * G0.z;
@@ -441,12 +455,15 @@ void main() {
     }
     // coming down, each bird has its own deadline, its turn plus the settle; otherwise the flock's
     float LL = uWave.x > 1.5 ? max(0.0, myT + uWave.w - uWave.y) : (uGround == 1 ? uLandLeft : 0.0);
+    if (fr.home > 0.0 && uScareA.z >= fr.home) LL = max(LL, fr.home + uScareB.z - uScareA.z);
     // ⚠ A BIRD IS NEVER PLACED ON ITS SPOT, IT FLIES THERE. With no landing time left this was 'np = tgt',
     // so any bird that reached the ground branch late (a flock landing without a wave, a window that ran
     // out before it arrived) teleported onto its spot. Now the remaining time is floored at LAND_TAU and
     // each step is capped at a starling's own speed, so every bird comes in on its own path and settles;
     // once down, the same easing is what carries it round the slow mill, so nothing changes there.
-    vec3 dp = (tgt - p) * min(1.0, uDt / max(LL, ${LAND_TAU}));
+    // (a feeding bird that's on its spot is held close to it, or its feet would run ahead of it)
+    float tau = uFeedT.z > 0.5 && uPerch == 0 ? mix(0.12, ${LAND_TAU}, smoothstep(0.01, 0.08, length(tgt - p))) : ${LAND_TAU};
+    vec3 dp = (tgt - p) * min(1.0, uDt / max(LL, tau));
     // ⚠ AND IT TURNS ONTO ITS LINE IN, RATHER THAN SNAPPING ONTO IT. The step above is a straight line at
     // constant speed from wherever the bird was the instant its turn came, so a bird wheeling at 10 m/s
     // changed course and speed in one frame. While there is time in hand its velocity is eased toward that
@@ -520,6 +537,20 @@ void main() {
   float along = dot(q0.xy, cxy) / uEnv.y;
   float fore = uFree.x > 0.5 ? 0.0 : sign(along) * clamp((abs(along) - ${f(R.ENV_IN)}) / ${f(1 - R.ENV_IN)}, 0.0, 1.5);
   float want = clamp(cl * (1.0 + ${f(R.speedDev)} * nz) * (1.0 - ${f(R.catchK)} * fore), ${f(R.speedLo)}, ${f(R.speedHi)});
+  // ⚠ UP IN A FRIGHT: away from it first and climbing, gathering speed off the ground, then round the place they were
+  // feeding. There's no course to follow (the shared flock is on the ground), so this is the order they fly to.
+  vec3 flee = vec3(0.0);
+  if (fr.up) {
+    float ta = uScareA.z - fr.go;
+    want = mix(${f(R.speedLo * 0.4)}, ${f(R.speed * 0.9)}, smoothstep(0.0, 0.8, ta));
+    if (uGround == 1) {
+      vec2 rel = p.xy - uC.xy; float rl = max(length(rel), 1e-4), rad = abs(uScareB.w);
+      vec2 wheel = vec2(-rel.y, rel.x) / rl * sign(uScareB.w) - rel / rl * clamp((rl - rad) / rad, -1.0, 1.0) * 1.3;
+      cdir = vec3(normalize(wheel + 1e-5), 0.0);
+    }
+    vec2 aw = p.xy - uScareA.xy;
+    flee = vec3(aw / max(length(aw), 1e-4), 0.8) * (1.0 - smoothstep(0.5, 1.6, ta)) * 4.0;
+  }
 
   // ⚠ THE BODY: free inside, pushed back over the outer band and harder past the rim, so the edge is
   // denser than the middle. Its plane is sheared by tan(bank) along the course's lateral, so it banks
@@ -554,7 +585,7 @@ void main() {
   float wAli = ${f(R.wAli)} * (1.0 - ${f(LOOSE_ALIGN)} * uLoose);
   vec3 home = vec3(0.0);
   if (uFree.x > 0.5) {
-    wCmd *= uFree.y;
+    wCmd = fr.up && uGround == 1 ? 1.6 : wCmd * uFree.y;
     wCoh *= 1.0 + uFree2.y * edge * edge;
     vec2 hd = uC.xy - p.xy; float hl = length(hd);
     if (hl > uFree2.x) home.xy = hd / hl * ((hl - uFree2.x) / uFree2.x) * uFree.z;
@@ -594,13 +625,13 @@ void main() {
     }
   }
   vec3 acc;
-  acc.xy = sep.xy * ${f(R.wSep)} + ali.xy * wAli + coh.xy * wCoh + steer.xy * wCmd + env.xy * ${f(R.wEnv)} + e.xy * ${f(R.wScare)} + home.xy + avoid.xy;
+  acc.xy = sep.xy * ${f(R.wSep)} + ali.xy * wAli + coh.xy * wCoh + steer.xy * wCmd + env.xy * ${f(R.wEnv)} + e.xy * ${f(R.wScare)} + home.xy + avoid.xy + flee.xy;
   // ⚠ SEPARATION ACTS IN FULL VERTICALLY; ONLY FOLLOWING NEIGHBOURS IS DAMPED THERE. With the vertical
   // share of all three damped, nothing ever spread the birds apart in height, cohesion slowly pressed them
   // into a sheet, and a flock measured 1 : 12.9 thick-to-wide against the 1 : 2.8 of real ones. The body's
   // own thin axis is what holds it flat now.
   acc.z = sep.z * ${f(R.wSep)} + (ali.z * wAli + coh.z * wCoh) * (uFree.x > 0.5 ? 1.0 : ${f(R.Z_SOFT)})
-        + steer.z * wCmd + env.z * ${f(R.wEnv)} + e.z * ${f(R.wScare)} + home.z + avoid.z;
+        + steer.z * wCmd + env.z * ${f(R.wEnv)} + e.z * ${f(R.wScare)} + home.z + avoid.z + flee.z;
   vec3 nv = v + acc * uDt;
   float sp = length(nv); sp = sp > 0.0 ? sp : 1e-4;
   nv = nv / sp * want;
@@ -647,7 +678,7 @@ declareProgram(VERT, FRAG_SAMPLE);
 
 const STEP_UNIFORMS = ['uPos', 'uVel', 'uStat0', 'uStat1', 'uN', 'uDt', 'uSpeed', 'uSepR', 'uTurn',
   'uShow', 'uFadeK', 'uC', 'uCmd', 'uCmdDt', 'uRelay', 'uSide', 'uEnv', 'uEnvDir', 'uNoise', 'uScare', 'uAc0', 'uAcV0', 'uAc1', 'uAcV1', 'uShift', 'uFrozen', 'uProbe',
-  'uFree', 'uFree2', 'uStat2', 'uStat3', 'uGround', 'uAnchor', 'uGR', 'uMill', 'uMillA', 'uLandLeft', 'uLift', 'uFloorZ', 'uObsT', 'uObs', 'uSpin', 'uCent', 'uWave', 'uAirZ', 'uSplit', 'uTrickle', 'uLoose', 'uPerch', 'uSag', 'uStat4', 'uStat5'];
+  'uFree', 'uFree2', 'uStat2', 'uStat3', 'uGround', 'uAnchor', 'uGR', 'uMill', 'uMillA', 'uLandLeft', 'uLift', 'uFloorZ', 'uObsT', 'uObs', 'uSpin', 'uCent', 'uWave', 'uAirZ', 'uSplit', ...SCARE_UNIFORMS, 'uTrickle', 'uLoose', 'uPerch', 'uSag', 'uStat4', 'uStat5', ...FEED_UNIFORMS];
 
 export function createMurmurGPU(gl) {
 
@@ -992,7 +1023,7 @@ export function createMurmurGPU(gl) {
       // (an array, seven numbers a bird, in a hand from another thread: context.js perchPlain)
       const q = typeof P.parts === 'function' ? P.parts(i) : P.parts.subarray(i * 7, i * 7 + 7), o = i * 4;
       s4[o] = q[0]; s4[o + 1] = q[1]; s4[o + 2] = q[2]; s4[o + 3] = q[3];
-      s5[o] = q[4]; s5[o + 1] = q[5]; s5[o + 2] = q[6];
+      s5[o] = q[4]; s5[o + 1] = q[5]; s5[o + 2] = q[6]; s5[o + 3] = P.pairs ? P.pairs[i] : 0;
     }
     gl.activeTexture(gl.TEXTURE0 + UNIT0);
     gl.bindTexture(gl.TEXTURE_2D, C.stat4);
@@ -1060,7 +1091,8 @@ export function createMurmurGPU(gl) {
     readSample(C);
     // a flock on a ledge or wire: its spots, baked once per landing (the key changes with the perch)
     const Pp = (rec.ground && rec.ground.perch) || (rec.hold && rec.hold.perch) || null;
-    if (Pp && Pp.key !== C.perchKey) bakePerch(C, Pp);
+    const Fp = (rec.ground && rec.ground.feed) || (rec.hold && rec.hold.feed) || null, Sp = Pp || Fp;
+    if (Sp && Sp.key !== C.perchKey) bakePerch(C, Sp);
     const stride = rec.brute || rec.ground || rec.frozen ? 1 : (rec.stride ?? strideOf(C, rec));
     C.stride = stride;
     if (stride > 1 && C.stepAt != null && (C.tick = (C.tick + 1) % stride) !== 0) return C;
@@ -1073,8 +1105,8 @@ export function createMurmurGPU(gl) {
       if (!shift[0] && !shift[1] && !shift[2]) return C;
     } else { C.c.fx = rec.cx; C.c.fy = rec.cy; C.c.fz = rec.cz; }
     if (rec.ground) {
-      const G = rec.ground, pr = G.perch ? G.perch.box[3] : G.R + G.mill + 0.3;
-      const pb = G.perch ? { x: G.perch.box[0], y: G.perch.box[1], z: G.perch.box[2], r: pr } : { x: G.anchor[0], y: G.anchor[1], z: 0, r: pr };
+      const G = rec.ground, pr = (G.perch ? G.perch.box[3] : G.R + G.mill + 0.3) + (G.fright && G.fright.since != null ? Math.abs(G.fright.wheel) + 1.5 : 0);
+      const pb = G.perch ? { x: G.perch.box[0], y: G.perch.box[1], z: G.perch.box[2], r: pr } : { x: G.anchor[0], y: G.anchor[1], z: G.feed ? G.feed.run.z : 0, r: pr };
       // still coming down: the sphere that holds where the cloud was and the patch it is going to
       if (G.landLeft > 0 && C.bound && !C.bound.ground) {
         const d = Math.hypot(C.bound.x - pb.x, C.bound.y - pb.y, C.bound.z - pb.z);
@@ -1125,6 +1157,8 @@ export function createMurmurGPU(gl) {
     const Pp = G && G.perch;
     u1i(L.uPerch, Pp ? 1 : 0);
     if (L.uSag) gl.uniform1fv(L.uSag, Pp ? Pp.sag : NO_SAG);
+    setFeed(u4f, u3f, L, G && G.feed);
+    setScare(u4f, L, G && G.fright);
     if (G) {
       u2f(L.uAnchor, G.anchor[0], G.anchor[1]);
       u1f(L.uGR, G.R);
@@ -1204,7 +1238,8 @@ export function createMurmurGPU(gl) {
     // files too few is still correct — a bird that reads a full last layer is unsettled and takes last
     // frame's neighbours (see the search) — it is just a frame with more unsettled birds.
     const layers = brute ? 0 : Math.max(LAYERS_MIN, Math.min(LAYERS, C.layers));
-    if (!shift && !brute && !(rec.ground && !probe)) {
+    // (but a flock up in a fright does, though the flock it belongs to is down)
+    if (!shift && !brute && !(rec.ground && !probe && !(rec.ground.fright && rec.ground.fright.since != null))) {
       if (C.lq && C.lqLayer >= 0 && gl.getQueryParameter(C.lq, gl.QUERY_RESULT_AVAILABLE)) {
         const used = gl.getQueryParameter(C.lq, gl.QUERY_RESULT);
         C.layers = used ? Math.min(LAYERS, C.lqLayer + 3) : Math.max(LAYERS_MIN, C.lqLayer);

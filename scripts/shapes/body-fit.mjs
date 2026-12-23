@@ -44,6 +44,10 @@ const BODIES = {
     tilt: 0.4416,
     hold: [1.19, 1.21, 1.3],   // under the armpit (ours, 1.225): the row the slivers are held to, then the hold let go
     shoulder: [1.3, 1.37],     // our heights over which the shoulder goes from the arm's rings to the torso's
+    // His ribcage is a barrel: 30 cm front to back at our stature, where the average man (ANSUR II, NATICK/TR-15/007)
+    // is 25.4. So its depth is taken in over these heights (off, full, full, off), the front more than the back. The
+    // width stays, since the shoulders and the arms are set to it.
+    ribcage: { y: [1.02, 1.19, 1.33, 1.44], front: 0.79, back: 0.87 },
   },
   woman: {
     src: 'tools/mesh-gen/out/image_2026-12-13_213011382/mesh.glb', out: 'client/game/js/panels/figure-body-ref-woman.js',
@@ -355,6 +359,21 @@ for (let y = O.crotch; y <= TORSO_TOP + 1e-9; y += 0.005) { const r = torsoRow(y
     if (r[0] <= base[0] || r[0] >= h2) continue;
     const t = smooth(h1, h2, r[0]);
     for (let k = 2; k < r.length; k++) r[k] = round(r[k] * t + Math.min(r[k], base[k] * 1.03) * (1 - t));
+  }
+}
+
+// The ribcage's depth: each point of a row drawn in toward z = 0, the front and the back by their own amounts (eased
+// into each other round the sides), and the ring read again at its K angles round its own moved centre.
+if (BODY.ribcage) {
+  const { y: [y0, y1, y2, y3], front, back } = BODY.ribcage;
+  for (const r of torso) {
+    const w = smooth(y0, y1, r[0]) * (1 - smooth(y2, y3, r[0]));
+    if (w <= 0) continue;
+    const at = (sn) => 1 + (back + (front - back) * smooth(-0.8, 0.8, sn) - 1) * w, cz = r[1] * at(0), pts = [];
+    for (let k = 0; k < K; k++) { const a = (k / K) * Math.PI * 2, sn = Math.sin(a); pts.push([r[2 + k] * Math.cos(a), (r[1] + r[2 + k] * sn) * at(sn)]); }
+    const seen = mend(ring(pts.map((p, k) => [p, pts[(k + 1) % K]]), [0, cz]), 0.5);
+    r[1] = round(cz);
+    for (let k = 0; k < K; k++) r[2 + k] = round(seen[k]);
   }
 }
 

@@ -52,6 +52,8 @@ export const CLIPS = {
   sun: { s: 8, loop: 1, rows: 8 }, tug: { s: 2.6, loop: 1, rows: 20 }, squabble: { s: 2.2, rows: 20 },
   // the heron
   freeze: { s: 9, loop: 1, rows: 8 }, strike: { s: 5, rows: 44 },
+  // the starling
+  probe: { s: 1.3, rows: 14 }, sing: { s: 3, loop: 1, rows: 30 },
   // on the water
   float: { s: 5, loop: 1, rows: 10 }, wpreen: { s: 5, loop: 1, rows: 20 }, wsleep: { s: 6, loop: 1, rows: 4 },
   walert: { s: 5, loop: 1, rows: 10 }, wflap: { s: 3.2, rows: 34 }, dabble: { s: 3.4, rows: 20 },
@@ -150,6 +152,18 @@ export const MOVES = {
       { w: 1, acts: { headtoss: 5, wtailwag: 2, float: 2 }, long: { none: 1 } },
     ],
     flight: { hz: 6.2, flap: 8, glide: 0.5 },
+  },
+  // The starling is drawn off its flock on the GPU (gl/birds-hd.js, starling-feed.js), which picks the clips
+  // itself; this row is what it has to have, and what one drawn on its own does.
+  songbird: {
+    slot: 5.6, group: 3, gait: { speed: 0.3, stride: 0.15 }, roam: 0.8, rest: 'stand', alert: 'alert',
+    near: { alert: 5, yield: 2.6, bold: 0 },
+    moods: [
+      { w: 5, acts: { probe: 8, stand: 1 }, long: { none: 1 } },
+      { w: 1, acts: { preen: 3, stand: 2, rouse: 1, stretch: 1, sing: 1 }, long: { none: 1 } },
+    ],
+    perch: [{ w: 1, acts: { stand: 4, sing: 4, preen: 3, rouse: 1, stretch: 1 }, long: { none: 1 } }],
+    flight: { hz: 13, flap: 0.5, glide: 0.2 },
   },
 };
 export const hasMoves = (sp) => !!MOVES[sp];

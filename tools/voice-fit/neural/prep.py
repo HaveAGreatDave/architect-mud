@@ -6,6 +6,7 @@ For each North American and English speaker in VCTK (or --speakers): exports ORA
 speaker's lines with the natural voice of their sex (in RP for the English), warps them onto the recording by MFA's
 phones (ddsp/vctk.py timing, ddsp/data.py item), measures the speaker's pitch, and writes
 <out dir>/<spk>.npz. A speaker already written is skipped, so a stopped run carries on.
+Where <vctk dir> holds a picked.json it's LibriTTS's (libri.py), and the speakers and recordings come from that.
 
 Each npz holds every kept line end to end, at 10 ms frames:
   audio  int16 at 24 kHz, 240 samples a frame     tracks float16 (frames, 24), ORACLE's, warped
@@ -24,7 +25,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
-sys.path.insert(0, str(HERE.parent / 'ddsp'))
+sys.path[:0] = [str(HERE), str(HERE.parent / 'ddsp')]
 SR, HOP = 24000, 240
 ACCENT = {'American': None, 'Canadian': None, 'English': 'rp'}
 DROP = {'p315', 'p280'}                    # no transcripts; a bad microphone
@@ -32,6 +33,9 @@ DROP = {'p315', 'p280'}                    # no transcripts; a bad microphone
 
 def speakers(vctk):
     """{speaker: ('M' or 'F', ORACLE's accent)}: GA for the North Americans, RP for the English."""
+    if (vctk / 'picked.json').exists():
+        P = json.loads((vctk / 'picked.json').read_text(encoding='utf-8'))['speakers']
+        return {s: (v['sex'], v['accent']) for s, v in P.items() if not v.get('drop')}
     out = {}
     for l in open(vctk / 'speaker-info.txt', encoding='utf-8'):
         f = l.split()
@@ -78,6 +82,8 @@ def one(vctk, out, spk, who, limit):
     (sex, accent), t0, why = who, time.time(), Counter()
     lines = [l for l in json.load(open(vctk / 'mfa/lines.json')) if l['name'].startswith(spk + '_')][:limit]
     table = json.load(open(vctk / 'mfa/phone-table.json'))
+    P = vctk / 'picked.json'
+    wavs = {l['name']: Path(l['wav']) for l in json.loads(P.read_text(encoding='utf-8'))['lines']} if P.exists() else {}
     sos = butter(2, 60, 'highpass', fs=SR, output='sos')
     A, T, P, X, F, start, nfr, names = [], [], [], [], [], [], [], []
     at = 0
@@ -86,7 +92,7 @@ def one(vctk, out, spk, who, limit):
         for l in lines:
             lid, name = str(l['id']), l['name']
             tg = vctk / 'mfa/aligned' / spk / f'{name}.TextGrid'
-            wav = vctk / 'wav48_silence_trimmed' / spk / f'{name}_mic1.flac'
+            wav = wavs.get(name) or vctk / 'wav48_silence_trimmed' / spk / f'{name}_mic1.flac'
             if not tg.exists() or not wav.exists():
                 why['missing'] += 1; continue
             L = idx['lines'][lid]

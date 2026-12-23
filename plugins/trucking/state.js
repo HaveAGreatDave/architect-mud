@@ -20,7 +20,7 @@ import { streetActors } from '../../server/engine/street-actors.js';
 import { emit } from '../../server/engine/events.js';
 import { sendToPlayer, sendToZone, teachVerb } from '../../server/engine/messaging.js';
 import { query } from '../../server/models/db.js';
-import { mapWindow, surfaceAt, isRoadCell, skyState, farRoadsNear, FAR_ROAD_R, worldContactsNear, skylineNear, nearbyRegions } from '../flight/state.js';
+import { mapWindow, surfaceAt, isRoadCell, skyState, farRoadsNear, FAR_ROAD_R, worldContactsNear, skylineNear, shipsKey, nearbyRegions } from '../flight/state.js';
 import { getWeatherTypeAtGrid } from '../../server/engine/environment.js';
 // The weather words filth.js keys on, from the full WEATHER_TYPES vocabulary.
 const GRIME_WX = { thunderstorm: 'storm', blizzard: 'snow', sleet: 'rain' };
@@ -1928,9 +1928,9 @@ const FAR_VIEW_STEP = 8;
 // legacy local frame has coordinates that name no tile, and towers looked up there are somebody else's.
 function farView(rig, cx, cy, force) {
   if (!inWorldFrame(rig)) return {};
-  const was = rig.farAt;
-  if (!force && was && Math.abs(was.x - cx) < FAR_VIEW_STEP && Math.abs(was.y - cy) < FAR_VIEW_STEP) return {};
-  rig.farAt = { x: cx, y: cy };
+  const was = rig.farAt, ships = shipsKey();
+  if (!force && was && was.ships === ships && Math.abs(was.x - cx) < FAR_VIEW_STEP && Math.abs(was.y - cy) < FAR_VIEW_STEP) return {};
+  rig.farAt = { x: cx, y: cy, ships };
   return { skyline: skylineNear(cx, cy, CAB_RADIUS), regions: nearbyRegions(cx, cy) };
 }
 

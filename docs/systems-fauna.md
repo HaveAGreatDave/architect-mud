@@ -454,7 +454,8 @@ murmuration could say it holds 18,431 birds. A starling party under 200 keeps it
 
 A starling flock that lands off any ledge stays the GPU flock, in GROUND MODE. There is no flocking on
 the ground: each bird walks from wherever the cloud left it to its own spot on the patch, arriving
-exactly when the settle window closes, then mills round it. The spot is `groundSpot` in birds.js,
+exactly when the settle window closes, then mills round it. (Since 2026-12-23 a party with clear grass to
+work doesn't mill, it feeds: see [Feeding](#feeding-a-flock-that-rolls-as-built-2026-12-23).) The spot is `groundSpot` in birds.js,
 split so the per-bird half (`groundSpotParts`: direction, share of the patch, jitter, mill phases) is
 baked into two textures once per flock and put together in the shader. The draw switches to the
 walking pose, stands the bird level and gives it the same bob `drawGooseGround` does. No neighbour
@@ -1019,6 +1020,78 @@ It fades out by 600 birds: a murmuration is one body.
 `__glStarlingLand` in the Modelshop films a landing in the real city from the baked snapshot, with
 `tune: { starlingSite: 0, … }` as the before. `perch.mjs` pins `faunaMinPx` off for its mesh-size check:
 the far-bird magnifier drew a starling flock six tiles off 2.8 spans wide beside a near peregrine.
+`aimS` is how many seconds after touchdown the camera is aimed for.
+
+### Feeding: a flock that rolls (as built, 2026-12-23)
+
+Starlings on grass used to stand evenly spread over a circle, each walking a tiny loop on its own spot. Now
+the flock works across the lawn in one direction, as real ones do (`client/game/js/panels/starling-feed.js`).
+
+- **Where.** `findRun` looks for a strip of clear grass in reach that's wide enough for this flock, off a grid
+  of 1.5 m cells (`feedGrid`). Buildings, roads, water, park beds, benches and trunks (`parkWalkGrid`), the trees
+  of a wood and a margin along walls and shores are all blocked. A flock that won't fit at 0.9 m a bird tries
+  0.7, 0.54 and 0.43. A flock too big for any strip goes to its next choice, and a roost of several hundred with
+  nowhere to go still sits on its own tile, which can be road or paving.
+- **How it moves.** The flock moves faster than its birds walk, so each bird slips toward the back and then
+  flies low over the others to the front. That's a conveyor: a bird's place is a phase off the clock, and no bird
+  looks at another.
+- **What a bird does.** It walks a little way, stops, and pushes its bill into the turf two or three times. One
+  stop in five it looks about instead. Two slow waves squeeze the flock into loose clumps, and a few birds hang
+  off the sides.
+
+⚠ **The sums are written twice**, in JavaScript and in `FEED_GLSL`. Change one, change the other.
+`scripts/shapes/starlingfeed.mjs` compares the numbers in the two and checks that every bird stands on clear
+ground, spaced out, with no jumps. `__glStarlingFeed` on the Modelshop compares the answers on a real GPU: within
+1 cm for 200 birds.
+
+⚠ **The hash in it is folded, not cut.** With a plain `fract()` a 32-bit float sometimes landed on the other side
+of the jump from 1 to 0, and that bird stood 0.4 m from where the JavaScript said, with its shadow in the wrong
+place.
+
+⚠ **A flock new to the window waits for its ground** (`feedReady`, `starlingFitMs`, 2 ms of a frame between all of
+them) and isn't drawn until it's read. Reading a park off its geometry for a street of new flocks in one frame
+was a hitch. Each tile's answer is shared by every flock near it (`feedTile`).
+
+**A party is never thinned.** `murmurShow` cuts a flock down on a slow frame, which left 12 birds of a party of
+30. Under 300 birds every bird is flown now.
+
+**The lap is the flock's own** (`flockLap` in birds.js). The perch and landing picks counted laps with a different
+hash from the one that sets the flock's phase, so a pick could still change while the birds stood on it.
+
+### Squabbles and scares (as built, 2026-12-23)
+
+**A squabble** is two neighbours running at each other, leaping up face to face twice, and the loser being seen
+off. `feedPairs` picks the pairs once a landing and packs what each needs to know about the other into one number.
+The two never look at each other: they share a clock, so both start on the same tick. A party of 30 has one every
+several seconds.
+
+⚠ **The odds are worked out in whole numbers.** Rolled through `sin()`, a GPU could land on the other side of the
+odds from the JavaScript, and the two disagreed about whether there was a squabble at all.
+
+**A scare** (`client/game/js/panels/starling-scare.js`) puts a landed flock up, on grass or on a wire. Heads come
+up, the nearest birds go first and the rest follow at 11 m/s across the flock. They wheel round for six to nine
+seconds and drop back in one at a time. In the air they're the real flock in `gl/murmur-gpu.js`, not a drawn path.
+
+| What does it | How near |
+|---|---|
+| Somebody on foot | about 3 m standing still, 5.5 m walking, 9 m running; a flock's nerve moves it a fifth either way |
+| The same, under a wire | six tenths of that, so walking underneath is fine and running isn't |
+| Something you're driving | 12 m |
+| A low aircraft | 24 m |
+| A falcon's stoop | 40 m |
+| Nothing at all | now and then, off the clock, so everybody sees it; half of these are only a corner of the flock |
+
+- **You're what it comes down away from.** With you within 11 m of its strip it looks for another strip of the
+  same lawn, and stays there till it leaves. If there isn't one it stays up until you've gone.
+- **A scare you cause is only in your own picture**, like a goose minding you. The shared flock is down for as
+  long as it was, and the text world says nothing.
+- A party going up is heard: it takes the murmuration's wing bed while it's aloft.
+- The sums are written twice here too (`SCARE_GLSL`), and `starlingfeed.mjs` checks both. On the Modelshop
+  `__glStarlingScare` measures one on a real GPU, and `__glStarlingLand` films one: `walk` sends somebody in,
+  `follow` moves the camera to where the flock settles, and `spat` waits for a squabble.
+
+⚠ **A tile is `BIRD_M_PER_TILE` metres, about 17.9, not 24.** The gate had 24 written into it and passed a flock
+that stood in itself.
 
 ## The hawk strikes (as built)
 
@@ -1309,6 +1382,9 @@ would mean shipping the shape capture to the server.
 | `RENDER_TUNE.faunaFlash` | no orientation flash; a murmuration is a cloud of identical dots again |
 | `RENDER_TUNE.starlingSite` | a starling party comes down on its own tile (road or not), or a ledge on a perched cycle |
 | `RENDER_TUNE.starlingPerchGPU` | a perched starling flock goes to the per-bird path and settles all at once |
+| `RENDER_TUNE.starlingFeed` | a landed party stands evenly spread over a round patch and mills |
+| `RENDER_TUNE.starlingScare` | nothing puts a landed starling flock up |
+| `RENDER_TUNE.starlingHd` | the nearest starlings are the old model too |
 
 `npm run shapes:smoke` runs both gates, and both are in the push chain:
 
@@ -1387,14 +1463,14 @@ The Meltwater's pond and its backwaters are painted `marsh`, which is its own bi
 
 ## Close up: a jointed bird with its own habits (as built, 2026-12-23)
 
-Within a few tiles, eight birds are drawn as a jointed model in place of the sixty-facet one: the Canada goose, gull, pigeon, red-tailed hawk, peregrine, vulture, heron and mallard. Each has its own proportions, plumage and set of moves. The starling and the robin keep the old model: a starling is drawn by the murmuration's own GPU path, and no robin is placed anywhere.
+Within a few tiles, eight birds are drawn as a jointed model in place of the sixty-facet one: the Canada goose, gull, pigeon, red-tailed hawk, peregrine, vulture, heron and mallard. Each has its own proportions, plumage and set of moves. The nearest starlings of a landed flock have one too, drawn a different way ([below](#the-starling-up-close)). The robin keeps the old model, because none is placed anywhere.
 
 Three files, and the split matters:
 
 | File | What it holds |
 |---|---|
 | `client/shared/bird-moves.js` | What a bird is doing: the list of clips, each species' habits, and `birdOnGround` and `birdInAir`, which answer from the bird's number and the clock |
-| `client/game/js/panels/bird-rig.js` | What that looks like: eight sets of proportions and colours over one body, and a pose for every clip |
+| `client/game/js/panels/bird-rig.js` | What that looks like: nine sets of proportions and colours over one body, and a pose for every clip |
 | `client/game/js/panels/gl/birds-hd.js` | Drawing it: each species' poses in a float texture, blended in the vertex shader, with the feather patterns in the fragment shader |
 
 The one rule still holds. Nothing is stored or sent, so two players looking at one goose see it do the same thing.
@@ -1413,6 +1489,12 @@ The one rule still holds. Nothing is stored or sent, so two players looking at o
 | Duck | Dabbles, upends, wags its tail, and the drake throws his head back |
 
 **Somebody on foot.** Each bird minds you for itself (`near` in its row): its head comes up, and then it walks off. About one goose in three stands its ground and hisses instead.
+
+### The starling up close
+
+A starling's place is on the GPU, so the CPU can't pose it. `starlingNear` in windshield.js picks the nearest birds of a landed flock five times a second, `swarm()` in birds-hd.js hands over the jointed mesh and its poses, and `VERT_SWARM` in gl/fauna.js reads each bird's place and gait from the flock's own textures. The plain passes skip exactly those birds. It walks, probes, looks about, preens and sings, on the grass or on a wire, in glossy green and purple with pale spots. In the air they keep the old model.
+
+`starlingHd` is how wide a bird has to be on screen, in pixels (14, and 30 on a phone; 0 for none), and `starlingHdMax` is the most in a flock (64, and 10 on a phone). A party of 30 costs the same frame time with it on or off, to within what the bench can measure.
 
 **Traps**
 

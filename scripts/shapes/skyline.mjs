@@ -69,5 +69,32 @@ const nearHas = !!(cells && cells.some((it) => it.c.bn === 'The Spire'));
 if (farHas) out.push('the Spire reached the GL pass from 134 tiles out, past its reach');
 if (!nearHas) out.push('a frame with no skyline list lost the Spire: the list was not kept');
 
+// ── A ship, by the eye's height ──
+// The Echelon went out at 34 tiles whatever your height, and from high up that's open sea in the middle
+// of the view. She rides the list in the ninth slot; what's asked is how much of her hull reached the GL
+// pass (the interior shell rides the same sink, so it's counted against a frame without her).
+const SEA = { kind: 'land', biome: 'water', road: 0, flr: 0 };
+let hull = 0;
+ws.installGLWorld((c, cam, o) => { hull = (o && o.ship || []).length; return { canvas: glCanvas, faces: 0 }; });
+const shipAt = (n, st = {}) => [[900, 1000 - n, 0, null, null, null, null, 0, { heading: 30, ...st }]];
+const hullOf = (extra, own = null, r = R) => {
+  const n = r * 2 + 1, map = Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (own != null && x === r && y === r - own ? { ...SEA, mark: 'yacht', heading: 30 } : SEA)));
+  ws.paintWindshield('__sky', view(900, 1000, { map, ...extra }));
+  return hull;
+};
+const HIGH = { height: 1, highZ: 20 }, LOW = { height: 0.1 };
+const none = hullOf(HIGH), one = hullOf(HIGH, 10) - none, low0 = hullOf(LOW);
+if (!(one > 50)) out.push(`the ship in the window gave ${one} faces: the count below means nothing`);
+const want = (what, got, n) => { if (got !== n) out.push(`${what}: ${got} faces of her reached the GL pass, not ${n}`); };
+want('from 27 tiles up, a ship 33 tiles out in the window', hullOf({ ...HIGH, skyline: shipAt(33) }, 33) - none, one);
+want('from 27 tiles up, a ship 60 tiles out on the list', hullOf({ ...HIGH, skyline: shipAt(60) }) - none, one);
+want('from 27 tiles up, a ship 150 tiles out on the list', hullOf({ ...HIGH, skyline: shipAt(150) }) - none, one);
+want('a ship on the list and in the window', hullOf({ ...HIGH, skyline: shipAt(10) }, 10) - none, one);
+want('a ship on the list, in the window a tile on', hullOf({ ...HIGH, skyline: shipAt(11) }, 10) - none, one);
+want('a ship 30 tiles out, the window cut to 20', hullOf({ ...HIGH, skyline: shipAt(30) }, null, 20) - none, one);
+want('a ship whose passage has taken her from 60 tiles astern to 60 ahead', hullOf({ ...HIGH, skyline: shipAt(-60, { sub: { x: 0, y: -120 } }) }) - none, one);
+want('from low down, a ship 60 tiles out', hullOf({ ...LOW, skyline: shipAt(60) }) - low0, 0);
+want('the frame after, with no list', hullOf(HIGH) - none, 0);
+
 if (out.length) { console.log('✗ skyline — ' + out.length + ' problem(s):'); for (const m of out) console.log('  ✗ ' + m); process.exit(1); }
-console.log('✓ skyline: the Spire draws 54 tiles out and the list is kept; a shop does not; the Curtain draws 90 out');
+console.log('✓ skyline: the Spire draws 54 tiles out and the list is kept; a shop does not; the Curtain draws 90 out; a ship keeps to the reach her viewer\'s height gives her');

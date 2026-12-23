@@ -1,12 +1,12 @@
 const SETTINGS_KEY = 'architect_settings';
-export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, sibyl: false, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, voiceVolume: 0.8, muteWhenHidden: true };
+export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, sibyl: true, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, voiceVolume: 0.8, muteWhenHidden: true };
 // `iron` is the out-of-the-box theme — the one a player who never opens Settings
 // plays the whole game in, and therefore the one the cold open, the wireframe city
 // and every accent-coloured surface are composed against. Changing it changes the
 // default look of the product; keep it in step with the inline boot script in
 // client/game/index.html, which sets the same value before any module loads so the
 // first paint isn't a different colour from the second.
-const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', speech: 'bubbles', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
+const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, sibylDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', speech: 'bubbles', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
 
 // ── The accessibility surface, declared once ─────────────────────────────────
 //
@@ -434,6 +434,10 @@ export function loadSettings() {
     // so it moves to Imperial once; the mark goes into the next save and a Metric chosen after it sticks.
     if (stored.imperialDefault == null) merged.tempUnit = 'F';
     merged.imperialDefault = 1;
+    // Realistic Voices became the default on 2026-12-23, the same way: a save from the few hours it shipped off holds
+    // `sibyl: false`, the old default, so it turns on once and an Off chosen after it sticks.
+    if (stored.sibylDefault == null) merged.audio.sibyl = true;
+    merged.sibylDefault = 1;
     // The Renderer setting's values changed with GLASS Lite (2026-11-09). Every save holds '2', the
     // old default, which wasn't a choice, so it reads as 'auto'; '1' (GLASS 1, no longer offered) as
     // 'lite', the lighter renderer that player asked for.

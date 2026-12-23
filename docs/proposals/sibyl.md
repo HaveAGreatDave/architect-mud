@@ -1,6 +1,6 @@
 # SIBYL: a neural voice for ORACLE
 
-Status: phases 0, 1, 3, 4 and 5 built (the network, the browser runtime, the cast speaking in the game behind a setting that's off by default, and English speakers); phase 2 has a test page and no phone has tried it; phase 6 is design.
+Status: phases 0, 1, 3, 4 and 5 built (the network, the browser runtime, the cast speaking in the game with a setting to turn it off, and English speakers); phase 2 has a test page and no phone has tried it; phase 6 is design.
 
 **SIBYL** (Speech Inferred By Your Lines) is a small neural network that makes ORACLE's sound. ORACLE still works out a line: the words, how they're said, the timing, the tune, the stress and the accent. SIBYL takes that plan and speaks it, in place of the formant synth.
 
@@ -41,7 +41,7 @@ Those plans said the game ships no neural audio. David dropped that rule on 2026
 
 ## In the game (as built)
 
-The setting is Settings, Sound, Realistic Voices (`audio.sibyl`), off by default.
+The setting is Settings, Sound, Realistic Voices (`audio.sibyl`), on by default since 2026-12-23. The default is in `client/shared/settings.js`, which also turns it on once for a save made while it was off. The engine's own default is off, so the dev panel's Voice Lab still tunes ORACLE.
 
 - **Files.** `client/shared/sibyl/`: `voice.bin` (the network, 7.3 MB, about 6.6 MB as served), `voice.js` and `kernel.js` (the runtime) and `worker.js`. `voice.bin` is written by `tools/voice-fit/neural/web/cast.mjs`; never edit it.
 - **Loading.** The first line that wants SIBYL starts the worker, or turning the setting on in play does. Nothing loads at boot. ORACLE speaks until it's ready.
@@ -59,7 +59,7 @@ The setting is Settings, Sound, Realistic Voices (`audio.sibyl`), off by default
 0. **The network (built).** `tools/voice-fit/neural/`.
 1. **In a browser (built).** `kernel.js` and `voice.js`, with no library, and a test page. `check.mjs` holds the runtime to PyTorch.
 2. **On a phone (not tried).** The test page over the local network. The game times each device for itself, so this decides whether 3 is the right floor, not who gets SIBYL.
-3. **In the game (built).** Behind a setting, as above.
+3. **In the game (built).** On by default, as above.
 4. **A cast (built).** Every eligible voice, as above. There are only 8 men among the 29 North American speakers, so American men repeat sooner than women.
 5. **Accents (built, RP only).** VCTK's 33 English speakers, planned in ORACLE's RP. Whisper checks the words, not the accent, so whether they sound British is still for a listener to say. Scottish and Irish speakers would each need an accent ORACLE doesn't have, and the fitted North West voice would need its own speech.
 6. **Moods and shouting.** VCTK is read flat, so SIBYL has never heard anger, a whisper or a shout. A whisper stays with ORACLE. An angry or shouted line gets the pitch and pace of one, in a calm voice. Better needs recordings of people acting.
@@ -68,4 +68,4 @@ The setting is Settings, Sound, Realistic Voices (`audio.sibyl`), off by default
 
 - Does it hold up over a long passage? The blind test was mostly short lines, and Read Aloud and the library aren't short.
 - How close is it to a real person, or to the best free models? It has only been compared with ORACLE.
-- Should it be on by default? That puts 6.6 MB on every new player, against the bandwidth budget ([ops-usage-watch.md](../ops-usage-watch.md)).
+- What does it cost in bandwidth? On by default, it's 6.6 MB for every player who hears a line, against the budget ([ops-usage-watch.md](../ops-usage-watch.md)).

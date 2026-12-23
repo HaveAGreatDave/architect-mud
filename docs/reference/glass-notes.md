@@ -377,6 +377,7 @@ Everything used to fade out at `VISIBLE_FAR_F` (34 tiles), a corner shop and the
 - The governor's shortened `FAR` doesn't apply to a skyline tower on the 2-D path.
 - `GL_TAKEN` marks a cell by identity, so each skyline record keeps one cell object for good.
 - Gate: `scripts/shapes/skyline.mjs` paints a cockpit 54 tiles south of the Spire on both renderers.
+- **A ship rides the same list, live.** The Echelon faded out at 34 tiles at any height, and from 10,000 ft that's open sea in the middle of the view with her 40 pixels long. Her row carries her state in the ninth slot (`shipRows`, `shipState` in plugins/flight/state.js), and her reach grows with the eye's height, from about 37 tiles on the ground to `SHIP_FAR` (260) by about 8,000 ft (`shipReach` in client/shared/skyline-tall.js). She moves, so unlike a tower she's sent inside the window too and never remembered; the list's copy is drawn only when the window holds none. Her distance is measured to where she is, not the tile she left, because a passage carries her many tiles from it. `scripts/shapes/skyline.mjs` checks all of it.
 
 ## Model quality board (`npm run models:quality`)
 
@@ -598,6 +599,8 @@ GLASS 1 Basic draws a building as its biggest box, which isn't a usable picture 
 - **Gate:** `node scripts/lite/smoke.mjs` (in `shapes:smoke`) bakes again in memory and fails when the result isn't the committed files, so an arm edited since the last bake fails the push. It compares bytes first and then decoded values within a few least-significant bits, because V8 versions disagree in the last bits. Mutation-tested 2 of 2: a vertex moved in a chunk, and a chunk missing from the index.
 
 ## The far ring (`RENDER_TUNE.massFar`, 2026-12-18)
+
+⚠ **The lock is part of the Curtain, so it's drawn as far as the Curtain is (2026-12-23).** The Curtain reaches `CURTAIN_FAR`, but a `lock` tile stopped with the ordinary ground, so from a high window the South Gate thinned out and left a flat green shed in a bright wall. A tile that belongs to a landmark needs the landmark's reach (`reachC` in the sweep), not the ground's.
 
 On foot `farMax` is 14 tiles, and past it a building ran no arm and its mass dissolved, though the GL pass had uploaded the mass of the whole 73-tile window. The Slagworks' smoke and the blocks behind a street went at 14 tiles.
 
@@ -1399,6 +1402,7 @@ Cumulus at true size round the whole horizon: a base at 1.1 km, tops from 2 to 5
 - ⚠ **Haze is alpha.** Distance takes a cloud's opacity off instead of mixing in a sky colour, so it fades into the sky that's really behind it.
 - ⚠ **Every noise frequency times `WRAP_KM` is a whole number.** The clouds ride a constant wind off the wall clock (every player sees the same sky) and the place wraps at 9,216 km, about once a week. A frequency that doesn't divide it jumps the sky then. `cloud-bank-smoke` checks them.
 - **The light** is `bankLook`: the sun until it's 11° down, which lights the bases from below after sunset, then the moon, the lit city and the aurora. Sun and moon each take their light off the other, so at dawn the red goes out before the blue comes up.
+- ⚠ **The light looks at a softer cloud than the eye does** (`BANK_TUNE.soft`, 2026-12-23). Shade comes from six looks toward the light and two upward. When those saw the eye's cloud, which is solid a few metres in, each look was all or nothing and the shaded side came out in flat grey patches. They now see one that comes up gently, a mip or so blurrier and with less of the fine lumps cut out. The eye's own edge is wider too. Raising the first number much past 0.3 starts to lose the billows. `[0.11, 0.11, 0.5, 1]` is the look before. The cost didn't change measurably.
 - **What the bank hides.** Stars, moon, sun disc and aurora are drawn behind it in the sky shader. Satellites and meteors are still 2-D, so they ask `bankHides`, which reads a 96 by 24 copy brought back through a fence, never waited on. The same copy says how much of the sun shows, which dims the lens flare and the sun shafts.
 - **The shafts** between the clouds are a second small map: how open the arc from each direction to the sun is.
 - **The cirrus** is one tiling map baked once, and it replaces the 2-D cirrus while the bank draws.

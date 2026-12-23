@@ -6,7 +6,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'ddsp'))
 from phones import PHONES as _P
 
-PHONES = ['DT'] + _P                       # DT, the tapped T, is newer than phones.py; any other phone it lacks lands here too
+# DT, the tapped T, is newer than phones.py; any other phone it lacks lands there too. RP's own START, LOT, TRAP
+# and GOOSE did until 2026-12-23. Add to the end only: model.grow() starts a new one as the slot it shared.
+PHONES = ['DT'] + _P + ['AAR', 'LOTR', 'AER', 'UWR']
 PHONE_IX = defaultdict(int, {p: i for i, p in enumerate(PHONES)})
 TRACK = ['f0', 'jitA', 'jitB', 'av', 'ah', 'af', 'f1', 'f2', 'f3', 'f4', 'q1', 'q2', 'q3', 'q4',
          'nf', 'nq', 'nzf', 'nzdb', 'tilt', 'closure', 'rd', 'creak', 'fb', 'ff']

@@ -21,7 +21,7 @@ import { viewProjMatrix, eyePos } from './camera.js';
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 import { makeVertexStream, makePagedStream } from './stream.js';
 import { makeStreamTape, playTape, handCaptureId, handCapture } from './stream-tape.js';
-import { STALE_HIT, RETAIN_TUNE, tooOld } from './retain.js';
+import { STALE_HIT, RETAIN_TUNE, retainNow, tooOld } from './retain.js';
 import { declareProgram, layerProgram, layerProgramAsync, compileShader } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
@@ -2234,7 +2234,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   function retain(groups, nFade = 0, wc = null, ga = null, gx = null) {
     if (!groups || !groups.length) { if (ret) { ret.runs = []; ret.n = 0; } return 0; }
     ensureRet();
-    const R = ret, now = ++R.frame, clock = performance.now();
+    const R = ret, now = ++R.frame, clock = retainNow();
     // the arena's writes, straight to its stream or through a tape (TAPE)
     const RS = taped() ? tapeFor(R.stream) : R.stream;
     const cx = wc ? wc[0] : 0, cy = wc ? wc[1] : 0;
@@ -2291,7 +2291,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
         // the new groups packed one after another in the stage, each put where `room1` finds it; neighbours go as one write
         if (add > R.stage.length && add <= (1 << 20)) R.stage = new Float32Array(Math.max(add, R.stage.length * 2));
         S = add <= R.stage.length ? R.stage : new Float32Array(add);
-        const keepFor = hits < groups.length * STALE_HIT ? 1 : RETAIN_KEEP, top = { v: R.used }, puts = [];
+        const keepFor = hits < groups.length * STALE_HIT && !RETAIN_TUNE.warm ? 1 : RETAIN_KEEP, top = { v: R.used }, puts = [];
         let src = 0;
         for (const recs of groups) {
           if (R.map.has(recs)) continue;
@@ -2313,7 +2313,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
         // still do with retainWorld 0), and the working set kept above is then all dead: rebuilt with it,
         // a cockpit's resend frame wrote every street tile twice. A frame that finds under a quarter of
         // its groups here keeps only its own. See STALE_HIT in gl/retain.js.
-        const keepFor = hits < groups.length * STALE_HIT ? 1 : RETAIN_KEEP;
+        const keepFor = hits < groups.length * STALE_HIT && !RETAIN_TUNE.warm ? 1 : RETAIN_KEEP;
         // (by the clock too, and the room comes back down with what's kept: see RETAIN_TUNE in gl/retain.js)
         for (const [recs, e] of R.map) if (now - e.seen < keepFor && !tooOld(clock, e.t)) { keep.push([recs, e]); need += e.n * ST; }
         if (RETAIN_TUNE.ms > 0) R.room = Math.max(need * 2, 1 << 16);

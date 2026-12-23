@@ -1452,6 +1452,16 @@ export function callsIn(f, fromMs, toMs, opts = {}) {
 // patch radius is `pitch · sqrt(n / π)`, so every bird gets the same standing room at any count.
 const GROUND_PITCH_DEFAULT = M(3);
 
+/**
+ * Which of its cycles a flock is on at `at`, whole cycles and how far through: it's down from 0 to `uGround`.
+ * ⚠ Ask this, never work the phase out again: windshield.js has a `frac` of its own that's a different hash,
+ * and its laps turned over in the middle of a landing.
+ */
+export function flockLap(f, at) {
+  const u = at / flockPeriod(f) + frac(f.ax * 19.1 + f.ay * 5.3), lap = Math.floor(u);
+  return { lap, u: u - lap };
+}
+
 /** How far out the edge of a landed flock's patch is, in tiles. */
 export function groundPatchR(f, n) {
   const pitch = spOf(f).groundPitch ?? GROUND_PITCH_DEFAULT;

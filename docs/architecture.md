@@ -17,7 +17,7 @@ THOMAS is a **platform**, not this game's front end: with modification — throu
 
 ⚠ The name appears nowhere in the codebase except the dev panel's boot splash, so a grep suggests it names the dev panel. It names the platform the splash is booting.
 
-THOMAS has named parts of its own: GLASS (the 3D renderer), ROOM (the rooms you walk), SIREN (the sound synth), ORACLE (the speech synth), SIBYL (its neural voice, an opt-in setting) and OSIRIS (the cockpit skin). CLAUDE.md says where each one lives.
+THOMAS has named parts of its own: GLASS (the 3D renderer), ROOM (the rooms you walk), SIREN (the sound synth), ORACLE (the speech synth), SIBYL (its neural voice, on by default) and OSIRIS (the cockpit skin). CLAUDE.md says where each one lives.
 
 **For the picture, see [architecture-map.html](architecture-map.html):** one diagram of the client, the WebSocket, the server's dispatch and game loop, the plugins by family and where data lives, with a command traced end to end. This doc is the written reference behind it.
 

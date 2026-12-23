@@ -1262,15 +1262,16 @@ const SEAT_LEG = (y) => 1 - 0.1 * smooth(0.6, 0.8, y);
 const KNEECAP = (y, s) => (0.007 * smooth(0.86, 0.99, s) * gx(y - 0.515, 0.026) - 0.008 * smooth(0.6, 0.95, s) * gx(y - 0.515, 0.022));
 const SEAT_FOLD = (y, c, s) => -0.022 * smooth(0.6, 0.8, y) * smooth(0.15, 0.65, -s) * smooth(0.45, -0.35, c);
 // The definition the reference's shape doesn't carry, finer than its mesh: the lines, and the pectorals' mass, which
-// the reference has too little of for the old arm's size (David, 2026-12-13): a plate out to the armpit, fullest low
-// and outside, with a shelf at its fold (1.25 in the middle, rising to the armpit) and thinning up to the collarbone.
+// the reference has too little of for the old arm's size (David, 2026-12-13): a plate out to the armpit, with a shelf
+// at its fold (1.25 in the middle, rising to the armpit) and thinning up to the collarbone. It's 7.5 mm and even down
+// its length: at twice that and fullest low, on the shallower ribcage, it read as a breast from the side (2026-12-23).
 // m is the muscle level, 1 at the middle weight: the lean and the heavy have the reference's chest without the plate.
 // A woman's is 0: her chest is the bust's.
 function anatomyTorsoRelief(x, y, c, s, m = 1) {
   const ax = Math.abs(x), F = smooth(0.12, 0.6, s), K = smooth(0.12, 0.6, -s);
   let d = 0;
   const fold = 1.247 + 0.6 * Math.max(0, ax - 0.09);                                       // rising to the armpit
-  d += F * 0.011 * m * smooth(0.008, 0.03, ax) * gx(ax - 0.085, 0.055) * (1 - smooth(0.1, 0.155, ax)) * smooth(fold - 0.019, fold + 0.019, y) * (1 - smooth(1.3, 1.43, y)) * (1 + 0.4 * gx(y - 1.285, 0.025));
+  d += F * 0.0075 * m * smooth(0.008, 0.03, ax) * gx(ax - 0.085, 0.055) * (1 - smooth(0.1, 0.155, ax)) * smooth(fold - 0.019, fold + 0.026, y) * (1 - smooth(1.31, 1.44, y));
   d -= F * 0.0025 * gx(x, 0.01) * gx(y - 1.3, 0.06);                                     // the sternum
   d -= F * 0.004 * gx(x, 0.014) * gx(y - 1.472, 0.01);                                   // the notch
   d -= F * 0.0018 * gx(x, 0.007) * smooth(0.98, 1.03, y) * (1 - smooth(1.2, 1.24, y));   // the line down the abdominals

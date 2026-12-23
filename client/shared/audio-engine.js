@@ -6248,7 +6248,8 @@ return out;
     }
     // SIBYL, the neural voice (client/shared/sibyl/, docs/proposals/sibyl.md): given a line's tracks and
     // trace, its worker makes the sound in pieces and speak() plays them where the worklet's would go.
-    // Off unless the player turns it on (`_settings.sibyl`), and loaded by the first line that wants it.
+    // On for players unless they turn it off (`audio.sibyl` in settings.js). The engine's own default is off, so the dev
+    // panel's Voice Lab, which never loads those settings, tunes ORACLE. Loaded by the first line that wants it.
     // Until it's ready, or for good on a device too slow for it, ORACLE sounds the line itself.
     const SIBYL_MIN_RATE = 3;                                  // seconds of speech a second must make, beside a game
     const SIBYL_TIMING = ['speed', 'pause', 'durs', 'final', 'finalCoda', 'finalU', 'stressLen', 'lilt', 'decl', 'vs', 'mic', 'sell', 'level', 'verb', 'pitchMax', 'natural', 'jitter', 'breath'];

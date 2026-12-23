@@ -12,6 +12,7 @@
 import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { readFileSync } from 'node:fs';
 import { TILE_M } from '../../client/shared/world-scale.js';
+import { handPlain } from '../../client/game/js/panels/gl/stream-tape.js';
 
 const fails = [];
 const check = (name, ok, why = '') => { if (!ok) fails.push(name + (why ? ' (' + why + ')' : '')); };
@@ -111,8 +112,29 @@ ws.installGLWorld(null);
   const ret = { spans: [{ gx: xf }, { gx: still }, { gx: null }], runs: [[0, 3, false, 1, xf]] };
   const n = new Function('ret', body + 'return moveGroups;')(structuredClone(ret) && ret)(() => Array(16).fill(7));
   check('moveGroups moves the car the draw holds, and nothing else', n === 1 && ret.runs[0][4][0] === 7 && still[0] === 1);
-  const c = structuredClone(ret);
-  check('a posted hand\'s runs and spans still share a matrix', c.runs[0][4] === c.spans[0].gx && c.spans[0].gx.car.id === 'a');
+  // ⚠ AS THE BUILD WORKER POSTS IT: handPlain, then the clone. The clone alone kept the tag while handPlain dropped it.
+  const c = structuredClone(handPlain(ret).plain);
+  check('a posted hand\'s runs and spans still share a matrix', c.runs[0][4] === c.spans[0].gx);
+  check('and it still says whose it is', c.spans[0].gx.car?.id === 'a');
+}
+
+// ── 5. THE HULLS LAND ──
+// The arena's page size is set before a hand is taken, never after: setPage drops the arena, and the room the first hand
+// reserved with it, so every hull after it was refused and a car was its lamps alone.
+{
+  const src = readFileSync(new URL('../../client/game/js/panels/gl/world.js', import.meta.url), 'utf8');
+  const i = src.indexOf('function worldPassIn('), page = src.indexOf('setArenaPage(', i), take = src.indexOf('.take(', i);
+  check('the arena\'s page size is set before the hand is taken', i > 0 && page > 0 && take > 0 && page < take);
+  const { makePagedStream } = await import('../../client/game/js/panels/gl/stream.js');
+  const { makePackStream } = await import('../../client/game/js/panels/gl/stream-tape.js');
+  // the same writes, played into the stream that took the reservation and into one made after it
+  const gl = new Proxy({}, { get: (o, k) => (typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? k : () => ({})) });
+  const P = makePackStream(4096), kept = makePagedStream(gl, 15, [], 3000), late = makePagedStream(gl, 15, [], 3000);
+  P.reserve(200000); kept.play(P.drain());
+  P.writeAt(new Float32Array(90000), 0, 90000, 90000);
+  const ops = P.drain(); kept.play(ops); late.play(ops);
+  check('a stream with the reservation takes the hull', kept.pages > 2, String(kept.pages));
+  check('one that lost it refuses it, which is what the order is for', late.pages === 0, String(late.pages));
 }
 
 if (fails.length) { console.error('cars-live: ' + fails.length + ' failure(s)\n  ' + [...new Set(fails)].slice(0, 20).join('\n  ')); process.exit(1); }

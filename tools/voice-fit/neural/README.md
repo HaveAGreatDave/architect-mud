@@ -33,6 +33,29 @@ $PY tools/voice-fit/neural/say.py   <vctk>/neural/run1 <vctk>/neural/run1/say
 
 Lines 001 to 024 of every speaker are the same passage, so they're held out for all of them.
 
+`say.py --against <run dir or .pt>` puts an earlier voice in ORACLE's place, for a blind test of a new run against the last one.
+
+## On half the CPU
+
+`cap.py` (one folder up) runs a command in a Windows job object that has only half the CPU's threads, at low priority. Nothing it starts can get out of that, and it prints the CPU and memory used at the end. `libri.sh` and `night.sh` go through it; `CAP=0.75` in front of either gives it more.
+
+Training doesn't need the cap: it uses 5% of a 12-thread CPU, and the joint stage ran no slower capped (2.6 steps a second) than uncapped (1.9), with another program using half the graphics card both times. The card is what it needs. Aligning and preparing are what the cap holds back.
+
+## Adding LibriTTS
+
+VCTK's North American and English speakers are used up, so the third run adds audiobook readers from LibriTTS ([SLR60](https://www.openslr.org/60/), CC BY 4.0, train-clean-100, 7.7 GB). Not LibriTTS-R: a neural model restored its sound, and SIBYL isn't trained on another model's output.
+
+```
+bash tools/voice-fit/neural/libri.sh $PY <train-clean-100.tar.gz> <libri> <vctk>/neural/data3
+OPTS="--from <vctk>/neural/run2-final.pt --share 0.5" bash tools/voice-fit/neural/night.sh $PY <vctk>/neural/data3 <vctk>/neural/run3 acoustic:30 joint:300
+```
+
+- `libri.sh` takes the quietest recordings with a full top end, about 22 hours of them, and no more than 20 minutes from a reader. In the first ten speakers, two had nothing above 8 kHz.
+- **Accents.** ORACLE has to plan a line in the reader's own accent. Of the words ORACLE says two ways, the share MFA hears the RP way is 0.04 to 0.32 for VCTK's North Americans and 0.21 to 0.53 for its English, so under 0.24 is planned in GA, over 0.36 in RP, and between is dropped.
+- `--share 0.5` keeps half of every batch on VCTK, whose speakers are the ones the game casts. `pack.py` leaves the readers out of the game's file.
+- The log scores the readers' held-out lines apart, as `books`. The VCTK score compares with the second run's: `run2-final.pt` reads 0.678, 0.168 and 0.673 through the new loader too.
+- **RP's own vowels.** Until this run, START, LOT, TRAP and GOOSE in RP had no number in `feats.py` and shared the tapped T's, in training and in the game. They have their own now, and the English speakers were prepared again for it (`data3`).
+
 ## In a browser
 
 `pack.py` writes the voice as one file, and `client/shared/sibyl/` runs it with no library: `kernel.js` is a hand-assembled WebAssembly SIMD matrix multiply and `voice.js` is the rest of the network in JavaScript.
@@ -86,6 +109,7 @@ The acoustic stage was at 0.680 after 15 minutes and got worse from there, so it
 ## Traps
 
 - **Check the log for `EXIT=`, not the task's status.** The first run died of low memory between saves (a segmentation fault, EXIT=139). Carry on with `--stage joint --minutes N`; a plain `--hours` starts all three stages again on top of the saved weights.
+- **The speech is read from disk.** `train.py` writes `<data>/flat` once and maps it. It used to hold every hour in memory, twice over while loading.
 - **Leave `cudnn.benchmark` off.** It took 5 GB of the card for 5% more speed.
 - **`prep.py` uses four workers at low priority.** Nine filled the machine's memory.
 - **ORACLE's pitch is moved to the speaker's register** in `say.py`. In training the pitch is the speaker's own, so an unmoved one is a voice the network never heard.

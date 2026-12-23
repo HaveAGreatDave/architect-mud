@@ -24,7 +24,11 @@
 //
 // A record carries its `kind`, so Bracken's hounds (`quadruped`, windshield.js drawHounds) ride the
 // same path: their gallop is the sixteen beat rows, exactly as a wingbeat is.
-import { createBirdsHD, packBirds } from './birds-hd.js';
+import { createBirdsHD, packBirds, SWARM_IN, BIRD_FRAG } from './birds-hd.js';
+import { FEED_GLSL, setFeed } from '../starling-feed.js';
+import { SCARE_GLSL, setScare } from '../starling-scare.js';
+import { BIRD_M_PER_TILE } from '../../../../shared/birds.js';
+import { CLIPS, MOVES } from '../../../../shared/bird-moves.js';
 import { viewProjMatrix } from './camera.js';
 import { makeVertexStream } from './stream.js';
 import { handCaptureId, handCapture } from './stream-tape.js';
@@ -188,9 +192,15 @@ int tierOf(float px) {
   return t;
 }
 // Everything both programs need about one bird. ok = false collapses it.
-struct Bird { bool ok; vec3 w; float a; float px; float heading; float roll; float beat; float h; float vz; float hv; float sky; };
+struct Bird { bool ok; vec3 w; float a; float px; float heading; float roll; float beat; float h; float vz; float hv; float sky;
+  float walk; float stride; float probe; float look; };   // what a feeding bird is doing (starling-feed.js)
+uniform highp sampler2D uNear;   // 1 for a bird drawn by the swarm instead (VERT_SWARM), when uNearOn is 1
+uniform int uNearOn;
+bool isNear(int id) { return uNearOn == 1 && texelFetch(uNear, at(id), 0).r > 0.5; }
+${FEED_GLSL}
+${SCARE_GLSL}
 Bird bird(int id, int wantTier) {
-  Bird b; b.ok = false;
+  Bird b; b.ok = false; b.walk = 0.0; b.stride = 0.0; b.probe = 0.0; b.look = 0.0;
   ivec2 t = at(id);
   vec4 P = texelFetch(uPosT, t, 0), V = texelFetch(uVelT, t, 0);
   if (uLerp < 1.0) { P = mix(texelFetch(uPosP, t, 0), P, uLerp); V = mix(texelFetch(uVelP, t, 0), V, uLerp); }
@@ -235,8 +245,9 @@ Bird bird(int id, int wantTier) {
   b.beat = texelFetch(uStat0, t, 0).w;
   // ⚠ A LANDED BIRD STANDS LEVEL AND BOBS, the way pushFauna draws one: no bank, and a hop off the
   // ground that the flock's own settle scales down while it is still arriving (drawGooseGround).
+  // (no bank but its own: one that is down has none, and one still up, landing or frightened, keeps it)
   if (uGround.x > 0.5) {
-    b.roll = 0.0;
+    b.roll = clamp(P.w * uBank.x, -uBank.y, uBank.y);
     if (uPerchD.x > 0.5) {
       // ⚠ ON A LEDGE OR A WIRE A BIRD'S HEIGHT IS MEASURED FROM WHAT IT STANDS ON, NOT FROM THE GROUND. The
       // pose is chosen off that height (flying above ALOFT_H, braking below BRAKE_H), so measured from the
@@ -249,6 +260,21 @@ Bird bird(int id, int wantTier) {
       float k = (1.0 - smoothstep(0.004, 0.03, b.hv)) * (1.0 - smoothstep(${ALOFT_H}, ${BRAKE_H}, b.h));
       vec2 hd = mix(vec2(cos(b.heading), sin(b.heading)), vec2(cos(ph), sin(ph)), k);
       b.heading = atan(hd.y, hd.x + 1e-6);
+      if (uScareA.z >= 0.0 || uScareC.z > 0.0) b.look = scareTurn(Q.xy, texelFetch(uStat0, t, 0).z).heads;
+    } else if (uFeedT.z > 0.5) {
+      // ⚠ A FEEDING BIRD'S GAIT IS THE SAME SUM THAT PLACES IT, so its feet take the ground it covers and its bill
+      // goes down when it has stopped. It faces the way it's walking, not the way it last moved, and one flying
+      // low to the front of the flock faces along that. Its height counts three times over, or that low flight
+      // would be a bird walking through the air.
+      vec4 F0 = texelFetch(uStat4, t, 0), F1 = texelFetch(uStat5, t, 0);
+      float al = uScareA.z >= 0.0 || uScareC.z > 0.0 ? scareTurn(feedPlace(F0, F1, uFeedT.x - max(uScareA.z, 0.0)), texelFetch(uStat0, t, 0).z).heads : 0.0;
+      Feed G = feedGait(F0, F1, al);
+      b.h = (P.z - uFeedC.w) * 3.0;
+      float k = (1.0 - smoothstep(0.03, 0.07, b.hv)) * (1.0 - smoothstep(${ALOFT_H}, ${BRAKE_H}, b.h));
+      vec2 hd = mix(vec2(cos(b.heading), sin(b.heading)), feedTurn(G.face), max(k, G.spat));   // two birds squabbling face each other, whichever way they're going
+      b.heading = atan(hd.y, hd.x + 1e-6);
+      b.walk = G.mv; b.stride = G.stride; b.probe = G.probe; b.look = G.look;
+      b.w.z += abs(sin(uGround.y + texelFetch(uStat2, t, 0).w * 6.28)) * uGround.z * G.mv * float(1 - uNearOn);
     } else b.w.z += abs(sin(uGround.y + texelFetch(uStat2, t, 0).w * 6.28)) * uGround.z;   // 6.28, as drawGooseGround has it
   }
   return b;
@@ -280,7 +306,7 @@ uniform float uFogAmt;
 out vec3 vColor; out float vFog; out float vAlpha;
 void main() {
   Bird b = bird(gl_InstanceID, uTier);
-  if (!b.ok) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAlpha = 0.0; vColor = vec3(0.0); vFog = 0.0; return; }
+  if (!b.ok || isNear(gl_InstanceID)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAlpha = 0.0; vColor = vec3(0.0); vFog = 0.0; return; }
   float scale = uScale, a = b.a;
   if (uMinPx.x > 0.0 && b.px > 0.0 && b.px < uMinPx.x) {
     float mag = uMinPx.x / b.px;
@@ -327,9 +353,10 @@ void main() {
   bool walking = row == 0 && uWalkPose == 1;
   vec3 m;
   if (walking) {
-    float mv = smoothstep(0.008, 0.035, b.hv);
-    m = mix(texelFetch(uPose, ivec2(gl_VertexID, 0), 0).xyz, poseAt(fract(uGround.y / 6.2831853 * 3.0 + b.beat * 3.7)), mv);
-    float pk = smoothstep(0.55, 0.95, sin(uGround.y * 2.0 + b.beat * 23.0)) * (1.0 - mv) * (1.0 - uPerchD.x);   // nothing to peck at on a wire
+    bool fed = uFeedT.z > 0.5;
+    float mv = fed ? b.walk : smoothstep(0.008, 0.035, b.hv);
+    m = mix(texelFetch(uPose, ivec2(gl_VertexID, 0), 0).xyz, poseAt(fed ? b.stride : fract(uGround.y / 6.2831853 * 3.0 + b.beat * 3.7)), mv);
+    float pk = fed ? b.probe : smoothstep(0.55, 0.95, sin(uGround.y * 2.0 + b.beat * 23.0)) * (1.0 - mv) * (1.0 - uPerchD.x);   // nothing to peck at on a wire
     if (pk > 0.0) m = mix(m, texelFetch(uPose, ivec2(gl_VertexID, ${FAUNA_PECK_ROW}), 0).xyz, pk);
   } else if (row >= 0) m = texelFetch(uPose, ivec2(gl_VertexID, row), 0).xyz;
   else {
@@ -368,6 +395,71 @@ void main() {
   vFog = ff * ff * uFogAmt;
 }`;
 
+// ── THE NEAREST STARLINGS OF A FLOCK THAT'S DOWN: the jointed mesh (../bird-rig.js), posed here ──
+//
+// The bird is the same bird: `bird()` places it off the flock's textures, so it comes down, feeds and leaves
+// on the path the rest are on, and only its mesh is another one. An instance carries which bird it is, and the
+// passes above skip that bird (uNear). What it's doing is chosen here, off its height, its climb and the gait
+// that placed it: two clips and how much of the second, as gl/birds-hd.js draws every other close-up bird.
+const SWARM_CLIPS = ['stand', 'walk', 'probe', 'alert', 'fly', 'glide', 'land', 'sing', 'preen'];
+const swarmSecs = (c) => CLIPS[c].s.toFixed(2);
+const VERT_SWARM = CLOUD_HEAD + SWARM_IN + `
+uniform vec2 uClip[${SWARM_CLIPS.length}];   // where each clip's rows start, and how many
+uniform vec3 uTime;                          // seconds, wrapped; the wingbeat's phase; the glide cycle's
+uniform vec2 uGlideK;                        // the share of that spent gliding; metres to tiles
+uniform vec3 uPitchK;
+// a clip at u cycles: two rows and how far between them
+vec3 rowsAt(int c, float u, bool loop) {
+  float n = uClip[c].y, x = loop ? fract(u) * n : clamp(u, 0.0, 1.0) * (n - 1.0), k = min(n - 1.0, floor(x));
+  return vec3(uClip[c].x + k, uClip[c].x + (loop ? mod(k + 1.0, n) : min(n - 1.0, k + 1.0)), x - k);
+}
+float rnd(float a, float k) { return fract(sin(a * 91.7 + k * 47.3) * 9631.7); }
+void main() {
+  int id = int(aId + 0.5);
+  Bird b = bird(id, 0);
+  vA = aA; vB = aB; vU = aU; vPat = aPat.xyz; vKind = aPat.w; vMask = aMask; vFog = 0.0;
+  if (!b.ok) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAlpha = 0.0; vN = vec3(0.0, 0.0, 1.0); vW = vec3(0.0); return; }
+  float r = fract(b.beat * 7.31 + float(id) * 0.381966), up = smoothstep(${CLIMB_VZ} * 0.5, ${CLIMB_VZ} * 2.0, b.vz);
+  int ca = 0, cb = 0; float ua = uTime.x / ${swarmSecs('stand')} + r * 7.0, ub = 0.0, w = 0.0; bool lb = true;
+  float beat = uTime.y + b.beat, air = smoothstep(0.01, 0.05, b.h);
+  float low = (1.0 - smoothstep(${BRAKE_H} * 0.6, ${BRAKE_H}, b.h)) * (1.0 - up) * smoothstep(0.0, 0.01, -b.vz);
+  if (b.h > 0.05) {
+    ca = 4; ua = beat * (1.0 + 0.5 * step(0.5, up));
+    float g = fract(uTime.z * 0.6 + b.beat * 3.7), gw = smoothstep(0.2, 0.3, g) * (1.0 - smoothstep(0.93, 1.0, g)) * (1.0 - up);
+    if (low > 0.001) { cb = 6; ub = beat; w = low; } else { cb = 5; ub = uTime.x / ${swarmSecs('glide')} + r; w = gw; }
+  } else if (air > 0.001) {
+    cb = up > 0.5 ? 4 : 6; ub = beat; w = air;
+  } else if (uFeedT.z > 0.5) {
+    if (b.walk > 0.001) { cb = 1; ub = b.stride; w = b.walk; }
+    else if (b.probe > 0.001) { cb = 2; ub = b.probe; lb = false; w = smoothstep(0.0, 0.12, b.probe); }
+    else { cb = 3; ub = uTime.x / ${swarmSecs('alert')} + r; w = b.look; }
+  } else if (uPerchD.x > 0.5) {
+    // up on a wire: singing, preening, or looking about
+    float q = uTime.x / ${MOVES.songbird.slot.toFixed(2)} + r * 31.0, k = floor(q), what = rnd(r, k), x = q - k;
+    w = what < 0.62 ? smoothstep(0.0, 0.12, x) * (1.0 - smoothstep(0.88, 1.0, x)) : 0.0;
+    cb = what < 0.36 ? 7 : 8;
+    ub = uTime.x / (cb == 7 ? ${swarmSecs('sing')} : ${swarmSecs('preen')}) + r;
+    if (b.look > w) { cb = 3; ub = uTime.x / ${swarmSecs('alert')} + r; w = b.look; }     // uneasy, it stops and looks
+  }
+  vec3 A = rowsAt(ca, ua, true);
+  vec4 a0 = fetchRow(A.x), a1 = fetchRow(A.y);
+  vec3 p = mix(a0.xyz, a1.xyz, A.z), n = mix(unpackN(a0.w), unpackN(a1.w), A.z);
+  if (w > 0.001) {
+    vec3 B = rowsAt(cb, ub, lb);
+    vec4 b0 = fetchRow(B.x), b1 = fetchRow(B.y);
+    p = mix(p, mix(b0.xyz, b1.xyz, B.z), w); n = mix(n, mix(unpackN(b0.w), unpackN(b1.w), B.z), w);
+  }
+  p *= uGlideK.y;
+  float pitch = clamp(atan(b.vz, max(b.hv, 1e-3)) * uPitchK.y, -uPitchK.z, uPitchK.z) * uPitchK.x * air * (1.0 - low);
+  float ch = cos(b.heading), sh = sin(b.heading), cp = cos(pitch), sp = sin(pitch), cr = cos(b.roll), sr = sin(b.roll);
+  vec3 F = vec3(ch * cp, sh * cp, sp), S0 = vec3(-sh, ch, 0.0), U0 = vec3(-ch * sp, -sh * sp, cp);
+  vec3 S = S0 * cr + U0 * sr, U = U0 * cr - S0 * sr;
+  vW = b.w + F * p.x + S * p.y + U * p.z;
+  vN = F * n.x + S * n.y + U * n.z;
+  gl_Position = uViewProj * vec4(vW, 1.0);
+  vAlpha = b.a;
+}`;
+
 const VERT_DOT = CLOUD_HEAD + `
 uniform vec2 uViewport;
 uniform vec2 uAB;
@@ -382,6 +474,7 @@ out vec2 vCorner; out float vAlpha; out vec3 vSil; out float vDepthA;
 const vec2 CORNERS[6] = vec2[6](vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
 void main() {
   Bird b = bird(gl_InstanceID, 4);
+  if (isNear(gl_InstanceID)) b.ok = false;
   vCorner = CORNERS[gl_VertexID];
   vSil = vec3(1.0);
   if (!b.ok) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAlpha = 0.0; return; }
@@ -651,17 +744,54 @@ export function createFaunaLayer(gl) {
       for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(pr, i).name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(pr, nm); }
       return { pr, u };
     };
-    cp = { mesh: link(VERT_CLOUD, FRAG, 'cloud mesh'), dot: link(VERT_DOT, FRAG_DOT, 'cloud dot'), dotVao: gl.createVertexArray() };
+    cp = { mesh: link(VERT_CLOUD, FRAG, 'cloud mesh'), dot: link(VERT_DOT, FRAG_DOT, 'cloud dot'), dotVao: gl.createVertexArray(), swarm: null };
     // ⚠ EACH SAMPLER'S UNIT IS SET ONCE, HERE. Sending it with every bind was four uniform calls per
     // cloud per program per frame, for a number that never changes.
     for (const P of [cp.mesh, cp.dot]) {
       gl.useProgram(P.pr); applyLinOut(gl, P.pr);
       const set = (n, k) => { if (P.u[n] != null) gl.uniform1i(P.u[n], k); };
       set('uPosT', CLOUD_UNIT); set('uVelT', CLOUD_UNIT + 1); set('uStat0', CLOUD_UNIT + 2); set('uStat2', CLOUD_UNIT + 3); set('uPosP', CLOUD_UNIT + 4); set('uVelP', CLOUD_UNIT + 5); set('uPose', UNIT);
-      set('uStat4', CLOUD_UNIT + 6); set('uStat5', CLOUD_UNIT + 7);
+      set('uStat4', CLOUD_UNIT + 6); set('uStat5', CLOUD_UNIT + 7); set('uNear', CLOUD_UNIT + 8);
     }
     gl.useProgram(null);
+    cp.link = link;
     return cp;
+  }
+  // the swarm's program, linked the first time a flock has a bird close enough to need it
+  function swarmProg() {
+    const P = cloudProgs();
+    if (P.swarm) return P.swarm;
+    const S = P.swarm = P.link(VERT_SWARM, BIRD_FRAG, 'starling swarm');
+    gl.useProgram(S.pr); applyLinOut(gl, S.pr);
+    for (const [n, k] of [['uPosT', 0], ['uVelT', 1], ['uStat0', 2], ['uStat2', 3], ['uPosP', 4], ['uVelP', 5], ['uStat4', 6], ['uStat5', 7], ['uNear', 8]]) if (S.u[n] != null) gl.uniform1i(S.u[n], CLOUD_UNIT + k);
+    gl.uniform1i(S.u.uPose, UNIT);
+    return S;
+  }
+  // which of a cloud's birds the swarm draws, as a texel each for the passes that skip them
+  const nearTex = new Map();
+  function nearOf(r, st) {
+    if (!r.hd) return null;
+    let e = nearTex.get(r.key);
+    const H = Math.ceil(st.n / 64);
+    if (e && e.H !== H) { gl.deleteTexture(e.tex); nearTex.delete(r.key); e = null; }
+    if (!e) {
+      if (nearTex.size > 32) { for (const o of nearTex.values()) gl.deleteTexture(o.tex); nearTex.clear(); }
+      e = { tex: gl.createTexture(), H, key: null };
+      gl.activeTexture(gl.TEXTURE0 + CLOUD_UNIT + 8); gl.bindTexture(gl.TEXTURE_2D, e.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 64, H);
+      for (const [k, v] of [['MIN_FILTER', 'NEAREST'], ['MAG_FILTER', 'NEAREST'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
+      nearTex.set(r.key, e);
+    }
+    if (e.key !== r.hd.key) {
+      const d = new Uint8Array(64 * H);
+      for (const i of r.hd.ids) if (i < d.length) d[i] = 255;
+      gl.activeTexture(gl.TEXTURE0 + CLOUD_UNIT + 8); gl.bindTexture(gl.TEXTURE_2D, e.tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, H, gl.RED, gl.UNSIGNED_BYTE, d);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      e.key = r.hd.key;
+    }
+    return e.tex;
   }
   function cloudVaoOf(g) {
     if (g.cloudVao) return g.cloudVao;
@@ -675,7 +805,7 @@ export function createFaunaLayer(gl) {
   }
   const agitBuf = new Float32Array(PULSE_MAX * 4);
   // the uniforms both cloud programs share, set per cloud
-  function cloudCommon(u, r, st, vp, span) {
+  function cloudCommon(u, r, st, vp, span, near = null) {
     gl.uniformMatrix4fv(u.uViewProj, false, vp);
     u2f(u.uOrigin, r.origin[0], r.origin[1]);
     u4f(u.uCull, r.camO[0], r.camO[1], r.sc[0], r.sc[1]);
@@ -705,8 +835,13 @@ export function createFaunaLayer(gl) {
     u3f(u.uGround, G ? 1 : 0, G ? G.bob[0] : 0, G ? G.bob[1] : 0);
     // a flock on ledges or wires (bakePerch in murmur-gpu.js): its spots, and how far each wire hangs now
     const Pp = G && G.perch;
-    tex(CLOUD_UNIT + 6, (Pp && st.stat4) || st.stat0);
-    tex(CLOUD_UNIT + 7, (Pp && st.stat5) || st.stat0);
+    const Fd = G && !Pp && G.feed;
+    tex(CLOUD_UNIT + 6, ((Pp || Fd) && st.stat4) || st.stat0);
+    tex(CLOUD_UNIT + 7, ((Pp || Fd) && st.stat5) || st.stat0);
+    setFeed(u4f, u3f, u, Fd);
+    setScare(u4f, u, G && G.fright);
+    tex(CLOUD_UNIT + 8, near || st.stat0);
+    u1i(u.uNearOn, near ? 1 : 0);
     u2f(u.uPerchD, Pp ? 1 : 0, Pp ? Pp.wob : 0);
     if (u.uSag) gl.uniform1fv(u.uSag, Pp ? Pp.sag : NO_SAG);
     // the silhouette and the sun go to every cloud; a bird standing on the ground drops them itself (Bird.sky)
@@ -732,6 +867,8 @@ export function createFaunaLayer(gl) {
     let drawn = 0;
     // which levels each cloud can reach, worked out once for both programs
     const spans = list.map(({ rec, st }) => tierSpan(rec, st.bound));
+    // ⚠ THE BIRDS THE SWARM TAKES ARE TAKEN OUT OF THE OTHER PASSES ONLY ONCE IT CAN DRAW THEM (every pose baked).
+    const near = list.map(({ rec: r, st }, i) => (r.hd && spans[i] && hdLayer().swarm(r.sp, SWARM_CLIPS) ? nearOf(r, st) : null));
     // meshes
     gl.useProgram(P.mesh.pr); applyLinOut(gl, P.mesh.pr);
     gl.depthMask(true);
@@ -746,7 +883,7 @@ export function createFaunaLayer(gl) {
     for (let ci = 0; ci < list.length; ci++) {
       const { rec: r, st } = list[ci], span = spans[ci];
       if (!span) continue;
-      cloudCommon(um, r, st, vp, span);
+      cloudCommon(um, r, st, vp, span, near[ci]);
       u1f(um.uBeatBase, r.beatBase);
       u1f(um.uBeatAdv, r.beatAdv ?? 0);
       u2f(um.uGlide, r.glide ? r.glide[0] : 0, r.glide ? r.glide[1] : 0);
@@ -779,6 +916,30 @@ export function createFaunaLayer(gl) {
         }
       }
     }
+    // and the close ones
+    if (near.some(Boolean)) {
+      const S = swarmProg(), us = S.u;
+      gl.useProgram(S.pr); applyLinOut(gl, S.pr);
+      for (let ci = 0; ci < list.length; ci++) {
+        if (!near[ci]) continue;
+        const { rec: r, st } = list[ci], g = hdLayer().swarm(r.sp, SWARM_CLIPS), sun = opts.birdSun || r.hd.sun;
+        cloudCommon(us, r, st, vp, null, near[ci]);
+        hdLayer().lightUp(us, vp, null, sun, r.hd.night);
+        gl.uniform2fv(us.uClip, g.clips);
+        gl.uniform1i(us.uLines, g.lines);
+        gl.uniform3fv(us.uFringe, g.fringe);
+        u3f(us.uTime, r.hd.t, r.beatBase, r.glide ? r.glide[0] : 0);
+        u2f(us.uGlideK, r.glide ? r.glide[1] : 0, 1 / BIRD_M_PER_TILE);
+        u3f(us.uPitchK, r.pitchK ? r.pitchK[0] : 0, r.pitchK ? r.pitchK[1] : 0, r.pitchK ? r.pitchK[2] : 0);
+        gl.activeTexture(gl.TEXTURE0 + UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, g.tex);
+        gl.bindVertexArray(g.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.ids);
+        gl.bufferData(gl.ARRAY_BUFFER, r.hd.ids, gl.STREAM_DRAW);
+        gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0, r.hd.ids.length);
+        drawn++;
+      }
+    }
     // dots
     // ⚠ A DOT WROTE NO DEPTH, AND THE CLOUD DECK DRAWS AFTER THIS PASS AND TESTS AGAINST DEPTH — so
     // every distant starling was painted over by any cloud card in the same part of the frame,
@@ -797,7 +958,7 @@ export function createFaunaLayer(gl) {
     for (let ci = 0; ci < list.length; ci++) {
       const { rec: r, st } = list[ci], span = spans[ci];
       if (!span || !span.set.has(4)) continue;
-      cloudCommon(ud, r, st, vp, span);
+      cloudCommon(ud, r, st, vp, span, near[ci]);
       u1f(ud.uDpr, r.dpr);
       u1f(ud.uFlash, r.flash);
       u3f(ud.uFlashK, r.flashK[0], r.flashK[1], r.flashK[2]);
@@ -818,7 +979,7 @@ export function createFaunaLayer(gl) {
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
-    for (const k of [UNIT, CLOUD_UNIT, CLOUD_UNIT + 1, CLOUD_UNIT + 2, CLOUD_UNIT + 3, CLOUD_UNIT + 6, CLOUD_UNIT + 7]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }
+    for (const k of [UNIT, CLOUD_UNIT, CLOUD_UNIT + 1, CLOUD_UNIT + 2, CLOUD_UNIT + 3, CLOUD_UNIT + 6, CLOUD_UNIT + 7, CLOUD_UNIT + 8]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.activeTexture(gl.TEXTURE0);
     return drawn;
   }
@@ -846,4 +1007,5 @@ export function createFaunaLayer(gl) {
 
 declareProgram(VERT, FRAG);
 declareProgram(VERT_CLOUD, FRAG);
+declareProgram(VERT_SWARM, BIRD_FRAG);
 declareProgram(VERT_DOT, FRAG_DOT);

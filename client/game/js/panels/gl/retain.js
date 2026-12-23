@@ -23,7 +23,12 @@ export const STALE_HIT = 0.25;
 // ⚠ AND BY THE CLOCK, NOT ONLY BY FRAMES (RENDER_TUNE.retainMs; 0 = frames alone, as it was). A frame here is a build, and
 // on the build worker those come 3 to 5 a second, so "the last 120 frames" was half a minute of dead groups: the solids'
 // arena reached 500 MB on one bench walk and a rebuild copied 278 MB in a frame (glass-120.md, 2026-12-15).
-export const RETAIN_TUNE = { ms: 3000, reuse: 1 };
+// ⚠ AND THE CLOCK STOPS WHILE A CITY IS HELD (`held`, ms; gl/world.js cityHeld). Inside on the painted faces nothing asks for
+// the street's groups, so after `ms` they were forgotten, and the step out onto a balcony wrote them all again (2026-12-23).
+// `warm`: a hidden frame that takes a few tiles at a time (windshield.js warmWindshield) finds none of its groups here, which
+// isn't a window re-keyed (STALE_HIT), so what the last ones placed stays.
+export const RETAIN_TUNE = { ms: 3000, reuse: 1, held: 0, warm: false };
+export const retainNow = () => performance.now() - RETAIN_TUNE.held;
 export const tooOld = (t, at) => RETAIN_TUNE.ms > 0 && t - at > RETAIN_TUNE.ms;
 
 /**
@@ -50,7 +55,7 @@ export function createArena(gl, stride, attrs, floor = 1 << 15) {
    * Returns the vertex runs to draw, in buffer order, neighbours merged.
    */
   function retain(groups) {
-    const now = ++frame, clock = performance.now();
+    const now = ++frame, clock = retainNow();
     if (!groups || !groups.length) { runs = []; verts = 0; spans = []; return runs; }
     // Placed into `S`, whose float 0 is the arena's float `base`.
     let S = stage, base = 0;
@@ -66,7 +71,7 @@ export function createArena(gl, stride, attrs, floor = 1 << 15) {
       if (used + add > room) {
         const keep = [];
         let need = add;
-        const keepFor = hits < groups.length * STALE_HIT ? 1 : KEEP;
+        const keepFor = hits < groups.length * STALE_HIT && !RETAIN_TUNE.warm ? 1 : KEEP;
         for (const e of map.values()) if (now - e.seen < keepFor && !tooOld(clock, e.t)) { keep.push(e); need += e.n * stride; }
         if (need * 2 > room) room = Math.max(need * 2, room * 2, floor);
         S = new Float32Array(need); base = 0;

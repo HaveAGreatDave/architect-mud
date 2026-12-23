@@ -1,12 +1,13 @@
 """say.py: the listening set: lines ORACLE speaks today beside the same lines through the neural stage.
 
-  <venv python> tools/voice-fit/neural/say.py <run dir> <out dir> [--man p360] [--woman p361] [--n 6]
+  <venv python> tools/voice-fit/neural/say.py <run dir> <out dir> [--man p360] [--woman p361] [--n 6] [--against <run dir or .pt>]
 
 Takes n game lines a voice from ddsp/gate-set.json (banter and booth, never in VCTK) and writes
 <line>-<sex>-oracle.wav (the worklet, as the game plays it) and <line>-<sex>-neural.wav: the same
 tracks, timing and tune, with the pitch moved to the speaker's register. <out dir>/blind holds the
 same pairs with the names hidden, for ddsp/listen.mjs. Then times both halves on one CPU thread,
-which is where the game would have to run them.
+which is where the game would have to run them. --against puts another trained voice in ORACLE's place,
+as <line>-<sex>-before.wav, for asking whether a new run is better than the last.
 """
 import json, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -18,14 +19,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 sys.path.insert(0, str(HERE))
 from feats import cond, PHONE_IX, TRACK
-from model import Acoustic, Vocoder, SR
+from model import Acoustic, Vocoder, SR, grow
 from prep import join_f0
 
 
 def load(run, dev='cpu'):
-    c = torch.load(Path(run) / 'last.pt', map_location=dev, weights_only=True)
+    c = torch.load(Path(run) / 'last.pt' if Path(run).is_dir() else run, map_location=dev, weights_only=True)
     ac, vo = Acoustic(len(c['speakers'])), Vocoder()
-    ac.load_state_dict(c['ac']); vo.load_state_dict(c['vo'])
+    ac.load_state_dict(grow(c['ac'])); vo.load_state_dict(c['vo'])
     return ac.eval(), vo.eval(), c
 
 
@@ -48,12 +49,13 @@ def inputs(d, L, lid, f0med):
 @torch.no_grad()
 def main():
     a, opt = sys.argv[1:], {}
-    for flag in ('--man', '--woman', '--n'):
+    for flag in ('--man', '--woman', '--n', '--against'):
         if flag in a:
             k = a.index(flag); opt[flag] = a[k + 1]; del a[k:k + 2]
     run, out, n = a[0], Path(a[1]), int(opt.get('--n', 6))
     out.mkdir(parents=True, exist_ok=True)
     ac, vo, c = load(run)
+    old = load(opt['--against']) if '--against' in opt else None; base = 'before' if old else 'oracle'
     game = [l for l in json.load(open(HERE.parent / 'ddsp/gate-set.json', encoding='utf-8'))['lines'] if l['src'] != 'harvard']
     lines = game[::max(1, len(game) // n)][:n]
     torch.set_num_threads(1)
@@ -73,20 +75,22 @@ def main():
                 t0 = time.perf_counter(); m = ac(co, ph, f0, k); t1 = time.perf_counter(); y = vo(m, f0)[0].numpy(); t2 = time.perf_counter()
                 ta += t1 - t0; tv += t2 - t1; secs += len(y) / SR
                 o = resample_poly(np.fromfile(Path(d) / f'{lid}.raw', np.float32), 1, 2)     # 24 kHz too, so bandwidth doesn't give it away
+                if old:
+                    o = old[1](old[0](co, ph, f0, torch.tensor([old[2]['speakers'].index(spk)])), f0)[0].numpy()
                 pair = {}
-                for tag, w in (('oracle', o), ('neural', y)):
+                for tag, w in ((base, o), ('neural', y)):
                     r = np.sqrt((w[np.abs(w) > np.abs(w).max() * 0.05] ** 2).mean())
                     w = w * 0.12 / r
                     w = w * min(1, 0.95 / np.abs(w).max())
                     sf.write(out / f'{lid}-{sex}-{tag}.wav', w, SR)
                     pair[tag] = ''.join(rng.choice(list('abcdefghjkmnpqrstuvwxyz23456789'), 10))
                     sf.write(blind / 'wav' / f'{pair[tag]}.wav', w, SR)
-                a_, b_ = rng.permutation(['oracle', 'neural']).tolist()
+                a_, b_ = rng.permutation([base, 'neural']).tolist()
                 pairs.append(({'text': l['text'], 'a': f'wav/{pair[a_]}.wav', 'b': f'wav/{pair[b_]}.wav'}, {'a': a_, 'b': b_}))
     rng.shuffle(pairs)
     json.dump([{'n': i, **p} for i, (p, _) in enumerate(pairs, 1)], open(blind / 'pairs.json', 'w'), indent=1)
     json.dump({str(i): k for i, (_, k) in enumerate(pairs, 1)}, open(blind / 'key.json', 'w'), indent=1)
-    json.dump({'base': 'oracle', 'candidates': ['neural']}, open(blind / 'meta.json', 'w'), indent=1)
+    json.dump({'base': base, 'candidates': ['neural']}, open(blind / 'meta.json', 'w'), indent=1)
     json.dump({str(l['id']): l['text'] for l in lines}, open(out / 'lines.json', 'w'), indent=1)
     print(f'{len(lines) * 2} lines to {out}; one CPU thread: {secs / (ta + tv):.1f} times faster than real time '
           f'({1000 * ta / secs:.0f} ms acoustic and {1000 * tv / secs:.0f} ms vocoder per second of speech)')

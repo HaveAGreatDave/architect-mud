@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 sys.path.insert(0, str(HERE))
 from feats import PHONES, TRACK, LOG, USE
-from model import Acoustic, Vocoder, SR, HOP, NFFT, NMEL
+from model import Acoustic, Vocoder, SR, HOP, NFFT, NMEL, grow
 
 
 def pack(c, small, meta, path):
@@ -52,6 +52,9 @@ def main():
     run, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     c = torch.load(run / 'last.pt' if run.is_dir() else run, map_location='cpu', weights_only=True)
+    # LibriTTS's readers taught it; they aren't cast, and their rows would be 60 KB of every download
+    keep = [i for i, s in enumerate(c['speakers']) if s[0] == 'p']
+    c['ac'] = {**grow(c['ac']), 'spk.weight': c['ac']['spk.weight'][keep]}; c['speakers'] = [c['speakers'][i] for i in keep]
     n = lambda m: 1 + max(int(k.split('.')[1]) for k in c[m] if k.startswith('blocks.'))
     meta = {'sr': SR, 'hop': HOP, 'fft': NFFT, 'mel': NMEL, 'phones': PHONES, 'track': TRACK, 'log': LOG, 'use': USE,
             'speakers': c['speakers'], 'f0med': [round(float(c['f0med'][s]), 2) for s in c['speakers']],

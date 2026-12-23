@@ -4,6 +4,9 @@
 //
 //   node tools/voice-fit/ddsp/vctk-dict.mjs <vctk dir> <out dir>
 //
+// Where the first folder holds a picked.json (neural/libri.py), its lines are LibriTTS's and
+// are read from that instead.
+//
 // Writes, under <out dir>:
 //   corpus/<speaker>/<line>.flac   hard link to the mic1 recording (no copy)
 //   corpus/<speaker>/<line>.lab    the transcript, normalised to the words in the dictionary
@@ -16,7 +19,7 @@
 //
 // Every word gets its GA and RP pronunciation (merged when equal); MFA picks the one that fits.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, linkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, extname } from 'node:path';
 import { setup } from '../synth.mjs';
 
 const [VCTK, OUT] = process.argv.slice(2);
@@ -37,9 +40,11 @@ export const TABLE = {
   HH: 'HH', HA: 'HH', HE: 'HH',                 // breathy H variants
   CH: 'CH', JH: 'JH', P: 'P', B: 'B', T: 'T', D: 'D', K: 'K', G: 'G',
   TQ: 'T',             // glottal T
-  DX: 'T',             // flap; MFA's ARPA model has no flap
+  DX: 'T', DT: 'T',    // flaps from /d/ and /t/; MFA's ARPA model has none
+  LOTR: 'AA', AER: 'AE', UWR: 'UW',             // RP LOT, TRAP and GOOSE
+  AEN: 'AE', LOTN: 'AA', AAN: 'AA', AON: 'AO', UWN: 'UW', OWN: 'OW', EYN: 'EY', ERN: 'ER', EHN: 'EH', AYN: 'AY', AWN: 'AW',   // North West
 };
-const VOWELS = new Set(['IY','IH','EH','AE','AA','AO','UH','UW','ER','AH','AX','ERR','OWR','AAR','AWC','AYC','OWC','EYC','EY','AY','OY','OW','AW']);
+const VOWELS = new Set(Object.keys(TABLE).filter(p => /^(IY|IH|EH|AE|AA|AO|UH|UW|ER|AH|EY|AY|OY|OW|AW)$/.test(TABLE[p])));
 
 await setup();
 const A = globalThis.AudioEngine;
@@ -67,26 +72,31 @@ function pron(word, accent) {
 }
 
 const SKIP = new Set(['p280', 'p315']);   // p315 has no transcripts; p280's recordings have faults
-const wavRoot = join(VCTK, 'wav48_silence_trimmed'), txtRoot = join(VCTK, 'txt');
 const words = new Set(), lineList = [];
 let lines = 0, noAudio = 0;
 mkdirSync(join(OUT, 'corpus'), { recursive: true });
-for (const spk of readdirSync(txtRoot).sort()) {
-  if (SKIP.has(spk)) continue;
+function add(spk, id, wav, raw, split) {
+  if (!existsSync(wav)) { noAudio++; return; }
+  const toks = raw.split(split).map(norm).filter(Boolean);
+  if (!toks.length) return;
+  toks.forEach(t => words.add(t));
   mkdirSync(join(OUT, 'corpus', spk), { recursive: true });
-  for (const f of readdirSync(join(txtRoot, spk)).filter(f => f.endsWith('.txt')).sort()) {
-    const id = f.slice(0, -4);
-    const flac = join(wavRoot, spk, id + '_mic1.flac');
-    if (!existsSync(flac)) { noAudio++; continue; }
-    const raw = readFileSync(join(txtRoot, spk, f), 'utf8').trim();
-    const toks = raw.split(/\s+/).map(norm).filter(Boolean);
-    if (!toks.length) continue;
-    toks.forEach(t => words.add(t));
-    writeFileSync(join(OUT, 'corpus', spk, id + '.lab'), toks.join(' ') + '\n');
-    const dst = join(OUT, 'corpus', spk, id + '.flac');
-    if (!existsSync(dst)) linkSync(flac, dst);
-    lineList.push({ id: lineList.length + 1, name: id, text: raw });
-    lines++;
+  writeFileSync(join(OUT, 'corpus', spk, id + '.lab'), toks.join(' ') + '\n');
+  const dst = join(OUT, 'corpus', spk, id + extname(wav));
+  if (!existsSync(dst)) linkSync(wav, dst);
+  lineList.push({ id: lineList.length + 1, name: id, text: raw });
+  lines++;
+}
+const PICKED = join(VCTK, 'picked.json');
+if (existsSync(PICKED)) {
+  // books are full of dashes and hyphens, and each side is a word of its own
+  for (const l of JSON.parse(readFileSync(PICKED, 'utf8')).lines) add(l.spk, l.name, l.wav, l.text, /[\s-]+/);
+} else {
+  const wavRoot = join(VCTK, 'wav48_silence_trimmed'), txtRoot = join(VCTK, 'txt');
+  for (const spk of readdirSync(txtRoot).sort()) {
+    if (SKIP.has(spk)) continue;
+    for (const f of readdirSync(join(txtRoot, spk)).filter(f => f.endsWith('.txt')).sort())
+      add(spk, f.slice(0, -4), join(wavRoot, spk, f.slice(0, -4) + '_mic1.flac'), readFileSync(join(txtRoot, spk, f), 'utf8').trim(), /\s+/);
   }
 }
 

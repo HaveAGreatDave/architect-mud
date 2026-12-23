@@ -41,8 +41,10 @@ const WRAP_KM = 9216, CELL_KM = 9;
 // can't throw the clouds across it.
 const DRIFT = [0.0150, -0.0055];
 // What the eye settles, live in the console as __bankTune: the light's strength, the sky's, how solid a cloud
-// is (per km), how wide the glow round the sun, and a march step as an angle.
-export const BANK_TUNE = { light: 0.66, amb: 0.68, ext: 15, gp: 0.86, steps: 0.0065, rays: 1, cut: [1.9, 1.02, 0.55, 0.30],
+// is (per km), how wide the glow round the sun, and a march step as an angle. `soft` is how gently the cloud
+// comes up at its edge to the eye, then to the light, how many mips blurrier the cloud the light sees is, and
+// how much of the cauliflower's bite it feels. [0.11, 0.11, 0.5, 1] is the harder cloud of before 2026-12-23.
+export const BANK_TUNE = { light: 0.66, amb: 0.68, ext: 15, gp: 0.86, steps: 0.0065, rays: 1, cut: [1.9, 1.02, 0.55, 0.30], soft: [0.26, 0.5, 1.6, 0.45],
   snap: 0 };   // 1 takes a change of weather at once, for a bench
 if (typeof globalThis !== 'undefined') globalThis.__bankTune = BANK_TUNE;
 const BOIL = 0.00045;               // how fast the lumps turn over, noise lengths a second
@@ -198,6 +200,7 @@ uniform float uHaze;       // km for the air to take a cloud to 1/e
 uniform float uTop;        // the tallest top this sky has, km
 uniform float uRain;       // rain hanging under the thunderheads
 uniform float uJit;
+uniform vec4 uSoft;        // BANK_TUNE.soft
 uniform vec4 uCut;         // how full the outline is, and what the heaps, the cauliflower and the curd cut out of it
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outMeta;
@@ -205,7 +208,7 @@ ${MAP_GLSL}
 const float BASE = 1.1, R = 6371.0, FAR = 75.0;
 vec4 coverAt(vec2 p) { return texture(uCov, p / ${SPAN_KM}.0 + 0.5); }
 // x density 0..1, y how deep inside the cloud's own outline it is.
-vec2 dens(vec3 p, vec4 c, float lod) {
+vec2 dens(vec3 p, vec4 c, float lod, float edge, float bite) {
   float top = c.g * 12.0, h = (p.z - BASE) / max(top - BASE, 0.2);
   if (h < 0.0) {
     // rain under a thunderhead: long streaks leaning back from the wind, thin enough to see through
@@ -228,13 +231,13 @@ vec2 dens(vec3 p, vec4 c, float lod) {
   // the cauliflower on them, bent a little by the heaps
   vec4 f = textureLod(uN, w * vec3(0.625, 0.625, 0.61) + n.r * 0.10 + vec3(0.0, 0.0, uBoil.y), lod);
   float fine = f.g * 0.5 + f.b * 0.32 + f.a * 0.18;
-  d -= (1.0 - fine) * mix(uCut.z, 0.16, ice) * (1.0 - smoothstep(0.0, 0.7, d));
+  d -= (1.0 - fine) * mix(uCut.z, 0.16, ice) * bite * (1.0 - smoothstep(0.0, 0.7, d));
   // and the curd on that, 25 to 100 m across, for the nearest heaps: only at the edge, where it can be seen
   if (lod < 0.4 && d > 0.0 && d < 0.4) {
     vec4 g = textureLod(uN, w * 2.5 + f.r * 0.15, 0.0);
     d -= (1.0 - (g.g * 0.6 + g.b * 0.4)) * uCut.w * (1.0 - smoothstep(0.0, 0.4, d)) * (1.0 - lod * 2.5);
   }
-  return vec2(smoothstep(0.0, mix(0.11, 0.5, ice), d) * mix(0.55, 1.0, min(h, 1.0)) * mix(1.0, 0.35, ice) * smoothstep(0.0, 0.35, c.a), prof);
+  return vec2(smoothstep(0.0, mix(edge, 0.5, ice), d) * mix(0.55, 1.0, min(h, 1.0)) * mix(1.0, 0.35, ice) * smoothstep(0.0, 0.35, c.a), prof);
 }
 float hg(float m, float g) { float g2 = g * g; return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * m, 1e-4), 1.5); }
 float draine(float m, float g, float a) { float g2 = g * g; return hg(m, g) * (1.0 + a * m * m) / (1.0 + a * (1.0 + 2.0 * g2) / 3.0); }
@@ -266,14 +269,16 @@ void main() {
     vec4 c = coverAt(p.xy);
     if (c.r + c.b < 0.01 || c.a < 0.01) { t += st * 3.0; continue; }   // open air: stride
     float lod = clamp(log2(t / 22.0), 0.0, 3.0);
-    vec2 d = dens(p, c, lod);
+    vec2 d = dens(p, c, lod, uSoft.x, 1.0);
     if (d.x <= 0.0005) { t += st * 1.4; continue; }
     // Six looks toward the light and two straight up, one loop so the density is compiled once here.
+    // ⚠ THEY LOOK AT A SOFTER CLOUD THAN THE EYE DOES. Two looks at a cloud that's all or nothing give three
+    // greys, and the shaded side came out in flat patches with hard edges.
     float od = 0.0, up = 0.0, s = 0.07, lt = 0.0;
     for (int q = 0; q < 8; q++) {
       bool sky = q > 5;
       vec3 lp = sky ? p + (q == 6 ? vec3(-rd.xy * 0.22, 0.30) : vec3(-rd.xy * 0.5, 0.75)) : p + uSun * (lt + s * 0.5);
-      float v = dens(lp, coverAt(lp.xy), lod + 0.5).x;
+      float v = dens(lp, coverAt(lp.xy), lod + uSoft.z, uSoft.y, uSoft.w).x;
       if (sky) up += v; else { od += v * s; lt += s; s *= 1.9; }
     }
     od *= uExt;
@@ -582,7 +587,7 @@ function createBank(gl, W, H) {
     gl.uniform3fv(u.uSun, L.dir); gl.uniform3fv(u.uSunCol, mul(L.light, BANK_TUNE.light));
     gl.uniform3fv(u.uAmbTop, mul(L.ambTop, BANK_TUNE.amb)); gl.uniform3fv(u.uAmbLow, mul(L.ambLow, BANK_TUNE.amb));
     gl.uniform3fv(u.uCityCol, L.city); gl.uniform3f(u.uCity, work.cityAt[0], work.cityAt[1], 1 / 90);
-    gl.uniform4fv(u.uCut, BANK_TUNE.cut); gl.uniform1f(u.uExt, BANK_TUNE.ext); gl.uniform1f(u.uGp, BANK_TUNE.gp); gl.uniform1f(u.uSteps, BANK_TUNE.steps);
+    gl.uniform4fv(u.uCut, BANK_TUNE.cut); gl.uniform4fv(u.uSoft, BANK_TUNE.soft); gl.uniform1f(u.uExt, BANK_TUNE.ext); gl.uniform1f(u.uGp, BANK_TUNE.gp); gl.uniform1f(u.uSteps, BANK_TUNE.steps);
     gl.uniform1f(u.uHaze, L.haze); gl.uniform1f(u.uTop, L.storm > 0.001 ? 9.2 : 1.1 + 4.4 * Math.max(1, L.tall)); gl.uniform1f(u.uRain, L.rain);
     gl.uniform1f(u.uJit, (runs * 0.61803) % 1);
     gl.enable(gl.SCISSOR_TEST);
