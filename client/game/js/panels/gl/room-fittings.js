@@ -207,7 +207,6 @@ export function baseRun(c, y1, opts = {}) {
 //   3  a black bowl under the stone, drainer grooves cut in the stone, a gunmetal pull-down tap and its soap pump
 // SINK_BOWL is each bowl's [w, d]; SINK_SPAN how wide a run it needs, drainer and all.
 export const SINK_BOWL = Object.freeze([[0.44, 0.34], [0.4, 0.36], [0.5, 0.38], [0.56, 0.38]]);
-export const SINK_SPAN = Object.freeze([0.7, 1.0, 1.0, 1.1]);
 export const sinkTier = (c) => c.p.tier ?? c.L?.spec?.tier ?? kitchenGrade(c);
 
 // A sink let into a worktop at `y`, through the hole baseRun cut at (x, z), bw by bd, of tier s.
@@ -332,7 +331,6 @@ function bottles(c, x0, x1, y, z, n) {
 // bottle with its foil and cage. Every one wears a paper label (the canvas texture, so it reads as paper) with a
 // coloured band, so a shelf of them reads as stock and not as coloured rods. `pour` gives it a steel speed pourer,
 // as the bottles a bartender reaches for do.
-const LIQUOR = ['#5a2a14', '#2a4a2a', '#b8862a', '#8a2a1a', '#dfe8ec', '#1e2e4a', '#6a2a4a', '#c8a050', '#3a1a10'];
 const LABEL = { t: 'roomCanvas', c: '#ece2c6' };
 const BAND = ['#8a1a1a', '#1a2a4a', '#c8a050', '#1a1a1c', '#2a5a3a', '#e8e0d0'];
 // what's in each kind, and the glass it comes in: the glass is drawn see-through (glassLathe's tint) and the liquor
@@ -1613,4 +1611,3 @@ export function drawFitting(c) {
   f(c);
   return true;
 }
-export const FITTED_FORMS = Object.freeze(Object.keys(FORMS));

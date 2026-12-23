@@ -201,7 +201,6 @@ export function notePadLift(msg) {
   PAD.set(msg.x + ',' + msg.y, { dir: msg.dir === 'up' ? 'up' : 'down', ms: Math.max(1000, +msg.ms || 11000), t0: Date.now() });
 }
 // a harness with no tile place (the Modelshop) plays one on key "p,p"
-export function previewPadLift(dir = 'down', ms = 11000) { PAD.set('p,p', { dir, ms, t0: Date.now() }); }
 const ease = (u) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 // How far down the pad is on this tile (s, 0 at the roof to 1 at the bottom of its travel), whether an
 // aircraft is on it, and whether the warning lights run. Undefined when nothing's moving there.

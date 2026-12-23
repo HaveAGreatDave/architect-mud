@@ -27,8 +27,6 @@ export function registerNeonArt(id, draw, { w = 512, h = 512 } = {}) {
   ART.set(id, { draw, w, h });
   for (const k of [...CACHE.keys()]) if (k.startsWith(id + '|')) CACHE.delete(k);
 }
-export function hasNeonArt(id) { return ART.has(id); }
-export function neonArtIds() { return [...ART.keys()]; }
 // Faces load after the first frame (windshield.js `loadNeonFaces`), and a sign painted before then is
 // set in the fallback. Called when they land.
 export function clearNeonCache() { CACHE.clear(); }

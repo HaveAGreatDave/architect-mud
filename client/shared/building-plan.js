@@ -36,7 +36,6 @@
 
 export const SIDES = ['north', 'east', 'south', 'west'];
 export const BEARING = { north: 0, east: 90, south: 180, west: 270 };
-const SIDE_OF = { 0: 'north', 90: 'east', 180: 'south', 270: 'west' };
 export const OPP = { north: 'south', south: 'north', east: 'west', west: 'east' };
 // the outward normal of a side, [x, z]
 const NORMAL = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };

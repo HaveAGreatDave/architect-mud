@@ -27,7 +27,6 @@ const SIT_EYE_M = 1.15;
 
 let current = null;     // one scene at a time, whoever's drawing it
 export const sceneOn = () => !!current && !current.done;
-export const currentScene = () => current;
 
 // `msg` is the server's: { scene, cast: { role: { id, name, sex } }, you: { id, name, sex } }. `start` is
 // { at: [u, v], yaw } where you stand in the room's frame (yaw in the scene's degrees, 0 facing +v), and `room`

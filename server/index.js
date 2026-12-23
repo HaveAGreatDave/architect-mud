@@ -129,7 +129,8 @@ import { getPlayerChannels, getChannelHistory } from "./engine/channels.js";
 import { getMotd } from "./engine/motd.js";
 import { openShopSession, closeShopSession, getNpcForShopper } from "./engine/vendor-session.js";
 import { getSoundReach } from "./engine/sounds.js";
-import { getFlag, hydratePlayerFlags, evictPlayerFlags } from "./engine/flags.js";
+import { getFlag, setFlag, hydratePlayerFlags, evictPlayerFlags } from "./engine/flags.js";
+import { warningAccepted, WARNING_VERSION } from "../client/shared/adult-warning.js";
 import { hydrateDisplayRung, loggedPanelsSync, seedDisplayRungIfUnset, setDisplayRung, RUNGS as DISPLAY_RUNGS } from "./engine/presentation.js";
 import { stampToLog } from "./engine/room-brief.js";
 import { hydrateRelations, flushRelations, flushAllRelations } from "./engine/relations.js";
@@ -937,6 +938,15 @@ wss.on("connection", (ws, req) => {
 		if (msg.type === "device") {
 			if (!session.playerId && !session.device) session.device = cleanDeviceId(msg.id);
 			return;
+		}
+		// Nobody signs in without the 18+ warning (docs/systems-adult-warning.md). Asked here,
+		// ahead of the handlers, so a refusal never uses up a saved login's single-use token.
+		if (ADULT_ONLY_TYPES.has(msg.type)) {
+			if (!warningAccepted(msg.adult)) {
+				ws.send(JSON.stringify({ type: "auth_fail", needsAdult: true, message: "Reload this page and answer the 18+ warning, then sign in." }));
+				return;
+			}
+			session.adult = true;
 		}
 		if (msg.type === "auth") return handleAuth(ws, session, msg);
 		if (msg.type === "auth_token") return handleAuthToken(ws, session, msg);
@@ -1983,6 +1993,10 @@ async function finishAuth(ws, session, player, seedDisplayRung, explicitDisplayR
 	// These sit AFTER hydratePlayerFlags so they're Map lookups; before it, each was
 	// its own round trip on a login that already makes about twenty.
 	livePlayer.combat_stance = (await getFlag('player', 'combat_stance', livePlayer)) || DEFAULT_STANCE;
+	// The record that this character's player went through the 18+ warning: its version and when.
+	// Written once a version, and never a date of birth. A failed write mustn't cost a login.
+	if (session.adult && !String((await getFlag('player', 'adult_confirmed', livePlayer)) || '').startsWith(`${WARNING_VERSION}|`))
+		setFlag('player', 'adult_confirmed', `${WARNING_VERSION}|${new Date().toISOString()}`, livePlayer).catch((e) => console.error('[adult] record failed:', e.message));
 	livePlayer._senseDominant = (await getFlag('player', DOMINANT_FLAG, livePlayer)) || null;
 	livePlayer._senseSecond   = (await getFlag('player', SECOND_FLAG, livePlayer)) || null;
 	// Latch the Display Mode rung onto the live player, AFTER the flag cache is
@@ -2232,6 +2246,9 @@ const CMD_NOTICE_COOLDOWN_MS = 2000; // min gap between "slow down" errors
 const MSG_BUCKET_CAP = 40;
 const MSG_REFILL_PER_SEC = 15;
 const UNTHROTTLED_TYPES = new Set(["command", "ping", "instrument_note"]);
+// Every way into the game but auth_reconnect, which only resumes a session that came in by one
+// of these. A new sign-in message goes in here too.
+const ADULT_ONLY_TYPES = new Set(["auth", "auth_token", "auth_remember", "auth_guest", "auth_google"]);
 
 function messageAllowed(session) {
 	const now = Date.now();

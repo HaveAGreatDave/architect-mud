@@ -98,10 +98,3 @@ export function cr76Point(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is glass, and which pane, for either side.
-export function cr76GlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;
-  const inR = (r) => f >= r.f[0] && f <= r.f[1] && a >= r.a[0] && a <= r.a[1];
-  if (inR(CR76_GLASS.bubble)) return 'bubble';
-  return null;
-}

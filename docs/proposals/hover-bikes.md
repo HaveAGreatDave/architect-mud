@@ -77,8 +77,14 @@ open saddle needs.
 - The lean no longer leaves bare corners: the city is pasted under the seat's bank rotation, so under
   a bank the GL frame is rendered larger by `overscan` (windshield.js `_frameOverscan`, gl/world.js
   `glWorldPass`) and pasted back offset. Every aircraft's bank gets the same fix.
-- Near detail (the `wear` parts in `hedgehog.mjs`): bolts on the plates, box and housings, spine vents
-  and a fuel cap, mirrors, a hazard band and plate on the box, and chips to bare steel.
+- Near detail (the `wear` parts in `hedgehog.mjs`): a fuel cap, mirrors, a hazard band and plate on the
+  tail, weld beads, and chips to bare steel. The plates bring their own bolts.
+- The Hedgehog was remodelled on 2026-12-22, 1,686 faces near to 3,395. Its smooth pods and blank slabs
+  went for armour plates with worn edges over a dark hull (`panel`), a louvred scoop in each cheek, finned
+  cylinders with headers and a drilled silencer, a tube frame, a repulsor pod at each end on trailing arms,
+  a ploughed fender, a low screen and two strapped panniers. The bars, pegs and saddle didn't move, so the
+  rider, the grips and the seat's eye are as they were. Every face carries its own `cen`: without one the
+  renderer guesses which way is out from the model's middle, which is wrong for a part bolted on away from it.
 - From outside the rider is the boats' driver: `drawBoatCrews` (`glass/rod-rig.js`) seats the same
   figure on the saddle, placed by the row's `rider` in `hover-bikes.js` (`bikeRiderGeom`), for your
   own bike in the chase view and anybody else's near you. He leans with the bike.

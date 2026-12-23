@@ -208,6 +208,10 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | Schneider and Vos 2015, "The Real-Time Volumetric Cloudscapes of Horizon: Zero Dawn" (SIGGRAPH course) | Powder: a thin edge seen side-on or with the sun behind you is darker than the body. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js) |
 | Wrenninge, Kulla and Lundqvist 2013, "Oz: The Great and Volumetric" (SIGGRAPH talk) | Multiple scattering as octaves, each with half the extinction, scattering and phase eccentricity of the last, which keeps a thick cloud bright inside. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js) |
 | World Meteorological Organization, International Cloud Atlas (2017 edition) | The ten genera, which deck each sits in, and the company each weather keeps: cirrostratus ahead of a front, altostratus over rain, the cumulonimbus anvil and mammatus. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js), `CLOUD_UPPER` in [windshield.js](../../client/game/js/panels/windshield.js) |
+| Schneider 2017, "Nubis: Authoring Real-Time Volumetric Cloudscapes with the Decima Engine" (SIGGRAPH course) | A cloud as a height profile times coverage, eroded by Worley noise at falling sizes. | [cloudbank.js](../../client/game/js/panels/gl/cloudbank.js) |
+| Högfeldt 2016, "Convincing Cloud Rendering: An Implementation of Real-Time Dynamic Volumetric Clouds in Frostbite" (MSc thesis, Chalmers) | The four-channel noise (Perlin-Worley and three of Worley), a height for each cloud, and shells round a curved earth so far cloud goes down behind the horizon. | [cloudbank.js](../../client/game/js/panels/gl/cloudbank.js) |
+| Jendersie and d'Eon 2023, "An Approximate Mie Scattering Function for Fog and Cloud Rendering" (SIGGRAPH talk) | How a droplet scatters, as a mix of two simple lobes: the bright edge of a cloud with the sun behind it. | [cloudbank.js](../../client/game/js/panels/gl/cloudbank.js) |
+| Harris and Lastra 2001, "Real-Time Cloud Rendering" (Eurographics) | Keep a picture of a far cloud and draw it again only once the eye has moved enough to tell. | [cloudbank.js](../../client/game/js/panels/gl/cloudbank.js) |
 | Liou 1986, "Influence of Cirrus Clouds on Weather and Climate Processes" (Monthly Weather Review) | Ice crystals scatter far more strongly forward than droplets, and hexagonal crystals make the 22° halo. | [cloudvol.js](../../client/game/js/panels/gl/cloudvol.js) |
 
 ### The night sky
@@ -238,7 +242,10 @@ Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/
 | Monahan and O'Muircheartaigh 1980 | Whitecap coverage by wind speed. |
 | Monahan and Lu 1990 | Foam stages A and B. |
 | Cox and Munk 1954, JOSA 44:838 | Sun glitter from the surface slope distribution. |
-| Beer-Lambert | Absorption by colour for clear coastal water. |
+| Beer-Lambert | Absorption by colour for clear coastal water, underwater and looking down through the shallows. |
+| [Bruneton, Neyret and Holzschuch 2010](https://evasion.inrialpes.fr/Publications/2010/BNH10) | The mean Fresnel of a rough sea, so choppy water mirrors less at a low angle. The numbers are from the authors' published shader. |
+| [Jensen, Legakis and Dorsey 1999](https://graphics.stanford.edu/~henrik/papers/egwr99) | Wet ground is darker than dry. The damp strip along the shore. |
+| [NVIDIA and Gaijin, CGDC 2015](https://developer.download.nvidia.com/assets/gameworks/downloads/regular/events/cgdc15/CGDC2015_ocean_simulation_en.pdf) | Shore waves timed by the distance to the waterline, so they come in square to any coast. Ours is much simpler: light and foam, not the mesh. |
 
 ### Rendering
 
@@ -283,6 +290,8 @@ All in [systems-library.md](../systems-library.md) unless noted.
 | The Harvard sentences | Intelligibility scoring with Whisper and a NeMo recogniser ([systems-procedural-audio.md](../systems-procedural-audio.md)). |
 | Radford et al. 2022, Whisper (base.en, through sherpa-onnx's ONNX export); eSpeak NG | Word error on the gate set without a GPU or Hugging Face, with eSpeak as a reference only ([oracle-clarity.md](../proposals/oracle-clarity.md)). |
 | Yamagishi, Veaux and MacDonald 2019, CSTR VCTK Corpus (CC BY 4.0) | 110 speakers' recordings to pre-train ORACLE's controller on ([oracle-teacher.md](../proposals/oracle-teacher.md)), and its North West and Southern English readers to fit the nw and rp accents' vowels, tune and clear L ([systems-procedural-audio.md](../systems-procedural-audio.md#the-british-accents-against-vctk-2026-12-08)). |
+| Siuzdak 2023, Vocos (arXiv 2306.00814) | The sound half of SIBYL, ORACLE's neural voice: a vocoder that predicts a spectrum and inverts it ([README](../../tools/voice-fit/neural/README.md)) |
+| Ren et al. 2020, FastSpeech 2 (arXiv 2006.04558) | Its other half: a decoder told each sound's length and pitch, which ORACLE supplies ([README](../../tools/voice-fit/neural/README.md)) |
 | Zuluaga-Gomez et al. 2023, CommonAccent (the ECAPA accent classifier on Common Voice) | Checking whether a render sounds English or American ([accent-id.py](../../tools/voice-fit/ddsp/accent-id.py)). |
 | Wells 1982, Accents of English | The lexical sets the accents are sorted and checked by ([lexical-sets.py](../../tools/voice-fit/ddsp/lexical-sets.py)). |
 | Mehta et al. 2024, Matcha-TTS; Lyth and King 2024, Parler-TTS; Li et al. 2023, StyleTTS 2 | Candidate teachers for the game's register, a later step ([oracle-teacher.md](../proposals/oracle-teacher.md)). |

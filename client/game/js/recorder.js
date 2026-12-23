@@ -4,6 +4,7 @@
 // machine Ctrl+F12 does nothing.
 
 import { loadSettings } from '../../shared/settings.js';
+import { hotkey, registerKeyAction } from '../../shared/keybinds.js';
 
 // Settings -> Graphics -> Recording: the MP4's height (16:9).
 const RES = { '720': [1280, 720], '1080': [1920, 1080], '2160': [3840, 2160] };
@@ -89,8 +90,10 @@ async function upload(chunks, h) {
 
 export function installRecorder() {
   if (!LOCAL || !navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') return;
+  // its row in Settings → Controls is added here, so it shows only where recording works
+  registerKeyAction({ id: 'ui.record', label: 'Record a clip', group: 'Interface', def: 'Ctrl+F12' });
   window.addEventListener('keydown', (e) => {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.code !== 'F12') return;
+    if (!hotkey(e, 'ui.record')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;

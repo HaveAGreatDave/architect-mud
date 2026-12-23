@@ -43,10 +43,6 @@ import { gatherHookSync } from './plugins.js';
 // Constants
 // ---------------------------------------------------------------------------
 
-// Used only for boot catch-up logic (have we missed a tick since last restart?).
-// The actual intervals are now managed by scheduler.js; boot catch-up derives
-// missed game-minutes from the game-speed knob (see initEnvironment).
-const TICK_30M_MS = 30 * 60 * 1000;
 // Boot catch-up ceiling: replay at most this many missed days after a long
 // outage so a very stale clock can't stall startup with day-by-day sims.
 const MAX_CATCHUP_DAYS = 30;
@@ -644,13 +640,6 @@ async function refreshTopologyIfDirty(query) {
   if (!topologyDirty) return;
   topologyDirty = false;
   await loadPowerTopology(query);
-}
-
-// Immediate re-sync, for callers that must see the new topology before they
-// return (the dev-panel power tools report on what they just built).
-export async function reloadPowerTopology() {
-  topologyDirty = false;
-  if (deps.query) await loadPowerTopology(deps.query);
 }
 
 // A lighting_states row, created on demand. Mirrors the INSERT ... ON CONFLICT

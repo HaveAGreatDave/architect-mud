@@ -9,11 +9,12 @@
   "figure-hd.js#4": 153056,
   "figure-hd.js#5": 136551,
   "figure-hd.js#6": 23726,
-  "floor.js#1": 57021,
-  "ground.js#1": 28452,
-  "interiors.js#1": 47548,
+  "floor.js#1": 79236,
+  "ground.js#1": 35214,
+  "interiors.js#1": 47983,
   "room-renderer.js#1": 44093,
-  "solids.js#1": 40297,
-  "solids.js#2": 40325,
-  "water.js#1": 44477
+  "solids.js#1": 30611,
+  "solids.js#2": 30643,
+  "solids.js#3": 30639,
+  "water.js#1": 54895
 }

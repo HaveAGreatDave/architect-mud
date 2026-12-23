@@ -14,6 +14,7 @@
 //   hullPct,designated}] relative to us: blips + a target bracket)
 // }
 
+import { hotkey } from '../../../shared/keybinds.js';
 import { isWeatherFxEnabled } from './weather-fx.js';
 import { layTrailPoint, uploadTrail } from '../../../shared/trail-store.js';
 import { parkTiles } from '../../../shared/coliseum-plan.js';
@@ -25,7 +26,7 @@ import { wardenRecords } from './warden-view.js';   // the WARDEN plate cameras 
 import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
 import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
 import { FESTIVE, FESTIVE_BULBS } from '../../../shared/festive.js';
-import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';
+import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ, zToFt } from '../../../shared/world-scale.js';
 import { mobility } from '../../../shared/foe-support.js';
 import { SecondOrder } from '../../../shared/second-order.js';
 import { seaShelter, SURF_DEPTH_Q, surfHullGain, surfGain, seaHeadingFor, setSeaHeading, seaRotPair, SEA_K } from '../../../shared/sea-swell.js';
@@ -37,12 +38,12 @@ import {
   bakeTagText as bakeTagTextLeaf, _tagTexCache, tagLines, tagMix, TAG_WORDS, tagWordFor, TAG_HANDS, tagHandFor,
   TAG_HANDS_PLAYER, tagHandForPlayer, tagBandFor, TAG_GAP, TAG_WORD, tagLayout,
 } from './tag-bake.js';
-export { tagHandList, tagFaceList, tagFaceFontOf, tagWordList, tagLayoutOf, tagPreview, tagBackList } from './tag-bake.js';
+export { tagHandList, tagFaceList, tagFaceFontOf, tagWordList, tagLayoutOf, tagPreview } from './tag-bake.js';
 import { tagInkFor } from './tag-backing.js';
 // A mesh file's moving parts — wings that swing out, anything on a hinge — posed per aircraft here.
 import { animFacePoints, meshTexKind, ridesGear } from '../../../shared/vehicle-mesh.js';
 import { PODRACER_TYPES, PODRACER_UNIT, PODRACER_RING_H, podracerModelPose, podracerRest, podracerEngH, podracerScale } from './podracer-model.js';
-import { metalKOf, finishCodeOf } from '../../../shared/vehicle-materials.js';   // what a vehicle's exterior is made of, face by face
+import { metalKOf, finishCodeOf, skinTexOf } from '../../../shared/vehicle-materials.js';   // what a vehicle's exterior is made of, face by face
 import { hfCastFor, hfTint, hfSkinFor } from '../../../shared/hf-tint.js';
 import { TRUCK_LOCK_RAD } from './helm-wheel.js';
 import { veilHTML, VEIL_CSS, veilHold, veilPainted, veilReset } from './glass-veil.js';
@@ -61,16 +62,19 @@ import { drawMediaLot, lotSolidAt, lotAirTopAt, lotArmSense, lotLive, lotTickerL
 import { state } from '../state.js';
 import { moonFaceCanvas } from './moon-detail.js';   // the moon's face: the telescope's high-res bake, scaled down for the sky disc
 import { drawStreetKit, kitCell, kitDeck, kitFoot, kitMoves, kitPaved, kitPlace, kitLiftButtons, kitLiftCall, kitLiftKey, kitLiftShow, kitCarRise, KIT } from './glass/street-kit.js';   // Coldwater's lane, walkways and street furniture (drawStreetKitPass)
-import { kitWalk, KIT_WALK } from './glass/street-kit-walk.js';   // the people on it go round by the bridge or the crossing (drawStreetActors)
+import { kitWalk, KIT_WALK, kitGroundAt } from './glass/street-kit-walk.js';   // the people on it go round by the bridge or the crossing (drawStreetActors)
 import { setLanePeople } from './sky-feed.js';   // the pedestrians on the zebra, for the street cars to stop for (streetLanePeople)
 import { skylineFar, SKYLINE_BASE_FAR, CURTAIN_FAR, BLOCKS_FAR, BLOCKS_EYE_STOREYS } from '../../../shared/skyline-tall.js';
 import { hnoise2, hn2h, fbm2 } from '../../../shared/landform.js';
-import { BIOME_GROUND } from '../../../shared/ground-palette.js';
-import { wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, wildlandsRect, reliefShadePlanes, reliefGrid, driftAt, groundTierAt, groundColour } from '../../../shared/wildlands.js';
+import { BIOME_GROUND, GROUND_BLEND_BYTES, groundBlendRow } from '../../../shared/ground-palette.js';
+import { BAND_Z, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, rangeHeight, flowAt, wildlandsRect, reliefShadePlanes, reliefGrid, driftAt, groundTierAt, groundColour } from '../../../shared/wildlands.js';
 import { cellSampler } from '../../../shared/relief-rules.js';
-import { buildCone, buildCamp } from './gl/volcano.js';
+import { buildCone, buildRange, buildFlows, buildCamp } from './gl/volcano.js';
 import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
 import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
+import { bankLook, bankPlace, KM_PER_TILE } from './gl/cloudbank.js';
+import { shoreKitBuild, KIT_R } from './gl/shore-kit.js';   // coping, reeds and boulders at the water's edge (shoreKitFrame)
+import { SHORE_D0, SHORE_DQ, SHORE_W, shorePhaseAt } from './gl/shore-glsl.js';   // how the shore's distance is packed (seabedDepthBytes)
 import { groundHeightAt } from './gl/ground-height.js';   // the ground's height as the eye sees it, the JS twin of the GLSL   // the relief's bilinear cell read, for groundHeightTex's planes   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
 import { floraAt, floraPlaced, floraGround, FLORA_PLACED_BIOMES } from '../../../shared/flora.js';   // what grows on a wild tile: the ecology, shared with the walked void's prose
 import { paintPlant, FLORA_FORM_H, FLORA_FORM_W, FLORA_FORM_SNOW, FLORA_FORM_SWAY } from './glass/flora-draw.js';   // and how each growth form is drawn
@@ -98,6 +102,7 @@ import { setMurmurAudio, murmurStartle } from './murmur-audio.js';
 // them from anywhere else here would be a second answer to "are there geese in this field".
 import { thermalsNear, thermalSun, heatOfCell, THERMAL_CELL } from '../../../shared/thermals.js';
 import { flocksNear, flockState, birdDaylight, crittersAt, critterGround, groundStrike, critterTaken, MANTLE_S, flockClearance, gooseHabitat, speciesAt, habitatState, callsIn, spOf, placeOf, gullsAshore, falconStoop, lostTo, alarmAt, flockEdgeHeading, skeinSlot, perchedNow, perchesHigh, isGrandRoost, flockSize, flockDrawRange, flockSpreadScale, flockPeriod, flockCentreAt, birdEvade, BIRD_M_PER_TILE, groundSpot, groundSpotParts, groundPatchR, groundMill, GOOSE_FLAP_HZ, U_GROUND, GOOSE_SETTLE_MS } from '../../../shared/birds.js';
+import { hasMoves, birdOnGround, birdInAir, flapHzFor, MOVES as BIRD_MOVES } from '../../../shared/bird-moves.js';
 import { FLIGHT_EYE_H, FLIGHT_CLIMB_LIFT, FLIGHT_HEIGHT_FT, altitudeTiles } from '../../../shared/flight-height.js';
 import { stepDust, eachDust, DUST as HOVER_DUST } from './glass/hover-dust.js';   // dust and litter off a hover car's fans (drawHoverDust)
 import { struckFrom, livePuffs, takeSplats, PUFF_S, BIRD_SPLAT } from './bird-strikes.js';
@@ -108,7 +113,7 @@ import { CAB_VIEW_TUNE } from '../../../shared/cab-render-tune.js';   // the gro
 import { DASH_MATERIALS, DASH_COLOURWAYS, isDashMaterial, isDashColourway, stockTrim, resolveColourway, sanitizeCustomTrim, CUSTOM_COL, editionTrimOf } from '../../../shared/cab-trim.js';
 import { TRINKETS, trinketIn, wheelStyle, trinketState, stepTrinket } from '../../../shared/cab-trinkets.js';
 import { signalLamp, junctionOffset, isJunction } from '../../../shared/traffic.js';
-import { shellFaces, shellProfileFor, shellBounds, EYE_M, eyeMetresOf, cabinRetint } from '../../../shared/interior-shell.js';
+import { shellFaces, shellProfileFor, shellBounds, EYE_M, cabinRetint } from '../../../shared/interior-shell.js';
 import { drakeHotspots } from '../../../shared/interior-drake.js';
 import { SHINY, PANE, TEXTURE, TONE_TEX, texIndex } from '../../../shared/interior-kit.js';   // which cabin colours are metals, and how hard they glint   // the room you are sitting in, as geometry — see pushInteriorShell
 // The wet/standing-water/snow arithmetic, shared with the server so a player logging in mid-storm
@@ -118,6 +123,9 @@ import { snowRGB, precipKind } from '../../../shared/precip-look.js';
 import { growBolt, roughenBolt, boltBright, boltExtent, boltSeed, leaderFront, BOLT_GEN, BOLT_LEAD } from '../../../shared/lightning.js';
 import { noteStrike, strikesAfter, claimThunder, thunderClaimed, THUNDER_HEARD_TILES } from '../../../shared/strike-feed.js';
 import { thunderDelay } from '../../../shared/window-sky.js';
+import { eruptionAt, eruptionShape } from '../../../shared/eruption.js';
+import { hearEruption } from '../eruption-sound.js';
+import { lavaTopZ } from '../../../shared/lava.js';
 import { paintBolt } from '../../../shared/lightning-draw.js';
 import { seaSlope, seaRoll, seaWind, stepSea, seaAmpsFor, seaFoamThreshold, seaClock, seaSubmersion, seaChop, seaHeight, seaFoamTear, SEA_FOAM_LEAD, SEA_FOAM_TEAR, SEA_FOAM_ALONG, SEA_FULL_KT, SEA_AMP, SEA_TILE_M, seaChopGain, SEA_ROLL, SEA_WIND, SEA_CHOP_RISE_S, SEA_CHOP_FALL_S, seaFoamGroup, SEA_FOAM_GROUP, seaToFrame } from '../../../shared/sea-swell.js';   // the ONE JS copy of the swell's shape — gl/floor.js carries the GLSL twin, and nothing else may
 import { breakerUpload } from '../../../shared/sea-breakers.js';   // the open sea's breaking crests, a pure function of place and the sea clock
@@ -421,7 +429,8 @@ export const RENDER_TUNE = {
   // THE PARK TREES (docs/proposals/park-trees.md): 1 draws a park tile's trees grown leaf by leaf and bent by the
   // wind (gl/park-trees.js) within heroTreeFar tiles of the eye, the full tree within heroTreeNear and a coarser
   // one past it; past heroTreeFar, and at 0, they are parkGeom's clump trees as before. 0 on PHONE_TIER.
-  heroTrees: 1, heroTreeNear: 3, heroTreeFar: 14,
+  // The trees on grass, in a forest and on open city ground are grown the same way (grownTreesGL), and past it are cards; woodTrees 0 leaves those as cards everywhere.
+  heroTrees: 1, woodTrees: 1, heroTreeNear: 3, heroTreeFar: 14,
   liteLife: 1,        // 1 = under GLASS Lite, still draw the street people, the npc doors, the geese and the hounds (they are not building arms, so the bake does not replace them). 0 on PHONE_TIER, where they cost too much CPU.
   resGpu: 1,          // 1 = a frame whose world pass is mostly GPU time (gl/install.js's timer) isn't counted CPU-bound, so the dial may go to its floor; 0 = as before
   resCpu: 1,          // 1 = the resolution dial holds native resolution while the paint's own CPU time is most of the frame interval (fewer pixels buy nothing then); 0 = it drops on the interval alone
@@ -450,14 +459,7 @@ export const RENDER_TUNE = {
   // (see model-raster.js). Each doubles as an on/off switch and a strength: 0 is the renderer
   // exactly as it was before either existed, which is a claim worth being able to TEST.
   modelShadow: 0.85,  // how far a shadowed pixel falls back toward the ambient it would have facing away from the sun. 1 = the full flat-shading answer, 0 = off.
-  // ⚠ THE CAB LIT BY THE WORLD OUTSIDE IT. 0 is the interior exactly as it shipped — every other
-  // feature in here carries one and this is the A/B that says whether the pass reached the frame at
-  // all, which a screenshot of a night cab cannot settle on its own.
-  cabLit: 1,       // street lamps and neon washing the truck's own board as you pass under them
-  cabLean: 1,      // the driver's head shifting against the wheel under cornering load
-  cabDash3d: 1,    // the interior as a real surface through the world camera. 0 = the flat blit.
   cabWrap: 1,      // how hard the board wraps round the driver. 0 is a flat sheet and is provably the old picture.
-  cabWheel3d: 1,   // the steering wheel as real geometry — a raked torus, lit per face. 0 is the drawn one.
   // Whether anything in the cab shadows anything else in the cab. Nothing in here is lit by more
   // than the key dot product, so without this a part standing in front of another does nothing to
   // it — see
@@ -476,12 +478,6 @@ export const RENDER_TUNE = {
   cabSun: 1,
   cabWorldSun: 1,   // the city's shadows fall into the cabin (the world sun map, sampled per pixel)
   cabSunGain: 2.5,   // the direct sun's strength in the cabin, on top of the room light. At 1 the patches drowned in the sky light.
-  // ⚠ AND THE DRAWN ONES ARE KEPT, WHICH IS THIS REPO'S OWN RULE RATHER THAN CAUTION. 'LEGACY_MODELS'
-  // keeps every hand-written building arm beside its authored port so the claim is re-checked on
-  // every push and one flag reverts the city; an interior that deleted its 2-D path would be a
-  // solid-only surface with nothing to compare against and no way back on a machine where the mesh
-  // reads badly. Both knobs and both switches are one expression apart.
-  cabCtl3d: 1,     // knobs and switches as solids. 0 is the drawn ones.
   // THE INTERIOR AS GEOMETRY — the floor, roof, seat, bulkhead and door cards you can turn round
   // and look at. 0 is the renderer as it shipped: the painted forward cab and nothing behind it.
   // ⚠ IT IS NOT THE PAINTED DASH AND DOES NOT REPLACE IT — see pushInteriorShell.
@@ -500,10 +496,6 @@ export const RENDER_TUNE = {
   // this renderer — see seatLookHorizon.
   lookPitchLim: 77,
   cabEye: 1,       // one vanishing point for the whole board. 0 projects every part about its own centre, which is what shipped.
-  cabBore: 1,      // instrument bores as real sunk tubes. 0 is the painted bore.
-  cabDial3d: 1,    // needles as lit blades that cast a shadow, and glass that catches the real lights. 0 is the drawn pair.
-  cabShell3d: 1,   // the cab structure as real prisms through the world camera. 0 is the drawn shell.
-  cabShellD: 1,    // how deep the structure is, as a multiple of CAB_SHELL_D. 0 collapses it to today's picture exactly.
   modelLights: 1,     // strength of the model's own lamps spilling onto its own bodywork (headlamps, lifter wash, tail lamps). 0 = off; the canvas halos are unaffected either way.
   occAir: 0,          // on GL with the eye above street level, the occlusion pass runs as a probe and is skipped while it culls nothing and hides nothing the canvas draws (occAirSkip); 0 runs it every frame
   occlude: 1,         // skip buildings entirely hidden behind a nearer one. Lossless by construction (there is no z-buffer, so a hidden building is otherwise fully built, queued, sorted and filled); the occluder/occludee boxes are biased so it can only ever be too timid. 0 = draw everything as before.
@@ -537,6 +529,11 @@ export const RENDER_TUNE = {
   // The sky as a direction on the GPU (gl/sky.js): correct at any head tilt, one sphere for the
   // sun, moon and stars at every seat. 0 is the 2-D gradient and the dome exactly as they shipped.
   glSky: 1,
+  // THE FAR CLOUD BANK (gl/cloudbank.js; docs/reference/glass-notes.md "The far cloud bank"): cumulus at true
+  // size 5 to 75 km off, marched into a panorama 'cloudBankSlices' slices round, 'cloudBankRate' of them a
+  // frame, and read by the GPU sky behind the city and the near deck. 0 is the sky without it. Needs glSky.
+  cloudBank: 1, cloudBankSlices: 64, cloudBankRate: 1, cloudBankW: 4096, cloudBankH: 512,
+  cloudBillow: 1,     // how far the near deck's heaped cloud is built of round lumps, with a brighter rim into the sun (gl/cloudvol.js uBillow). 0 = the soft deck as it was
   // ── THE LIT SEA ──────────────────────────────────────────────────────────────────────────────
   // How much of the water's shading comes from a real surface normal rather than from the
   // brightness tint the sea has always been drawn with. 0 is bit-identical to the sea that
@@ -654,6 +651,32 @@ export const RENDER_TUNE = {
   // somebody wants reflections on unpaved ground'.
   // The fine surface under the chop (gl/sea-detail.js): its slope against the chop's. 0 = the sea as it was.
   glSeaDetail: 20,
+  // The sea reads its tiles through the floor's own bend (gl/coast-glsl.js), so the water and the land
+  // have one coast. 0 is the straight tile grid under the sea, up to a tile off the beach drawn.
+  glSeaCoast: 1,
+  // The water's colour by its depth: sand through the first metre, then green, then the sea's blue. 0 = one blue.
+  glSeaDepth: 1,
+  // How far the chop's three sines hand their light to the baked surface past the near water. 0 = the fish scales.
+  glSeaChopFade: 1,
+  // The sky off the reflected ray, and a rough sea's weaker mirror at a grazing angle. 0 = as it was.
+  glSeaRough: 1,
+  // How dark the ground is where the sea has wet it. 0 = the faint band that shipped.
+  glShoreWet: 1,
+  // ── THE SHORE (gl/shore-glsl.js; glass-notes.md "The shore") ─ each is 0 for the shore before it.
+  // The wash runs up the ground and drains back on the sea's clock, and the last waves come in square to it.
+  glShoreWash: 1,
+  // What the edge is made of: a beach or a shingle bank on earth, mud on a marsh, wet dark rock, a square quay.
+  glShoreKinds: 1,
+  // What stands on it: a quay's coping, fenders and ladders, reeds in a marsh's shallows, boulders under a cliff.
+  glShoreKit: 1,
+  // Ripples a hand across, in the few tiles round the eye.
+  glSeaFine: 1,
+  // Foam as a net of bubbles where it thins, laid where the wave is drawn. 0 = the smooth patches.
+  glSeaFoamTex: 1,
+  // Sunlight focused on the sand through the shallows.
+  glSeaCaustic: 1,
+  // The clouds in the water bend with the waves sideways as well as up and down.
+  glSeaClouds: 1,
   glSeaRefl: 17,
   // How far the wave normal drags the lookup, in PIXELS. This is what makes a reflection ripple
   // rather than sit there like a photograph — and it is the wave's OWN normal, not a second pair of
@@ -980,8 +1003,18 @@ export const RENDER_TUNE = {
   // How tall a tier's cliff stands, in CLIFF_TIERs (groundZ only). The cliffs are the ground's own
   // height now (gl/ground-height.js), so the massifs aren't drawn in the wildlands while it's on.
   groundCliff: 4,
-  // How many steps the floor marches the ground's height in (at most 40; phones take 20, PHONE_TIER).
-  groundZSteps: 40,
+  // The most steps the floor marches the ground's height in (at most 96; phones take 28, PHONE_TIER). A
+  // ray over open country uses a handful: its stride is the distance to the nearest cliff.
+  groundZSteps: 80,
+  // cliffShape 1: a wildlands cliff is carved (gl/ground-height.js): a talus, two walls with a bench
+  // between them, buttresses and gullies. 0 is the plain smooth step.
+  cliffShape: 1,
+  // cliffRock 1: every cliff takes its beds, joints, grain and scree per pixel (gl/cliff-rock.js), the
+  // wildlands' and a region's massifs alike. 0 is the colour alone.
+  cliffRock: 1,
+  // cliffShadow 1: a wildlands cliff throws a shadow on the ground at its foot and on its own face
+  // (gl/floor.js cliffSh). 0 on a phone.
+  cliffShadow: 1,
   // volcanoGL 1: Mount Cinder is drawn by its own GL layer (gl/volcano.js) within VOLCANO_NEAR tiles:
   // a finer cone, moving lava, the eruption column and the Null's cloaked camp at its foot. It
   // replaces the ground-mesh cone (drawConeMesh) and the far outline (drawFarLandforms) inside that
@@ -1135,6 +1168,15 @@ export const RENDER_TUNE = {
   // floor as it was. Both are uniforms on the floor shader, so the 2-D raster never sees them.
   glWear: 1,
   glGrain: 1,
+  // glGroundBlend: where two natural grounds meet, the one standing higher wins point by point (each
+  // ground's rise and softness are GROUND_BLEND in shared/ground-palette.js), so turf breaks into clumps
+  // over dirt instead of fading along a smooth curve. Water and paving keep their own edges. 0 is the
+  // floor as it was.
+  glGroundBlend: 1,
+  // glGroundTex: natural ground has a texture of its own up close (turf, soil, sand, cracked clay, broken rock, cinder;
+  // each ground's is in GROUND_BLEND), lit by the sun across its bumps, in place of the floor's finest noise. The number
+  // is how strong. 0 is the floor as it was.
+  glGroundTex: 1,
   // And the same seam for the CLOCK. null follows the game, a number 0-24 pins it. The sibling of
   // wetForce and for the same reason: half of what this renderer draws is a function of the hour —
   // the sky, the horizon haze a puddle mirrors, whether the lamps are lit — so a report that says
@@ -1164,6 +1206,8 @@ export const RENDER_TUNE = {
   // `boltAge`: a bolt drained under a pinned clock is for ever nought milliseconds old, which is
   // the first return stroke and nothing else. null follows the clock, which is what the game does.
   boltForce: null,
+  // Hold Mount Cinder this many seconds into a full-size eruption. null follows the clock.
+  eruptAt: null,
   // ── THE REFLECTED CITY IN THE STANDING WATER ───────────────────────────────────────────────
   //
   // The wet road smears each light toward the eye, which is damp tarmac. A puddle is a mirror, so
@@ -1794,6 +1838,10 @@ export const RENDER_TUNE = {
   glCarProbeRes: 64,
   glCarProbeMass: 1,
   glCarProbeGain: 4,
+  // THE RELIEF ON A VEHICLE'S SKIN: every painted, metal, cast, rubber and leather face of every craft, car, bike,
+  // truck and boat bends its normal by its material's own height (faceTexRec, gl/solids.js skinNormal), so the
+  // light and the reflections break up over it. 0 is the flat skins there were before. Off on PHONE_TIER.
+  vehicleRelief: 1,
   glGGX: 1,
   // The sky's light on each face from the side it turns to, nine spherical harmonics off the env cube
   // (gl/envcube.js projectSH; docs/proposals/glass-modern.md item 2). A strength; 0 is the one sky colour.
@@ -2556,7 +2604,6 @@ export const RENDER_TUNE = {
   fov: 0.82,          // horizontal FOV / focal length (<1 pulls the scenery in toward the vanishing point = a tighter "tunnel"; 1 = the old wide spread). Pure render — collision math is world-space and unaffected.
   skyFloor: 1,        // 1 = the day's cloud floor is drawn as clouds (stepFloorCells) and, when high, as a sheet in the volume; 0 = cells only
   volClouds: 1,       // 1 = fly-THROUGH volumetric cloud deck (world-projected puff stacks that grow, part around you, and whiteout as you punch through) + camera-locked haze; 0 = the old flat dome billboards only
-  cloudZ: 2.4,        // (superseded) old fixed cloud-base world-z. The fly-through deck now derives its base per-weather from a realistic altitude — see CLOUD_BASE_FT / cloudBaseZ() below.
   cloudThick: 3.6,    // vertical spread (world-z) of the deck: room for three decks in the volume (gl/cloudvol.js density); was 2.4
   rainGate: 1,        // rain falls out of a cloud and stops at the ground: 1 gates the curtain on the deck's own base and on the cover overhead, 0 is the full-screen curtain that shipped — see precipGate
   treeDensity: 2.0,   // trees per grass tile (×) — 0 = none, live 'Trees' slider
@@ -2658,6 +2705,10 @@ export const RENDER_TUNE = {
   // Set min and max to the same value to pin the budget and get the fixed cap that shipped.
   faunaMeshMin: 40,
   faunaMeshMax: 640,
+  // The close-up birds (bird-rig.js, gl/birds-hd.js). `birdLife` 1 has each bird go about its own day
+  // (bird-moves.js); 0 is the old mill round the anchor. A bird of a species with a rig is drawn from it once
+  // its wingspan is over `birdHd` CSS px, at most `birdHdMax` of them a frame; `birdHd` 0 draws none.
+  birdLife: 1, birdHd: 26, birdHdMax: 48,
   // And the same for the glyph rung. ⚠ IT IS 12.8x CHEAPER, NOT 18x, AND THE FACE RATIO IS THE
   // WRONG WAY TO WORK IT OUT. 3 faces against 55 says eighteen, and most of a meshed bird's marginal
   // cost is not face building: measured, the whole transform is 4.66 ms per thousand at full detail
@@ -2827,14 +2878,14 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glFigShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glGrime: 0, glCurtain: 0,
+  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, vehicleRelief: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, glGrime: 0, glCurtain: 0, glGroundBlend: 0, glGroundTex: 0, glShoreKit: 0, glSeaFine: 0, glSeaCaustic: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
   // birds, and a 1.5x world (2x dash) on a 3x screen. On a desktop with the tier applied, the card
   // deck alone took a Halcyon aircraft frame from 35.9 to 31.3 ms (glass-headroom.md).
-  glCloudVol: 0, moonShadow: 0, govWindowGL: 1, lodNear: 14, glGlowFar: 28, glBloomFar: 16,
-  faunaMeshMax: 240, birdFacesGL: 60000, dprMax: 1.5, dashDprMax: 2,
+  glCloudVol: 0, cloudBank: 0, moonShadow: 0, govWindowGL: 1, lodNear: 14, glGlowFar: 28, glBloomFar: 16,
+  faunaMeshMax: 240, birdHd: 44, birdHdMax: 10, birdFacesGL: 60000, dprMax: 1.5, dashDprMax: 2,
   // An even rate when it can't make 60: at 50-90 ms a frame an uneven cadence reads as stutter, and a
   // skipped refresh is CPU the phone gets back.
   pace30: 1,
@@ -2850,9 +2901,11 @@ export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 
   glSeaLip: 0,
   // The relief's far tablelands as flat quads at every distance; their rims keep their faces.
   reliefCapNear: 0,
-  // The ground's height marched in half the steps (gl/floor.js GZ_STEPS): a coarser silhouette on a
+  // The ground's height marched in fewer steps (gl/floor.js GZ_STEPS): a coarser silhouette on a
   // far ridge, the same cliffs near.
-  groundZSteps: 20 });
+  groundZSteps: 28,
+  // A second march per pixel beside a cliff.
+  cliffShadow: 0 });
 // ⚠ THE PHONE TIER IS A LOW SETTING, NOT A SEPARATE VERSION (2026-12-06). A phone runs the PC version, rooms walked
 // in GLASS included; the tier only turns detail down (PHONE_TIER) and the layout is main.js data-density="compact".
 // Nothing about where you stand inside may key off it. `localStorage.architect_gl_tier = 'full'` opts a phone out.
@@ -4342,7 +4395,6 @@ export function navMarks(on) {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(NAV_MARKS_LS, NAV_MARKS.on ? '1' : '0'); } catch { /* see above */ }
   return NAV_MARKS.on;
 }
-export function navMarksOn() { return NAV_MARKS.on; }
 
 export function windshieldHTML(id, label = 'FWD VIEW') {
   // TWO CANVASES, AND THE SECOND ONE IS WHY THE DASH IS SHARP.
@@ -5087,7 +5139,7 @@ function paintWindshieldFrame(id, view) {
   // down-and-under to look UP at the belly. The radius is the same chaseBack the zoom scales, so the
   // azimuth orbit + zoom are untouched. (The resting pose no longer matches the pre-arc cam, and it
   // is the constants that were right: `EXT_REST_PITCH` asks for ~15° and used to deliver 25.5°.)
-  const EHbaseC = Math.max(Math.min(0.05, eyeFloor(v)), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + height * RENDER_TUNE.climbLift);
+  const EHbaseC = Math.max(Math.min(0.05, eyeFloor(v)), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + climbZ(v));
   // ── ⚠ AN ARC HAS A CENTRE, AND IT WAS THE AEROPLANE'S TARMAC EYE HEIGHT ────
   //
   // `extPitch` is the elevation angle. The height used to be `EHbase + orbR·sin(pitch)`, and
@@ -5567,8 +5619,8 @@ function paintWindshieldFrame(id, view) {
   const lightStr = _dayKey ? clamp(0.4 + sunElev * 0.6, 0, 1) : (sky.night > 0.4 && mArc.up && _moonPos.front ? 0.14 + _moonLit * 0.62 : 0);
   sunFx.moonElev *= 0.2 + _moonLit * 0.8;
   const _clearish = wx === 'clear' || wx === 'cloudy';
-  const glareStr = (sunUp && sunFront && !framed && !backdrop && _clearish && !still) ? clamp(0.32 + (1 - sunElev) * 0.7, 0, 1) * (wx === 'cloudy' ? 0.45 : 1) : 0;
-  const rayStr   = (sunUp && sunFront && !framed && !backdrop && _clearish && worldBlend > 0.02 && !still) ? clamp((0.55 - sunElev) / 0.55, 0, 1) * (wx === 'cloudy' ? 0.5 : 1) : 0;
+  let glareStr = (sunUp && sunFront && !framed && !backdrop && _clearish && !still) ? clamp(0.32 + (1 - sunElev) * 0.7, 0, 1) * (wx === 'cloudy' ? 0.45 : 1) : 0;
+  let rayStr   = (sunUp && sunFront && !framed && !backdrop && _clearish && worldBlend > 0.02 && !still) ? clamp((0.55 - sunElev) / 0.55, 0, 1) * (wx === 'cloudy' ? 0.5 : 1) : 0;
   const auroraOn = sky.night > 0.4 && (wx === 'clear' || wx === 'ash') && !framed && !still;
   const cockpitGlow = clamp(sky.night * 0.85 + (sunUp && sunElev < 0.28 ? 0.22 : 0), 0, 1);
   // Instrument-panel lights (the PANEL switch): flipping them on gives a guaranteed, richer warm
@@ -5646,8 +5698,12 @@ function paintWindshieldFrame(id, view) {
   // The night over a lit city (gl/night-sky.js): the sky below, and the fog and floor in the world pass, read it.
   nightSkyFrame(v, sky, wx, overcast, _moonLit, glMoonUp, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC);
   pBegin('glsky');
+  const bank = glSkyOn && RENDER_TUNE.cloudBank > 0 && SKY_ROT ? cloudBankFrame(v, sky, wx, overcast, 90 + _sunTRaw * 180, Math.sin(_sunTRaw * Math.PI) * 62,
+    glMoonUp ? skyDir(mArc.az, mArc.elDeg) : null, _moonLit, auroraOn, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC, now) : null;
+  // Behind the bank once it's drawing (`drew` is the last frame's), and laid on in 2-D as before until then.
+  const auroraGL = auroraOn && bank && bank.drew ? drawAurora(ctx, W, horizonY, now, sky, wx, vw.heading, skyFL, true) : null;
   if (glSkyOn && GL_SKY_HOOK && SKY_ROT) {
-    const c = GL_SKY_HOOK({ id: GL_ID, hold: skyHoldAsk, W, H, hp: SKY_ROT.hp, FL: SKY_ROT.FL, depth: SKY_ROT.depth, pitch: SKY_ROT.pitch,
+    const c = GL_SKY_HOOK({ id: GL_ID, hold: skyHoldAsk, cloudBank: bank, aurora: auroraGL, sunPx: sky.sun && sunFront ? [sunSkyX, sunSkyY] : null, W, H, hp: SKY_ROT.hp, FL: SKY_ROT.FL, depth: SKY_ROT.depth, pitch: SKY_ROT.pitch,
       heading: vw.heading || 0, bank: bankRad, shX, shY, top: sky.top, hor: sky.hor,
       sunDir: skySunDir, sunCol: sky.sun || [255, 236, 200],
       now, nightA: skyNightA, airglow: skyAirglow,
@@ -5664,6 +5720,10 @@ function paintWindshieldFrame(id, view) {
     else if (c) { pBegin('glsky:paste'); ctx.drawImage(c, 0, 0, W, H); if (c.close) c.close(); glSkyDrew = true; pEnd(); }   // a bitmap handed over (glTransfer) is closed
   }
   pEnd();
+  // The bank drew, and the sun's disc with it, so nothing below paints a second one. What the CPU still draws
+  // for the sun (the glare, the shafts' fan) goes by how much of it shows past the cloud.
+  const bankDrew = !!(bank && bank.drew && glSkyDrew);
+  if (bankDrew) { glareStr *= bank.sunVis; rayStr *= bank.sunVis; }
   // From here to the world, a layer that underShape takes goes in GL under the city (RENDER_TUNE.skyUnderGL)
   underBegin(ctx, !!fcam && glSkyDrew);
   if (skyHeldNow) { UNDER.held = { sky: true, full: true, faces: 0 }; if (!UNDER.on) overRelease(ctx); }
@@ -5760,7 +5820,7 @@ function paintWindshieldFrame(id, view) {
       const p = projSky(s2.az, s2.el, vw.heading, W, horizonY, skyFL);
       if (!p.front || p.sy > horizonY) continue;
       const flare = 0.55 + 0.45 * Math.sin(now * 0.0009 * s2.tum + s2.az);
-      const sa = nA * s2.m * extinction(s2.el) * flare, sx = p.sx, sy = p.sy;
+      const sa = nA * s2.m * extinction(s2.el) * flare * (1 - bankHides(bankDrew && bank, s2.az, s2.el)), sx = p.sx, sy = p.sy;
       ctx.globalAlpha = 1;
       underShape(ctx, (c) => { c.globalAlpha = sa; c.fillStyle = 'rgb(246,244,232)'; c.fillRect(sx, sy, 1.2, 1.2); },
         (e) => underVGrad(e, sx, sy, 1.2, 1.2, sy, sy + 1.2, [[0, [246, 244, 232], sa], [1, [246, 244, 232], sa]]), 'sat');
@@ -5777,7 +5837,7 @@ function paintWindshieldFrame(id, view) {
       const tl = projSky(m.az + m.dAz * tp, m.el + m.dEl * tp, vw.heading, W, horizonY, skyFL);
       if (!h.front || h.sy > horizonY) continue;
       const col = m.fire ? [255, 226, 170] : [232, 238, 255];
-      const ma = nA * m.m * fade, lw = m.fire ? 2.2 : 1.2, hr = m.fire ? 14 : 5, ga = ma * (m.fire ? 0.9 : 0.6), fire = m.fire;
+      const ma = nA * m.m * fade * (1 - bankHides(bankDrew && bank, m.az + m.dAz * t, m.el + m.dEl * t)), lw = m.fire ? 2.2 : 1.2, hr = m.fire ? 14 : 5, ga = ma * (m.fire ? 0.9 : 0.6), fire = m.fire;
       const tx = tl.sx, ty = tl.sy, hx = h.sx, hy = h.sy;
       ctx.globalAlpha = 1;
       // (a round cap would show; the canvas's default butt end is what's drawn, and what the triangles draw)
@@ -5797,7 +5857,7 @@ function paintWindshieldFrame(id, view) {
   }
   // Aurora / ash-glow curtains high in the night sky.
   pMark('m:c2_stars');
-  if (auroraOn) drawAurora(ctx, W, horizonY, now, sky, wx, vw.heading, skyFL);
+  if (auroraOn && !(auroraGL && bankDrew)) drawAurora(ctx, W, horizonY, now, sky, wx, vw.heading, skyFL);
   pMark('m:c3_aurora');
   // Sun / moon — placed at a REAL sky position (compass bearing + elevation) via projSky, so it
   // holds its spot in the sky and slides off / behind you as you turn, instead of hanging in the
@@ -5844,6 +5904,7 @@ function paintWindshieldFrame(id, view) {
       ctx.globalAlpha = 1;
     } else if (bodyFront) {
       if (LAST_VIEW) LAST_VIEW.body = 'sun';
+      if (!bankDrew) {
       const disc = sky.sun || [220, 226, 236], bx = bodyX, by = bodyY, sunStops = [[0, disc, 0.95], [0.4, disc, 0.5], [1, disc, 0]];
       underShape(ctx, (c) => {
         const rg = c.createRadialGradient(bx, by, 2, bx, by, 37);
@@ -5854,6 +5915,7 @@ function paintWindshieldFrame(id, view) {
         underMesh(e, bx, by, 37, 37, underRadial(bx, by, 2, 37, sunStops), 6, 32);   // six rings land within a level of the halo's bend at its 0.4 stop
         underMesh(e, bx, by, 12, 12, () => [disc, 0.95], 1, 24);
       }, 'sun');
+      }
     }
   }
   // Spatial weather: advect the field's cloud/precip/storm cells locally (60fps between packets),
@@ -5956,6 +6018,10 @@ function paintWindshieldFrame(id, view) {
       st.bolts.push(makeBolt(s.gx, s.gy, now, s.intensity, s.cc));
       if (st.bolts.length > 10) st.bolts.shift();
     }
+  }
+  if (v.acX != null && !framed) {
+    const l = landforms().find((q) => q.eruption);
+    if (l) hearEruption(l.eruption, Date.now(), Math.hypot(l.x - v.acX, l.y - v.acY), thunderClaimed('room') ? 0.4 : 1, seatSpot(l.x, l.y));
   }
   if (RENDER_TUNE.boltForce == null) st.bolts = st.bolts.filter(b => now - b.t0 < b.dur);
 
@@ -6096,7 +6162,8 @@ function paintWindshieldFrame(id, view) {
   }
   // High CIRRUS — thin, wispy horizontal streaks near the top of the sky (a different cloud TYPE
   // from the puffy cumulus). Faint and slow-drifting; only in fair / partly-cloudy skies, fading out at night.
-  if (!framed && (wx === 'clear' || wx === 'cloudy') && worldBlend > 0.02) {
+  // (the bank's sky has its own ice cloud, on the dome and not on the glass: gl/cloudbank.js bkCirrus)
+  if (!bankDrew && !framed && (wx === 'clear' || wx === 'cloudy') && worldBlend > 0.02) {
     if (!st.cirrus) st.cirrus = Array.from({ length: 9 }, (_, i) => ({ x: frac(i * 5.3), y: 0.05 + frac(i * 2.7) * 0.32, s: 0.6 + frac(i * 8.1) * 0.9, sp: 0.3 + frac(i * 1.9) * 0.5 }));
     const cirA = (wx === 'cloudy' ? 0.17 : 0.11) * (1 - sky.night * 0.7) * worldBlend;
     const cirTint = mix([255, 255, 255], sky.hor, 0.3);
@@ -6491,7 +6558,7 @@ function paintWindshieldFrame(id, view) {
       // `air` is an aircraft's height for her landing lamp (drawLandingPool); a truck's beam ignores it.
       if (_hlStr > 0) underFlush(ctx);
       if (_hlStr > 0) drawHeadlightBeam(ctx, cam, Math.max(sky.night, wxGloom(wx)), now, v.heading, v.cls, v.variant,
-        { z: height * RENDER_TUNE.climbLift, ft: height < 1 ? height * height * FLIGHT_HEIGHT_FT : Math.max(FLIGHT_HEIGHT_FT, v.alt || 0) });
+        { z: climbZ(v), ft: height < 1 ? height * height * FLIGHT_HEIGHT_FT : Math.max(FLIGHT_HEIGHT_FT, v.alt || 0) });
       pEnd();
       ctx.restore();
     }
@@ -6713,6 +6780,7 @@ function paintWindshieldFrame(id, view) {
             // Sun shafts on the sky (gl/cloudvol.js uShOn): the haze is a floor of clear air plus the fog.
             CLOUD_VOL.shaft = (TUNE.glSunShafts || 0) * ss3(-0.05, 0.08, ce);
             CLOUD_VOL.air = 0.015 + fogGround() * 0.5;
+            CLOUD_VOL.billow = TUNE.cloudBillow;
             const out = GL_CLOUD_VOL_HOOK(cam, CLOUD_VOL, {
               id: GL_ID, cssH: _frameH, base: CS.base, lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
               res: CLOUD_VOL_CHEAP ? 0.125 : TUNE.cloudVolRes, steps: CLOUD_VOL_CHEAP ? 16 : TUNE.cloudVolSteps,
@@ -7608,122 +7676,7 @@ export const cabControlRects = () => _cabCtlRects;
 // name. Every one is the same ball on the same shaft through the same shader with a material and,
 // for two of them, a face drawn onto the front of the ball after it — the 8, and the skull's eyes
 // and teeth. The in-band tint only colours the plain knob; a skull does not turn green.
-const KNOB_LOOK = {
-  ball:      { rgb: [30, 33, 38],    mat: 'lacquer' },
-  eightball: { rgb: [14, 14, 18],    mat: 'lacquer' },
-  skull:     { rgb: [226, 214, 186], mat: 'bone', sy: 1.08 },
-  chrome:    { rgb: [240, 242, 248], mat: 'chrome' },
-  crystal:   { rgb: [110, 190, 255], mat: 'crystal' },
-  walnut:    { rgb: [118, 70, 38],   mat: 'wood' },
-  dice:      { rgb: [196, 28, 32],   mat: 'lacquer', die: true },
-};
-// A skull is a ball pushed about: the cranium stays round and a touch wide, the temples flatten,
-// the cheekbones stand out, and below them the face narrows into a jaw that juts toward you.
-// `y` is DOWN and `-z` is toward the eye. Normals are recomputed from the moved points (Newell),
-// turned outward, or the shading would describe the sphere it used to be.
-function skullFaces(faces, r) {
-  const warp = ([x, y, z]) => {
-    const v = y / r;                                   // -1 crown … +1 chin
-    let sx = 1.06, sz = 1;
-    if (v > 0.05) {                                    // below the eyes: the face narrows to a jaw
-      const t = Math.min(1, (v - 0.05) / 0.9);
-      sx = 1.06 - 0.42 * t;
-      sz = 1 - 0.25 * t;
-    }
-    // cheekbones: a ridge just under the sockets
-    if (v > 0.0 && v < 0.35) sx += 0.08 * Math.sin((v / 0.35) * Math.PI);
-    // flat temples: squash the widest part of the sides a little
-    const side = Math.abs(x) / r;
-    if (v < 0.1 && side > 0.7) sx -= 0.06 * (side - 0.7) / 0.3;
-    let nz = z * sz;
-    if (v > 0.35 && z < 0) nz -= r * 0.12 * Math.min(1, (v - 0.35) / 0.4);   // the jaw juts forward
-    if (z > 0) nz *= 1.1;                              // a longer back of the skull
-    return [x * sx, y * (v > 0.6 ? 1.05 : 1), nz];
-  };
-  return faces.map((f) => {
-    const p = f.p.map(warp);
-    let nx = 0, ny = 0, nz = 0;
-    for (let i = 0; i < p.length; i++) {
-      const a = p[i], b = p[(i + 1) % p.length];
-      nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    const c = p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length, s[2] + q[2] / p.length], [0, 0, 0]);
-    if (nx * c[0] + ny * c[1] + nz * c[2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    const l = Math.hypot(nx, ny, nz) || 1;
-    return { ...f, p, n: [nx / l, ny / l, nz / l] };
-  });
-}
 
-// A die: all six faces, pips as real geometry on each, opposite faces summing to seven. Drawn in
-// two passes — the cube, then the pips — because a convex cube culled against the eye can only show
-// the faces in front, and a pip sits ON one of those, so drawing pips second can never be wrong
-// (sorting them with the faces could put a pip behind the face it is printed on).
-const DIE_PIPS = {
-  1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
-  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
-  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
-};
-// [normal, u axis, v axis, pips]
-const DIE_SIDES = [
-  [[0, 0, -1], [1, 0, 0], [0, 1, 0], 1], [[0, 0, 1], [-1, 0, 0], [0, 1, 0], 6],
-  [[0, -1, 0], [1, 0, 0], [0, 0, 1], 2], [[0, 1, 0], [1, 0, 0], [0, 0, -1], 5],
-  [[1, 0, 0], [0, 0, 1], [0, 1, 0], 3], [[-1, 0, 0], [0, 0, -1], [0, 1, 0], 4],
-];
-function drawDieKnob(ctx, kx, ky, kr, r, ox, oy, oz, gyaw, L) {
-  const h = r * 0.80;
-  const ay = 0.55, ax = 0.45, cy1 = Math.cos(ay), sy1 = Math.sin(ay), cx1 = Math.cos(ax), sx1 = Math.sin(ax);
-  const rot = (v) => { const x = v[0] * cy1 + v[2] * sy1, z = -v[0] * sy1 + v[2] * cy1; return [x, v[1] * cx1 - z * sx1, v[1] * sx1 + z * cx1]; };
-  const at = (n, u, v, a, b, lift) => [0, 1, 2].map((i) => (n[i] * lift + u[i] * a + v[i] * b) * h);
-  const place = (p) => { const q = rot(p); return [q[0] + ox, q[1] + oy, q[2] + oz]; };
-  const cube = [], pips = [];
-  for (const [n, u, v, count] of DIE_SIDES) {
-    cube.push({ p: [at(n, u, v, -1, -1, 1), at(n, u, v, 1, -1, 1), at(n, u, v, 1, 1, 1), at(n, u, v, -1, 1, 1)].map(place), n: rot(n) });
-    for (const [pu, pv] of DIE_PIPS[count]) {
-      const ring = [];
-      for (let k = 0; k < 8; k++) {
-        const t = (k / 8) * Math.PI * 2;
-        ring.push(place(at(n, u, v, pu * 0.52 + Math.cos(t) * 0.17, pv * 0.52 + Math.sin(t) * 0.17, 1.01)));
-      }
-      pips.push({ p: ring, n: rot(n) });
-    }
-  }
-  drawCtlSolid(ctx, cube, kx, ky, kr, L.rgb, 0.45, { yaw: gyaw, cull: true, mat: L.mat });
-  drawCtlSolid(ctx, pips, kx, ky, kr, [240, 236, 226], 0.3, { yaw: gyaw, cull: true, mat: 'lacquer' });
-}
-
-export function drawShiftKnob(ctx, kind, kx, ky, kr, lean, gyaw, inBand) {
-  const L = KNOB_LOOK[kind] || KNOB_LOOK.ball;
-  const r = kr * 0.95, ox = -lean, oy = -kr * 2.2, oz = -kr * 1.1;
-  const rgb = (!kind || kind === 'ball') && inBand ? [70, 128, 86] : L.rgb;
-  if (L.die) { drawDieKnob(ctx, kx, ky, kr, r, ox, oy, oz, gyaw, L); return; }
-  let faces = ballFaces(r, 26, 14).map((f) => ({ ...f, p: f.p.map((p) => [p[0], p[1] * (L.sy || 1), p[2]]) }));
-  if (kind === 'skull') faces = skullFaces(faces, r);
-  drawCtlSolid(ctx, faces.map((f) => ({ ...f, p: f.p.map((p) => [p[0] + ox, p[1] + oy, p[2] + oz]) })),
-               kx, ky, kr, rgb, 0.45, { yaw: gyaw, cull: true, mat: L.mat });
-  // The face, drawn onto the front of the ball. The ball's centre sits `oz` toward the eye, so the
-  // projected centre is the solid's own, near enough at this size.
-  const cx = kx + ox, cy = ky + oy;
-  ctx.save();
-  if (kind === 'eightball') {
-    ctx.beginPath(); ctx.ellipse(cx - r * 0.12, cy - r * 0.18, r * 0.42, r * 0.40, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#f2f0ea'; ctx.fill();
-    ctx.fillStyle = '#111'; ctx.font = '800 ' + Math.max(5, r * 0.62).toFixed(1) + 'px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('8', cx - r * 0.12, cy - r * 0.15);
-  } else if (kind === 'skull') {
-    ctx.fillStyle = 'rgba(24,16,12,0.92)';
-    for (const sx of [-1, 1]) {
-      ctx.beginPath(); ctx.ellipse(cx + sx * r * 0.34, cy - r * 0.10, r * 0.24, r * 0.28, sx * 0.25, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.beginPath(); ctx.moveTo(cx, cy + r * 0.12); ctx.lineTo(cx - r * 0.10, cy + r * 0.32); ctx.lineTo(cx + r * 0.10, cy + r * 0.32); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(24,16,12,0.8)'; ctx.lineWidth = Math.max(0.7, r * 0.06);
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath(); ctx.moveTo(cx + i * r * 0.13, cy + r * 0.52); ctx.lineTo(cx + i * r * 0.13, cy + r * 0.74); ctx.stroke();
-    }
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.36, cy + r * 0.62); ctx.lineTo(cx + r * 0.36, cy + r * 0.62); ctx.stroke();
-  }
-  ctx.restore();
-}
 
 
 // ── THE CONSOLE, LAID OUT ────────────────────────────────────────────────────
@@ -7830,7 +7783,6 @@ function cabToyMotion(v, key, item) {
 // can see. What you CAN see is the shading: flat-shaded, every band across the tube is one flat
 // tone, and five of them turning through 180 degrees is five visible steps down the rim. The
 // banding is an artefact of how few bands there are, and the fix is bands rather than segments.
-const WHEEL_NU = 56, WHEEL_NV = 14;
 // `rim` is the dressing's rim treatment or null for stock — see the ⚠ on the mark below for why a
 // chain is a colour on segments that already exist rather than links somebody modelled.
 // ── WHAT A SPOKE IS SHAPED LIKE ──────────────────────────────────────────────
@@ -7914,29 +7866,8 @@ export function panelControlRects() { return _panelRects; }
 // four more places to forget it. '_panelPools' is set once per repaint beside '_panelRects', which
 // is the same pattern and the same lifetime.
 let _panelPools = [];
-const CTL_EYE = 9.0;                 // eye distance in object radii: a mild perspective, no more
 const CTL_KEY = [-0.36, -0.68, -0.64];
 
-
-// A UV sphere. ⚠ THE POLES ARE TRIANGLES AND THE REST ARE QUADS, which matters only because a quad
-// with two coincident corners fills as a sliver and strokes as a spike — visible as a starburst at
-// the top of every knob if you build it as a uniform grid and hope.
-function ballFaces(r, NU = 16, NV = 9) {
-  const out = [];
-  const P = (u, v) => [Math.sin(v) * Math.cos(u) * r, -Math.cos(v) * r, Math.sin(v) * Math.sin(u) * r];
-  const N = (u, v) => [Math.sin(v) * Math.cos(u), -Math.cos(v), Math.sin(v) * Math.sin(u)];
-  for (let j = 0; j < NV; j++) {
-    const v0 = j / NV * Math.PI, v1 = (j + 1) / NV * Math.PI, vm = (v0 + v1) / 2;
-    for (let i = 0; i < NU; i++) {
-      const u0 = i / NU * Math.PI * 2, u1 = (i + 1) / NU * Math.PI * 2, um = (u0 + u1) / 2;
-      const pts = (j === 0) ? [P(u0, v1), P(u1, v1), P(um, v0)]
-                : (j === NV - 1) ? [P(u0, v0), P(u1, v0), P(um, v1)]
-                : [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
-      out.push({ p: pts, n: N(um, vm) });
-    }
-  }
-  return out;
-}
 
 // Shade one face: the key light from the windscreen, a tight specular on top of it, and every lamp
 // the vehicle happens to be passing. Same arithmetic as the wheel, so a knob and a rim beside each
@@ -7953,64 +7884,6 @@ function ballFaces(r, NU = 16, NV = 9) {
 //   crystal  — tinted and mostly dark in the middle, bright at the rim (fresnel), sharp glint
 //   wood     — lacquer over a grain band keyed off the normal
 // ⚠ `y` is DOWN in this space (ballFaces puts the pole at -r), so "facing up" is n[1] < 0.
-function ctlMat(mat, n, rgb, d) {
-  const up = -n[1], face = Math.max(0, -n[2]), rim = Math.pow(1 - face, 2);
-  if (mat === 'chrome') {
-    // the horizon sits a little BELOW the equator (you are looking down at the knob) and is soft
-    const h = up + 0.22, t = h > 0.14 ? 1 : h < -0.14 ? 0 : (h + 0.14) / 0.28;
-    const sky = [150 + 90 * Math.max(0, up), 162 + 80 * Math.max(0, up), 182 + 64 * Math.max(0, up)];
-    const gnd = [64 + 30 * face, 58 + 28 * face, 54 + 26 * face];
-    const e = [gnd[0] + (sky[0] - gnd[0]) * t, gnd[1] + (sky[1] - gnd[1]) * t, gnd[2] + (sky[2] - gnd[2]) * t];
-    const tint = [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
-    const sp = Math.pow(d, 60) * 255 + Math.pow(d, 8) * 40;
-    return [e[0] * tint[0] * 1.1 + sp, e[1] * tint[1] * 1.1 + sp, e[2] * tint[2] * 1.1 + sp];
-  }
-  if (mat === 'crystal') {
-    const k = 0.25 + d * 0.25 + rim * 0.9;
-    const sp = Math.pow(d, 70) * 300;
-    return [rgb[0] * k + sp, rgb[1] * k + sp, rgb[2] * k + sp];
-  }
-  if (mat === 'leather') {
-    const k = (0.30 + d * 0.55) * (1 - rim * 0.35);
-    const sp = Math.pow(d, 4) * 22;
-    return [rgb[0] * k + sp, rgb[1] * k + sp, rgb[2] * k + sp];
-  }
-  if (mat === 'bone') {
-    const w = Math.max(0, (d + 0.35) / 1.35);
-    const k = 0.45 + w * 0.62;
-    const sp = Math.pow(d, 9) * 60;
-    return [rgb[0] * k + sp, rgb[1] * k * 0.98 + sp, rgb[2] * k * 0.92 + sp];
-  }
-  // lacquer and wood: albedo (wood banded) under a two-lobe clear coat
-  let c = rgb;
-  if (mat === 'wood') {
-    const band = 0.82 + 0.18 * Math.sin((n[1] * 7 + n[0] * 2.3) * Math.PI);
-    c = [rgb[0] * band, rgb[1] * band, rgb[2] * band];
-  }
-  const k = 0.34 + d * 0.70;
-  const sp = Math.pow(d, 40) * 280 + Math.pow(d, 6) * 26 + rim * 18;
-  return [c[0] * k + sp, c[1] * k + sp, c[2] * k + sp];
-}
-function ctlShade(n, rgb, gloss, cx, cy, scale, mat) {
-  const d = Math.max(0, n[0] * CTL_KEY[0] + n[1] * CTL_KEY[1] + n[2] * CTL_KEY[2]);
-  let r, g, b;
-  if (mat) {
-    [r, g, b] = ctlMat(mat, n, rgb, d);
-  } else {
-    r = rgb[0] * (0.40 + d * 0.72); g = rgb[1] * (0.40 + d * 0.72); b = rgb[2] * (0.40 + d * 0.72);
-    const sp = Math.pow(d, 22) * gloss * 255;
-    r += sp; g += sp; b += sp;
-  }
-  for (const p of _panelPools) {
-    const lx = (p.x - cx) / Math.max(1, scale * 8), ly = (p.y - cy) / Math.max(1, scale * 8);
-    const ln = Math.hypot(lx, ly, 1.2) || 1;
-    const dl = Math.max(0, (n[0] * lx + n[1] * ly + n[2] * -1.2) / ln);
-    if (dl <= 0) continue;
-    const c = p.rgb || [255, 236, 200], w = dl * p.k * 0.5;
-    r += c[0] * w; g += c[1] * w; b += c[2] * w;
-  }
-  return 'rgb(' + Math.min(255, r | 0) + ',' + Math.min(255, g | 0) + ',' + Math.min(255, b | 0) + ')';
-}
 
 // ── ⚠ ONE VANISHING POINT FOR THE WHOLE BOARD, NOT ONE PER PART ──────────────
 //
@@ -8102,55 +7975,6 @@ function shadowDir(cx, cy) {
 // ⚠ AND THE NORMAL TURNS WITH IT. Shading is 'ctlShade(f.n, …)' against a fixed key light, so a
 // mesh rotated without its normals is lit as if it had not moved — every face keeps the value it
 // had when it was square to the screen, which is precisely the flat look this is fixing.
-function yawFaces(faces, th) {
-  if (!th) return faces;
-  const c = Math.cos(th), sn = Math.sin(th);
-  const R = (p) => [p[0] * c + p[2] * sn, p[1], -p[0] * sn + p[2] * c];
-  return faces.map((f) => ({ ...f, p: f.p.map(R), n: R(f.n) }));
-}
-
-function drawCtlSolid(ctx, faces, cx, cy, scale, rgb, gloss, opt) {
-  const o = opt || {};
-  if (o.yaw) faces = yawFaces(faces, o.yaw);
-  const eye = (o.eye !== undefined) ? o.eye : (RENDER_TUNE.cabEye ? _panelEye : null);
-  const vx = eye ? eye.x : cx, vy = eye ? eye.y : cy;
-  // ⚠ THE EYE DISTANCE MOVES TO CANVAS PIXELS THE MOMENT THE EYE IS SHARED, and getting that wrong
-  // is what a first cut shipped: 'CTL_EYE' is in OBJECT RADII, so a 10px knob had its eye 90px away
-  // and a 40px bore had its eye 360px away — fine while each part was projected about itself, and
-  // nonsense the moment they share a vanishing point three hundred pixels off to one side, because
-  // the knob is then being drawn as if you had your eye an inch from the board and well past it. The
-  // gear lever came out smeared and leaning, which is exactly what that is. One eye means one
-  // distance: 'eye.d' in the same pixels the faces are in.
-  const ed = eye ? eye.d : CTL_EYE * Math.max(1e-6, scale);
-  const proj = (p) => {
-    const s = ed / (ed + p[2]);
-    return [vx + (cx + p[0] - vx) * s, vy + (cy + p[1] - vy) * s];
-  };
-  // ⚠ CULLING IS AGAINST THE SHARED EYE, never against the screen's own axis. A bore off to one side
-  // is turned toward the middle of the board, so which wall am I looking into is a question about
-  // where the driver is, and answering it with a fixed forward direction keeps the wrong half.
-  const cull = o.cull ? (f) => {
-    const p = f.p[0];
-    return (f.n[0] * (vx - cx - p[0]) + f.n[1] * (vy - cy - p[1]) + f.n[2] * -ed) > 0;
-  } : null;
-  const list = cull ? faces.filter(cull) : faces;
-  list.sort((a, b) => {
-    const az = a.p.reduce((t, q) => t + q[2], 0) / a.p.length, bz = b.p.reduce((t, q) => t + q[2], 0) / b.p.length;
-    return bz - az;
-  });
-  for (const f of list) {
-    ctx.beginPath();
-    const q0 = proj(f.p[0]); ctx.moveTo(q0[0], q0[1]);
-    for (let i = 1; i < f.p.length; i++) { const q = proj(f.p[i]); ctx.lineTo(q[0], q[1]); }
-    ctx.closePath();
-    // ⚠ A FACE MAY CARRY ITS OWN COLOUR. A rocker is one object made of two materials — a lit
-    // paddle and a dark one — and splitting it into two parts would give each its own sort, so the
-    // half in front could be drawn behind the half behind it. One mesh, per-face albedo.
-    ctx.fillStyle = ctlShade(f.n, f.rgb || rgb, f.gloss != null ? f.gloss : gloss, cx, cy, scale, f.mat || o.mat);
-    ctx.fill();
-    ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1; ctx.stroke();
-  }
-}
 
 // ── ⚠ AN INSTRUMENT SITS AT THE BOTTOM OF A REAL HOLE ────────────────────
 
@@ -8283,7 +8107,9 @@ function auroraSprite(top) {
 }
 let _auroraCv = null;
 const _auroraKeep = { key: '', age: 0 };
-function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL) {
+// `forGL`: paint the canvas and hand it over for the GPU sky to add behind the far cloud bank (gl/sky.js uAur)
+// instead of laying it on the frame, where it would hang in front of the clouds.
+function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL, forGL = false) {
   const ash = wx === 'ash', t = now * 0.001, S = 0.25;
   const w = Math.max(8, Math.ceil(W * S)), h = Math.max(8, Math.ceil(horizonY * S));
   if (!_auroraCv) _auroraCv = document.createElement('canvas');
@@ -8370,6 +8196,18 @@ function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL) {
     }
   }
   }   // aFresh
+  if (forGL) {
+    if (aFresh) {
+      const n = projSky(-10, 4, heading, W, horizonY, FL), a2 = _auroraCv.getContext('2d');
+      if (n.front) {
+        // the diffuse glow below, into the same canvas
+        const r = W * 0.6, c = ash ? [160, 60, 30] : [70, 190, 120], g = a2.createRadialGradient(n.sx, horizonY, 0, n.sx, horizonY, r);
+        g.addColorStop(0, rgb(c, 0.09 * sky.night * breath)); g.addColorStop(1, rgb(c, 0));
+        a2.setTransform(S, 0, 0, S, 0, 0); a2.globalCompositeOperation = 'lighter'; a2.globalAlpha = 1; a2.fillStyle = g; a2.fillRect(n.sx - r, horizonY - r * 0.5, r * 2, r * 0.5);
+      }
+    }
+    return { cv: _auroraCv, fresh: aFresh, W: w / S, H: h / S };
+  }
   // ⚠ Recorded for the layers under the world in GL (underImage, underShape) on a frame that takes them; each paint sets
   // its own blend, since a 2-D replay of the list only restores the transform and the alpha.
   ctx.globalAlpha = 1;
@@ -9038,7 +8876,10 @@ const SEA_EYE_FLOOR_M = 0.35;
 // with no height. Read off the same planes, on the same grid, the GL floor and the ground layer
 // sample, so the eye and the road under it agree. 0 in every region, at sea, under water, aloft
 // (an aircraft's altitude is absolute) and with the switch off.
-export function groundLift(v) {
+export // How far an aircraft's climb lifts the eye over its ground height, tiles: the 0..1 height's share, and
+// what the climb above 3,000 ft adds (flight-height.js). Every eye in this file goes through it.
+const climbZ = (v) => (v.height || 0) * RENDER_TUNE.climbLift + (v.highZ || 0);
+function groundLift(v) {
   if (!v || RENDER_TUNE.groundZ === 0 || RENDER_TUNE.relief === 0 || !v.mapCenter) return 0;
   if ((v.height || 0) > 0 || v.metreTiles > 0 || v.subHull > 0 || v.freeCam) return 0;
   const T = groundHeightTex();
@@ -10385,11 +10226,14 @@ const WILD_STEP = 2;
 // alone, as before. ⚠ wildTexture is built once, so a live toggle reaches the far field on reload.
 const wildCol = (x, y, at) => (RENDER_TUNE.reliefGround !== 0 ? groundColour(x, y, BIOME_GROUND, at) : wildlandsColour(x, y, BIOME_GROUND, at));
 let _wildTex = null;
+// How much of a wild place is ash, 0 to 1. The volcano's bare lava counts for most of it: it's under the same fall.
+const ASH_OF = { ash: 1, basalt: 0.7, lava: 0.7 };
+const ashShare = (at) => { let k = 0; for (const [b, v] of at.blend) k += (ASH_OF[b] || 0) * v; return clamp(k, 0, 1); };
 const WILD_BAY = 0.75;   // tiles: nearer the bay's water than this, the far floor draws it as water
 export function wildTexture() {
   if (_wildTex) return _wildTex;
   const r = wildlandsRect(), w = Math.ceil((r.x1 - r.x0) / WILD_STEP) + 1, h = Math.ceil((r.y1 - r.y0) / WILD_STEP) + 1;
-  const data = new Uint8Array(w * h * 4);
+  const data = new Uint8Array(w * h * 4), ash = new Float32Array(w * h);   // ash: for the cliffs (reliefTexture)
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = r.x0 + i * WILD_STEP, y = r.y0 + j * WILD_STEP, at = wildlandsAt(x, y), o = (j * w + i) * 4;
     // ⚠ THE BAY IS PLACED TILES, and wildlandsAt only knows unplaced ground, so it called Coldwater's
@@ -10398,11 +10242,13 @@ export function wildTexture() {
     const sea = at.sea || bayDist(x, y) < WILD_BAY;
     const c = sea ? BIOME_GROUND.water : wildCol(x, y, at);
     data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = sea ? 255 : 0;
+    ash[j * w + i] = ashShare(at);
   }
-  return (_wildTex = { data, w, h, x0: r.x0, y0: r.y0, step: WILD_STEP });
+  return (_wildTex = { data, ash, w, h, x0: r.x0, y0: r.y0, step: WILD_STEP });
 }
 // The relief for the GL floor's far field: the two planes `reliefShade` reads, interleaved as an RG
-// float texture on the relief's own cells (r = ground height in world z, g = wildness). Null with
+// float texture on the relief's own cells (r = ground height in world z, g = wildness, b = the ash on a cliff there,
+// taken from the pass wildTexture makes over the same country). Null with
 // no relief baked, and the shader then shades the far field as it always did.
 let _reliefTex;
 // THE GROUND'S HEIGHT, AS THE EYE SEES IT (RENDER_TUNE.groundZ). Two planes on the relief's cells:
@@ -10452,7 +10298,7 @@ function groundFlatRadius(x, y) {
   return _gzFlat;
 }
 export function groundHeightTex() {
-  if (_gzTex !== undefined) return _gzTex;
+  if (_gzTex !== undefined) { if (_gzTex) _gzTex.shape = RENDER_TUNE.cliffShape; return _gzTex; }
   const P = reliefShadePlanes(), G = reliefGrid();
   if (!P || !G || G.cw !== P.cw || G.ch !== P.ch) return (_gzTex = null);
   const n = P.cw * P.ch, data = new Float32Array(n * 2), r = new Float32Array(n), g = new Float32Array(n);
@@ -10460,11 +10306,14 @@ export function groundHeightTex() {
   // ⚠ A VOLCANO IS ITS OWN GROUND. Mount Cinder's cone is drawn by drawConeMesh at its own heights, and the
   // relief there already carries its bump, so under a landform the height fades to 0 from its rim in to
   // its solid cone: the cone stands where it always stood, and the country rises round its foot.
-  const LF = landforms().filter((l) => l.peakTiers);
+  // Under a mountain range it's gone by the time the range is a few bands up, so no mesa stands through it.
+  const LF = landforms().filter((l) => l.peakTiers && l.kind === 'volcano');
   for (let i = 0; i < n; i++) {
     const cx = P.x0 + (i % P.cw) * P.cell, cy = P.y0 + ((i / P.cw) | 0) * P.cell;
     let keep = 1;
     for (const l of LF) { const d = Math.hypot(cx - l.x, cy - l.y), r0 = l.solidRadius || l.radius * 0.4; if (d < l.radius) keep = Math.min(keep, Math.min(1, Math.max(0, (d - r0) / (l.radius - r0)))); }
+    const rh = P.z[i] > 0 ? rangeHeight(cx, cy) : 0;
+    if (rh > 0) keep *= 1 - sstepW(0, 0.12, rh);
     const z = P.z[i] * keep;
     const t = z > 0 ? Math.max(0, G.tier[i]) * CLIFF_TIER * keep : 0;
     r[i] = t; g[i] = z - t;
@@ -10473,15 +10322,26 @@ export function groundHeightTex() {
     if (g[i] > gMax) gMax = g[i];
   }
   const S = (pl) => cellSampler(pl, P.x0, P.y0, P.cell, P.cw, P.ch);
-  return (_gzTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell, rMax, gMax, rAt: S(r), gAt: S(g) });
+  return (_gzTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell, rMax, gMax, rAt: S(r), gAt: S(g), shape: RENDER_TUNE.cliffShape });
+}
+// What the rock shader takes from the frame (gl/cliff-rock.js): how much of it, a cliff's shadow, and
+// the way to the light a massif is shaded by (drawCliffMassRaw's own litX/litY/litZ).
+function cliffRockFrame(sun) {
+  const [x, y] = keyDir(sun, [-0.62, -0.62]);
+  const z = Math.max(0.30, sun && sun.elev > 0.05 ? sun.elev : (sun && sun.moonElev > 0.05 ? sun.moonElev : 0.55));
+  const l = Math.hypot(x, y, z) || 1;
+  return { k: RENDER_TUNE.cliffRock ?? 1, shadow: RENDER_TUNE.cliffShadow ?? 1, l: [x / l, y / l, z / l] };
 }
 export function reliefTexture() {
   if (_reliefTex !== undefined) return _reliefTex;
   const P = reliefShadePlanes();
   if (!P) return (_reliefTex = null);
-  const data = new Float32Array(P.cw * P.ch * 2);
+  const data = new Float32Array(P.cw * P.ch * 4), W = wildTexture();
   let zMax = 0;
-  for (let i = 0; i < P.cw * P.ch; i++) { data[i * 2] = P.z[i]; data[i * 2 + 1] = P.w[i]; if (P.z[i] > zMax) zMax = P.z[i]; }
+  for (let i = 0; i < P.cw * P.ch; i++) {
+    const wi = clamp(Math.round((P.x0 + (i % P.cw) * P.cell - W.x0) / W.step), 0, W.w - 1), wj = clamp(Math.round((P.y0 + ((i / P.cw) | 0) * P.cell - W.y0) / W.step), 0, W.h - 1);
+    data[i * 4] = P.z[i]; data[i * 4 + 1] = P.w[i]; data[i * 4 + 2] = W.ash[wj * W.w + wi]; if (P.z[i] > zMax) zMax = P.z[i];
+  }
   return (_reliefTex = { data, w: P.cw, h: P.ch, x0: P.x0, y0: P.y0, step: P.cell, zMax });
 }
 
@@ -10679,7 +10539,38 @@ function _shelterBytes() {
 // ⚠ IT READS ONLY WHICH TILES ARE LAND AND THE CENTRE, so it's kept on those: groundLUT's spread
 // rebuild (lutSpread) hands a provisional LUT and then the exact one a few frames later, with the same
 // land, and building this twice was most of floor:bytes on both frames (1.3-1.9 ms each on Marrow).
+// The same pass writes the shore for gl/shore-glsl.js: blue is the tiles out from the waterline and alpha
+// the kind of shore, both off the exact LUT.
 let _seabedMemo = null;
+// What a land tile makes of its shore, 0 mud, 0.5 sand and earth, 1 rock, by the ground's own texture
+// (GROUND_LAYERS: turf, soil, sand, clay, rock, cinder); -1 on paving, which has no kind.
+const SHORE_KIND = [0.4, 0.45, 0.5, 0.4, 1, 0.9], MARSH_ROW = groundBlendRow('marsh');
+function shoreKindOf(cell) {
+  if (!cell || (cell[6] || 0) >= 0.5) return -1;
+  const row = cell[12] | 0;
+  return row === MARSH_ROW ? 0 : SHORE_KIND[GROUND_BLEND_BYTES[row][3] - 128] ?? 0.45;
+}
+// Water takes the kind of the land round it, the nearest most, so the edge knows what it's washing.
+function shoreKindFill(LUT, n, land, a2) {
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const o = (y * n + x) * 4;
+    let k = 0.45;
+    if (land[y * n + x]) { const s = shoreKindOf(LUT[y] && LUT[y][x]); if (s >= 0) k = s; }
+    else if (a2[o + 2] < (3.5 + SHORE_D0) * SHORE_DQ) {
+      let sum = 0, wt = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= n || Y >= n || !land[Y * n + X]) continue;
+        const s = shoreKindOf(LUT[Y] && LUT[Y][X]);
+        if (s < 0) continue;
+        const d2 = dx * dx + dy * dy, w = 1 / (d2 * d2);
+        sum += s * w; wt += w;
+      }
+      if (wt > 0) k = sum / wt;
+    }
+    a2[o + 3] = Math.round(k * 255);
+  }
+}
 function seabedDepthBytes(LUT, n, center) {
   // No map centre (a bench, the cold open) is still an ocean: build the field about the origin
   // rather than handing the water a depth of 0 everywhere, which would flatten the whole sea.
@@ -10689,13 +10580,14 @@ function seabedDepthBytes(LUT, n, center) {
   for (let y = 0; y < n; y++) { const row = LUT[y]; if (row) for (let x = 0; x < n && x < row.length; x++) { const cell = row[x]; land[y * n + x] = cell && cell[3] < 0.5 ? 1 : 0; } }
   const m0 = _seabedMemo;
   // A provisional LUT (lutProvisional, a spread rebuild's first frames) takes the last exact map moved
-  // by the change in centre, the new edge copied from the old one; the exact LUT builds it properly a
+  // by the change in centre, the new edge copied from the old one (and never shallower than 6 m, or sea
+  // seen for the first time past a beach is drawn as sand); the exact LUT builds it properly a
   // few frames on. Not kept, so that build compares against the last exact one.
   if (LUT.provisional && m0 && m0.n === n && RENDER_TUNE.seabedShift !== 0) {
     const sx = Cx - m0.cx, sy = Cy - m0.cy, out = new Uint8Array(n * n * 4);
     for (let y = 0; y < n; y++) {
       const oy = Math.min(n - 1, Math.max(0, y + sy));
-      for (let x = 0; x < n; x++) { const ox = Math.min(n - 1, Math.max(0, x + sx)); out[(y * n + x) * 4] = m0.a2[(oy * n + ox) * 4]; }
+      for (let x = 0; x < n; x++) { const ox = Math.min(n - 1, Math.max(0, x + sx)); const o0 = (oy * n + ox) * 4, v0 = m0.a2[o0], o1 = (y * n + x) * 4; out[o1 + 2] = m0.a2[o0 + 2]; out[o1 + 3] = m0.a2[o0 + 3]; out[(y * n + x) * 4] = land[y * n + x] ? 0 : ox !== x + sx || oy !== y + sy ? Math.max(v0, 6 * SURF_DEPTH_Q) : v0; }
     }
     return out;
   }
@@ -10719,10 +10611,29 @@ function seabedDepthBytes(LUT, n, center) {
     const wx = Cx - R + x + 0.5, wy = Cy - R + y + 0.5;
     const d = F.at(wx, wy);
     const m = d > 0 ? seabedDepth(wx, wy, isLand, d) : 0;
-    a2[(y * n + x) * 4] = Math.max(0, Math.min(255, Math.round(m * SURF_DEPTH_Q)));
+    const o = (y * n + x) * 4;
+    a2[o] = Math.max(0, Math.min(255, Math.round(m * SURF_DEPTH_Q)));
+    a2[o + 2] = Math.min(255, Math.round(((d > 0 ? d : -0.5) + SHORE_D0) * SHORE_DQ));
   }
+  shoreKindFill(LUT, n, land, a2);
   _seabedMemo = { n, cx: Cx, cy: Cy, land, a2 };
   return a2;
+}
+
+// How near paving is, in the depth plane's green: 255 on it or beside it, half two tiles off, 0 past
+// that. The coast doesn't bend beside paving, and the sea eases out of the bend over these tiles
+// (gl/coast-glsl.js coastField). Refilled on every rebuild, since the depth map is kept on the land alone.
+function coastPaveFill(a1, a2, n) {
+  for (let i = 1; i < a2.length; i += 4) a2[i] = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (a1[(y * n + x) * 4 + 2] < 128) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X < 0 || Y < 0 || X >= n || Y >= n) continue;
+      const v = Math.max(Math.abs(dx), Math.abs(dy)) < 2 ? 255 : 128, o = (Y * n + X) * 4 + 1;
+      if (a2[o] < v) a2[o] = v;
+    }
+  }
 }
 
 // Exported as a test seam for gl:footfall, which checks how the footfall plane is packed.
@@ -10732,6 +10643,9 @@ export function floorLutBytes(LUT, mh, wdx = 0, wdy = 0, center = null) {
   if (_floorTexCache.lut === LUT && _floorTexCache.n === mh && _floorTexCache.wq === wq && _floorTexCache.ck === ck) return _floorTexCache;
   const n = mh, a0 = new Uint8Array(n * n * 4), a1 = new Uint8Array(n * n * 4);
   // The footfall plane (see footfallFill): r wear, g path bits x 16 + yard x 7, b litter, a green.
+  // The blend plane: r the ground's GROUND_BLEND row, g its rise, b its softness, a 255 where it's natural
+  // ground. Water and paving are 0 there, and the shader leaves their edges alone.
+  const a4 = new Uint8Array(n * n * 4);
   const a3 = new Uint8Array(n * n * 4), b255 = (v) => Math.max(0, Math.min(255, Math.round((v || 0) * 255)));
   for (let y = 0; y < n; y++) {
     const row = LUT[y];
@@ -10746,14 +10660,19 @@ export function floorLutBytes(LUT, mh, wdx = 0, wdy = 0, center = null) {
       a1[o + 3] = 255;
       // g's low three bits carry the yard weight ([11]) in eighths: the shader reads the path bits as
       // floor(g / 16 + 0.5), which a remainder under 8 can't move, so the two share a byte.
+      if ((e[3] || 0) < 0.004 && (e[6] || 0) < 0.5) {
+        const g = GROUND_BLEND_BYTES[e[12] | 0];
+        a4[o] = g[0]; a4[o + 1] = g[1]; a4[o + 2] = g[2]; a4[o + 3] = g[3];
+      }
       a3[o] = b255(e[7]); a3[o + 1] = ((e[8] | 0) & 15) * 16 + Math.max(0, Math.min(7, Math.round((e[11] || 0) * 7))); a3[o + 2] = b255(e[9]); a3[o + 3] = b255(e[10] == null ? 0.5 : e[10]);
     }
   }
   if (RENDER_TUNE.glSeaShelter > 0) shelterFill(LUT, n, a1, wdx, wdy);
   const a2 = RENDER_TUNE.glSeaSurf > 0 ? seabedDepthBytes(LUT, n, center) : null;
+  if (a2) coastPaveFill(a1, a2, n);
   let waterTiles = 0; for (let y = 0; y < n; y++) { const row = LUT[y]; if (row) for (let x = 0; x < n; x++) { const e = row[x]; if (e && (e[3] || 0) >= 0.25) waterTiles++; } }   // read by gl/world.js: no water in the window, no sea mirror to render
   // `cx, cy` is the window centre these planes were built about, for `hullSeaGains`.
-  _floorTexCache = { lut: LUT, n, lut0: a0, lut1: a1, lut2: a2, lut3: a3, tag: ++_floorTexTag, wq, ck, waterTiles,
+  _floorTexCache = { lut: LUT, n, lut0: a0, lut1: a1, lut2: a2, lut3: a3, lut4: a4, tag: ++_floorTexTag, wq, ck, waterTiles,
     cx: center ? center.x | 0 : null, cy: center ? center.y | 0 : null };
   return _floorTexCache;
 }
@@ -11183,6 +11102,9 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // with buildings round it (a works yard), less out in the open (a camp's hard standing).
       // footfallFill writes [7] to [10] after this, so the slot is set by index.
       if (bi === 'dirt' || slumMud) out[rx][11] = cityGap(map, rx, ry) ? 1 : 0.6;
+      // [12] its GROUND_BLEND row, how it meets the ground beside it. A wild verge cell and an off-map
+      // tile carry none, which reads as row 0: they're one continuous colour field and mustn't break up.
+      out[rx][12] = groundBlendRow(slumMud ? 'dirt' : bi);
     }
     LUT[ry] = out;
     if (spread && ry % LUT_ROWS === LUT_ROWS - 1) yield;
@@ -11312,7 +11234,7 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
   // it safe under every chase, cockpit, helm, deck-cam and cold-open caller that never passes one.
   const EH = groundLift(v) + (chase && chase.ez != null
     ? Math.max(eyeFloor(v), chase.ez)
-    : Math.max(eyeFloor(v), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + (v.height || 0) * RENDER_TUNE.climbLift + (chase ? chase.up : 0)));   // additive + floor: altitude adds real eye-height so you climb above buildings; chase.up lifts the external camera above the craft; the floor wraps the sum so a low vertical orbit can't sink the camera below the terrain
+    : Math.max(eyeFloor(v), (v.eyeH != null ? v.eyeH : RENDER_TUNE.eh) + climbZ(v) + (chase ? chase.up : 0)));   // additive + floor: altitude adds real eye-height so you climb above buildings; chase.up lifts the external camera above the craft; the floor wraps the sum so a low vertical orbit can't sink the camera below the terrain
   const hd = (v.heading || 0) * Math.PI / 180, sinh = Math.sin(hd), cosh = Math.cos(hd);
   const off = v.mapOffset, back = chase ? chase.back : 0;
   // ⚠ AND `fx`/`fy` FOR THE SAME REASON THE HEIGHT NEEDED `ez`. `back` is a scalar down the craft's own
@@ -11608,8 +11530,8 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm, sheenK: NIGHT_SKY_K,
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
-      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 40, gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
-      wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1,
+      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), shoreKit: shoreKitFrame(v, LUT, mh, map, lutBytes.lut2, wcx, wcy, cwarpOn ? cwarp : 0, sun, sky, nm, now, eyeZ, ax, ay), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 80, rock: cliffRockFrame(sun), gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
+      wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1, blend: TUNE.glGroundBlend ?? 1, gtex: TUNE.glGroundTex ?? 1,
       roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB,
       // The N64 fog band is the BUILDING pass's own, shared here so the ground and the skyline
       // dissolve at one rate rather than two.
@@ -11649,6 +11571,10 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       washes: ROTOR_WASH.length ? ROTOR_WASH : null, washAmp: RENDER_TUNE.glWashAmp,
       seaRefl: RENDER_TUNE.glSeaRefl, seaReflBend: RENDER_TUNE.glSeaReflBend,
       seaDetail: RENDER_TUNE.glSeaDetail,
+      seaCoast: RENDER_TUNE.glSeaCoast, seaDepthCol: RENDER_TUNE.glSeaDepth, seaChopFade: RENDER_TUNE.glSeaChopFade,
+      seaRough: RENDER_TUNE.glSeaRough, shoreWet: RENDER_TUNE.glShoreWet,
+      shoreWash: RENDER_TUNE.glShoreWash, shoreKinds: RENDER_TUNE.glShoreKinds, seaFine: RENDER_TUNE.glSeaFine,
+      seaFoamTex: RENDER_TUNE.glSeaFoamTex, seaCaustic: RENDER_TUNE.glSeaCaustic, seaClouds: RENDER_TUNE.glSeaClouds,
       seaNeon: RENDER_TUNE.glSeaNeon,
       skyTop: sky.top ? [sky.top[0]/255, sky.top[1]/255, sky.top[2]/255] : null,
       skyHorCol: [hor[0]/255, hor[1]/255, hor[2]/255],
@@ -11692,8 +11618,8 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
 // ── Fly-through volumetric cloud deck ───────────────────────────────────────────
 // The dome billboards above sit on the sky sphere at infinity — you can never reach them. This
 // layer instead hangs real puffs in the WORLD, scattered inside the SAME drifting weather-field
-// cells that drive the rain and the lightning (st.cells), at a fixed altitude band (RENDER_TUNE
-// .cloudZ), and projects them through the SAME Mode-7 camera as the ground — so a front you can
+// cells that drive the rain and the lightning (st.cells), at an altitude band (cloudBaseZ()),
+// and projects them through the SAME Mode-7 camera as the ground — so a front you can
 // see on the horizon is one you fly INTO: the puffs grow on approach, parallax past the wings,
 // split left/right/over/under, and — when the eye crosses into the cell at cloud height — bloom
 // into a whiteout that clears on the far side. Each puff is a small STACK of cards (a horizontal
@@ -11889,6 +11815,36 @@ function nightSkyFrame(v, sky, wx, overcast, moonLit, moonUp, eyeZ) {
   NIGHT_SKY_P.sig = [Math.round(NIGHT_SKY_K * 20), ...zenithAt(NIGHT_SKY_P, [5, 6, 14]),
     ...[0, 90, 180, 270].flatMap((h) => horizonAt(NIGHT_SKY_P, h))].map(Math.round).join(':');
 }
+// ── THE FAR CLOUD BANK'S FRAME (gl/cloudbank.js) ─────────────────────────────────────────────────
+// What the sky pass steps it with: the look for this hour and weather, and where the eye is over it. The
+// pass writes back `drew` and `sunVis` (how much of the sun shows past the cloud). One object per view,
+// since the answer is read a frame later. Null before the frame knows where it is.
+const CLOUD_BANKS = new Map();
+function cloudBankFrame(v, sky, wx, overcast, sunAz, sunEl, moonDir, moonLit, aurora, eyeZ, now) {
+  const id = GL_ID || 'ws';
+  let b = CLOUD_BANKS.get(id);
+  if (!b) CLOUD_BANKS.set(id, b = { drew: false, sunVis: 1 });
+  // ⚠ THE EYE, NOT THE TILE UNDER IT. On foot `acX` is the window's middle tile and the walker is `freeCam` off
+  // it, so without the free camera every recentre moved the whole bank half a degree.
+  const mo = v.mapOffset, fc = v.freeCam;
+  const ex = (v.mapCenter ? v.mapCenter.x + (mo ? mo.x || 0 : 0) : v.acX ?? 900) + (fc ? fc.x || 0 : 0);
+  const ey = (v.mapCenter ? v.mapCenter.y + (mo ? mo.y || 0 : 0) : v.acY ?? 900) + (fc ? fc.y || 0 : 0);
+  // the lit city, for the light on the undersides at night: where its middle is, and how much of it there is
+  const S = NIGHT_SKY_K > 0 ? NIGHT_SRC_MEMO : null;
+  let cx = 0, cy = 0, w = 0;
+  if (S) for (let i = 0; i < S.n; i++) { const k = S.src[i * 4 + 2]; cx += S.src[i * 4] * k; cy += S.src[i * 4 + 1] * k; w += k; }
+  b.look = bankLook({ wx, top: sky.top, hor: sky.hor, sunCol: sky.sun, sunEl, sunDir: skyDir(sunAz, sunEl), moonDir, moonLit, night: sky.night, city: w / 160, aurora: aurora ? 1 : 0 });
+  // After dark the deck is painted by the night sky behind the bank, so under one the bank steps back.
+  b.look.amount *= 1 - overcast * 0.85 * NIGHT_SKY_K;
+  b.sec = Date.now() / 1000; b.now = now;
+  b.at = bankPlace(ex, ey, eyeZ || 0, b.sec);
+  b.cityAt = w > 0 ? [cx / w * KM_PER_TILE, cy / w * KM_PER_TILE] : [0, 0];
+  b.slices = Math.max(1, RENDER_TUNE.cloudBankSlices | 0); b.rate = Math.max(0, RENDER_TUNE.cloudBankRate | 0);
+  b.w = RENDER_TUNE.cloudBankW; b.h = RENDER_TUNE.cloudBankH;
+  return b;
+}
+// How much the bank hides of something on the dome that's still painted in 2-D.
+function bankHides(b, az, el) { return b && b.hidden ? b.hidden(skyDir(az, el)) : 0; }
 // `__nightSky()` in the console: this frame's night, its light sources and the horizon all round.
 if (typeof window !== 'undefined') window.__nightSky = () => NIGHT_SKY_P && ({ k: NIGHT_SKY_K, ovc: NIGHT_SKY_P.ovc, deckH: NIGHT_SKY_P.deckH, beta: NIGHT_SKY_P.beta,
   sources: NIGHT_SKY_P.n, light: NIGHT_SRC_MEMO && NIGHT_SRC_MEMO.total, zenith: zenithAt(NIGHT_SKY_P, [5, 6, 14]).map(Math.round),
@@ -12479,6 +12435,74 @@ const CONE_ASH = [96, 90, 84], CONE_ROCK = [52, 50, 56], CONE_CRATER = [38, 30, 
 // ── WHAT THE WIND MOVES (gl/drift.js) ─────────────────────────────────────────────────────────────
 // Off the wall clock, so every client sees the same weed in the same place; the time is taken modulo
 // a day so it stays exact as a float in the shader.
+// What stands at the water's edge for this window (gl/shore-kit.js): built when the exact ground table
+// arrives and kept until the next, its tiles kept longer than that. Null where there's no shore near.
+let _shoreKit = null;
+function shoreKitFrame(v, LUT, n, map, a2, wcx, wcy, cwarp, sun, sky, nm, now, eyeZ, ax, ay) {
+  if (!(RENDER_TUNE.glShoreKit > 0) || !a2 || !(TUNE.gl && GL_HOOK) || eyeZ > 4) return null;
+  if ((!_shoreKit || _shoreKit.lut !== LUT) && !LUT.provisional) {
+    const R = (n - 1) / 2, at = (x, y) => { const r = LUT[y + R]; return r ? r[x + R] : null; };
+    const water = (x, y) => { const e = at(x, y); return e ? e[3] || 0 : 1; }, paved = (x, y) => { const e = at(x, y); return !!e && (e[6] || 0) >= 0.5; };
+    const cellAt = (x, y) => (map[y + R] && map[y + R][x + R]) || null;
+    const bare = (c) => !!c && !c.bt && !c.mark && !c.aa;
+    const g = {
+      water, paved,
+      plain: (x, y) => { const c = cellAt(x, y); return bare(c) && c.biome !== 'airport' && c.biome !== 'pier' && paved(x, y) && water(x, y) < 0.5; },
+      open: (x, y) => { const c = cellAt(x, y); return bare(c) && water(x, y) >= 0.5; },
+      col: (x, y) => { const e = at(x, y); return e && (e[3] || 0) < 0.5 ? [e[0] / 255, e[1] / 255, e[2] / 255] : null; },
+      shore: (x, y) => { const o = ((y + R) * n + x + R) * 4; return [a2[o + 1] / 255, a2[o + 3] / 255]; },
+    };
+    // A tile's own neighbourhood in one number, 0 where there's no shore in it.
+    const sig = (tx, ty) => {
+      if (Math.abs(tx) > R - 3 || Math.abs(ty) > R - 3) return 0;
+      let h = 17, wet = 0, dry = 0;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const w = water(tx + i, ty + j) >= 0.5 ? 1 : 0;
+        if (Math.abs(i) < 2 && Math.abs(j) < 2) { if (w) wet++; else dry++; }
+        h = (Math.imul(h, 31) + w + (paved(tx + i, ty + j) ? 2 : 0) + (w && !bare(cellAt(tx + i, ty + j)) ? 4 : 0)) | 0;
+      }
+      if (!wet || !dry) return 0;
+      const s = g.shore(tx, ty);
+      return (Math.imul(h, 31) + Math.round(s[1] * 20) + (g.plain(tx, ty) ? 64 : 0)) | 1;
+    };
+    _shoreKit = { lut: LUT, wcx, wcy, kit: shoreKitBuild(g, sig, wcx, wcy, cwarp, Math.min(KIT_R, R)) };
+  }
+  if (!_shoreKit || (!_shoreKit.kit.n && !_shoreKit.kit.spray.length)) return null;
+  const w = windFromView(v), k = clamp((w.kt || 0) / 30, 0, 1), night = clamp(sky && sky.night || 0, 0, 1);
+  const el = Math.max(0, sun ? sun.elev || 0 : 0), up = Math.sqrt(Math.max(0, 1 - el * el)), sd = sun && sun.dir ? sun.dir : [0, 0];
+  return {
+    kit: _shoreKit.kit, wcx, wcy, t: ((now || 0) / 1000) % 86400, wind: [w.dx * (0.04 + 0.34 * k), w.dy * (0.04 + 0.34 * k)],
+    sun: [sd[0] * up, sd[1] * up, el], light: [0.62, 0.62 * smoothstep01(el / 0.15) * (1 - night), nm], eye: [ax, ay, eyeZ],
+  };
+}
+// Water thrown up where a wave reaches a boulder (the kit's 'spray' places), on the shore's own clock, so
+// it goes up as the foam arrives. Nothing's stepped: a drop is worked out from the wave's age.
+function drawShoreSpray(cam, now) {
+  if (!SPRITE_SINK || !_shoreKit || !(RENDER_TUNE.glShoreKit > 0) || !(RENDER_TUNE.glSeaSpray > 0)) return 0;
+  const S = _shoreKit.kit.spray, sea = clamp(SEA_NOW.state / 0.5, 0, 1);
+  if (!S.length || sea < 0.1) return 0;
+  const t = seaClock(now == null ? Date.now() : now), ax = cam.ox || 0, ay = cam.oy || 0;
+  let n = 0;
+  for (let i = 0; i < S.length && n < 220; i += 3) {
+    const x = S[i] - _shoreKit.wcx - ax, y = S[i + 1] - _shoreKit.wcy - ay;
+    if (x * x + y * y > 49) continue;
+    const ph = shorePhaseAt(S[i], S[i + 1], t), wave = Math.floor(ph), age = (ph - wave) * 6.2831853 / SHORE_W;
+    if (age > 1.1) continue;
+    const hit = sprayHash(S[i] + wave * 3.7, S[i + 1]);      // this wave on this rock: some barely wet it
+    if (hit < 0.35) continue;
+    const up = (0.13 + 0.17 * hit) * (0.4 + 0.6 * sea), fade = 1 - age / 1.1;
+    for (let d = 0; d < 7; d++) {
+      const a = sprayHash(S[i] + d * 7.3, S[i + 1] - wave) * 6.2831853, r = sprayHash(S[i] - d * 2.7, S[i + 1] + wave * 1.9);
+      const z = 0.015 + up * (0.45 + 0.75 * r) * age - 0.275 * age * age;      // half of g, in tiles
+      if (z < 0) continue;
+      const out = (0.02 + 0.07 * r) * age, dx = x + Math.cos(a) * out, dy = y + Math.sin(a) * out, pt = cam.proj(dx, dy, z);
+      if (!pt || pt.f <= 0.06) continue;
+      pushSpray(dx, dy, z, clamp(9 / pt.f, 1.2, 9), fade * fade * 0.42 * (0.5 + 0.5 * r));
+      n++;
+    }
+  }
+  return n;
+}
 function driftFrame(v, sky) {
   if (RENDER_TUNE.drift === 0 || !(TUNE.gl && GL_HOOK) || !v.mapCenter || (v.height || 0) > 0.6) return null;
   const o = v.mapOffset || { x: 0, y: 0 }, ex = v.mapCenter.x + o.x, ey = v.mapCenter.y + o.y;
@@ -12493,21 +12517,53 @@ function driftFrame(v, sky) {
 }
 const VOLCANO_NEAR = 360;
 const volcanoGLOn = () => RENDER_TUNE.volcanoGL !== 0 && !!(TUNE.gl && GL_HOOK);
-const VOLCANO_MESH = new Map();
+const HILL_FAR = 90;   // tiles from a mountain's edge past which it draws its coarse grid
+const VOLCANO_CAMP = new Map(), HILL_MESH = new Map();
+// A mountain's mesh, or null until it's built: about 3 ms of it a frame (buildCone, buildRange and
+// buildFlows are generators), so the first sight of the mountains is never a stall.
+const HILL_MS = 3;
+function hillMesh(l, part = '') {
+  const key = l.id + part;
+  let m = HILL_MESH.get(key);
+  if (m && m.mesh) return m.mesh;
+  if (!m) HILL_MESH.set(key, (m = { job: part ? buildFlows(l, coneAt, CLIFF_TIER, flowAt) : (l.kind === 'range' ? buildRange : buildCone)(l, coneAt, CLIFF_TIER), mesh: null }));
+  const t0 = performance.now();
+  let r;
+  do r = m.job.next(); while (!r.done && performance.now() - t0 < HILL_MS);
+  if (r.done) { m.mesh = r.value; m.job = null; }
+  return m.mesh;
+}
 function volcanoFrame(v, sun, sky, now, EH) {
   if (!volcanoGLOn() || !v.mapCenter) return null;
   const o = v.mapOffset || { x: 0, y: 0 }, ex = v.mapCenter.x + o.x, ey = v.mapCenter.y + o.y;
   const l = landforms().find((q) => q.kind === 'volcano' && q.peakTiers && Math.hypot(q.x - ex, q.y - ey) < VOLCANO_NEAR);
   if (!l) return null;
-  let m = VOLCANO_MESH.get(l.id);
-  if (!m) VOLCANO_MESH.set(l.id, (m = { cone: buildCone(l, coneAt, CLIFF_TIER), camp: buildCamp(l) }));
+  const hills = [], far = Math.hypot(l.x - ex, l.y - ey);
+  for (const q of landforms()) {
+    if (q !== l && !(q.kind === 'range' && q.peakTiers)) continue;
+    const mesh = hillMesh(q);
+    if (!mesh) continue;
+    const B = q.box, d = B ? Math.hypot(Math.max(B.x0 - ex, 0, ex - B.x1), Math.max(B.y0 - ey, 0, ey - B.y1)) : far - (q.solidRadius || q.radius);
+    hills.push({ mesh, far: d > HILL_FAR });
+  }
+  const flows = l.runs && l.runs.length ? hillMesh(l, 'flows') : null;
+  if (flows) hills.push({ mesh: flows, flow: true, far: far - (l.solidRadius || l.radius) > HILL_FAR });
+  if (!hills.length) return null;
+  if (!VOLCANO_CAMP.has(l.id)) VOLCANO_CAMP.set(l.id, buildCamp(l));
   const [klx, kly] = keyDir(sun, [-0.62, -0.62]);
   const klz = Math.max(0.3, sun && sun.elev > 0.05 ? sun.elev : (sun && sun.moonElev > 0.05 ? sun.moonElev : 0.55));
   const kl = Math.hypot(klx, kly, klz) || 1, night = clamp(sky && sky.night || 0, 0, 1);
   const hor = sky && sky.hor ? [sky.hor[0] / 255, sky.hor[1] / 255, sky.hor[2] / 255] : null;
-  return { l, cone: m.cone, camp: m.camp, top: l.peakTiers * CLIFF_TIER, plumeH: l.peakTiers * CLIFF_TIER * 3.2,
+  // A low sun reddens the high rock (alpenglow); the moon is cold.
+  const up = sun && sun.elev > 0.05 ? sun.elev : 0, low = up ? 1 - sstepW(0.08, 0.45, up) : 0;
+  const sunCol = up ? [1.04 + 0.16 * low, 1 - 0.24 * low, 0.94 - 0.42 * low] : [0.78, 0.88, 1.08];
+  const top = l.peakTiers * CLIFF_TIER;
+  const wx = v.weather || '', murk = /fog|dust|sand|ash/i.test(wx) ? 0.045 : /storm|snow|sleet|blizzard/i.test(wx) ? 0.014 : /rain|drizzle/i.test(wx) ? 0.007 : /overcast|cloud/i.test(wx) ? 0.0012 : 0;
+  return { l, hills, murk, camp: VOLCANO_CAMP.get(l.id), rocks: flows && flows.rocks, top, lake: top * (l.craterFloor ?? 0.7), sunCol, plumeH: top * 2.5,
     wcx: v.mapCenter.x, wcy: v.mapCenter.y, sun: [klx / kl, kly / kl, klz / kl], day: 1 - 0.72 * night, night,
-    sky: hor, eye: [ex, ey, EH], now: (now || 0) / 1000 };
+    sky: hor, eye: [ex, ey, EH], now: (now || 0) / 1000,
+    // Off the wall clock, so it's the same eruption for everybody. `eruptAt` (a bench) holds one still.
+    erupt: !l.eruption ? null : RENDER_TUNE.eruptAt != null ? eruptionShape(l.eruption, RENDER_TUNE.eruptAt) : eruptionAt(l.eruption, Date.now()) };
 }
 function drawConeMesh(l, off, sun, night, alpha) {
   if (!GROUND_MESH || SHAPE_SINK || volcanoGLOn()) return;
@@ -12688,7 +12744,6 @@ export function roofMaterialId(key) {
     : 'gravel';
   return _matId.get(name) ?? 0;
 }
-export function setObjectTexture(key, img) { if (img) _tex.set(key, img); }
 function getTex(key, gen) { let t = _tex.get(key); if (!t) { t = gen(); _tex.set(key, t); } return t; }
 // ⚠ A SMALL PICTURE IS PAINTED BY THE CPU ('willReadFrequently'). These are grain and brick, a rectangle a pixel or
 // two across, thousands to a tile: a login's walls are about a million of them in three seconds. Sent to the GPU as
@@ -13513,7 +13568,7 @@ export const FT_PER_FLOOR = STOREY_M / FT_M;   // the ruler's storey in feet, fo
 //
 // The renderer draws a building's top at a world-z. The camera's eye sits at
 //
-//     EH = eh + climbLift · √(altitude / 3000)
+//     EH = eh + climbLift · √(altitude / 3000), and on up past 3,000 ft (zAbove in world-scale.js)
 //
 // so IN THE PICTURE you are above a roof exactly when EH exceeds that z. The curve is
 // √-compressed on purpose — it is what lets a cockpit at two thousand feet still read the ground
@@ -13532,11 +13587,7 @@ export const FT_PER_FLOOR = STOREY_M / FT_M;   // the ruler's storey in feet, fo
 // question for the picture and for the sim. It is not a tuning constant and must not become one:
 // it is the render curve read backwards, so a change to `eh` or `climbLift` moves both together.
 export function altForRoofZ(z) {
-  const s = (z - RENDER_TUNE.eh) / Math.max(1e-6, RENDER_TUNE.climbLift);
-  if (!(s > 0)) return 0;
-  // The curve saturates: `height` is min(1, √(alt/3000)), so the eye stops climbing in z at
-  // 3,000 ft. A roof drawn above that could otherwise never be cleared at any altitude.
-  return Math.min(3000, 3000 * s * s);
+  return zToFt(z - RENDER_TUNE.eh, RENDER_TUNE.climbLift);
 }
 // ⚠ THE SAME CURVE READ FOR THE AIRFRAME INSTEAD OF THE EYE, and the two are not the same number.
 // `altForRoofZ` answers "at what altitude is my EYE level with this z" — the right question for
@@ -13576,13 +13627,10 @@ export function reliefSteepAt(x, y) {
   const e = 0.3;
   return Math.hypot(reliefHeightAt(x + e, y) - reliefHeightAt(x - e, y), reliefHeightAt(x, y + e) - reliefHeightAt(x, y - e)) / (2 * e);
 }
+// The top of any lava at (x, y), in feet on the same curve; 0 where there's none. See shared/lava.js.
+export function lavaTopFt(x, y) { const z = lavaTopZ(x, y, Date.now()); return z > 0 ? altRestingOnZ(z) : 0; }
 export function altRestingOnZ(z) {
-  const s = z / Math.max(1e-6, RENDER_TUNE.climbLift);
-  if (!(s > 0)) return 0;
-  return Math.min(3000, 3000 * s * s);   // saturates with the eye curve — `height` is min(1, √(alt/3000))
-}
-export function buildingRoofFt(wx, wy, cell) {
-  return altForRoofZ(buildingHeightZ(wx, wy, cell));
+  return zToFt(z, RENDER_TUNE.climbLift);
 }
 
 // Roof altitude in FEET at one specific point on a tile — the per-segment counterpart to
@@ -17414,7 +17462,7 @@ export function makeCam(W, horizonY, depth0, v, chase, shift = null) {
   // Two optional overrides, defaulted to exactly what was there before — an aircraft passes
   // neither and is bit-identical.
   const eh0 = v.eyeH != null ? v.eyeH : RENDER_TUNE.eh;
-  const EHbase = Math.max(Math.min(0.05, eyeFloor(v)), eh0 + (v.height || 0) * RENDER_TUNE.climbLift);   // additive + floor: altitude adds real eye-height so you climb above buildings; floor keeps the runway/ground from collapsing at eh→0
+  const EHbase = Math.max(Math.min(0.05, eyeFloor(v)), eh0 + climbZ(v));   // additive + floor: altitude adds real eye-height so you climb above buildings; floor keeps the runway/ground from collapsing at eh→0
   // Our own altitude, for contactZ. `height` is exact on the curve; past its top it's capped, and the
   // rounded readout is good enough there because the line is straight.
   const ownH = v.height || 0;
@@ -20063,14 +20111,15 @@ function emitLightRunner(ctx, cam, pts, css, a, night, glowRGB, lift, pull, tag)
 // scales with the quad and a walking figure rises by the same fraction of itself at every
 // distance. It moves the ANCHOR, never the bake: an animation baked into a texture is a texture
 // per instance per frame, which is the re-bake this whole layer exists to avoid.
-function scatterBillboard(cam, dx, dy, alpha, key, paint, lift = 0, flip = false, sway = 0) {
+// `up` stands the card on its anchor (gl/billboards.js cardEdges). Without it a card is buried, as a street person's still is.
+function scatterBillboard(cam, dx, dy, alpha, key, paint, lift = 0, flip = false, sway = 0, up = false, z = 0) {
   if (!SCATTER_SINK) return false;
   const p = cam.proj(dx, dy, 0);
   if (!p || !(p.f > 0.12)) return true;
   const e = bakeBillboard(key, paint);
   const k = BB_F / p.f;
-  pushBillboard(SCATTER_SINK, { key: e.key, img: e.img, x: dx, y: dy, z: 0,
-    w: BB_W * k, h: BB_H * k, ax: BB_AX * k, ay: (BB_AY + lift) * k, alpha, snow: e.hold, flip, sway });
+  pushBillboard(SCATTER_SINK, { key: e.key, img: e.img, x: dx, y: dy, z,
+    w: BB_W * k, h: BB_H * k, ax: BB_AX * k, ay: (BB_AY + lift) * k, alpha, snow: e.hold, flip, sway, up });
   return true;
 }
 // THE WIND IN WHAT GROWS. What the billboard layer needs to bend a plant: the wind's strength 0..1
@@ -21771,6 +21820,7 @@ let LAST_WORLD_LIGHT = null;
 // The sun as the flock sees it (bearing toward it, sin of its elevation), armed beside LIGHT_STATE once
 // a frame for the murmuration's lighting in gl/fauna.js; null with no sun up.
 let FAUNA_SUN = null;
+let FAUNA_NIGHT = 0;           // the sky's own `night`, for the close-up birds' light
 // Wall-light colour memo. A wall's lit ramp is a function of ONE scalar — litC, how squarely its
 // outward normal faces the key — so walls facing the same way share a colour exactly. Quantising
 // litC into buckets turns ~2,750 per-frame mix()+toFixed()+template-literal runs into at most 64.
@@ -22391,7 +22441,7 @@ function cloudVolToast(text) {
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'F9' || e.repeat) return;
+    if (!hotkey(e, 'ui.clouds') || e.repeat) return;   // F9 unless moved (Settings → Controls)
     e.preventDefault();
     const on = cloudVolToggle();
     const gpu = !!(RENDER_TUNE.gl && RENDER_TUNE.glClouds && GL_CLOUD_VOL_HOOK);
@@ -23689,8 +23739,9 @@ function cliffFaceMesh(fc, A, B, facing, faceCol, footCol, K, FACE_ROWS) {
     const P = j === 0 ? A : j === K ? B : {
       x: A.x + (B.x - A.x) * s, y: A.y + (B.y - A.y) * s, h: A.h + (B.h - A.h) * s,
       wx: A.wx + (B.wx - A.wx) * s, wy: A.wy + (B.wy - A.wy) * s,
-      ox: A.ox + (B.ox - A.ox) * s, oy: A.oy + (B.oy - A.oy) * s, fl: A.fl + (B.fl - A.fl) * s,
+      ox: A.ox + (B.ox - A.ox) * s, oy: A.oy + (B.oy - A.oy) * s, fl: A.fl + (B.fl - A.fl) * s, ash: (A.ash || 0) + ((B.ash || 0) - (A.ash || 0)) * s,
     };
+    const ash = P.ash || 0, wallCol = ashMix(faceCol, ASH_FACE, facing ? ash : 0), screeCol = ashMix(footCol, ASH_FOOT, facing ? ash : 0);
     const ol = Math.hypot(P.ox, P.oy) || 1, ox = P.ox / ol, oy = P.oy / ol;
     const h = P.h, zb = h * bench, px = P.x + fc.ox, py = P.y + fc.oy;
     // The beds dip and roll gently across a massif instead of running dead level. A world
@@ -23721,7 +23772,7 @@ function cliffFaceMesh(fc, A, B, facing, faceCol, footCol, K, FACE_ROWS) {
       const vk = apron ? 1 : 1 - 0.34 * clamp((varn - 0.45) / 0.25, 0, 1) * clamp((z - zb) / Math.max(1e-4, h - zb), 0.25, 1);
       // The tangent along the wall at this vertex, outward push included.
       const ds = da * fk;
-      return { p: [px + ox * s, py + oy * s, z], z, zr, vk, m, apron, tx: ux + ox * ds, ty: uy + oy * ds };
+      return { p: [px + ox * s, py + oy * s, z], z, zr, vk, m, apron, ash, wallCol, screeCol, tx: ux + ox * ds, ty: uy + oy * ds };
     };
     const rows = [vert(h, false)];
     for (let i = 0; i < FACE_ROWS.length; i++) {
@@ -23751,7 +23802,6 @@ function cliffFaceMesh(fc, A, B, facing, faceCol, footCol, K, FACE_ROWS) {
       if (facing) {
         const apron = v0.apron && v3.apron;
         const b = STRATA_BED[Math.min(bedOf((v0.zr + v1.zr + v2.zr + v3.zr) / 4), STRATA_BED.length - 1)];
-        const base = apron ? footCol : faceCol;
         // The apron is debris, so its banding is a ghost of the face's.
         const k = (apron ? 1 + (b.k - 1) * 0.45 : b.k) * day, warm = apron ? b.warm * 0.5 : b.warm;
         const ddx = dx / dl, ddy = dy / dl, ddz = dz / dl;
@@ -23760,7 +23810,7 @@ function cliffFaceMesh(fc, A, B, facing, faceCol, footCol, K, FACE_ROWS) {
         const col = (v) => {
           const nx = -ddz * v.ty, ny = ddz * v.tx, nz = ddx * v.ty - ddy * v.tx;
           const lit = (nx * lx + ny * ly + nz * lz) / (Math.hypot(nx, ny, nz) || 1);
-          const t = clamp(0.56 + 0.50 * lit, 0.30, 1.18) * k * v.vk, mm = v.m + warm;
+          const base = apron ? v.screeCol : v.wallCol, t = clamp(0.56 + 0.50 * lit, 0.30, 1.18) * k * v.vk, mm = v.m + warm;
           return [clamp((base[0] + mm) * t, 0, 255), clamp((base[1] + mm * 0.72) * t, 0, 255), clamp((base[2] + mm * 0.5) * t, 0, 255)];
         };
         c0 = col(v0); c1 = col(v1); c2 = col(v2); c3 = col(v3);
@@ -23768,7 +23818,7 @@ function cliffFaceMesh(fc, A, B, facing, faceCol, footCol, K, FACE_ROWS) {
         const t = 0.5 * day;
         c0 = c1 = c2 = c3 = [clamp((faceCol[0] + v0.m) * t, 0, 255), clamp((faceCol[1] + v0.m * 0.72) * t, 0, 255), clamp((faceCol[2] + v0.m * 0.5) * t, 0, 255)];
       }
-      gmesh.push({ p: [p0, p1, p2, p3], rgb: c0, rgbs: [c0, c1, c2, c3], a: alpha });
+      gmesh.push({ rock: v0.apron && v3.apron ? 2 : 1, ash: facing && (v0.ash > 0 || v1.ash > 0) ? [v0.ash, v1.ash, v2.ash, v3.ash] : null, p: [p0, p1, p2, p3], rgb: c0, rgbs: [c0, c1, c2, c3], a: alpha });
     }
   }
 }
@@ -23809,6 +23859,41 @@ function cliffCorner(cx, cy) {
 // distance (rim thickness). Rebuilding cost ~4.4 ms for 58 tiles from the air (loaded machine).
 // Quads are stored in the map window's frame (see the key). `cliffCache` 0 turns it off.
 const CLIFF_CACHE = new Map();
+// ── ASH ON A MASSIF ───────────────────────────────────────────────────────────────────────────
+// How far into ash land a point of a massif is, 0 to 1, from the ground round it: the ash cells' share of the natural ones
+// that aren't cliff themselves, the near ones counting most. A smooth function of the place, so two tiles agree at the corner
+// they share and the cover comes and goes across a massif instead of changing at a tile's edge.
+// ASH_VIEW is the map being drawn, set round the massif's own call; anything else that draws one gets no ash.
+let ASH_VIEW = null;
+const ASH_R = 7, ASH_W = (() => { const w = []; for (let j = -ASH_R; j <= ASH_R; j++) for (let i = -ASH_R; i <= ASH_R; i++) w.push(Math.exp(-(i * i + j * j) / 11) + 0.0015); return w; })();
+const ASH_KEPT = new Map();
+const ASH_SKIP = new Set(['cliff', 'plateau', 'ramp', 'water', 'citycore']);
+function massifAsh(cx, cy) {
+  const V = ASH_VIEW;
+  if (!V) return 0;
+  const k = Math.round(cx * 2) * 262144 + Math.round(cy * 2), kept = ASH_KEPT.get(k);
+  // ⚠ Kept for good only when every cell it asks was in the window; at the window's edge it's asked again as the map moves.
+  if (kept && (kept.full || kept.map === V.map)) return kept.v;
+  const n = V.map.length, gx = Math.round(cx) - V.x0, gy = Math.round(cy) - V.y0;
+  let a = 0, s = 0, full = true;
+  for (let j = -ASH_R, o = 0; j <= ASH_R; j++) {
+    const row = V.map[gy + j];
+    if (!row) { full = false; o += 2 * ASH_R + 1; continue; }
+    for (let i = -ASH_R; i <= ASH_R; i++, o++) {
+      if (gx + i < 0 || gx + i >= n) { full = false; continue; }
+      const b = row[gx + i]?.biome;
+      if (!b || ASH_SKIP.has(b) || !BIOME_GROUND[b]) continue;
+      s += ASH_W[o]; a += ASH_W[o] * (ASH_OF[b] || 0);
+    }
+  }
+  const u = s > 0 ? clamp((a / s - 0.10) / 0.42, 0, 1) : 0, v = u * u * (3 - 2 * u);
+  if (ASH_KEPT.size > 40000) ASH_KEPT.clear();
+  ASH_KEPT.set(k, { v, full, map: V.map });
+  return v;
+}
+// The colours it takes there: the volcano's dark rock on the wall, the ash itself on top and at the foot.
+const ASH_FACE = [63, 58, 55], ASH_FOOT = [82, 77, 71], ASH_INNER = [38, 35, 33];
+const ashMix = (c, to, k) => (k > 0 ? mix(c, to, k) : c);
 const CLIFF_SN = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // ── ⚠ A SECOND BAND STANDS ON THE FIRST BY LIFTING THE WHOLE MASSIF ─────────────────────────────
 // The carved relief ships which band a corridor cell is on (`hi`, plugins/flight/state.js), and a
@@ -23818,7 +23903,7 @@ const CLIFF_SN = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // so what shows is a second cliff rising off the first bench. The shell is not rebuilt with a
 // raised base per side, which is the lattice surgery systems-terrain.md describes; the cost is that
 // GLASS 1's painter, which sorts faces and has no depth test, can show some of what is hidden.
-const CLIFF_TIER = 0.42;
+const CLIFF_TIER = BAND_Z;
 function drawCliffMass(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun, wx, wy, lift = 0) {
   const gm = GROUND_MESH;
   if (!gm || SHAPE_SINK || MESH_SINK || RENDER_TUNE.cliffCache === 0) return drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun, wx, wy, lift);
@@ -23845,7 +23930,8 @@ function drawCliffMass(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun, wx
     // (dx + cam.ox is the tile's own whole-number offset), so a hit can push the very same objects
     // with no copy: nothing downstream writes into a ground record. The window moves when the map
     // re-centres, and that is a new key.
-    + '|' + Math.round((dx + (cam.ox || 0)) * 1000) + ',' + Math.round((dy + (cam.oy || 0)) * 1000);
+    + '|' + Math.round((dx + (cam.ox || 0)) * 1000) + ',' + Math.round((dy + (cam.oy || 0)) * 1000)
+    + (ASH_VIEW ? '|' + Math.round(massifAsh(wx - 0.5, wy - 0.5) * 100) + ',' + Math.round(massifAsh(wx + 0.5, wy - 0.5) * 100) + ',' + Math.round(massifAsh(wx + 0.5, wy + 0.5) * 100) + ',' + Math.round(massifAsh(wx - 0.5, wy + 0.5) * 100) : '');
   let rec = CLIFF_CACHE.get(key);
   if (!rec) {
     const start = gm.length;
@@ -23888,12 +23974,12 @@ function drawFlatCap(ctx, cam, dx, dy, biome, night, alpha, sun, wx, wy, lift) {
   if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const nl = clamp(0.70 + 0.60 * ((nx * litX + ny * litY + nz * litZ) / ll / (Math.hypot(nx, ny, nz) || 1)), 0.44, 1.26);
   const own = BIOME_GROUND[biome] || BIOME_GROUND.cliff;
-  const cap = mix(BIOME_GROUND.plateau, own, 0.34);
+  const ash = CAP_QC.map(([a, b]) => massifAsh(wx + a, wy + b)), cap = ashMix(mix(BIOME_GROUND.plateau, own, 0.34), BIOME_GROUND.ash, (ash[0] + ash[1] + ash[2] + ash[3]) / 4);
   const m = (vnoise2(wx * 0.77 + 3.1, wy * 0.77 - 6.4) - 0.5) * 16 + (vnoise2(wx * 0.23 - 8.2, wy * 0.23 + 4.7) - 0.5) * 14;
   const day = 1 - (night || 0) * 0.72, t = nl * day;
   const col = [clamp((cap[0] + m) * t, 0, 255), clamp((cap[1] + m * 0.72) * t, 0, 255), clamp((cap[2] + m * 0.5) * t, 0, 255)];
   if (GROUND_MESH) {
-    GROUND_MESH.push({ p: P.map((q) => [q[0] + cam.ox, q[1] + cam.oy, q[2]]), rgb: col, rgbs: null, a: alpha });
+    GROUND_MESH.push({ rock: 1, ash, p: P.map((q) => [q[0] + cam.ox, q[1] + cam.oy, q[2]]), rgb: col, rgbs: null, a: alpha });
     return true;
   }
   const pr = P.map((q) => cam.proj(q[0], q[1], q[2]));
@@ -23928,7 +24014,7 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
   const volc = biome === 'basalt' || biome === 'lava' || biome === 'ash';
   const capBase = volc ? own : mix(BIOME_GROUND.plateau, own, 0.34);
   const facBase = volc ? mix(own, [20, 18, 20], 0.35) : mix(BIOME_GROUND.cliff, own, 0.34);
-  const screeBase = mix(facBase, [166, 148, 130], 0.34);   // broken rock at the foot: lighter and greyer than the face it fell off
+  const screeBase = mix(facBase, volc ? [166, 148, 130] : [196, 128, 88], volc ? 0.34 : 0.46);   // broken rock at the foot: lighter and dustier than the face it fell off
   const innerBase = mix(facBase, [14, 9, 7], 0.52);        // the inside of the shell — unlit rock, never a sunlit surface seen from the wrong side
   const day = 1 - night * 0.72;
   // Two octaves of mottle off world position. The high one is finer than a tile, so the
@@ -23960,10 +24046,10 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
   // line only for a face square to the eye. On a rock band a fraction of a tile tall the error
   // is under a pixel, and it buys the whole massif a depth test.
   const gmesh = GROUND_MESH;
-  const gq = (wpts, fill, cols) => {
+  const gq = (wpts, fill, cols, ash) => {
     const st = styleRgbA(fill);
     if (!st) return;
-    gmesh.push({ p: wpts.map((w) => [w[0] + cam.ox, w[1] + cam.oy, w[2]]),
+    gmesh.push({ rock: 1, ash, p: wpts.map((w) => [w[0] + cam.ox, w[1] + cam.oy, w[2]]),
       rgb: st.rgb, rgbs: cols || null, a: st.a });
   };
   const gcol = (fill) => { const st = styleRgbA(fill); return st ? st.rgb : [120, 120, 120]; };
@@ -23993,7 +24079,7 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
   const QC = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];   // n-w, n-e, s-e, s-w
   const cor = QC.map(([a, b]) => {
     const c = cliffCorner(wx + a, wy + b);
-    return { x: dx + a + c.ox, y: dy + b + c.oy, wx: c.wx, wy: c.wy, h: c.h + lift };
+    return { x: dx + a + c.ox, y: dy + b + c.oy, wx: c.wx, wy: c.wy, h: c.h + lift, ash: volc ? 0 : massifAsh(wx + a, wy + b) };
   });
   // The boundary ring, walked n-w → n-e → s-e → s-w. An edge midpoint sits on the straight line
   // between its two warped corners (so both tiles place it identically) and takes its height from
@@ -24003,12 +24089,12 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
     ring.push(cor[i]);
     if (STEP === 2) {
       const n = cor[(i + 1) % 4], mwx = (cor[i].wx + n.wx) / 2, mwy = (cor[i].wy + n.wy) / 2;
-      ring.push({ x: (cor[i].x + n.x) / 2, y: (cor[i].y + n.y) / 2, wx: mwx, wy: mwy, h: cliffHeightAt(mwx, mwy) + lift });
+      ring.push({ x: (cor[i].x + n.x) / 2, y: (cor[i].y + n.y) / 2, wx: mwx, wy: mwy, h: cliffHeightAt(mwx, mwy) + lift, ash: (cor[i].ash + n.ash) / 2 });
     }
   }
   const cwx = (cor[0].wx + cor[1].wx + cor[2].wx + cor[3].wx) / 4;
   const cwy = (cor[0].wy + cor[1].wy + cor[2].wy + cor[3].wy) / 4;
-  const ctr = { x: (cor[0].x + cor[1].x + cor[2].x + cor[3].x) / 4, y: (cor[0].y + cor[1].y + cor[2].y + cor[3].y) / 4, wx: cwx, wy: cwy, h: cliffHeightAt(cwx, cwy) + lift };
+  const ctr = { x: (cor[0].x + cor[1].x + cor[2].x + cor[3].x) / 4, y: (cor[0].y + cor[1].y + cor[2].y + cor[3].y) / 4, wx: cwx, wy: cwy, h: cliffHeightAt(cwx, cwy) + lift, ash: (cor[0].ash + cor[1].ash + cor[2].ash + cor[3].ash) / 4 };
 
   // ── The cap, as a fan from the tile centre ─────────────────────────────────
   const pc = cam.proj(ctr.x, ctr.y, ctr.h);
@@ -24032,8 +24118,8 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
       // ceiling cannot have. `cam.EH` is the eye's world-z, the same unit as the cap's.
       const m = mott((ctr.wx + a.wx + b.wx) / 3, (ctr.wy + a.wy + b.wy) / 3);
       const under = cam.EH != null && cam.EH < (ctr.h + a.h + b.h) / 3;
-      const fill = under ? tone(innerBase, m, 0.5) : tone(capBase, m, nl);
-      if (gmesh) { gq([[ctr.x, ctr.y, ctr.h], [a.x, a.y, a.h], [b.x, b.y, b.h]], fill); continue; }
+      const fill = under ? tone(innerBase, m, 0.5) : tone(ashMix(capBase, BIOME_GROUND.ash, (ctr.ash + a.ash + b.ash) / 3), m, nl);
+      if (gmesh) { gq([[ctr.x, ctr.y, ctr.h], [a.x, a.y, a.h], [b.x, b.y, b.h]], fill, null, under ? null : [ctr.ash, a.ash, b.ash]); continue; }
       const tri = [pc, pa, pb];
       add(d, () => { fillPoly(tri, fill); fogPoly(tri, d); });
     }
@@ -24058,7 +24144,7 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
   const lerpPt = (P, Q, s) => ({
     x: P.x + (Q.x - P.x) * s, y: P.y + (Q.y - P.y) * s, h: P.h + (Q.h - P.h) * s,
     wx: P.wx + (Q.wx - P.wx) * s, wy: P.wy + (Q.wy - P.wy) * s,
-    ox: P.ox + (Q.ox - P.ox) * s, oy: P.oy + (Q.oy - P.oy) * s, fl: P.fl + (Q.fl - P.fl) * s,
+    ox: P.ox + (Q.ox - P.ox) * s, oy: P.oy + (Q.oy - P.oy) * s, fl: P.fl + (Q.fl - P.fl) * s, ash: P.ash + (Q.ash - P.ash) * s,
   });
   const relief = !!(gmesh && RENDER_TUNE.cliffProfile);
   const FC = relief ? { gmesh, ox: cam.ox, oy: cam.oy, alpha, day, lx, ly, lz, mott, bench: BENCH } : null;
@@ -24083,7 +24169,8 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
     // the cap and the near wall that cover it.
     const mx = nx * 0.5, my = ny * 0.5;
     const facing = mx * (dx + mx) + my * (dy + my) - (mx * (cam.ex || 0) + my * (cam.ey || 0)) < 0;
-    const faceCol = facing ? facBase : innerBase, footCol = facing ? screeBase : innerBase;
+    const inner = ashMix(innerBase, ASH_INNER, ctr.ash);
+    const faceCol = facing ? ashMix(facBase, ASH_FACE, ctr.ash) : inner, footCol = facing ? ashMix(screeBase, ASH_FOOT, ctr.ash) : inner;
     // Lambert-ish key so the four aspects of a massif are not the same colour — a south face and
     // a north face at the same tone is what makes blocks look like blocks. The apron faces part
     // way up, so it takes a share of the sun's height whatever its bearing. An inside surface takes
@@ -24126,14 +24213,15 @@ function drawCliffMassRaw(ctx, cam, dx, dy, run, biome, seed, night, alpha, sun,
       if (relief) {
         // A side facing away is hidden behind the shell from outside, so it gets one column. Its
         // corner columns are the same rows as the facing side beside it, so nothing opens.
-        cliffFaceMesh(FC, A, B, facing, faceCol, footCol, facing ? COLS : 1, ROWS);
+        // The relief mixes the ash in a vertex at a time, so it takes the bare rock.
+        cliffFaceMesh(FC, A, B, facing, facing ? facBase : inner, facing ? screeBase : inner, facing ? COLS : 1, ROWS);
         if (facing) {
           // The rim line's width is solved at each end from that end's own distance, so a
           // neighbour drawing the same corner puts its lower edge at the same point.
           const wtA = wpt(A, 0), wtB = wpt(B, 0);
           const rth = (t) => Math.max(0.004, Math.min(0.06, 1.4 * t.f / cam.FL));
-          const rimCol = tone(capBase, m, 1.34), rc = gcol(rimCol);
-          gq([wtA, wtB, [wtB[0], wtB[1], wtB[2] - rth(tB)], [wtA[0], wtA[1], wtA[2] - rth(tA)]], rimCol, [rc, rc, rc, rc]);
+          const rimCol = tone(ashMix(capBase, BIOME_GROUND.ash, (A.ash + B.ash) / 2), m, 1.34), rc = gcol(rimCol);
+          gq([wtA, wtB, [wtB[0], wtB[1], wtB[2] - rth(tB)], [wtA[0], wtA[1], wtA[2] - rth(tA)]], rimCol, [rc, rc, rc, rc], [A.ash, B.ash, B.ash, A.ash]);
         }
         continue;
       }
@@ -24892,7 +24980,7 @@ function drawTreeBB(ctx, cam, dx, dy, night, seed, alpha) {
   // something nobody can tell apart.
   if (SCATTER_SINK) { const bs = seed % 12;
     if (scatterBillboard(cam, dx, dy, alpha, 'tree|' + bs + '|' + (night ? 1 : 0),
-      (g, stub) => drawTreeBB(g, stub, 0, 0, night, bs, 1), 0, false, TREE_SWAY[treeKind(bs)])) return; }
+      (g, stub) => drawTreeBB(g, stub, 0, 0, night, bs, 1), 0, false, TREE_SWAY[treeKind(bs)], true)) return; }
   // THREE KINDS OF TREE off the card's seed, so a park is a mix and not one tree twelve times:
   // broadleaf (an oak or plane, a round crown on a short trunk), poplar (a tall narrow column) and a
   // conifer (a dark tiered spire). Each has a trunk, limbs into the crown, three tones of leaf lit
@@ -24983,29 +25071,30 @@ const TREE_SWAY = { broadleaf: 0.32, poplar: 0.5, conifer: 0.18 };
 // and stays put as the map window recentres. Sizes are in the same `propS` pixels a tree uses (a tree
 // is 34), which is what makes a pump read as a thing a person stands beside rather than a building.
 const YARD_KIT = {
-  fuel:  [['pump', 0.16, -0.12], ['coil', 0.26, -0.02], ['ring', -0.3, 0.28], ['bollard', -0.38, -0.36],
-          ['bollard', 0.38, -0.36], ['bollard', -0.38, 0.36], ['bollard', 0.38, 0.36], ['crate', -0.1, -0.3]],
+  fuel:  [['pump', 0.16, -0.12], ['coil', 0.22, -0.02], ['ring', -0.2, 0.28], ['bollard', -0.22, -0.36],
+          ['bollard', 0.22, -0.36], ['bollard', -0.22, 0.36], ['bollard', 0.22, 0.36], ['crate', -0.1, -0.3]],
   hard:  [['crate', -0.3, -0.28], ['crate', -0.22, -0.3], ['drum', 0.32, -0.3], ['drum', 0.37, -0.24], ['coil', 0.3, 0.3], ['ladder', -0.34, 0.24]],
   apron: [['pump', 0.3, -0.08], ['pump', 0.3, 0.1], ['cone', -0.36, 0.34], ['cone', -0.24, 0.36], ['drum', 0.4, 0.34]],
 };
-function drawYardProps(ctx, cam, dx, dy, kind, night, seed, alpha) {
+// `z` is what the kit stands on: the ground, or a landing stage's deck.
+function drawYardProps(ctx, cam, dx, dy, kind, night, seed, alpha, z = 0) {
   const kit = YARD_KIT[kind];
   if (!kit) return;
   // Far to near, so a nearer pump overlaps the bollard behind it on the canvas path.
   const placed = [];
   for (const [what, ox, oy] of kit) {
-    const q = cam.proj(dx + ox, dy + oy, 0);
+    const q = cam.proj(dx + ox, dy + oy, z);
     if (q && q.f > 0.06) placed.push({ what, ox, oy, f: q.f });
   }
   placed.sort((a, b) => b.f - a.f);
-  for (const p of placed) drawYardPropBB(ctx, cam, dx + p.ox, dy + p.oy, p.what, night, alpha);
+  for (const p of placed) drawYardPropBB(ctx, cam, dx + p.ox, dy + p.oy, p.what, night, alpha, z);
 }
-function drawYardPropBB(ctx, cam, dx, dy, what, night, alpha) {
+function drawYardPropBB(ctx, cam, dx, dy, what, night, alpha, z = 0) {
   if (SCATTER_SINK) {
     if (scatterBillboard(cam, dx, dy, alpha, 'yard|' + what + '|' + (night ? 1 : 0),
-      (g, stub) => drawYardPropBB(g, stub, 0, 0, what, night, 1))) return;
+      (g, stub) => drawYardPropBB(g, stub, 0, 0, what, night, 1), 0, false, 0, true, z)) return;
   }
-  const p = cam.proj(dx, dy, 0); if (!p || p.f <= 0.06) return;
+  const p = cam.proj(dx, dy, z); if (!p || p.f <= 0.06) return;
   const nm = night ? 0.62 : 1;
   const c = (r, g, b) => rgb(fogTint([r * nm, g * nm, b * nm], p.f));
   const x = p.sx, y = p.sy;
@@ -25068,11 +25157,12 @@ function drawYardPropBB(ctx, cam, dx, dy, what, night, alpha) {
 function drawConiferBB(ctx, cam, dx, dy, night, seed, alpha) {
   if (SCATTER_SINK) { const bs = seed % 12;
     if (scatterBillboard(cam, dx, dy, alpha, 'conif|' + bs + '|' + (night ? 1 : 0),
-      (g, stub) => drawConiferBB(g, stub, 0, 0, night, bs, 1))) return; }
+      (g, stub) => drawConiferBB(g, stub, 0, 0, night, bs, 1), 0, false, TREE_SWAY.conifer, true)) return; }
   _bbHold = SNOW_HOLD.conifer;
   const p = cam.proj(dx, dy, 0); if (!p || p.f <= 0.06) return;
-  const s = propS(30, p.f, 3, 60), nm = night ? 0.55 : 1;
-  const h = s * (1.3 + frac(seed) * 0.8), w = s * (0.32 + frac(seed + 5) * 0.14), x = p.sx, by = p.sy;
+  // As tall as the grown conifer it hands over to (woodRec), about 6 to 10 m.
+  const s = trueS(80, p.f, 3, 160), nm = night ? 0.55 : 1;
+  const h = s * (1.3 + frac(seed) * 0.8), w = s * (0.42 + frac(seed + 5) * 0.14), x = p.sx, by = p.sy;
   const dark = fogTint([22 * nm, 48 * nm, 30 * nm], p.f), lit = fogTint([40 * nm, 76 * nm, 42 * nm], p.f);
   ctx.globalAlpha = alpha;
   ctx.fillStyle = rgb(fogTint([44 * nm, 34 * nm, 26 * nm], p.f));
@@ -25085,18 +25175,110 @@ function drawConiferBB(ctx, cam, dx, dy, night, seed, alpha) {
   }
   ctx.globalAlpha = 1;
 }
+// ── THE TREES ON GRASS, IN A FOREST AND ON OPEN CITY GROUND, GROWN (docs/proposals/park-trees.md) ──
+// Near the eye they're the park's: a record a tree to gl/park-trees.js, in the wind, in place of the card. The card
+// (drawTreeBB) stands from heroTreeFar out, on the 2-D painter and on a phone, on the same spot, so one hands to the other.
+// ⚠ A LONE TREE STANDS OFF THE TILE'S CENTRE AND OFF BOTH ITS MIDDLE LINES. The centre is where you stand when you
+// arrive and the lines are how you walk through, and a card there was only a picture but a grown trunk is a trunk.
+const loneX = (seed) => (frac(seed + 3.7) < 0.5 ? -1 : 1) * (0.18 + frac(seed + 9.1) * 0.1);
+const loneY = (seed) => (frac(seed + 5.3) < 0.5 ? -1 : 1) * (0.18 + frac(seed + 11.9) * 0.1);
+const WOOD_LEAF = [[60, 108, 50], [70, 118, 54], [52, 98, 52], [84, 122, 54], [58, 104, 58], [76, 112, 48]];
+const CONIFER_LEAF = [[36, 84, 50], [30, 74, 48], [44, 88, 46]];
+// A forest tile's stand: where each tree is, whether it's a conifer and its own seed. The cards and the grown trees
+// both read it. A tree that falls on the tile's middle is moved out to FOREST_CLEAR of it.
+const FOREST_CLEAR = 0.13;
+function forestStand(seed) {
+  const n = 4 + (seed % 3), out = [];
+  for (let i = 0; i < n; i++) {
+    let ox = (frac(seed + i * 3.1) - 0.5) * 0.8, oy = (frac(seed + i * 7.7) - 0.5) * 0.8;
+    const r = Math.hypot(ox, oy);
+    if (r < FOREST_CLEAR) { const k = r > 1e-4 ? FOREST_CLEAR / r : 0; ox = k ? ox * k : FOREST_CLEAR; oy = k ? oy * k : 0; }
+    out.push({ ox, oy, conifer: ((seed + i) % 3) === 0, s: seed + i * 13 });
+  }
+  return out;
+}
+// One grown tree standing at (x, y) in the map window. The card's kind (treeKind) picks which: a conifer, the poplar,
+// or one of the three round-crowned broadleaves.
+function woodRec(x, y, s0, conifer, nq, a) {
+  const kind = conifer ? 'conifer' : treeKind(s0), con = kind === 'conifer', r = (i) => frac(s0 * 0.731 + i * 4.17);
+  const s = (con ? 0.85 + r(1) * 0.5 : kind === 'poplar' ? 1.05 + r(1) * 0.2 : 1.05 + r(1) * 0.3) / TILE_M;
+  const zc = (con ? 3.4 : 3.7) * s, rc = (con ? 1.5 : 2.1) * s, p = [];
+  for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * rc, y + Math.sin(an) * rc, zc]); }
+  const list = con ? CONIFER_LEAF : WOOD_LEAF, L = list[Math.floor(r(2) * list.length)];
+  return { tree: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: L, fir: 0, wil: 0, con: con ? 1 : 0,
+    h: r(3) * Math.PI * 2, ph: r(4), v: kind === 'poplar' ? 3 : Math.floor(r(5) * 3),
+    leaf: [L[0] / 255, L[1] / 255, L[2] / 255], dim: 1 - 0.58 * nq / 10 };
+}
+// Kept per tile, as a park's are: a tile that hasn't changed sends the same records. Keyed by the tile's seed alone and
+// checked against the rest, so a frame makes no key strings.
+const WOOD_RECS = new Map(), WOOD_RECS_CAP = 512;
+// Sends a tile's trees to the grown layer and returns true, or false when the cards should stand. ⚠ DURING THE SWEEP,
+// as parkSolidsGL is. Thinned by the governor on the tile's seed exactly as its card is, or a tree would appear as you
+// walked up to it.
+function grownTreesGL(cam, dx, dy, seed, forest, night, alpha) {
+  if (!BAY_SINK || TUNE.glBay === 0 || !GL_PARK_TREES || !(TUNE.heroTrees > 0) || !TUNE.woodTrees) return false;
+  const ex = cam.ex || 0, ey = cam.ey || 0;
+  if (!(Math.hypot(dx - ex, dy - ey) < (TUNE.heroTreeFar || 6) + 0.5)) return false;
+  if (SCATTER_SEED >= 0 && GOV_Q < 1 && govThin(SCATTER_SEED)) return true;
+  const nq = Math.round(clamp(+night || 0, 0, 1) * 10), a = Math.round(alpha * 50) / 50;
+  if (!(a > 0)) return true;
+  const tx = dx + (cam.ox || 0), ty = dy + (cam.oy || 0);
+  let k = WOOD_RECS.get(seed);
+  if (!k || k.forest !== forest || k.nq !== nq || k.a !== a || Math.abs(k.tx - tx) > 5e-4 || Math.abs(k.ty - ty) > 5e-4) {
+    const recs = forest ? forestStand(seed).map((t) => woodRec(tx + t.ox, ty + t.oy, t.s, t.conifer, nq, a))
+      : [woodRec(tx + loneX(seed), ty + loneY(seed), seed, false, nq, a)];
+    WOOD_RECS.delete(seed);
+    while (WOOD_RECS.size >= WOOD_RECS_CAP) WOOD_RECS.delete(WOOD_RECS.keys().next().value);
+    k = { forest, nq, a, tx, ty, recs };
+    WOOD_RECS.set(seed, k);
+  }
+  for (const r of k.recs) {
+    r.d = Math.hypot(r.x - tx + dx - ex, r.y - ty + dy - ey);
+    r.lod = r.d < (TUNE.heroTreeNear || 3) ? 0 : 1;
+    BAY_SINK.push(r);
+  }
+  return true;
+}
+// A WEEPING PLANT OUT IN THE WILD (client/shared/flora.js, form 'weeping'), grown near the eye as the pond's willow is and at
+// its own species' height and colour, on the spot its card stands on. False when the card should stand. One record a plant,
+// kept on the plant (the ecology keeps those), so a frame makes nothing.
+const WEEPING_RECS = new WeakMap();
+const WILLOW_M = 8.1;   // how tall tree-kit.js grows one
+function grownWeepingGL(cam, pl, dx, dy, z, night, alpha) {
+  if (!BAY_SINK || TUNE.glBay === 0 || !GL_PARK_TREES || !(TUNE.heroTrees > 0) || !TUNE.woodTrees) return false;
+  const d = Math.hypot(dx - (cam.ex || 0), dy - (cam.ey || 0));
+  if (!(d < (TUNE.heroTreeFar || 6) + 0.5)) return false;
+  const a = Math.round(alpha * 50) / 50;
+  if (!(a > 0)) return true;
+  const x = dx + (cam.ox || 0), y = dy + (cam.oy || 0);
+  let r = WEEPING_RECS.get(pl);
+  if (!r || Math.abs(r.x - x) > 5e-4 || Math.abs(r.y - y) > 5e-4 || r.z !== z) {
+    const s = floraCard(pl).hM / WILLOW_M / TILE_M, p = [], k = (pl.seed % 4096) / 4096;
+    for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * 3.6 * s, y + Math.sin(an) * 3.6 * s, z + 5 * s]); }
+    r = { tree: 1, x, y, z, s, a, lod: 1, d, p, rgb: pl.rgb, fir: 0, wil: 1, con: 0, h: k * Math.PI * 2, ph: frac(k * 7.31), v: 0,
+      leaf: [pl.rgb[0] / 255, pl.rgb[1] / 255, pl.rgb[2] / 255], dim: 1 };
+    WEEPING_RECS.set(pl, r);
+  }
+  r.a = a; r.d = d; r.dim = 1 - 0.58 * Math.round(clamp(+night || 0, 0, 1) * 10) / 10;
+  r.lod = d < (TUNE.heroTreeNear || 3) ? 0 : 1;
+  BAY_SINK.push(r);
+  return true;
+}
+// A tile's one tree: grown near the eye, else its card.
+function loneTree(ctx, cam, od, dx, dy, night, seed, alpha) {
+  if (grownTreesGL(cam, dx, dy, seed, false, night, alpha)) return;
+  emitScatterFace(od, () => drawTreeBB(ctx, cam, dx + loneX(seed), dy + loneY(seed), night, seed, alpha));
+}
 // A FOREST tile (flags.terrain 'forest' → 'forest' biome): a whole stand on one tile rather than
 // the parkland biome's single lone tree, so wooded ground reads as canopy from the air. Trees are
 // placed in WORLD offsets (not screen offsets) so they keep their depth under the Mode-7 warp, and
 // are drawn far-to-near so a near trunk overlaps the one behind it. Seeded off the tile, so a wood
 // stays put as the map window recentres.
 function drawForestTile(ctx, cam, dx, dy, night, seed, alpha) {
-  const n = 4 + (seed % 3);
   const trees = [];
-  for (let i = 0; i < n; i++) {
-    const ox = (frac(seed + i * 3.1) - 0.5) * 0.8, oy = (frac(seed + i * 7.7) - 0.5) * 0.8;
-    const q = cam.proj(dx + ox, dy + oy, 0); if (!q || q.f <= 0.06) continue;
-    trees.push({ ox, oy, f: q.f, conifer: ((seed + i) % 3) === 0, s: seed + i * 13 });
+  for (const t of forestStand(seed)) {
+    const q = cam.proj(dx + t.ox, dy + t.oy, 0); if (!q || q.f <= 0.06) continue;
+    t.f = q.f; trees.push(t);
   }
   trees.sort((a, b) => b.f - a.f);   // far first
   for (const t of trees) {
@@ -25582,11 +25764,18 @@ function lidUpload() {
 function drawRockBB(ctx, cam, dx, dy, night, seed, alpha) {
   if (SCATTER_SINK) { const bs = seed % 12;
     if (scatterBillboard(cam, dx, dy, alpha, 'rock|' + bs + '|' + (night ? 1 : 0),
-      (g, stub) => drawRockBB(g, stub, 0, 0, night, bs, 1))) return; }
+      (g, stub) => drawRockBB(g, stub, 0, 0, night, bs, 1), 0, false, 0, true)) return; }
   _bbHold = SNOW_HOLD.rock;
   const p = cam.proj(dx, dy, 0), s = propS(22, p.f, 2, 40);
-  ctx.globalAlpha = alpha; ctx.fillStyle = rgb(fogTint([120, 92, 60], p.f));
-  ctx.beginPath(); ctx.moveTo(p.sx - s, p.sy); ctx.lineTo(p.sx - s * 0.3, p.sy - s * 0.7); ctx.lineTo(p.sx + s * 0.4, p.sy - s * 0.5); ctx.lineTo(p.sx + s, p.sy); ctx.closePath(); ctx.fill();
+  // Its size, its lean and where its shoulders fall come off the seed; lit on the left, shaded on the right, a pale top.
+  const nm = night ? 0.55 : 1, r = (n) => frac(seed * 1.37 + n * 3.91), w = s * (0.6 + r(1) * 0.4), H = s * (0.4 + r(2) * 0.4);
+  const X = (u) => p.sx + u * w, Y = (v) => p.sy - v * H, c = (k) => rgb(fogTint([120 * nm * k, 92 * nm * k, 60 * nm * k], p.f));
+  const l = -0.45 + r(3) * 0.25, t = 0.15 + r(4) * 0.35, lv = 0.75 + r(5) * 0.25, tv = 0.65 + r(6) * 0.35, m = (l + t) / 2 + 0.05 + r(7) * 0.15;
+  const face = (k, pts) => { ctx.fillStyle = c(k); ctx.beginPath(); pts.forEach(([u, v], i) => (i ? ctx.lineTo(X(u), Y(v)) : ctx.moveTo(X(u), Y(v)))); ctx.closePath(); ctx.fill(); };
+  ctx.globalAlpha = alpha;
+  face(0.66, [[-1, 0], [-0.86, 0.36], [l, lv], [t, tv], [0.84, 0.3], [1, 0]]);
+  face(1, [[-1, 0], [-0.86, 0.36], [l, lv], [m, 0.5], [m - 0.12, 0]]);
+  face(1.2, [[l, lv], [t, tv], [m, 0.5]]);
   ctx.globalAlpha = 1;
 }
 // ── Arid-wildlands scatter vocabulary ─────────────────────────────────────────
@@ -26013,7 +26202,7 @@ export function drawWildScatter(ctx, cam, dx, dy, bi, night, seed, alpha) {
   if (SCATTER_SINK) { const bs = seed % 12;
     if (scatterBillboard(cam, dx, dy, alpha, 'ws|' + bi + '|' + bs + '|' + (night ? 1 : 0) + (RENDER_TUNE.flora !== 0 ? 'f' : ''),
       (g, stub) => drawWildScatter(g, stub, 0, 0, bi, night, bs, 1), 0,
-      frac(seed * 5.31 + 2.7) < 0.5)) return; }
+      frac(seed * 5.31 + 2.7) < 0.5, 0, true)) return; }
   // ⚠ TWELVE CARDS THAT ONLY EVER SHOWED SIX THINGS. The bake keys on `seed % 12` and every
   // branch below then asked `seed % 6`, so cards 0-5 and 6-11 drew the SAME primitive and differed
   // only by the shape jitter that primitive takes off its own seed. Half the texture budget was
@@ -26132,20 +26321,22 @@ function drawPlantBB(ctx, cam, dx, dy, z, pl, night, alpha) {
     const n = night ? 1 : 0, pk = Math.round(_propK * 16);
     let e = q.card[n];
     if (!e || q.cardK[n] !== pk) {
-      const H = Math.min(512, Math.ceil(hM * S1 * 1.12 + 6)), W = Math.min(512, Math.ceil(Math.max(H * (FLORA_FORM_W[pl.form] || 1) * 0.75, 24)));
+      // A plant too big for the 512 px card is painted smaller and the quad stretches it back (e.s1), or its crown is cut off.
+      const aspect = Math.max(1, (FLORA_FORM_W[pl.form] || 1) * 0.75), Sb = Math.min(S1, 500 / (hM * 1.12 * aspect));
+      const H = Math.min(512, Math.ceil(hM * Sb * 1.12 + 6)), W = Math.min(512, Math.ceil(Math.max(H * (FLORA_FORM_W[pl.form] || 1) * 0.75, 24)));
       e = bakeBillboard(q.key[n], (g) => {
         _bbHold = FLORA_FORM_SNOW[pl.form] || 0;
-        if (!paintPlant(g, W / 2, H - 2, S1, q, (c, k = 1) => rgb([c[0] * k * nm, c[1] * k * nm, c[2] * k * nm]))) floraMissing(pl.form);
+        if (!paintPlant(g, W / 2, H - 2, Sb, q, (c, k = 1) => rgb([c[0] * k * nm, c[1] * k * nm, c[2] * k * nm]))) floraMissing(pl.form);
       }, W, H);
       // ⚠ SIZED OFF THE CARD THAT CAME BACK, NOT THE ONE ASKED FOR. The cache keys on the seat's
       // propK, and the card's size on the true scale, so a hit can be a card baked at another seat's
       // scale: the quad takes the card's own size and the ratio of the two scales.
-      if (e.s1 == null) e.s1 = S1;
+      if (e.s1 == null) e.s1 = Sb;
       q.card[n] = e; q.cardK[n] = pk;
     }
     const k = BB_F / pf * (S1 / e.s1), D = _frameDpr;
     // pushBillboard's record, made once rather than copied (see the ⚠ above on garbage).
-    SCATTER_SINK.push({ key: e.key, img: e.img, x: dx, y: dy, z, w: e.w * k * D, h: e.h * k * D, ax: e.w / 2 * k * D, ay: (e.h - 2) * k * D, alpha, snow: e.hold, flip: pl.flip, sway: FLORA_FORM_SWAY[pl.form] || 0 });
+    SCATTER_SINK.push({ key: e.key, img: e.img, x: dx, y: dy, z, w: e.w * k * D, h: e.h * k * D, ax: e.w / 2 * k * D, ay: (e.h - 2) * k * D, alpha, snow: e.hold, flip: pl.flip, sway: FLORA_FORM_SWAY[pl.form] || 0, up: true });
     return;
   }
   const p = cam.proj(dx, dy, z);
@@ -26189,7 +26380,11 @@ function drawFloraTile(ctx, cam, od, dx, dy, plants, night, alpha, z = 0, zAt = 
   // straight to the sink in any order, and a closure per plant was a measurable share of a frame's
   // garbage over the wildlands (perf/alloc). The 2-D painter still needs both.
   if (SCATTER_SINK) {
-    for (let i = 0; i < plants.length; i++) { const pl = plants[i]; drawPlantBB(ctx, cam, dx + pl.ox, dy + pl.oy, zAt ? zAt(pl) : z, pl, night, alpha); }
+    for (let i = 0; i < plants.length; i++) {
+      const pl = plants[i], pz = zAt ? zAt(pl) : z;
+      if (pl.form === 'weeping' && grownWeepingGL(cam, pl, dx + pl.ox, dy + pl.oy, pz, night, alpha)) continue;
+      drawPlantBB(ctx, cam, dx + pl.ox, dy + pl.oy, pz, pl, night, alpha);
+    }
     return;
   }
   const order = plants.length > 1 ? plants.slice().sort((a, b) => (b.ox * cam.sinh - b.oy * cam.cosh) - (a.ox * cam.sinh - a.oy * cam.cosh)) : plants;
@@ -27097,7 +27292,7 @@ function heroTreeRec(t, seed, tx, ty, nq, a) {
     return { tree: 1, fir: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: [36, 84, 50], h: 0, ph: FIR_PH, v: 0, leaf: [0.15, 0.34, 0.2], dim: 1 - 0.58 * nq / 10 };
   }
   const x = t.x + tx, y = t.y + ty, s = t.sc / TILE_M;
-  const zc = 3.7 * s, rc = 2.1 * s, p = [];
+  const zc = (t.wil ? 5 : 3.7) * s, rc = (t.wil ? 3.6 : 2.1) * s, p = [];   // (a willow's crown is the wider)
   for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * rc, y + Math.sin(an) * rc, zc]); }
   return {
     tree: 1, x, y, z: 0, s, a, lod: 1, d: 0, p, rgb: t.leaf, fir: t.fir ? 1 : 0, wil: t.wil ? 1 : 0,
@@ -28984,7 +29179,7 @@ function drawStreetFoes(ctx, cam, v, map, R, wcx, wcy, night, now, FAR) {
     // (fast, then held: fight-strike.js windHold)
     if (once < 0 && !dead && wind > 0 && h.windClip) { clip = h.windClip; once = windHold(wind, FOE_WIND_MS) * (strikeLoad(h.windClip) ?? FOE_WIND_PH) * (ACTOR_CLIP_DUR[clip] || 1) * 1000; }
     // HELD DRAWINGS: a fight clip on twos, its contact drawing held a moment (fight-strike.js fightClipMs)
-    if (once >= 0) { const cp = contactPh(clip); once = fightClipMs(once, cp == null ? null : cp * (ACTOR_CLIP_DUR[clip] || 1) * 1000); }
+    if (once >= 0) { const cp = contactPh(clip); once = fightClipMs(once, cp == null ? null : cp * (ACTOR_CLIP_DUR[clip] || 1) * 1000, clip); }
     // ITS BLOW ON YOU: a swing steps it in to you by what its arm is short (strikeStepM), and the close-up figure's arm
     // is solved onto your face or your middle (fight-strike.js); past you and across if you slipped it
     let strike = null;
@@ -29218,8 +29413,6 @@ export function streetLanePeople() {
   }
   return out;
 }
-// What the HUD reads: the enemies the view holds, by instance id (client/game/js/panels/foot-combat.js).
-export function streetFoesNow() { return [...FOES.values()].map((h) => h.b); }
 
 // A street figure's half-width in tiles, about 0.3 m: a mesh whose centre is this far behind the eye can't reach the frame.
 const ACTOR_BODY_R = 0.017;
@@ -29919,6 +30112,7 @@ let FAUNA_LAST_NOW = null, FAUNA_FRAME_DT = 1 / 60;
 // The last stoop the murmuration bed has already reacted to — see the edge-trigger note below.
 let MURMUR_SCARED = null;
 let FAUNA_MESHED = 0;
+let FAUNA_HD_N = 0;            // close-up birds this frame, against `birdHdMax`
 let FAUNA_GLYPHED = 0;
 // ── THE DETAIL BUDGET IS A CLOSED LOOP ON THE FRAME, NOT A NUMBER SOMEBODY CHOSE ────────────
 //
@@ -30454,7 +30648,71 @@ function pushFauna(cam, sid, dx, dy, wz, alpha, o) {
   FAUNA_SINK.push({ inst: 1, kind: 'bird', sp: sid, state: o.state || 'walk', beat: o.beat || 0, flare: o.flare || 0,
     gear: o.gear || 0, far: tier, x, y, z: wz, heading: o.heading || 0, pitch: o.pitch || 0, roll: o.roll || 0,
     scale: __scale, a: __alpha });
+  // Close enough to see what it's doing: the jointed bird instead (gl/birds-hd.js). The record keeps the plain
+  // bird's fields, so whatever expands one to faces still can.
+  // ⚠ No projected size means it's nearer than the projection answers for, which is the closest of all.
+  if (o.hd && RENDER_TUNE.birdHd > 0 && (!__px || __px >= RENDER_TUNE.birdHd) && FAUNA_HD_N < RENDER_TUNE.birdHdMax) {
+    FAUNA_HD_N++;
+    const r = FAUNA_SINK[FAUNA_SINK.length - 1];
+    r.hd = { a: o.hd.a, b: o.hd.b, w: o.hd.w, scale: 1 / BIRD_M_PER_TILE, pitch: o.hd.pitch ?? r.pitch, roll: r.roll + (o.hd.roll || 0), sun: FAUNA_SUN, night: FAUNA_NIGHT };
+    if (o.hd.shade) birdShadow(x, y, wz, o.heading || 0, o.hd.shade, alpha);
+  }
   faunaCountPainted(o.state || 'walk');
+}
+
+// Its shadow where it stands: a soft oval as long as the bird, leaning away from the sun. `len` is metres.
+function birdShadow(x, y, z, heading, len, alpha) {
+  if (!DECAL_SINK) return;
+  const L = len / BIRD_M_PER_TILE, S = FAUNA_SUN, el = S ? clamp(S.elev, 0, 1) : 0;
+  const lean = el > 0.05 ? Math.min(1.4, Math.sqrt(1 - el * el) / el) * L * 0.55 : 0;
+  const gx = x - (S ? S.dir[0] : 0) * lean, gy = y - (S ? S.dir[1] : 0) * lean, c = Math.cos(heading), s = Math.sin(heading);
+  const a = L * 0.62 + lean * 0.35, b = L * 0.3 + lean * 0.35, P = (f, g) => [gx + c * f - s * g, gy + s * f + c * g, z + SHADOW_EPS];
+  DECAL_SINK.push({ key: 'ownshadow:podracer', img: podShadowSprite(), alpha: alpha * (el > 0.05 ? 0.5 : 0.32), p: [P(a, -b), P(a, b), P(-a, b), P(-a, -b)] });
+}
+// Is the ground here under water as it's DRAWN? The coast is smoothed off the tile grid, so the edge of a
+// lawn tile by the bay can be sea; this reads the floor's own water plane (0..1, 0.5 at the waterline).
+function drawnWater(x, y) {
+  const c = _floorTexCache;
+  if (!c || !c.lut0 || c.cx == null) return 0;
+  return lutPlaneAt(c.lut0, c.n, 3, x - c.cx, y - c.cy);
+}
+
+// How high the paving is under a bird: the street kit's walkway, or the raised footway of a straight street
+// (KERB_H above the road past the kerb line), else 0. `kw` is the kit's window (drawGeese), null with the kit off.
+function birdPaving(map, R, wcx, wcy, kw, x, y) {
+  const tx = Math.round(x), ty = Math.round(y), c = map[ty - wcy + R]?.[tx - wcx + R];
+  if (!c) return 0;
+  const k = kw ? kitGroundAt(kw, x, y) : null;
+  if (k != null) return k;
+  if (RAISED_WALK.get(c) !== _walkGen || c.rdeg != null) return 0;
+  const rd = c.rd || '', ns = rd.includes('n') || rd.includes('s');
+  return Math.abs(ns ? x - tx : y - ty) >= VERGE - WALK_HW ? ROAD_EPS + RENDER_TUNE.kerbHeight : 0;
+}
+
+// ── WHAT ONE BIRD IS DOING ───────────────────────────────────────────────────
+// Whoever is on foot near the birds, and which way they last moved: a goose walks away from somebody
+// coming and back again after them (bird-moves.js `near`). Null for an eye that isn't walking.
+// how long a standing bird is, for its shadow, metres
+const BIRD_SHADE_M = { goose: 0.62, gull: 0.42, pigeon: 0.26, hawk: 0.3, peregrine: 0.26, vulture: 0.55, heron: 0.5, duck: 0.4 };
+const turnOf = (x) => x - Math.floor(x);        // where in a cycle; `frac` here is a hash
+const FOOT_EYE = { x: 0, y: 0, vx: 0, vy: 0, t: 0 };
+function footEye(v, x, y, now) {
+  if (!v.walker) { FOOT_EYE.t = 0; return null; }
+  const E = FOOT_EYE, dt = (now - E.t) / 1000, mx = x - E.x, my = y - E.y, d = Math.hypot(mx, my);
+  if (!E.t || dt > 1 || d > 0.5) { E.vx = E.vy = 0; } else if (dt > 0 && d > 1e-5) {
+    const k = Math.min(1, dt * 4);
+    E.vx += (mx / d - E.vx) * k; E.vy += (my / d - E.vy) * k;
+  }
+  E.x = x; E.y = y; E.t = now;
+  return { foot: true, ex: x, ey: y, ev: [E.vx, E.vy] };
+}
+// The bird on its way from where it touched down to its station (or back) covers ground, so it walks it;
+// one coming on to a ledge is still flying.
+function settleMove(life, settle, metres, gait, ledge, since, beat) {
+  if (settle < 0.002) return life;
+  const base = life.w > 0.5 ? life.b : life.a, hold = (c, w) => (w > 0.001 ? { a: base, b: c, w } : life);
+  if (ledge) return hold({ clip: 'land', u: beat }, smoothstep(clamp(settle * 1.6, 0, 1)));
+  return hold({ clip: 'walk', u: metres * (1 - settle) / gait.stride }, clamp(metres * 4 * settle * (1 - settle), 0, 1) * smoothstep(clamp((since - 0.6) / 0.5, 0, 1)));
 }
 
 // A goose on the ground or on the water.
@@ -30480,8 +30738,8 @@ function pushFauna(cam, sid, dx, dy, wz, alpha, o) {
 // useless for a bird standing on something. A perched flock needs the ledge's own world z, and the
 // canvas path needs it in the projection rather than after it, or a pigeon on the Meridian's fourth
 // setback is drawn in the road at the foot of the building.
-function drawGooseGround(ctx, cam, sid, dx, dy, wz, alpha, state, heading, bobUnits) {
-  if (FAUNA_SINK) { pushFauna(cam, sid, dx, dy, wz + bobUnits * FAUNA_TILE, alpha, { state, heading }); return; }
+function drawGooseGround(ctx, cam, sid, dx, dy, wz, alpha, state, heading, bobUnits, hd = null) {
+  if (FAUNA_SINK) { pushFauna(cam, sid, dx, dy, wz + bobUnits * FAUNA_TILE, alpha, { state, heading, hd }); return; }
   const p = cam.proj(dx, dy, wz);
   if (!p || !(p.f > 0.12)) return;
   const unit = propS(GOOSE_UNIT, p.f, GOOSE_LO, GOOSE_HI);
@@ -30506,9 +30764,9 @@ function drawGooseGround(ctx, cam, sid, dx, dy, wz, alpha, state, heading, bobUn
 // base it was flying; the flag laid the card's silhouette into the buffer in a prepass to stop it.
 // A solid writes its own depth, so the deck sorts against the bird itself. The flag still governs
 // the air CONTACTS, which are still cards.
-function drawGooseAir(ctx, cam, sid, dx, dy, wz, alpha, heading, beat, flare, gear, turn, climb) {
+function drawGooseAir(ctx, cam, sid, dx, dy, wz, alpha, heading, beat, flare, gear, turn, climb, hd = null) {
   if (FAUNA_SINK) {
-    pushFauna(cam, sid, dx, dy, wz, alpha, { state: 'air', heading, beat, flare, gear,
+    pushFauna(cam, sid, dx, dy, wz, alpha, { state: 'air', heading, beat, flare, gear, hd,
       roll: gooseRoll(turn), pitch: goosePitch(climb) });
     return;
   }
@@ -32334,7 +32592,7 @@ const _contactPrev = new Map();
 function airAircraftFor(v, now, own) {
   const out = own ? [own] : [];
   if (!v || !v.contacts || v.acX == null) { _contactPrev.clear(); return out; }
-  const ownFt = Math.min(1, v.height || 0) ** 2 * FLIGHT_HEIGHT_FT;
+  const ownFt = (v.height || 0) < 1 ? (v.height || 0) ** 2 * FLIGHT_HEIGHT_FT : Math.max(FLIGHT_HEIGHT_FT, v.alt || 0);
   const seen = new Set();
   for (const c of v.contacts) {
     if (c.id == null || c.cls === 'truck' || c.groundZ != null) continue;   // a truck or a taxiing aircraft frightens nothing up here
@@ -32355,7 +32613,7 @@ function airAircraftFor(v, now, own) {
 }
 function ownAircraftFor(v, now) {
   if (!v || v.acX == null || v.acY == null || (v.speed ?? 0) <= 0) { _ownPrev = null; return null; }
-  const z = FLIGHT_EYE_H + FLIGHT_CLIMB_LIFT * (v.height || 0);
+  const z = FLIGHT_EYE_H + FLIGHT_CLIMB_LIFT * (v.height || 0) + (v.highZ || 0);
   const p = { x: v.acX, y: v.acY, z, t: now };
   const q = _ownPrev;
   if (q && p.t === q.t) return q.v ? { x: p.x, y: p.y, z: p.z, ...q.v } : null;   // same instant, same velocity
@@ -32627,6 +32885,10 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   const dayFade = clamp((GOOSE_NIGHT_OFF - (sky.night || 0)) / 0.25, 0, 1);
   const groundOK = height < STREET_FIGURE_MAX_H;
   const eyeX = wcx + cam.ox, eyeY = wcy + cam.oy;
+  const footed = footEye(v, eyeX, eyeY, now);
+  FAUNA_NIGHT = sky.night || 0;
+  const kitCell = (x, y) => map[y] && map[y][x];
+  const birdKit = streetKitOn() ? { at: kitCell, wide: kitWide(kitCell), R, wcx, wcy } : null;
 
   // ⚠ THE HABITAT TEST IS THE PREDICATE, NOT AN AFTERWARDS. A flock is ROLLED PER TILE and only on
   // ground a goose would use — see the ⚠ on flockAt. Rolling everywhere and filtering after is the
@@ -32941,7 +33203,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
   }
   BIRD_SCARE = null;
   FALCON_STOOPS.clear();
-  FAUNA_MESHED = 0;
+  FAUNA_MESHED = 0; FAUNA_HD_N = 0;
   FAUNA_GLYPHED = 0;
   WIRE_LOAD.clear();
   if (falcons.length) {
@@ -33380,6 +33642,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
     // is simulation and the loop below is drawing (cull, LOD pick, face build, sprite push), and a
     // plan to move either onto the GPU is only worth anything against a measurement of each.
     pBegin('fauna:birds');
+    const living = RENDER_TUNE.birdLife > 0 && hasMoves(sid);     // each bird about its own business (bird-moves.js)
+    const onGndS = st.u * st.period / 1000, toAirS = (uGs - st.u) * st.period / 1000;
     for (let i = 0; i < st.n; i++) {
       // ⚠ A SINE A BIRD, DISCARDED FOR EVERY BIRD IN THE AIR. `frac` is Math.sin, and it belongs
       // to the GROUND branch: `s` drives the bob and the perched wingbeat, and
@@ -33390,7 +33654,7 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       // thrown away, 0.58 ms a frame at 1,013 birds" -- sitting three lines above it. Ablating the
       // per-bird loop is what found it: murmur() and the flock gather cost 6.5 ms a frame, the whole
       // draw path 1.1, and the loop body between them 14.8.
-      let bx, by, heading, settle = 0, lift = 0, beatOff = 0, birdRoll = null, perchZ = 0, swim = false;
+      let bx, by, heading, settle = 0, lift = 0, beatOff = 0, birdRoll = null, perchZ = 0, swim = false, life = null, wet = false;
       let s = 0;                    // the ground branch fills this; see the note above
       if (st.airborne) {
         // ⚠ EVERY BIRD GETS ITS OWN COURSE, ALTITUDE AND PLACE IN THE WINGBEAT, and handing all
@@ -33450,22 +33714,39 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           const P = perchSpot(S.L, fl, S.i, S.n, now, alarm, wLoad);
           bx = P.x; by = P.y; heading = P.heading; perchZ = P.z != null ? P.z : S.L.z;
           if (S.L.wire) WIRE_LOAD.set(S.L.wire.tx + ',' + S.L.wire.ty, wLoad);
+          if (living) life = birdOnGround(fl, i, st.n, now, { x: bx, y: by, heading, perched: true, alarm });
         } else {
         // ⚠ A STATION IN A PATCH, NEVER A MILL ROUND THE ANCHOR — see groundSpot. Every bird used
         // to orbit the same fixed radius, so a flock covered the same ground whether it was six
         // geese or five hundred starlings coming down onto a lawn. The patch is sized off the count
         // now, and the arithmetic lives in birds.js because the gate that checks a vulture crowds
         // and a goose does not has to ask the same function the renderer draws from.
-        const G = groundSpot(fl, i, st.n, now, alarm);
         // on the lawn or verge it chose (landSite) rather than its own tile
-        const gs = site && site.kind === 'ground';
-        bx = G.x + (gs ? site.x - fl.ax : 0); by = G.y + (gs ? site.y - fl.ay : 0); heading = G.heading;
+        const gs = site && site.kind === 'ground', gox = gs ? site.x - fl.ax : 0, goy = gs ? site.y - fl.ay : 0;
+        let pond = null;
+        if (living) {
+          // its station on the patch, and what it's doing round it. Somebody on foot is each bird's own affair
+          // (`near`), so the flock only fans out for anything else.
+          const Q = groundSpotParts(fl, i, st.n), rr = groundPatchR(fl, st.n) * (1 + (footed ? 0 : alarm) * 2) * Q.q;
+          const x0 = fl.ax + Q.c * rr + Q.jx + gox, y0 = fl.ay + Q.sn * rr + Q.jy + goy;
+          pond = parkWaterAt(map, R, wcx, wcy, x0, y0);
+          // past the drawn waterline a swimmer swims, and a wader or anything else stands in it
+          wet = !pond && groundState !== 'raft' && drawnWater(x0, y0) > 0.5;
+          const swims = !!BIRD_MOVES[sid].water;
+          life = birdOnGround(fl, i, st.n, now, { ...footed, x: x0, y: y0, water: !!pond || groundState === 'raft' || (wet && swims), roam: pond || wet ? 0.35 : 1,
+            alarm: footed ? 0 : alarm, tl: onGndS, tt: toAirS });
+          bx = life.x; by = life.y; heading = life.heading;
+          if (!wet && !pond && groundState !== 'raft') perchZ = birdPaving(map, R, wcx, wcy, birdKit, bx, by);
+        } else {
+          const G = groundSpot(fl, i, st.n, now, alarm);
+          bx = G.x + gox; by = G.y + goy; heading = G.heading;
+        }
         // ⚠ NEVER ON A BUILDING'S TILE. A patch round an anchor on the street spills a few metres over the next tile, and
         // on a building's tile the ground is its floor: walked in GLASS (one-world), the Cherry Pit had pigeons on its
         // pit. A bird whose station is there isn't drawn while the flock is down.
         if (map[Math.round(by) - wcy + R]?.[Math.round(bx) - wcx + R]?.bt) continue;
         // ⚠ IN A PARK'S POND OR FOUNTAIN IT SWIMS: sat on the water line, no walking bob (parkWaterAt).
-        if (!st.airborne) { const W = parkWaterAt(map, R, wcx, wcy, bx, by); if (W) { bx = W.x; by = W.y; perchZ = W.z; swim = true; } }
+        if (!st.airborne) { const W = parkWaterAt(map, R, wcx, wcy, bx, by) || pond; if (W) { if (!living) { bx = W.x; by = W.y; } perchZ = W.z; swim = !living || !!pond; } else if (wet) { if (BIRD_MOVES[sid].water) swim = true; else perchZ = sid === 'heron' ? -0.14 / BIRD_M_PER_TILE : 0; } }
         }
         // ⚠ AND THE TOUCHDOWN IS EASED OUT OF THE SKEIN RATHER THAN CUT TO THE MILL. The flock
         // itself lands perfectly — its centre reaches the anchor tile at exactly zero altitude, so
@@ -33492,6 +33773,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
           const eh = flockEdgeHeading(fl, !landing, clear);
           const sl = legAim ? skeinSlot(fl, i, st.n, now, fl.ax + legAim[0], fl.ay + legAim[1], eh)
             : skeinSlot(fl, i, st.n, now, fl.ax, fl.ay, eh);
+          const trek = Math.hypot(sl.x - bx, sl.y - by) * BIRD_M_PER_TILE;
+          if (life && !(groundState === 'raft' || swim)) life = settleMove(life, settle, trek, BIRD_MOVES[sid].gait, !!ledge, landing ? onGndS : toAirS, turnOf(now * flapHzFor(sid) / 1000 + s));
           bx += (sl.x - bx) * settle;
           by += (sl.y - by) * settle;
           heading = lerpAngle(heading, eh + sl.yaw, settle);
@@ -33515,7 +33798,10 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       }
       // ⚠ A BIRD RAFTING ON OPEN WATER RIDES THE SWELL THE MESH DRAWS (seaPoseAt, the sea's frame is the
       // window's), or every crest buries it and every trough leaves it hanging: the flicker on the bay.
-      if (!st.airborne && !swim && groundState === 'raft') { const sp = seaPoseAt(bx - wcx, by - wcy, now); if (sp) perchZ += sp.h; }
+      if (!st.airborne && (wet || !swim) && (wet || groundState === 'raft')) { const sp = seaPoseAt(bx - wcx, by - wcy, now); if (sp) perchZ += sp.h; }
+      // and it leaves the water from the top of the swell, not from still water: gone a metre or two up
+      let offSea = 0;
+      if (st.airborne && living && groundState === 'raft' && st.z < 0.12) { const sp = seaPoseAt(bx - wcx, by - wcy, now); if (sp) offSea = sp.h * (1 - smoothstep(st.z / 0.12)); }
       // ⚠ AND IT GETS OUT OF OUR WAY, by the same arithmetic the server's contact test applied
       // (birdEvade), so a bird that dived clear in the picture dived clear on the server.
       let evZ = 0;
@@ -33527,7 +33813,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
       }
       const dx = (bx - wcx) - cam.ox, dy = (by - wcy) - cam.oy;
       const f = dx * cam.sinh - dy * cam.cosh;
-      if (f + (cam.fwdOff || 0) <= VISIBLE_NEAR_F || f > FAR) continue;
+      // on foot a goose will stand its ground a metre off, so a walker's birds are kept to the eye itself
+      if (f + (cam.fwdOff || 0) <= (cam.nearMax > 0 ? -0.02 : VISIBLE_NEAR_F) || f > FAR) continue;
       const a = smoothstep((FAR - f) / 5) * (v.worldBlend ?? 1) * dayFade;
       if (a <= 0.03) continue;
       // ⚠ Queued through emitScatterFace, never emitFace — emitFace defers to flushFaces(), which
@@ -33583,6 +33870,16 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // bird in a skein shares and no bird in a cloud does. The roll is also where the agitation
         // wave arrives, so handing the flock's turn here would throw the wave away.
         const bank = birdRoll == null ? st.turn : birdRoll;
+        if (living) {
+          // The same flight, for the close-up bird: its stroke unbroken by any of the changes above, so nothing
+          // jumps, and the ends of the flight eased in by height.
+          const zS = spOf(fl).z, down = st.climb < -0.05, dive = !!strike && st.climb < -0.6, sink = down && !dive;
+          const low = sink ? clamp(1.7 - st.z / flareZ, 0, 1) : 0;
+          life = birdInAir(fl, i, now, { beat: turnOf(now * flapHzFor(sid) / 1000 + beatOff), running, climbing: climbingOut,
+            up: clamp(zLaunch / (flareZ * 1.5), 0, 1), free: down ? 1 : clamp(st.z / zS * 5 - 2.5, 0, 1), sinking: sink, low,
+            stoop: dive ? clamp(strike.age / 0.25, 0, 1) * clamp((FALCON_DIVE_S - strike.age) / 0.2, 0, 1) : 0 });
+          life.pitch = running ? 0 : goosePitch(st.climb) * (1 - low) * (runZ > 0 ? clamp(zLaunch / (flareZ * 1.5), 0, 1) : 1);
+        }
         // ⚠ NO CLOSURE WHEN THE SINK IS LIVE, AND emitScatterFace CANNOT AVOID IT FOR US. Its whole
         // body is `if (SCATTER_SINK) { fn(); return; }` -- so with GLASS 2 on, the arrow function is
         // allocated, handed over, and called immediately. It exists to defer a draw into the 2-D
@@ -33593,8 +33890,8 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // ⚠ THE DEPTH ARGUMENT IS DEAD ON THIS BRANCH, which is the tell that the two paths really
         // are the same call: `f + cam.fwdOff` is only ever read by the sort, and the sort is what
         // the live sink skips.
-        if (SCATTER_SINK) drawGooseAir(ctx, cam, sid, dx, dy, zLaunch + lift + evZ, a, heading, beat, flare, gear, bank, climbDraw);
-        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseAir(ctx, cam, sid, dx, dy, zLaunch + lift + evZ, a, heading, beat, flare, gear, bank, climbDraw));
+        if (SCATTER_SINK) drawGooseAir(ctx, cam, sid, dx, dy, zLaunch + lift + evZ + offSea, a, heading, beat, flare, gear, bank, climbDraw, life);
+        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseAir(ctx, cam, sid, dx, dy, zLaunch + lift + evZ + offSea, a, heading, beat, flare, gear, bank, climbDraw, life));
       } else {
         // ⚠ AND THE GAIT FADES IN WITH THE REST OF IT. A bird still standing in the formation it
         // landed in has not started walking yet, so bobbing through the settle is the same pop in
@@ -33603,14 +33900,15 @@ function drawGeese(ctx, cam, v, map, R, wcx, wcy, sky, frameNow, FAR) {
         // ⚠ IN MODEL UNITS, not in pixels. It used to be a lift on the card in the texture's own
         // pixels, which the mesh has no use for: a bird standing on real ground rises by a real
         // height. The number is the same fraction of the animal either way.
-        const bob = swim || groundState === 'raft' ? 0 : Math.abs(Math.sin(now * 0.004 + s * 6.28)) * (0.05 + alarm * 0.05) * (1 - settle);
+        const bob = swim || life || groundState === 'raft' ? 0 : Math.abs(Math.sin(now * 0.004 + s * 6.28)) * (0.05 + alarm * 0.05) * (1 - settle);
         const gState = swim ? 'raft' : groundState;
+        if (life && gState === 'walk' && !wet && !(ledge && ledge.wire)) life.shade = BIRD_SHADE_M[sid] || 0.3;
         // ⚠ THE SETTLE LIFT IS FOLDED INTO THE BOB, in MODEL units, because that is the one
         // currency both renderers read it in — the mesh multiplies it back into tiles and the
         // canvas multiplies it into pixels, and a height in tiles handed to the canvas path would
         // have to be projected there to mean anything.
-        if (SCATTER_SINK) drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE);
-        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE));
+        if (SCATTER_SINK) drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE, life);
+        else emitScatterFace(f + (cam.fwdOff || 0), () => drawGooseGround(ctx, cam, sid, dx, dy, perchZ, a, gState, heading, bob + lift / FAUNA_TILE, life));
       }
     }
     pEnd();                  // ── end fauna:birds ──
@@ -38144,20 +38442,37 @@ function podracerCableFaces(cab) {
 // surfaces the cockpits wear), drawn in the model's own frame at classFacts.metres a unit, so it rides
 // with the part. Read off the face as authored (`src`), not as posed: a racer's turbine swaying on its
 // binder would otherwise slide its own grain across itself. A boat's painted hull keeps its gelcoat.
+//
+// EVERY VEHICLE HAS ONE (RENDER_TUNE.vehicleRelief). A slot that names no texture, and a face with no slot, take
+// the surface of what they're made of (skinTexOf in vehicle-materials.js), so an aircraft's skin has the same
+// relief a hover car's does. The relief is the code + 40 rather than + 20 (gl/solids.js surfaceTex, skinNormal);
+// at 0 a face goes over as it did before there was any.
 function faceTexRec(face, src, metal, dp, cls, fin = 0) {
+  const relief = RENDER_TUNE.vehicleRelief > 0;
   const t = face.paint && typeof face.paint === 'object' ? face.paint.tex : null;
   let k = t ? meshTexKind(t) : 0;
+  if (!metal && !(k > 0 || fin) && WATER_CLASSES().has(cls)) return { lp: dp.map((v) => [v[0] * 6, v[1] * 6, v[2] * 6]), tex: relief ? 51 : 11 };
   // A show coat (fin) draws its flake and its colour shift in the face's own frame, so it needs the
-  // local points whatever the slot's surface. Its own flake replaces a 'paint' or 'flake' texture.
+  // local points whatever the slot's surface. Its own flake replaces a 'paint' or 'flake' texture, and
+  // with relief it lies over the panel as any paint does. A casting or a brushed plate is rubbed flat before
+  // it's sprayed, so under a show coat it's a painted panel too: cast pits in a mirror coat drew as blotches.
+  const showCoat = fin >= 1 && fin <= 5;
   if (fin && (k === meshTexKind('paint') || k === meshTexKind('flake'))) k = 0;
-  if (k > 0 || fin) {
-    const sc = meshParams(cls)?.classFacts?.metres || 6;
-    const base = src && src.p && src.p.length === dp.length ? src.p : dp;
-    // + 20: the triplanar form of the same surface (surfaceTexTri in gl/solids.js), for a curved skin.
-    return { lp: base.map((v) => [v[0] * sc, v[1] * sc, v[2] * sc]), tex: k > 0 ? k + 20 : 0, ...(fin ? { fin } : null) };
-  }
-  if (!metal && WATER_CLASSES().has(cls)) return { lp: dp.map((v) => [v[0] * 6, v[1] * 6, v[2] * 6]), tex: 11 };
+  if (relief && showCoat && (!k || k === meshTexKind('cast') || k === meshTexKind('brushed'))) k = meshTexKind('flake');
+  if (relief && !k && fin !== 6) { const s = skinTexOf(face, metal); k = s ? meshTexKind(s) : 0; }
+  if (k > 0 || fin) return { lp: skinPoints(src, dp, meshParams(cls)?.classFacts?.metres || 6), tex: k > 0 ? k + (relief ? 40 : 20) : 0, ...(fin ? { fin } : null) };
   return null;
+}
+// A face's own points in metres, kept by the face: every vehicle asks for them now, and an authored face never moves.
+const SKIN_PTS = new WeakMap();
+function skinPoints(src, dp, sc) {
+  const base = src && src.p && src.p.length === dp.length ? src.p : null;
+  if (!base) return dp.map((v) => [v[0] * sc, v[1] * sc, v[2] * sc]);
+  const h = SKIN_PTS.get(src);
+  if (h && h.p === base && h.sc === sc) return h.lp;
+  const lp = base.map((v) => [v[0] * sc, v[1] * sc, v[2] * sc]);
+  SKIN_PTS.set(src, { p: base, sc, lp });
+  return lp;
 }
 
 // THE ENERGY BINDER: an electrical arc jumping the gap between the two emitters, redrawn about
@@ -39213,7 +39528,7 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
         for (let j = 0; eq && j < dp.length; j++) { const u = dp[j], w = e.lp[j]; if (u[0] !== w[0] || u[1] !== w[1] || u[2] !== w[2]) eq = false; }
         if (eq) e.lp = dp;
       }
-      let rec = e && e.lp === dp && e.r === r0 && e.g === g0 && e.b === b0 && e.a === a && e.m === m && e.fin === fin && e.flip === (pal.flip ? pal.flip.join() : "") && e.cls === c.cls ? e.rec : null;
+      let rec = e && e.lp === dp && e.r === r0 && e.g === g0 && e.b === b0 && e.a === a && e.m === m && e.fin === fin && e.flip === (pal.flip ? pal.flip.join() : "") && e.cls === c.cls && e.vr === RENDER_TUNE.vehicleRelief ? e.rec : null;
       if (!rec) {
         // The local normal, flipped outward exactly as the world one is: n·d is the same number in
         // both frames when n takes the inverse-transpose, so the test agrees.
@@ -39231,7 +39546,7 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
           ...(m ? { m, n: [lx, ly, lz] } : haveN ? { amb: true, n: [lx, ly, lz] } : null),
           ...faceTexRec(face, srcFace, m, dp, c.cls, fin),
           ...((fin === 3 || fin === 5) && pal.flip ? { rgb2: pal.flip.map((v) => clamp(v * kU, 0, 255) | 0) } : null) };
-        SHIP_REC.set(srcFace, { rec, lp: dp, r: r0, g: g0, b: b0, a, m, fin, flip: pal.flip ? pal.flip.join() : "", cls: c.cls });
+        SHIP_REC.set(srcFace, { rec, lp: dp, r: r0, g: g0, b: b0, a, m, fin, flip: pal.flip ? pal.flip.join() : "", cls: c.cls, vr: RENDER_TUNE.vehicleRelief });
       } else {
         for (let j = 0; j < wv.length; j++) { const w = rec.p[j]; w[0] = wv[j][0] + ox; w[1] = wv[j][1] + oy; w[2] = wv[j][2]; }
       }
@@ -56689,7 +57004,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // so a crest that threw water from anywhere earlier would reach a null sink and paint on the
   // canvas over the composited city, which is the 'emitGroundLate' bug one pass along.
   pBegin('sweep:spray');
-  SPRAY_TALLY = drawSeaSpray(cam, v, now) + drawRotorSpray(cam, v, now);
+  SPRAY_TALLY = drawSeaSpray(cam, v, now) + drawRotorSpray(cam, v, now) + drawShoreSpray(cam, now);
   drawHoverDust(cam, v, now, wcx, wcy);
   pEnd();
   // The rainbow, placed in the rain it is seen in. Same reason as the spray: strokes, so the sinks
@@ -57374,7 +57689,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // bollards, the cradle yard's crates, the depot apron's pump island. Scatter sprites, collected
     // during the sweep for the reason every scatter drawer is (emitScatterFace), and it does NOT
     // continue — the tile under the kit is still a pier, a slab or a road and draws as one.
-    if (it.c.prp) emitScatterFace(od, () => drawYardProps(ctx, cam, it.dx, it.dy, it.c.prp, night, it.seed, alpha));
+    if (it.c.prp) emitScatterFace(od, () => drawYardProps(ctx, cam, it.dx, it.dy, it.c.prp, night, it.seed, alpha,
+      it.c.bt === 'landing_stage' ? floorHeight(it.c, it.seed) * 0.14 : 0));   // 0.14: that arm's DECK
     // ── ⚠ THE MONUMENT IS GEOMETRY, SO IT TAKES NEITHER THE BILLBOARD NOR THE PROBE ───────────
     // `markBillboard` re-bakes a mark into a camera-facing card at the LIVE camera every frame —
     // right for a statue that was four screen-space fills, and the exact thing a solid must not
@@ -57694,7 +58010,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // A solid landform's cell: with the ground mesh open the whole cone is one smooth surface, drawn
     // once (drawConeMesh), and the cell's own band draws nothing.
     if (it.c.hi && it.c.lf && GROUND_MESH && !it.c.bt) {
-      const l = landforms().find((f) => f.peakTiers && Math.hypot(it.wx - f.x, it.wy - f.y) < (f.solidRadius || f.radius) + 2);
+      if (it.c.lf === 'ridge') continue;   // the range is its own layer (gl/volcano.js)
+      const l = landforms().find((f) => f.peakTiers && f.kind === 'volcano' && Math.hypot(it.wx - f.x, it.wy - f.y) < (f.solidRadius || f.radius) + 2);
       if (l && CONE_DRAWN !== l.id) { CONE_DRAWN = l.id; drawConeMesh(l, [it.dx + cam.ox - it.wx, it.dy + cam.oy - it.wy], sun, night, alpha); }
       if (l && it.c.lf === 'lava' && !SHAPE_SINK) {
         const z = landformBands(it.wx, it.wy) * CLIFF_TIER + 0.01;
@@ -57720,7 +58037,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // and reaches the GPU never. The Curtain hit this first and the scatter hit it second;
       // emitScatterFace is the same two lines for the same reason. Its own rim-line strokes still
       // queue, because from here FACE_SINK is open and they belong on top of the blit.
-      if (GROUND_MESH) massif(); else emitFace(od, massif);
+      const ashed = () => { ASH_VIEW = { map: v.map, x0: it.wx - it.rx, y0: it.wy - it.ry }; try { massif(); } finally { ASH_VIEW = null; } };
+      if (GROUND_MESH) ashed(); else emitFace(od, ashed);
       // What grows on the TOP of a tableland out in the wildlands: juniper, sagebrush, grass. Only on
       // a tile with no open side, because a rim tile's cap runs down into its face and a plant there
       // would stand half off the edge. Stood on the cap's height at its own spot, a hair under it,
@@ -57761,7 +58079,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       continue;
     }
     SCATTER_SEED = it.seed;   // vegetation and ground scatter from here down may be thinned by the governor (emitScatterFace)
-    if (bi === 'forest' && !it.c.bt && !it.c.road) { emitScatterFace(od, () => drawForestTile(ctx, cam, it.dx, it.dy, night, it.seed, alpha)); continue; }   // painted woodland: a full stand per tile, not the parkland lone tree
+    if (bi === 'forest' && !it.c.bt && !it.c.road) { if (!grownTreesGL(cam, it.dx, it.dy, it.seed, true, night, alpha)) emitScatterFace(od, () => drawForestTile(ctx, cam, it.dx, it.dy, night, it.seed, alpha)); continue; }   // painted woodland: a full stand per tile, not the parkland lone tree
     if (bi === 'deadwood' && !it.c.bt && !it.c.road) { emitScatterFace(od, () => drawDeadStand(ctx, cam, it.dx, it.dy, night, it.seed, alpha)); continue; }   // the mirror of forest: a full stand of the snag the ash flats scatter one of
     // Steam stands off the hot water itself. Every OTHER tile, so a spring reads as a body of water
     // venting in places rather than as a uniform fog bank, which is what a full-density plume looked
@@ -57779,7 +58097,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       else if ((it.seed % 5) === 1) springBoil(ctx, cam, od, it.dx, it.dy, night, it.seed, alpha, now);
       continue;
     }
-    if (bi === 'parkland' && !it.c.bt) { emitScatterFace(od, () => drawTreeBB(ctx, cam, it.dx, it.dy, night, it.seed, alpha)); continue; }
+    if (bi === 'parkland' && !it.c.bt) { loneTree(ctx, cam, od, it.dx, it.dy, night, it.seed, alpha); continue; }
     // Per-tile jitter: nudge a scattered object off its tile centre by a world-stable hash so the
     // wilds don't read as objects lined up on the grid. Two independent hashes (x/y) span ±~0.4 tile,
     // deterministic off the world coord so a given object stays put as the map window recentres.
@@ -57834,7 +58152,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       const tileRoll = frac(it.wx * 57.1 + it.wy * 199.7);
       const bias = RENDER_TUNE.treeForest;
       const density = (areaBias > bias ? 0.32 + (areaBias - bias) * 1.3 : areaBias * 0.12) * RENDER_TUNE.treeDensity;   // wooded patch vs. lone trees, scaled by the Trees slider
-      if (tileRoll < density) emitScatterFace(od, () => drawTreeBB(ctx, cam, it.dx, it.dy, night, it.seed, alpha));
+      if (tileRoll < density) loneTree(ctx, cam, od, it.dx, it.dy, night, it.seed, alpha);
       continue;
     }
     // Only a real building tile (has `bt`) extrudes a 3-D building — a plain terrain tile
@@ -64379,8 +64697,6 @@ function holoCardFor(map, it, seed, now) {
   if (!on) return null;
   return { spot: on.spot, tex: it.f < (RENDER_TUNE.holoCardFar || 0) ? holoCard(on.spot, on.card) : null };
 }
-// '#rrggbb' as the 'r,g,b' the pane painters put in an rgba().
-const holoRgb = (hex) => { const n = parseInt(String(hex).slice(1), 16); return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255); };
 // How bright a hologram is: full after dark, about half in daylight, less in a brownout.
 const holoLum = (night) => (0.62 + 0.38 * clamp(night, 0, 1)) * (POWER_DUTY < 1 ? 0.7 : 1);
 const HOLO_WALL = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };

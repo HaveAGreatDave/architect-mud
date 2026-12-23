@@ -103,11 +103,3 @@ export function lcPoint(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is glass, and which pane, for either side.
-export function lcGlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;
-  const inR = (r, aa) => f >= r.f[0] && f <= r.f[1] && aa >= r.a[0] && aa <= r.a[1];
-  for (const k of ['windscreen', 'roof']) if (inR(LC_GLASS[k], a)) return k;
-  for (const k of ['side', 'quarter']) if (inR(LC_GLASS[k], a) || inR(LC_GLASS[k], 180 - a)) return k;
-  return null;
-}

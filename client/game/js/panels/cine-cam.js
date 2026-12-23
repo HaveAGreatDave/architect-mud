@@ -104,19 +104,6 @@ export const ARRIVAL_WAKE = Object.freeze({ at: (AFTER + 13.0) * ARRIVAL_PACE, p
 // when he speaks (seconds from the shot's start): as soon as he's taken form, the print done, his eyes coming on as he talks
 export const ARRIVAL_GREET = ARRIVAL_WAKE.at + ARRIVAL_PRINT_S + 0.4;
 
-// AFTER THE PODIUM (freelook-view.js owPodiumStart's done): you've chosen your body and the wireframe's filled in,
-// so you look at your hands again, palms up, and then back up the way you were facing.
-export const PRINTED_SHOTS = Object.freeze([
-  { t: 0, pitch: 0 },
-  { t: 0.2, clip: 'handsOut' },
-  { t: 1.2, pitch: -30, yaw: 0, fingers: 1 },
-  { t: 2.8, pitch: -36, yaw: -12 },
-  { t: 4.4, pitch: -28, yaw: 10 },
-  { t: 5.6, pitch: -30, yaw: 0 },
-  { t: 6.8, pitch: 0, yaw: 0, clip: null, fingers: 0 },
-  { t: 6.9 },
-]);
-
 // SOMETHING PUT IN YOUR HANDS (freelook-view.js freelookHeldLook, the server's `held_look`): your hands come up, palms
 // up, with it on them, and you turn it over with your eyes before looking up again. The prop is drawn till HELD_UNTIL.
 export const HELD_SHOTS = Object.freeze([

@@ -7,7 +7,7 @@
 import { capMap } from '../../../shared/cap-map.js';
 import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
-import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG, roomDetailOf } from './gl/room-mesh.js';
+import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG, roomDetailOf, roomReliefFor } from './gl/room-mesh.js';
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
 import { ROOM_CHUNK } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
 import { bakedStill } from './lobby-still.js';
@@ -93,9 +93,9 @@ const workerUp = meshWorkerUp;
 const ask = (msg, o) => askMeshWorker(msg, o);
 const answer = (p) => p.then(({ mesh, bitmap, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return null; } return mesh || bitmap; });
 // a material's picture and its mean colour, both from the worker (room-mesh-worker.js meanOf), so the page never reads
-// a picture back: { bitmap, mean }, either null when the worker couldn't
-const askTex = (msg) => askMeshWorker(msg).then(({ bitmap, mean, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return { bitmap: null, mean: null }; } return { bitmap: bitmap || null, mean: mean || null }; });
-const NO_TEX = { bitmap: null, mean: null };
+// a picture back: { bitmap, mean, lean }, any null when the worker couldn't (lean: its joints' relief, gl/room-relief.js)
+const askTex = (msg) => askMeshWorker(msg).then(({ bitmap, mean, lean, error }) => { if (error) { if (error !== 'worker') console.warn('[interiors] off the thread:', error); return NO_TEX; } return { bitmap: bitmap || null, mean: mean || null, lean: lean || null }; });
+const NO_TEX = { bitmap: null, mean: null, lean: null };
 // a material's mean colour, its picture painted in the worker (a sign's lettering may be in a font only the page has)
 const tintKey = (key, seed) => (key === ROOM_RUG ? key + seed : key);
 async function tintAhead(key, seed) {
@@ -111,11 +111,13 @@ async function tintAhead(key, seed) {
 // tint is, and held least-recently-used up to PIC_MAX, closing what goes; the layer keeps its own textures of them, so
 // one dropped here is only painted again if the layer has dropped its texture too and a room wants it back.
 const pics = new Map(), picWaiting = new Set(), PIC_MAX = 48;
+// and its relief beside it, for the materials that have joints (gl/room-relief.js bake), kept and dropped with the picture
+const leans = new Map();
 function keepPic(k, src) {
   pics.delete(k); pics.set(k, src);
   for (const [old, s] of pics) {
     if (pics.size <= PIC_MAX) break;
-    pics.delete(old); s?.close?.();
+    pics.delete(old); leans.delete(old); s?.close?.();
   }
 }
 async function picAhead(key, seed) {
@@ -124,9 +126,12 @@ async function picAhead(key, seed) {
   picWaiting.add(k);
   try {
     const s = key === ROOM_RUG ? seed : 1;
-    const { bitmap: bmp, mean } = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !workerUp() ? NO_TEX : await askTex({ texture: key, seed: s });
-    const src = bmp || (typeof document !== 'undefined' ? paintRoomTexture(document, key, s) : null);
+    const { bitmap: bmp, mean, lean } = key.startsWith('roomSign|') || typeof OffscreenCanvas !== 'function' || !workerUp() ? NO_TEX : await askTex({ texture: key, seed: s });
+    const relief = bmp ? null : roomReliefFor(key);
+    const src = bmp || (typeof document !== 'undefined' ? paintRoomTexture(document, key, s, relief || undefined) : null);
     if (!src) return;
+    const ln = lean || relief?.bake() || null;
+    if (ln) leans.set(k, ln);
     if (!tints.has(k)) tints.set(k, mean || meanColour(src));
     keepPic(k, src);
   } catch (e) { console.warn('[interiors] a material would not paint:', key, e?.message); }
@@ -136,13 +141,14 @@ async function picAhead(key, seed) {
 // empty pictures and every wall in the rebuilt scene is flat black. Drop them all and paint again (2026-12-07).
 if (typeof window !== 'undefined') window.addEventListener?.('gl:lost', () => {
   for (const s of pics.values()) { try { s?.close?.(); } catch { /* already gone */ } }
-  pics.clear();
+  pics.clear(); leans.clear();
 });
-// What a textured part hands the layer: the picture's key, and the picture when it's here (null while it's painted)
+// What a textured part hands the layer: the picture's key, and the picture when it's here (null while it's painted);
+// `lean` its relief, or null for a material with none, asked for once the picture's come
 function picOf(key, seed) {
   if (!INTERIOR_LIGHT.tex) return null;
   const k = tintKey(key, seed);
-  return { key: k, src: () => { const p = pics.get(k); if (p) { keepPic(k, p); return p; } picAhead(key, seed); return null; } };
+  return { key: k, src: () => { const p = pics.get(k); if (p) { keepPic(k, p); return p; } picAhead(key, seed); return null; }, lean: () => leans.get(k) || null };
 }
 const ahead = (key, seed) => (INTERIOR_LIGHT.tex ? picAhead(key, seed) : tintAhead(key, seed));
 // MATERIALS PAINTED BEFORE THEY'RE ASKED FOR (2026-12-05). Most rooms share a handful of materials, and each one's

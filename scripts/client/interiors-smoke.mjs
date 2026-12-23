@@ -250,7 +250,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     check('a room\'s textured materials are drawn with their pictures (INTERIOR_LIGHT.tex), mipmapped, off derivatives taken first',
       /void main\(\) \{\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*vec2 uvDx = dFdx\(vUv\), uvDy = dFdy\(vUv\);/.test(gi3)
       && /textureGrad\(uMatTex, vUv, uvDx, uvDy\)/.test(gi3) && !/texture\(uMatTex/.test(gi3)
-      && /pictureTexture\(gl, src\)/.test(gi3) && (gi3.match(/usePart\(p\);/g) || []).length === 2
+      && /pictureTexture\(gl, src\)/.test(gi3) && (gi3.match(/usePart\(p(?:, !!s)?\);/g) || []).length === 2
       && /pic: picOf\(key, seed\)/.test(read('client/game/js/panels/room-interiors.js')));
     check('a lit room in GLASS is inked in the comic look, never through a portal, and its chrome and glows shine as the Stage\'s', /if \(INTERIOR_LIGHT\.ink && comicOn\(\) && !clip\) tris \+= drawInk\(h, M, lit\);/.test(gi3) && /if \(vMat == 45\.0 \|\| vMat == 48\.0\) \{/.test(gi3) && /spec \+= gspec;/.test(gi3));
     {
@@ -268,6 +268,13 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
         && /detail\.bind\(DETAIL_UNIT\); gl\.uniform1i\(u\('uDet'\), DETAIL_UNIT\);/.test(gi3)
         && /det: roomDetailOf\(key\)/.test(read('client/game/js/panels/room-interiors.js'))
         && /detail: light\.detail \|\| 0/.test(ctx));
+      // and the picture's own joints (gl/room-relief.js), one tap, after gCurve so the comic glint keeps off the seams, on the
+      // still's unit and so never in a room showing one
+      check('a room\'s painted joints lean its light, after the curve is measured and never over a still',
+        (gi3.match(/textureGrad\(uRelTex, vUv, uvDx, uvDy\)/g) || []).length === 1 && !/texture\(uRelTex/.test(gi3)
+        && gi3.indexOf('rn = normalize(rn + rel);') > gi3.indexOf('gCurve = smoothstep(') && gi3.indexOf('rn = normalize(rn + rel);') < gi3.indexOf('roomLight(vRP, rn, rv,')
+        && /gl\.uniform1i\(u\('uRelTex'\), STILL_UNIT\);/.test(gi3) && /relK > 0 && !still && t \? t\.lean : null/.test(gi3)
+        && /lean = relief\?\.bake\(\) \|\| null/.test(read('client/game/js/panels/room-mesh-worker.js')));
       check('a lit room\'s chrome reads a probe baked once in GLASS, and the mirror most in view is drawn again through its reflection',
         /const pb = ready\.find\(\(e\) => e\.h\.probeAt/.test(gi3) && /figsInto\(e, multiply\(mirVP, R, new Float32Array\(16\)\), re, light, true\);/.test(gi3) && /figsInto\(\{ r, h \}, faceM, at\.p, light\);/.test(gi3)
         && /const PROBE_UNIT = 28;/.test(gi3) && /if \(uProbeBake > 0\.5 && vMat == 49\.0\) discard;/.test(gi3));

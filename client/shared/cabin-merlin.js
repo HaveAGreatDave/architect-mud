@@ -108,12 +108,6 @@ export function merlinPanes() {
     { id: 'side', f: S.f, a: [180 - S.a[1], 180 - S.a[0]] },
   ];
 }
-// Which pane (f, a) is in, or null.
-export function merlinGlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;
-  for (const p of merlinPanes()) if (f >= p.f[0] && f <= p.f[1] && a >= p.a[0] && a <= p.a[1]) return p.id;
-  return null;
-}
 // The loft's face indices k (k spans k*9 to (k+1)*9 degrees) covering [a0, a1].
 export const faceKs = (a0, a1) => {
   const step = 360 / MERLIN_SIDES, out = [];

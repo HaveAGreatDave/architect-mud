@@ -226,6 +226,24 @@ GPU by `gl/solids.js`. `finishCodeOf` in `client/shared/vehicle-materials.js` gi
 and `writeQuad` packs the code into the coat's strength (8 down per code). Flake is a cell grid in the
 car's own metres, so it rides with the body.
 
+**The flake was redone on 2026-12-22.** It was a fixed grid of 14 mm cells, which drew as confetti. A flake
+is now 1.1 mm (0.45 mm in metallic) and has its own tilt, and it flashes only when that tilt lines the sun up
+with your eye, so the sparkle gathers round the highlight. Where a flake is smaller than a pixel, a cell
+stands for many and its contrast falls with its size, so the coat turns into plain metallic paint as you back
+away. What it throws back is the paint's colour, not white.
+
+**Every vehicle has relief** (`RENDER_TUNE.vehicleRelief`, off on phones). Each face takes the surface its
+paint slot names, or one from what it's made of (`skinTexOf` in `vehicle-materials.js`), and the shader bends
+the normal by that surface's height (`skinRelief` and `skinNormal` in `gl/solids.js`). It's worked out per
+pixel, so there are no normal map images to load. Glass has none. A show coat is rubbed flat first, so it
+takes paint's relief whatever is under it. `vehicle-materials.mjs` checks that no face is left out.
+
+**Vehicles have their own shader.** `gl/solids.js` makes three programs from one source: the world's (street
+marks and copper), the vehicles' (surfaces, relief, hulls and paint finishes) and the cockpits'. As one program
+it took 15 s to compile on a first visit; apart, they take 1.8, 4.3 and 5.5 s (2026-12-22). Your own ship and
+every record marked `veh` use the vehicles'. A face sent to the wrong one draws as plain paint, which
+`scripts/gl/solids-split.mjs` checks.
+
 - **Pearl** works like real tri-coat pearl. A base colour sits under mica whose film reflects one
   colour, the **Pearl** swatch (white pearl if none is picked). That colour shows round the highlight
   and wherever the coat mirrors bright sky; away from it you see the base. A dark base shows the pearl

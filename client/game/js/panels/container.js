@@ -85,13 +85,6 @@ export function openContainerPanel(data) {
   vitalsTimer = galley ? setInterval(renderVitals, 1000) : 0;
 }
 
-export function refreshContainerPanel(data) {
-  if (!document.getElementById('container-panel').classList.contains('active')) return;
-  activeContainerId = data.containerId;
-  storeVerb = data.storeVerb || null;
-  renderContainerPanel(data, { isOpen: false });
-}
-
 export function closeContainerPanel() {
   const cid = activeContainerId;
   document.getElementById('container-panel').classList.remove('active');

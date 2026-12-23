@@ -93,3 +93,18 @@ export function metalKOf(face, pal) {
   if ((face.role === 'body' || face.role === 'accent' || face.role === 'trim' || face.paint) && coat) return -coat;
   return 0;
 }
+
+// The surface of a face whose slot names none, from what it's made of (`mk`, metalKOf's number): a MESH_TEX name in
+// vehicle-mesh.js, or null for a face with no grain of its own. Every vehicle gets its relief through this
+// (faceTexRec in windshield.js), and a slot that says `tex` always wins.
+//   glass         none: grain on a pane reads as dirt
+//   a mirror      the pressed panel's slow wave under paint, never brush marks: chrome is polished smooth
+//   dull metal    exhaust and duct are cast; bare skin, steel and gun metal are brushed
+//   rubber        its own number (-0.08), so a tyre with no slot is told from paint
+export function skinTexOf(face, mk) {
+  if (face.role === 'glass' || face.role === 'window' && face.pk !== 'bright') return null;
+  if (mk <= VEHICLE_MATS.glass) return null;
+  if (mk >= 0.7) return 'paint';
+  if (mk > 0) return mk <= VEHICLE_MATS.exhaust ? 'cast' : 'brushed';
+  return mk === VEHICLE_MATS.rubber ? 'rubber' : 'paint';
+}

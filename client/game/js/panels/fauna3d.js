@@ -1415,7 +1415,7 @@ export function faunaFaces(kind, id, state = 'walk', wing = 0) {
 // ⚠ 4 IS NOT A MESH AND MUST NEVER BE ASKED FOR ONE. It is the sprite branch in windshield.js and
 // has no pose, so it is in this table to be COMPARED against, not to be built — faunaPose is never
 // called with it.
-export const FAUNA_LOD_FULL = 0, FAUNA_LOD_FAR = 1, FAUNA_LOD_COARSE = 2, FAUNA_LOD_GLYPH = 3, FAUNA_LOD_DOT = 4;
+export const FAUNA_LOD_FAR = 1, FAUNA_LOD_COARSE = 2, FAUNA_LOD_GLYPH = 3, FAUNA_LOD_DOT = 4;
 
 export function faunaHasFar(kind, id) { const t = FAR_TABLES[kind]; return !!(t && t[id]); }
 

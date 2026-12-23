@@ -13,6 +13,8 @@ import { linearOut, applyLinOut, LIN, LIN_IN_GLSL } from './colour.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
+import { CLIFF_ROCK_GLSL } from './cliff-rock.js';
+import { ASH_COVER_GLSL } from './ash-cover.js';
 import { REFL_REPROJ_GLSL, bindReflReproj } from './mirror.js';
 import { LAMP_SHADOW_GLSL, LAMP_SHADOW_UNIFORMS, bindLampShadow } from './lampshadow.js';
 import { CLOUD_SHADOW_GLSL, CLOUD_SHADOW_UNIFORMS, bindCloudShadow } from './cloudshadow.js';
@@ -22,6 +24,8 @@ const STRIDE = 14;  // pos3, colour3, alpha1, road1, lat1, kerb1, tile2, kerbN2
 // A vertex with no tile of its own (tile.x at this) is drawn at the alpha it carries.
 const NO_TILE = 1e9;
 // One ground vertex into `d` at `o`, the `i`th corner of its quad; returns the next offset.
+// How far a rock vertex's aRoad drops for a full cover of ash (gl/ash-cover.js). Under 0.75, or a wall reads as scree.
+const ROCK_ASH = 0.6;
 function putGround(d, o, v, i, cs, r, g, b, as, qa, rdw, lats, kb) {
   const k = cs && cs[i];
   d[o] = v[0]; d[o + 1] = v[1]; d[o + 2] = v[2];
@@ -96,7 +100,7 @@ const VERT = `#version 300 es
 in vec3 aPos;
 in vec3 aColor;
 in float aAlpha;
-in float aRoad;          // 1 on the carriageway, 0 on an apron, a forecourt or a verge
+in float aRoad;          // 1 on the carriageway, 0 on an apron, a forecourt or a verge, -1 on a massif's rock, -2 on its scree, each less up to ROCK_ASH for the ash on it
 // ── WHERE THIS POINT SITS ACROSS THE CARRIAGEWAY ──────────────────────────────────────────────
 //
 // A road is not a flat plane with water thrown at it. It is built with a CROWN and a crossfall of
@@ -230,6 +234,9 @@ vec3 roadDetail(vec3 c, vec2 w, float lat, float kerb, float px) {
   d *= 0.92 + 0.16 * rdN(w * 45.0);
   return mix(c, mix(d, t, tar), fade * uRoadDetail);
 }
+${CLIFF_ROCK_GLSL}
+${ASH_COVER_GLSL}
+uniform vec4 uRock;   // toward the light, and how much of the rock's own detail a massif takes (RENDER_TUNE.cliffRock)
 uniform vec3 uFog;
 // ── THE SKY THE WATER IS LOOKING AT, AT BOTH ENDS ──────────────────────────────────────────────
 //
@@ -953,6 +960,20 @@ void main() {
     surf = mix(surf, uLidSlot, lm.y);
   }
   if (uSurface > 0.5 && vRoad > 1.5 && uRoadDetail > 0.0) surf = roadDetail(surf, vWorld.xy + uRoadWc, vLat, vKerb, max(fwidth(vWorld.x), fwidth(vWorld.y)));
+  // A massif's rock (gl/cliff-rock.js), off the facet's own normal turned toward the eye.
+  vec3 rdx = dFdx(vWorld), rdy = dFdy(vWorld);
+  if (uSurface > 0.5 && vRoad < -0.5 && uRock.w > 0.0) {
+    vec3 rn = cross(rdx, rdy), toEye = vec3(uEye, uEyeH) - vWorld;
+    rn = dot(rn, rn) > 1e-16 ? normalize(rn) : vec3(0.0, 0.0, 1.0);
+    if (dot(rn, toEye) < 0.0) rn = -rn;
+    // The finer way across a pixel: down a wall seen along its length the other one is far longer.
+    float rpx = max(min(length(rdx), length(rdy)), 0.35 * max(length(rdx), length(rdy)));
+    float apron = step(vRoad, -1.75), ash = clamp((-vRoad - 1.0 - apron) / ${ROCK_ASH.toFixed(2)}, 0.0, 1.0);
+    vec3 rp = vec3(vWorld.xy + uRoadWc, vWorld.z), bare = surf;
+    surf = cliffRock(surf, rp, rn, uRock.xyz, rpx, uRock.w * (1.0 - 0.45 * smoothstep(0.9, 0.99, rn.z)), apron);
+    // The light is in the vertex colour already, so it's read back off it: how bright this is against its own rock.
+    if (ash > 0.01) surf = ashCover(surf, dot(surf, vec3(1.0)) / max(dot(bare, vec3(1.0)), 1e-3), vec3(dot(bare, vec3(0.299, 0.587, 0.114)) / mix(0.36, mix(0.235, 0.305, max(apron, smoothstep(0.5, 0.8, rn.z))), ash)), rp, rn, rpx, ash, apron);
+  }
   if (uSurface > 0.5) surf *= uNightDim;
   // Greyer as well as darker after dark, as the walls are (context.js); the pools add colour back.
   if (uSurface > 0.5) surf = mix(surf, vec3(dot(surf, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNightDim) * 1.1, 0.0, 0.85));
@@ -1734,7 +1755,7 @@ export function createGroundLayer(gl) {
     tile: gl.getAttribLocation(prog, 'aTile'),
     kerbN: gl.getAttribLocation(prog, 'aKerbN'),
     gt: gl.getUniformLocation(prog, 'uGT'),
-    gzTex: gl.getUniformLocation(prog, 'uGZTex'), gzK: gl.getUniformLocation(prog, 'uGZK'), gzRect: gl.getUniformLocation(prog, 'uGZRect'), gzWc: gl.getUniformLocation(prog, 'uGzWc'), gzOn: gl.getUniformLocation(prog, 'uGzOn'), roadWc: gl.getUniformLocation(prog, 'uRoadWc'), roadDetail: gl.getUniformLocation(prog, 'uRoadDetail'),
+    rock: gl.getUniformLocation(prog, 'uRock'), gzTex: gl.getUniformLocation(prog, 'uGZTex'), gzK: gl.getUniformLocation(prog, 'uGZK'), gzRect: gl.getUniformLocation(prog, 'uGZRect'), gzWc: gl.getUniformLocation(prog, 'uGzWc'), gzOn: gl.getUniformLocation(prog, 'uGzOn'), roadWc: gl.getUniformLocation(prog, 'uRoadWc'), roadDetail: gl.getUniformLocation(prog, 'uRoadDetail'),
     gf: gl.getUniformLocation(prog, 'uGF'),
     color: gl.getAttribLocation(prog, 'aColor'),
     alpha: gl.getAttribLocation(prog, 'aAlpha'),
@@ -1896,13 +1917,14 @@ export function createGroundLayer(gl) {
       const cs = q.rgbs;
       const as = q.as;
       const r = c ? c[0] / 255 : 0, g = c ? c[1] / 255 : 0, b = c ? c[2] / 255 : 0;
-      const rdw = q.road === 2 ? 2 : q.road ? 1 : 0;   // 2: a worn highway (roadDetail)
+      const rdw = q.rock ? -q.rock : q.road === 2 ? 2 : q.road ? 1 : 0;   // 2: a worn highway (roadDetail), -1: a massif's rock, -2: its scree
+      const rda = q.rock && q.ash ? q.ash.map((v) => rdw - ROCK_ASH * v) : null;   // a cliff's ash, a vertex at a time
       const lats = q.lat, kb = q.kerb == null ? 0 : q.kerb;
       // A fan: a shadow hull can have up to eight corners.
       for (let i = 1; i + 1 < p.length; i++) {
-        o = putGround(d, o, p[0], 0, cs, r, g, b, as, qa, rdw, lats, kb);
-        o = putGround(d, o, p[i], i, cs, r, g, b, as, qa, rdw, lats, kb);
-        o = putGround(d, o, p[i + 1], i + 1, cs, r, g, b, as, qa, rdw, lats, kb);
+        o = putGround(d, o, p[0], 0, cs, r, g, b, as, qa, rda ? rda[0] : rdw, lats, kb);
+        o = putGround(d, o, p[i], i, cs, r, g, b, as, qa, rda ? rda[i] : rdw, lats, kb);
+        o = putGround(d, o, p[i + 1], i + 1, cs, r, g, b, as, qa, rda ? rda[i + 1] : rdw, lats, kb);
       }
     }
     stream.write(data, count * STRIDE);
@@ -1941,6 +1963,8 @@ export function createGroundLayer(gl) {
     gl.uniform2f(loc.gzWc, gz ? gz.wcx || 0 : 0, gz ? gz.wcy || 0 : 0);
     gl.uniform2f(loc.roadWc, opts.wcx || 0, opts.wcy || 0);
     gl.uniform1f(loc.roadDetail, opts.roadDetail ?? 1);
+    const rk = opts.rock, rl = rk && rk.l;
+    gl.uniform4f(loc.rock, rl ? rl[0] : 0, rl ? rl[1] : 0, rl ? rl[2] : 1, rl ? rk.k : 0);
     const f = opts.fog || {};
     const c = f.col || [0.5, 0.5, 0.55];
     gl.uniform3f(loc.fog, c[0], c[1], c[2]);

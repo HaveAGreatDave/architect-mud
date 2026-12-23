@@ -90,15 +90,6 @@ export function vp76Point(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is flight-deck glass, and which pane, for either side.
-export function vp76GlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;   // -180..180
-  const inR = (r, aa) => f >= r.f[0] && f <= r.f[1] && aa >= r.a[0] && aa <= r.a[1];
-  if (inR(VP76_GLASS.windscreen, a)) return 'windscreen';
-  const D = VP76_GLASS.door;
-  if (inR(D, a) || inR(D, 180 - a)) return 'door';
-  return null;
-}
 
 // ── The weapons and the effects, where the exterior puts them ──────────────────
 // The wing tips' nacelles, the proprotors on them, and the Air-Launched Effects: eight tube-launched

@@ -5897,22 +5897,6 @@ function drawHangarFloorBayOnto(ctx, opts) { return opts.cls ? paintTurntable(ct
 // ── The hangar floor ── One shared camera over a row of craft in the same room.
 // `entries = [{ id, cls, livery, wreck, tint, label }]`; returns hit records for click-to-select.
 // pickSceneHit: the nearest silhouette box wins; footprint circles are the fallback.
-export function pickSceneHit(hits, x, y) {
-  let best = null, bestZ = Infinity;
-  for (const h of hits) {
-    if (h.x0 === undefined) continue;
-    if (x < h.x0 || x > h.x1 || y < h.y0 || y > h.y1) continue;
-    const z = h.z ?? 0;
-    if (z < bestZ) { bestZ = z; best = h; }
-  }
-  if (best) return best;
-  let bd = Infinity;
-  for (const h of hits) {
-    const d = Math.hypot(x - h.sx, y - h.sy);
-    if (d <= (h.r || 40) && d < bd) { bd = d; best = h; }
-  }
-  return best;
-}
 
 export function drawHangarScene(ctx, { w, h, entries, selId, sky, venue = null }) {
   ctx.clearRect(0, 0, w, h);

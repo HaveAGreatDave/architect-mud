@@ -429,5 +429,4 @@ export function stopLoginCity() {
   if (stop) stop();
 }
 export function pauseLoginCity(p) { paused = !!p; }
-export function crtLoginCity(on) { crt = !!on; }
 export function baudLoginCity(k) { link = Math.max(0, Math.min(3, k | 0)); }

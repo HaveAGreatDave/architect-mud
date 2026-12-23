@@ -224,7 +224,6 @@ const DESIGNS = [
     g.fillStyle = BONE; for (const x of [0.42, 0.58]) { g.beginPath(); g.moveTo(s * (x - 0.02), s * 0.62); g.lineTo(s * (x + 0.02), s * 0.62); g.lineTo(s * x, s * 0.72); g.fill(); }
   },
 ];
-export const FLASH_DESIGNS = DESIGNS.length;
 
 // One card: paper, the design, its pins, and maybe the dot.
 function card(g, x, y, w, h, r, o) {

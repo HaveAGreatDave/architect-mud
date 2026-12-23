@@ -105,11 +105,15 @@ async function loadPluginPanels() {
     if (!p?.plugin || !p?.id) continue;
     // The nav row goes in whether or not the script loads. A tab that errors on
     // click is a better bug report than a tab that silently never existed.
-    if (nav && p.nav) {
+    // devPanel.navSuite puts it in a suite as a tab instead (NAV_SUITES, nav-groups.js);
+    // a suite there isn't gives it a row like any other.
+    const tab = { key: p.navAlias || p.id, panel: p.id, label: p.nav, find: p.navFind || '', plugin: true };
+    if (p.nav && p.navSuite && navAddTab(p.navSuite, tab)) { /* a tab */ } else if (nav && p.nav) {
       const row = document.createElement('div');
       row.className = 'nav-item';
       row.dataset.panel = p.navAlias || p.id;
       row.textContent = p.nav;
+      if (p.navFind) row.dataset.find = p.navFind;
       row.onclick = () => showPanel(p.id);
       // devPanel.navGroup names one of the sidebar groups (.nav-group[data-group]
       // in index.html); unnamed or unknown, the row lands in #nav-plugin-panels.

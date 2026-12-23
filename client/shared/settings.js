@@ -1,5 +1,5 @@
 const SETTINGS_KEY = 'architect_settings';
-export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, voiceVolume: 0.8, muteWhenHidden: true };
+export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, sibyl: false, welcome: true, masterVolume: 0.40, musicVolume: 0.40, sfxVolume: 0.25, ambientVolume: 0.25, tvVolume: 0.25, voiceVolume: 0.8, muteWhenHidden: true };
 // `iron` is the out-of-the-box theme — the one a player who never opens Settings
 // plays the whole game in, and therefore the one the cold open, the wireframe city
 // and every accent-coloured surface are composed against. Changing it changes the
@@ -557,6 +557,8 @@ export function applySettings(settings) {
   // Interface: the classic client or the cockpit skin over it (js/osiris.js, docs/reference/osiris.md).
   // Desktop only; a phone keeps the classic layout whatever this says.
   window._applySkin?.(settings.skin || 'classic');
+  // The player's keys (keybinds.js): main.js keeps its copy and hands them to the registry.
+  window._applyKeys?.(settings.keys || {});
   // Play by Play: whether a sports broadcast's live picture announces each pitch (playByPlayOn).
   document.documentElement.setAttribute('data-speech', settings.speech || 'bubbles');
   document.documentElement.setAttribute('data-play-by-play', settings.playByPlay || 'on');

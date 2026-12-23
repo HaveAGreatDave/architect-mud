@@ -47,7 +47,6 @@ export const CHANCE_TABLE = [
   // right (~56/game); it was purely the conversion rate that was wrong.
   { kind: 'goal',      w: 42,  shot: true },
 ];
-const CHANCE_TOTAL = CHANCE_TABLE.reduce((s, o) => s + o.w, 0);
 // The chances that are shots on goal: the goalie had to stop them (a goal is one too).
 export const ON_GOAL = new Set(['save', 'glove', 'pad', 'breakaway']);
 

@@ -1,7 +1,7 @@
 import { query, logActivity, getQueryMeter, getClient } from '../models/db.js';
 import { syncContentFromRequest, syncZoneDeletion, syncEntityFile } from './content-sync.js';
 import { apiFaunaCensus, apiFaunaTile } from './fauna-dev.js';
-import { reloadZone, getAllZones, world, getAllLivePlayers, getZone, addPlayerToZone, removePlayerFromZone, getMinimapData, reloadGlobalAmbients, spawnEnemySync, setDoorCache, deleteDoorCache, getZoneDoors, reloadSpawn, removeSpawn, isEnterableFacade, resolveLanding, reloadMaps, insertFurniture, updateFurniture, deleteFurniture, deleteFurnitureWhere, refreshZoneFurniture, propsOf } from '../engine/world.js';
+import { reloadZone, getAllZones, world, getAllLivePlayers, getZone, addPlayerToZone, removePlayerFromZone, getMinimapData, reloadGlobalAmbients, spawnEnemySync, setDoorCache, deleteDoorCache, getZoneDoors, reloadSpawn, removeSpawn, isEnterableFacade, resolveLanding, reloadMaps, insertFurniture, updateFurniture, deleteFurniture, deleteFurnitureWhere, propsOf } from '../engine/world.js';
 import { describeZone, describeVoidTeleport } from '../engine/commands/index.js';
 import { reincarnatePlayer } from '../engine/commands/world.js';
 import { detectBathroomSide } from '../engine/commands/doors.js';
@@ -30,6 +30,7 @@ import { randomAppearance } from '../engine/appearance.js';
 import { HANDLE_RE, handleProblem, handleTaken, insertNewPlayer, purgePlayers, localRole } from '../engine/new-player.js';
 import { emailProblem, normalizeEmail } from '../../client/shared/email-check.js';
 import { usernameProblem, normalizeUsername } from '../../client/shared/username-check.js';
+import { warningAccepted } from '../../client/shared/adult-warning.js';
 import { RUNGS as DISPLAY_RUNGS, DISPLAY_MODE_FLAG } from '../engine/presentation.js';
 import { setFlagById } from '../engine/flags.js';
 import { DEFAULT_CHITCHAT_LINES, isVendorWorkTime } from '../engine/ai-behaviour.js';
@@ -61,7 +62,7 @@ import { handleDeploymentsApi } from './deployments.routes.js';
 import { handleBackupApi } from './backup.routes.js';
 import { fireRoutes, fireHook } from '../engine/plugins.js';
 import { handlePlayerDeath } from '../engine/gameLoop.js';
-import { recomputePower, reloadPowerTopology, getEnvironmentState, markPowerTopologyDirty, getHUDPayload } from '../engine/environment.js';
+import { recomputePower, getEnvironmentState, markPowerTopologyDirty, getHUDPayload } from '../engine/environment.js';
 import { ensureTunables, getTunable, reloadTunables } from '../engine/tunables.js';
 import { getNetXp, statSpent, maxHpForEndurance, flushSkillIp } from '../engine/ip.js';
 import { SKILLS } from '../engine/skills.js';
@@ -482,6 +483,9 @@ async function dispatchApiRequest(url, method, body, headers) {
   if (path==='/script-triggers' && method==='POST') return requireDev(auth, ()=>apiCreateScriptTrigger(body));
   if (path.startsWith('/script-triggers/') && method==='PUT') return requireDev(auth, ()=>apiUpdateScriptTrigger(path.split('/')[2],body));
   if (path.startsWith('/script-triggers/') && method==='DELETE') return requireAdmin(auth, ()=>apiDeleteScriptTrigger(path.split('/')[2]));
+  if (path==='/storylines' && method==='GET') return requireDev(auth, apiGetStorylines);
+  if (path.startsWith('/storylines/') && method==='PUT') return requireDev(auth, ()=>apiPutStoryline(path.split('/')[2],body));
+  if (path.startsWith('/storylines/') && method==='DELETE') return requireAdmin(auth, ()=>apiDeleteStoryline(path.split('/')[2]));
   if (path==='/incidents' && method==='GET') return requireDev(auth, apiGetIncidents);
   if (path==='/incidents' && method==='POST') return requireDev(auth, ()=>apiCreateIncident(body));
   if (path.startsWith('/incidents/') && method==='PUT') return requireDev(auth, ()=>apiUpdateIncident(path.split('/')[2],body));
@@ -626,6 +630,8 @@ async function dispatchApiRequest(url, method, body, headers) {
 
 async function apiRegister(body, addrKey) {
   const {password,handle,email,displayRung} = body||{};
+  // before anything is read or kept: no account, and no email address, from somebody who hasn't been through it
+  if (!warningAccepted(body?.adult)) return {status:403,body:{error:'Reload this page and answer the 18+ warning, then register.',needsAdult:true}};
   const username = normalizeUsername(body?.username);
   if (!username||!password||!handle||!email) return {status:400,body:{error:'username, password, handle, email required'}};
   // The same rules claimGuestAccount and the password reset already enforce; this

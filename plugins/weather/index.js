@@ -631,7 +631,6 @@ const PHASE_ORDER = ['approach', 'peak', 'passing'];
 // would put rainbows in the seven-day forecast and hand them a severity slot.
 // Everything in NAMED_EVENTS stays directly triggerable (dev panel, VINE).
 const SCHEDULABLE_EVENTS = Object.keys(NAMED_EVENTS).filter(t => !NAMED_EVENTS[t].benign);
-const RAINBOW_TYPES = new Set(['rainbow', 'double_rainbow', 'triple_rainbow']);
 // An unscheduled event can still ambush you, but it's now the rare case — the
 // ordinary path is a scheduled day (below), which the forecast has been warning
 // about for a week.

@@ -41,8 +41,9 @@ if (process.argv.includes('--list')) {
 }
 // [program, function, the most copies, why]. Lower one when it drops; raising one is a decision to make players wait.
 const LIMITS = [
-  ['solids.js#1', 'texHeight', 1, 'surfaceTex reads it in one loop'],
-  ['solids.js#2', 'texHeight', 1, 'the same, for a seat'],
+  // #1 is the world's, #2 the vehicles', #3 a seat's (the three programs, over FRAG in solids.js)
+  ['solids.js#2', 'texHeight', 1, 'surfaceTex reads it in one loop'],
+  ['solids.js#3', 'texHeight', 1, 'the same, for a seat'],
   ['solids.js#1', 'cuHeight', 1, 'the copper reads it in one loop'],
   ['interiors.js#1', 'shutterAt', 1, 'its scenes come with it'],
 ];

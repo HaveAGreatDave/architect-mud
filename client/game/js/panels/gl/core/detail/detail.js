@@ -12,23 +12,30 @@
 // ⚠ A SAMPLER2DARRAY STILL NEEDS ITS UNIT SET WHEN THE FEATURE IS OFF. Every sampler defaults to unit 0, where the
 // atlas is a TEXTURE_2D, and two samplers of different types on one unit fail the draw. The caller sets the unit on
 // every draw.
-import { DETAIL_FAMILIES } from './families.js';
+//
+// groundTextures(gl) is the same thing over GROUND_FAMILIES, the ground's own six (gl/floor.js, RENDER_TUNE.glGroundTex).
+// They're 512 a side, twice the walls', because a repeat covers 2.8 m and not 1.5; without a worker they're 256.
+import { DETAIL_FAMILIES, GROUND_FAMILIES } from './families.js';
 
 export const DETAIL_N = 256;
 // The unit the array is bound on, in GLASS's facades (gl/context.js) and in the rooms walked in GLASS (gl/interiors.js)
 // alike: one array a context, so both bind the same texture there. No other layer uses 15.
 export const DETAIL_UNIT = 15;
-let painted = null, painting = null;
+const SETS = {
+  detail: { list: DETAIL_FAMILIES, N: DETAIL_N, pageN: DETAIL_N, painted: null, painting: null },
+  ground: { list: GROUND_FAMILIES, N: 512, pageN: 256, painted: null, painting: null },
+};
 
-function paint() {
-  if (painted || painting) return;
-  const done = (p) => { painted = p && !p.error && p.a ? p : null; if (p?.error) console.warn('[detail] painting failed:', p.error); };
+function paint(set) {
+  const S = SETS[set];
+  if (S.painted || S.painting) return;
+  const done = (p) => { S.painted = p && !p.error && p.a ? p : null; if (p?.error) console.warn('[detail] painting failed:', p.error); };
   // a family a slice on the page, so a frame loses at most one painter's 20 to 100 ms
   const inPage = () => import('./families.js').then(({ paintFamily }) => new Promise((res) => {
-    const N = DETAIL_N, L = DETAIL_FAMILIES.length, a = new Uint8Array(N * N * 4 * L);
+    const N = S.pageN, L = S.list.length, a = new Uint8Array(N * N * 4 * L);
     let i = 0;
     const step = () => {
-      a.set(paintFamily(DETAIL_FAMILIES[i], N).a, i * N * N * 4);
+      a.set(paintFamily(S.list[i], N).a, i * N * N * 4);
       if (++i < L) setTimeout(step, 0); else { done({ a, N, layers: L }); res(); }
     };
     setTimeout(step, 0);
@@ -36,25 +43,28 @@ function paint() {
   try {
     if (typeof Worker === 'function') {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      painting = new Promise((res) => {
+      S.painting = new Promise((res) => {
         w.onmessage = ({ data }) => { done(data); w.terminate(); res(); };
         w.onerror = (e) => { w.terminate(); e.preventDefault?.(); inPage().then(res); };
       });
-      w.postMessage({ N: DETAIL_N });
+      w.postMessage({ N: S.N, set });
       return;
     }
   } catch { /* no module workers here: paint on the page */ }
-  painting = inPage();
+  S.painting = inPage();
 }
 
-const byGl = new WeakMap();
-export function detailTextures(gl) {
+const BY_GL = { detail: new WeakMap(), ground: new WeakMap() };
+export const detailTextures = (gl) => setTextures(gl, 'detail');
+export const groundTextures = (gl) => setTextures(gl, 'ground');
+function setTextures(gl, set) {
+  const byGl = BY_GL[set];
   let D = byGl.get(gl);
   if (D) return D;
   let tex = null, failed = false;
   const upload = () => {
-    if (tex || failed || !painted) return;
-    const { a, N, layers } = painted;
+    if (tex || failed || !SETS[set].painted) return;
+    const { a, N, layers } = SETS[set].painted;
     try {
       const af = gl.getExtension('EXT_texture_filter_anisotropic');
       tex = gl.createTexture();
@@ -75,7 +85,7 @@ export function detailTextures(gl) {
   const onLost = () => { tex = null; };
   gl.canvas?.addEventListener?.('webglcontextlost', onLost, false);
   D = {
-    ready() { if (gl.isContextLost?.()) { tex = null; return false; } if (!tex) { paint(); upload(); } return !!tex; },
+    ready() { if (gl.isContextLost?.()) { tex = null; return false; } if (!tex) { paint(set); upload(); } return !!tex; },
     bind(unit) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.activeTexture(gl.TEXTURE0); },
     dispose() { if (tex) gl.deleteTexture(tex); tex = null; byGl.delete(gl); gl.canvas?.removeEventListener?.('webglcontextlost', onLost, false); },
   };

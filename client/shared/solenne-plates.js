@@ -47,7 +47,7 @@ export function slabOf(n) {
 // A slab must hold the glass box with a lip all round and stay inside the tile on the street sides (east, west and
 // south: The Flute, Marrow House and Marrow Street); it may hang over Solenne Gardens to the north. Returns a list of
 // problems, empty when every band is good. The fit script and the shapes gate call it.
-export const TILE_HALF = 8.93, SIDE_ROOM = 8.7;
+export const SIDE_ROOM = 8.7;
 export function plateProblems() {
   const out = [];
   BANDS.forEach((b, i) => {

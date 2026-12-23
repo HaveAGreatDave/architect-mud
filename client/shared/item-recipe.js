@@ -23,7 +23,6 @@ const vec = (v, n = 3) => Array.isArray(v) && v.length === n && v.every(num);
 const clampR = (v) => Math.max(-RECIPE_LIMITS.reach, Math.min(RECIPE_LIMITS.reach, v));
 
 /** The model id an item file uses: item_grandads_wrench draws content/item_models/grandads_wrench.json. */
-export const modelIdOfItem = (itemId) => String(itemId || '').replace(/^item_/, '');
 export const itemModelFileName = (id) => `${id}.json`;
 
 /** Check one recipe. Returns { errors, warnings }; a recipe with errors isn't drawn or baked. */

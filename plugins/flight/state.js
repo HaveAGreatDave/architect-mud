@@ -9,6 +9,7 @@
 
 import { query } from '../../server/models/db.js';
 import { landformTile, landformTier } from '../../client/shared/wildlands.js';
+import { lavaTopZ } from '../../client/shared/lava.js';
 import { world, getZone, getAllZones, getLivePlayer, getMinimapData, buildingEntranceDir, getRegion, addPlayerToZone, removePlayerFromZone, airfieldOf, getZoneFurniture, isTransientZone } from '../../server/engine/world.js';
 import { OPPOSITE } from '../../server/engine/directions.js';
 
@@ -42,7 +43,6 @@ export const TICK_MS = 3000;
 // Overall traversal pace — a single knob that slows the flight down without
 // touching burn, so a leg reads a little more leisurely across the map.
 export const FLIGHT_PACE = 0.78;
-export const FUEL_RESERVE_FRAC = 0.10;
 export const BINGO_FRAC = 0.20;
 export const REFUEL_PRICE_PER_UNIT = 2;
 export const BANDS = ['ground', 'low', 'cruise', 'high'];
@@ -76,7 +76,6 @@ export const GUN_COOLDOWN_MS = 550;  // min ms between bursts (server-enforced)
 // spent per sortie and rearmed free on parking at a field (guns stay infinite).
 export const MISSILE_RANGE = 8;           // client seeker range (tiles)
 export const MISSILE_RANGE_GATE = 9.5;    // server range gate (lenient for lag)
-export const LOCK_TIME_MS = 2500;         // client hold-to-lock time
 export const MISSILE_FLIGHT_MS = 4000;    // launch → impact resolution window
 export const MISSILE_PK = 0.7;            // base kill probability of a clean shot
 export const MISSILE_DMG = 0.5;           // hull fraction on impact (two kill a healthy craft)
@@ -1063,18 +1062,6 @@ export function effHardpoints(live) {
   return effStats(live).hardpoints;
 }
 
-// Five performance axes for the bench radar/delta-bars, each 0..100 with 50 = stock.
-// SPEED/ECON/RANGE/COOL come straight off computeStats (so the graph can't lie about
-// how she flies); AGILITY is read off the knobs directly (the CG/pitch handling feel,
-// which isn't a single computeStats scalar). Mirrored client-side in hangar-bay.js —
-// keep the two in sync.
-export const PERF_AXES = [
-  { id: 'speed', label: 'SPEED' },
-  { id: 'economy', label: 'ECON' },
-  { id: 'range', label: 'RANGE' },
-  { id: 'cool', label: 'COOL' },
-  { id: 'agility', label: 'AGILITY' },
-];
 export function perfAxes(type, tune = {}, cargo = 0, kits = [], parts = []) {
   const cur = computeStats(type, tune, cargo, kits, parts), stk = computeStats(type, {}, cargo, kits, parts);
   const cl = v => Math.max(2, Math.min(100, Math.round(v)));
@@ -3080,7 +3067,17 @@ export async function moveParkedAircraftTo(zoneId, x, y) {
   await query('UPDATE aircraft SET grid_x=$1, grid_y=$2 WHERE parked_zone_id=$3 AND airborne=0', [x, y, zoneId]);
 }
 
+// The top of the lava under this craft, in world z, or null (client/shared/lava.js). `fx`/`fy` are the
+// smooth position and can be older than the grid, so they count only while they agree with it.
+export function lavaUnder(live) {
+  const near = (f, g) => (Number.isFinite(f) && Math.abs(f - g) <= 1 ? f : g);
+  const x = near(live.fx, live.row.grid_x), y = near(live.fy, live.row.grid_y);
+  return Number.isFinite(x) && Number.isFinite(y) ? lavaTopZ(x, y, Date.now()) : null;
+}
+
 // ── Turn the craft into a salvageable wreck + kill everyone aboard ────────────
+// ⚠ `lava` LEAVES NOTHING. There's no wreck to salvage or rebuild: the `destroyed` flag on the event
+// has index.js delete the row, once the insurer has been told.
 // `byPlayer` (optional) is the pilot who shot it down — used for the kill feed + the
 // death label so an air-to-air kill reads as a kill, not a solo crash.
 export async function crash(live, reason = 'crash', byPlayer = null) {
@@ -3104,7 +3101,8 @@ export async function crash(live, reason = 'crash', byPlayer = null) {
   await persist(live);
   unindexAircraft(live.row.id);   // a wreck isn't a parked plane anybody climbs into
   const downedBy = byPlayer ? `, ${byPlayer.handle} splashes it` : '';
-  sendToZone(wreckZone, { type: 'zone_event', message: `<span class="text-red">A ${live.type.name} screams down out of the sky and craters into the ground in a fireball${downedBy}.</span>`, refresh: true });
+  const lava = reason === 'lava';
+  if (!lava) sendToZone(wreckZone, { type: 'zone_event', message: `<span class="text-red">A ${live.type.name} screams down out of the sky and craters into the ground in a fireball${downedBy}.</span>`, refresh: true });
   // Collateral: what the wreck does to the tile it hits (bystanders, damage bill, crimes).
   // Charge the responsible pilot BEFORE the death loop detaches them; the wanted persists.
   const pilot = [...live.occupants].map(getLivePlayer).find(p => p && p.seat === 'pilot') || null;
@@ -3115,7 +3113,7 @@ export async function crash(live, reason = 'crash', byPlayer = null) {
   let liabilityBill = 0, casualties = 0;
   try { ({ bill: liabilityBill, casualties } = await applyCrashCollateral(live, surface, pilot)); }
   catch (e) { console.error(`[flight] crash collateral error: ${e.message}`); }
-  const label = byPlayer ? `Shot down by ${byPlayer.handle}` : 'Died in an aircraft crash';
+  const label = byPlayer ? `Shot down by ${byPlayer.handle}` : lava ? 'Flew into the lava' : 'Died in an aircraft crash';
   // Everyone in the back dies with the airframe — before the occupant loop, so no
   // detach can set a companion down on the wreck tile instead.
   killCompanions(live);
@@ -3127,6 +3125,7 @@ export async function crash(live, reason = 'crash', byPlayer = null) {
     p.current_zone = wreckZone;
     out(pid, byPlayer
       ? '<span class="text-red">Rounds find something vital: the controls go dead and the world tips up. There\'s a noise, and then nothing.</span>'
+      : lava ? `<span class="text-red">The ${live.type.name} goes into the lava and starts to burn. So do you. It's over in a couple of seconds.</span>`
       : '<span class="text-red">The ground comes up to meet you. There\'s a noise, and then there\'s nothing.</span>');
     await handlePlayerDeath(p, byPlayer || null, { type: reason, label });
   }
@@ -3144,6 +3143,7 @@ export async function crash(live, reason = 'crash', byPlayer = null) {
     combat: !!byPlayer, restricted: !!surface?.flags?.airspace_restricted, impaired,
     // Third-party damage the pilot is liable for (covered by liability insurance, else owed).
     pilotId: pilot?.id || null, liabilityBill, casualties,
+    destroyed: lava,   // no wreck left (index.js deletes the row)
   });
   liveAircraft.delete(live.row.id);
 }

@@ -12,7 +12,7 @@
   "devPanel": {
     "id": "leagues",
     "nav": "🏆 Leagues",
-    "navGroup": "media",
+    "navSuite": "play", "navFind": "deadball hockey cphl season sports",
     "scripts": ["panel.js"]
   },
   "actions": {

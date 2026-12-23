@@ -20,7 +20,6 @@ import { narrateDeal, narrateStreet, narrateShowdown, narrateTurn, isTextMode } 
 
 export const MAX_SEATS = 4;
 const MAX_MISSED = 5; // hands away from the table in a row before the seat is cashed out
-const AUTO_START_DELAY_MS = 15_000; // wait this long after 2nd player joins before starting
 
 // Dealer flavor lines by moment. Spoken quips (shown in the dealer's speech
 // bubble) — brutal, dry, house-always-wins tone.

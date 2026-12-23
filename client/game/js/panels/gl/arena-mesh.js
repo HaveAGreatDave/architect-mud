@@ -184,11 +184,6 @@ export function tube(b, A, B, ra, rb, c, seg = 8) {
     vs(b, a0x, a0y, a0z, n0x, n0y, n0z, c); vs(b, b1x, b1y, b1z, n1x, n1y, n1z, c); vs(b, a1x, a1y, a1z, n1x, n1y, n1z, c);
   }
 }
-// A tube in three stations, so it swells over a pad and tapers past it.
-function tube3(b, A, B, ra, rm, rb, c, tm = 0.45, seg = 8) {
-  const M = V.lerp(A, B, tm);
-  tube(b, A, M, ra, rm, c, seg); tube(b, M, B, rm, rb, c, seg);
-}
 // A band of colour round a tube at fraction t, `w` feet wide.
 export function band(b, A, B, ra, rb, t, w, c, seg = 8) {
   const L = V.len(V.sub(B, A)) || 1, h = w / L / 2;

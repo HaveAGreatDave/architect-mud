@@ -143,11 +143,6 @@ export function profileNameFor(row) {
   return typeof name === 'string' && DRINK_PROFILES[name] ? name : null;
 }
 
-export function profileFor(row) {
-  const name = profileNameFor(row);
-  return name ? DRINK_PROFILES[name] : null;
-}
-
 // How many pours one inventory row is worth. A 700ml bottle declares 14; a can
 // of tonic declares 2. A row with no declaration counts as one, so nothing can
 // silently vanish from a signature.

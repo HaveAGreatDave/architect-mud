@@ -17,7 +17,7 @@ Now `wildlandsAt(x, y)` in `client/shared/wildlands.js` answers for all of them.
 
 | File | Role |
 |---|---|
-| `content/map/wildlands.json` | Authoring: each region's halo (`biome`, `reach`), the coast, how far each edge terrain carries on past a region's rim (`edge`), and the landforms (Mount Cinder). |
+| `content/map/wildlands.json` | Authoring: each region's halo (`biome`, `reach`), the coast, how far each edge terrain carries on past a region's rim (`edge`), and the landforms (Mount Cinder and its range). |
 | `content/map/routes.json` | Route numbers for the highways, keyed by the two regions a road joins. |
 | `scripts/content/bake-wildlands.mjs` | Reads those plus the placed `map_world` tiles and writes `client/shared/wildlands-field.js`: distance to land, to the bay, to each region, and the terrain of the nearest region edge, on a 4-tile grid. `npm run wildlands:bake`; `--check` fails if stale. |
 | `client/shared/wildlands.js` | The rules. `wildlandsAt`, `wildlandsColour`, `landformHeight`, `routeNumber`, and the relief's `reliefAt` and `groundZ`. A factory (`createWildlands(field)`), bound once to the shipped field. |
@@ -42,7 +42,7 @@ The answer carries a `blend` (biome weights, for colour) and a `terrain` (a real
 
 ## Rules worth knowing
 
-⚠ **Render and prose only. Never `surfaceAt`, never collision.** "No placed tile here" is how `regionGates` and voidwalking find the edge of the world. The one exception is Mount Cinder's solid cone (below), which you can fly into.
+⚠ **Render and prose only. Never `surfaceAt`, never collision.** "No placed tile here" is how `regionGates` and voidwalking find the edge of the world. The one exception is the solid mountains, Mount Cinder and its range (below), which you can fly into.
 
 ⚠ **A verge is flat.** `wildGroundAt` only ever answers a passable terrain: a region's cliff line carrying on past its rim, a ramp and a plateau top all read as `redrock`, scree as `gravel` and water as `sand` (`EDGE_FLAT` and `WILD_GROUND` in wildlands.js), so nothing raises a massif on the shoulder or strands a walker. `gl:wildlands` fails on an impassable answer.
 
@@ -61,15 +61,17 @@ The one exception to render-only. A volcano with `peakTiers` in `wildlands.json`
 - **The server** fills the map window's empty cells over it with banded high ground (`coneCell` in plugins/flight/state.js: `hi`, `cf`, and `lf` for the part). GLASS 1 draws those as terraces.
 - **GLASS 2** draws the whole cone as one smooth ground-mesh surface (`drawConeMesh` in windshield.js), with lava glowing and smoking in the crater. Past the map window, `drawFarLandforms` paints its outline on the horizon out to 380 tiles, at the same heights.
 - **The cockpit** floors the aircraft on it (`landformFloorFt`) and crashes her on contact anywhere but the `ledge`, a flat bench on the north-east flank that lands like a field.
-- ⚠ The peak is 16 bands, about 6.7 tiles. The eye tops out about seven tiles up, so a taller cone could never be flown over: the height is capped by the climb curve.
+- **You can fly over it** (2026-12-22). The summit is 66 bands, about 28 tiles, which is about 10,500 ft on the altimeter. The flight eye used to stop climbing at 3,000 ft (seven tiles up); it now carries on, quickly at first and then easing off (`zAbove` in `client/shared/world-scale.js`): 16,000 ft is about 38 tiles up and 40,000 ft about 60. `zToFt` is the same curve backwards, and it's what puts the collision where the rock is drawn. Every aircraft's service ceiling clears the summit.
+- ⚠ **Lava kills** (2026-12-22, `client/shared/lava.js`). `lavaTopZ(x, y, ms)` is the top of any lava there: a live flow, the lake, the lake risen in an eruption, and the fountain over it. Cold flows are rock. The cockpit crashes her on contact (`lavaTopFt`), and the server does it for a landing, a pilot who ejects over it, and a text pilot (who gets one warning about a minute out, with the height they need). `crash(live, 'lava')` kills everyone aboard and deletes the aircraft: no wreck, nothing to salvage. The shader floods the crater by the same sums (`lakeLift` in gl/volcano.js), so change the two together.
+- **Trucks and walkers can't reach it.** The nearest highway is 68 tiles from any lava and a rig bogs down 24 off the road, so there's no rule for them; trucking's regress fails if a road ever comes within reach.
 - ⚠ Within `fade` tiles of any placed tile the cone comes down to nothing. A placed tile on the mountain would hole it, so rooms on the rim need an exemption first.
 
 ## Real height and the new cliffs (2026-11-30, `RENDER_TUNE.groundZ`)
 
 Phase 5 of [wildlands-relief.md](proposals/wildlands-relief.md), started. The wildlands have real height in GLASS, and the cliffs are part of that height rather than boxes stood on a flat floor.
 
-- **One rule, written twice**, in [gl/ground-height.js](../client/game/js/panels/gl/ground-height.js): `GROUND_HEIGHT_GLSL` and its JS twin `groundHeightAt`. The planes are `groundHeightTex()` in windshield.js: the tier's rise (tier × `CLIFF_TIER`) and the gentle part. Height is the tier plane squeezed into a wall a third of a tile wide (`gzCliffStep`) × `groundCliff`, plus the gentle part × `groundZScale`, read at a warped position so cliff lines wander off the grid. Change one copy, change the other.
-- **The floor marches** its ray through that height (`gl/floor.js`, 40 geometric steps and a 7-step refine), so a hill can stand above the horizon. Steep ground is shaded as banded sandstone with a caprock lip and varnish streaks, lit from the height's own normal.
+- **One rule, written twice**, in [gl/ground-height.js](../client/game/js/panels/gl/ground-height.js): `GROUND_HEIGHT_GLSL` and its JS twin `groundHeightAt`. The planes are `groundHeightTex()` in windshield.js: the tier's rise (tier × `CLIFF_TIER`) and the gentle part. Height is the tier plane squeezed into a cliff (`gzCliffStep`: a talus, two walls with a bench between them, and buttresses and gullies along the line) × `groundCliff`, plus the gentle part × `groundZScale`, read at a warped position so cliff lines wander off the grid. Change one copy, change the other.
+- **The floor marches** its ray through that height (`gl/floor.js`, at most 80 strides and a 7-step refine), so a hill can stand above the horizon. A stride is as long as the nearest cliff is far (`cliffDistance`, the planes' third channel). Steep ground is lit from the height's own normal and takes its beds, joints and scree from [gl/cliff-rock.js](../client/game/js/panels/gl/cliff-rock.js), and a cliff throws a shadow. The traps are in [glass-notes.md](reference/glass-notes.md#cliffs-up-close).
 - **The ground layer** (road, paint) rides the same height in its vertex shader (`gl/ground.js`).
 - **The eye** of a seat on the ground (truck, walker; not aloft, afloat or a free camera) is lifted by `groundLift(v)` in `makeCam`, the floor's own camera and the chase aim, and the own ship's model rides it in `ownShipBaseWz`.
 - **The old massifs aren't drawn in the wildlands** while it's on (`wildCliffOff`). A region's authored cliffs keep theirs; the height is 0 in every region.
@@ -78,21 +80,45 @@ Phase 5 of [wildlands-relief.md](proposals/wildlands-relief.md), started. The wi
 - **Aircraft** floor on it: `reliefFloorFt` (windshield.js) is the relief's height as feet on the render curve, and the cockpit takes the higher of it, the deck and Mount Cinder for `groundFt`. A contact where the ground is steeper than 0.9 (world z per tile, `reliefSteepAt`), or ground that rose more than 25 ft in one frame (a face flown into), is a crash; a gentler hillside lands like a field.
 - **Trucks** feel the grade: `reliefGradeAt` along the heading, clamped to 12%, goes in as `input.grade` and `stepTruck` (flight-model.js) takes g along the road off the speed. It's the same for every rig, so a loaded one is the one that can't hold a climb and heats its brakes coming down.
 - **Walkers** are told: a void room with higher ground within seven tiles names the cliff and which way it lies, and one in drift names the dust and tumbleweeds (`landLine` in plugins/voidwalking/index.js, off the position, never the room's stream). The trail itself always has a passable line, so no exit is refused.
-- **Phones** march in 20 steps instead of 40 (`groundZSteps` in `PHONE_TIER`).
+- **Phones** march in at most 28 strides instead of 80 and draw no cliff shadows (`groundZSteps` and `cliffShadow` in `PHONE_TIER`).
 - **People, animals, lights and decals** stand on it too: `gl/world.js` lifts each fauna record (`actor` and `inst`), light sprite and decal point by the ground under it, once a frame (`_gz`), before anything draws them. A bird keeps its height over the ground. The own ship's lights (within 0.15 tiles of her) are skipped, since `groundLift` already raised her.
-- ⚠ Buildings on the mass layer aren't lifted (there are none in the open wildlands). The cone wasn't checked in the browser: the harness has no server cone cells. Mount Cinder is still capped by the climb curve.
-- Tunables: `groundZ` (0 is the flat floor exactly), `groundZScale` 3, `groundCliff` 4. The march cost about 1 to 2 ms a frame at 960×540 in the Browser pane.
+- ⚠ Buildings on the mass layer aren't lifted (there are none in the open wildlands). The cone wasn't checked in the browser: the harness has no server cone cells.
+- Tunables: `groundZ` (0 is the flat floor exactly), `groundZScale` 3, `groundCliff` 4, `cliffShape`, `cliffRock` and `cliffShadow` (0 turns each off). The march cost about 1 to 2 ms a frame at 960×540 in the Browser pane.
+
+## The Cinder Range (2026-12-22)
+
+The mountains Cinder stands in front of: a landform of `kind: 'range'` in `content/map/wildlands.json`, solid like the cone and answered by the same functions (`coneAt`, `landformTile`, `landformBands`), so the server's cells, the cockpit, the World Map and GLASS agree.
+
+- **`spine`** is the crest, a list of `[x, y, height, half-width]`. Height is a fraction of `peakTiers`, so high and low nodes are the summits and the passes. `rangeShape` in wildlands.js drops the ground away from it in spurs and valleys, and notches the crest. A second range is another entry, no code.
+- **The ground under it** (`groundHeightTex`) goes to 0 as the range rises, so no sandstone mesa stands through it.
+- **`landformTile` is kept by tile.** A pilot's window asks it for about 5,300 cells and their neighbours every push.
+- ⚠ **Keep it off the highways.** The mesh is drawn over whatever the corridor lays. Trucking's regress checks twelve weeks of roads against every solid landform.
+- ⚠ Moving or reshaping a landform changes the relief, so re-bake: `npm run wildlands:bake`.
 
 ## Mount Cinder up close (2026-11-30, `RENDER_TUNE.volcanoGL`)
 
 Within 360 tiles (`VOLCANO_NEAR`) GLASS draws Mount Cinder with its own layer, [gl/volcano.js](../client/game/js/panels/gl/volcano.js), in place of `drawConeMesh` and the far outline. The floor state carries its frame (`volcanoFrame` in windshield.js); the meshes are built once per landform in world tiles.
 
-- **The cone** is coneAt's shape on a finer polar mesh (64 rings by 224), basalt high up and ash low down, gullies, sulphur in the crater, and the rock beside a flow lit by it, more at night.
-- **Lava flows** are content: `flows` on the landform in `content/map/wildlands.json` (bearing in degrees from east toward +y, width, wander, reach). They're in the shared `coneShape` (`lavaFlowAt`), so their cells are `lava` for the map, the prose, the server's steam and lights, not only the picture. Re-bake after editing (`npm run wildlands:bake`).
-- **The lava** is a cracked crust drifting downhill, a slowly turning lake in the crater, pulsing heat in the seams, lit by itself and only lightly hazed, so it carries at night.
-- **The column** is 140 camera-facing puffs rising from the crater, leaning along the plume's bearing, orange underneath.
-- **The Null camp** is `camp` on the landform (owner, bearing, dist, r, cloak): three black huts, a mast and dish, and seven emitter pylons, standing on the ground's height. The cloak shows a crawl of hex cells and a rim of sky; it drops for about half a second every 11, and fails within a few tiles of the eye. The pylons' cyan lamps always show. Render only: nothing on the server knows it's there.
-- ⚠ The cone's height is still capped by the climb curve (see above), so it stays broad and low.
+- **The cone** is coneAt's shape on a finer polar mesh (104 rings by 320), the flows are strips laid on it (about 20,000 vertices), and the range is a square grid at 0.8 tiles. Past 90 tiles from its edge a mountain draws a coarser grid. ⚠ The meshes are generators, built about 3 ms a frame (`hillMesh`), because the mountains are in range of all of Coldwater and built whole they'd be a stall.
+- **The breach** (`breach` on the landform: bearing and width) is one side of the rim blown out down to the lake's level (`craterFloor`), facing Deadwater. It's how you see the lava lake from below the summit. `gullies` is how deep the flanks are cut, `steep` how sharply they rise.
+- **Lava flows** are content: `flows` on the landform (bearing in degrees from east toward +y, width, wander, reach, and `from` for a vent part way down the flank). `wildlands.js` works them into `l.runs`, each flow with a lobe broken out either side of its foot (`lobes: 0` for none), and `flowAt` is a run's middle and half-width at a radius. The solid cone and the picture both read it, so a flow's cells are `lava` for the map, the prose, the server's steam and lights. The cone's gullies are filled where a flow lies. Re-bake after editing.
+- **Old flows** are `cold`, the same fields. They're look only: their cells are ordinary flank.
+- **A flow is a strip of mesh, not a colour on the cone** (`buildFlows` in volcano.js): a bank either side, the lava in the channel between, and a steep front at the end. The cone's own mesh stands back 0.35 under it. The flows have a shader program apart from the rock's, because one with both was past `gl:shader-size`'s limit. ⚠ `aMat.y` is how long the lava takes to get there, not how far it is, so scrolling the pattern at one rate moves it fast at the vent and slowly at the foot, and slabs drawn out at the top bunch up lower down. Don't scroll it by distance.
+- **The crust** (`crusted`) is torn skins on a bright river at the vent and wide black slabs at the foot. How far each seam gapes is noise, some are healed shut, and that is what stops the slabs all being one size. The middle of a flow runs as one and the margins hang back, with a torn, bright line between. A surge runs down every so often: the vertex shader lifts it and the fragment shader opens the crust, off the same wave. Far off it goes over to its own average, or it glitters.
+- **The front** (`rubble`) is broken blocks with light in the seams that gape, creeping down its face. Sixteen blocks a front (`buildRocks`) let go, roll, and go black where they stop. The ash beside a flow is scorched.
+- **The lake** in the crater lies flat and turns slowly.
+- **The fountain** is 120 bombs thrown off the lake in bursts, with a glow over it after dark.
+- **The falls** are `falls` on a flow, `[{ at, drop }]`: how far down the flank and how many bands. `fallStep` in `wildlands.js` lifts the ground toward the lip and lets it down into a hollow below, so the cone, the landing rules and the picture have the same cliff. `buildFlows` puts eleven rows over the half tile that drops, stands the sheet clear of the rock, and gives lava just off a fall a longer normal; the shader reads that length to part the sheet into strands and to light the pool. The splash is `buildSplash`.
+- **An eruption** is `eruption: { every, last }` on the landform, in seconds: one in each `every`, at its own moment. `client/shared/eruption.js` works it out from the wall clock and nothing else, so every player sees it together and the server sends nothing. The ground shakes for 18 seconds, then it bursts, holds and dies away. It drives one uniform, `uErupt`: how hard, how long since the lava came over the lip, and its size. It's a picture and a sound; it harms nobody, and a player on text alone isn't told.
+- **Its surge** runs down every live flow (`surgeAt`). Each flow's clock starts at its own multiple of 128, and a lobe carries on from its flow's, so the head of the surge reaches each in turn. A flow whose clock passes 128 would show two.
+- **The lake rises** through the 18 seconds before it bursts, up to 3 tiles in the biggest one (`lake` on the eruption, `LAKE_RISE`). It climbs the crater walls and lifts the head of the river, easing back to the river's own level before the first fall (`LAKE_SPREAD`). It's highest as it bursts, and drops as it pours out down the flows.
+- **It's heard** late, as thunder is (`thunderDelay`), by `client/game/js/eruption-sound.js`, out to 340 tiles. The view that hears lightning hears this. A view opened halfway through starts from there and doesn't play what it missed.
+- `RENDER_TUNE.eruptAt` holds one still, that many seconds in: `await __glMountain({ tune: { eruptAt: 40 } })` in the Modelshop.
+- **The column** is 210 camera-facing puffs rising from the lake, leaning along the plume's bearing, lit by the sun and orange underneath, with lightning in it now and again.
+- **The range's rock** is beds of old lava on the steep faces, scree below, and old snow high up, lower on the north sides.
+- ⚠ **The mountains don't take the frame's fog band**, which is full by 34 tiles in any weather. `aired` in volcano.js is their own haze, and `murk` in `volcanoFrame` is how fast each weather hides them.
+- **The Null camp** is `camp` on the landform (owner, bearing, dist, r, cloak): three black huts, a mast and dish, and seven emitter pylons, standing on the ground's height, on the north-east foot between the mountain and Deadwater. The cloak shows a crawl of hex cells and a rim of sky; it drops for about half a second every 11, and fails within a few tiles of the eye. The pylons' cyan lamps always show. Render only: nothing on the server knows it's there.
+- **To look at it:** `await __glMountain({ at: [790, 995], z: 0.6, look: [742, 1060], up: 9, hour: 10 })` on the Modelshop paints it from any tile, hour and weather and saves the picture. `frames: 40` times it.
 
 ## What the wind moves (2026-11-30, `RENDER_TUNE.drift`)
 

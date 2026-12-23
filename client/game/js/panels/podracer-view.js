@@ -17,6 +17,7 @@
 // The model's coordinates are the map window's, centred on (cx, cy), the boat's arrangement: the
 // window recentres every six tiles and the bodies are shifted with it.
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield, lastViewState, interiorHotspots, ROAD_RIG_MUL, RENDER_TUNE } from './windshield.js';
 import { tweenOrbit } from './camera-tween.js';
 import { EYE_M } from '../../../shared/interior-shell.js';
@@ -224,7 +225,7 @@ function bindKeys() {
     if (!st || e.target?.closest?.('input, textarea, [contenteditable]')) return;
     // The yard's own keys while focus is in the bay (seat-keys.js panelTakesKey).
     if (panelTakesKey(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyFor(e, 'podracer');   // the default letter of the action the key is bound to (Settings → Controls)
     if (k === 'escape') {
       if (!st.helpEl?.hidden) { toggleHelp(false); return; }
       toggleOut(); return;
@@ -240,7 +241,7 @@ function bindKeys() {
   };
   st.ku = (e) => {
     if (!st) return;
-    const k = e.key.toLowerCase();
+    const k = keyFor(e, 'podracer');
     if (k === 'k' && !st.clickCrank) st.starter = false;
     st.keys.delete(k);
   };

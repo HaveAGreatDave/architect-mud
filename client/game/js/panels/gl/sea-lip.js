@@ -13,6 +13,7 @@
 // water.js displaces by; the chop and the wakes are left out (a few centimetres), so the lip's root
 // sits a hair inside the water and never floats above it.
 import { SEA_GLSL } from './sea-glsl.js';
+import { COAST_SEA_GLSL, COAST_FIELD_GLSL, COAST_UNIFORMS, bindCoast } from './coast-glsl.js';
 import { layerProgram } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { SURF_DEPTH_Q, SEA_K } from '../../../../shared/sea-swell.js';
@@ -51,27 +52,31 @@ float lutA(sampler2D s, vec2 p, int ch) {
   vec4 a = texelFetch(s, clamp(i, ivec2(0), m), 0), b = texelFetch(s, clamp(i + ivec2(1, 0), ivec2(0), m), 0);
   vec4 c = texelFetch(s, clamp(i + ivec2(0, 1), ivec2(0), m), 0), d = texelFetch(s, clamp(i + ivec2(1), ivec2(0), m), 0);
   vec4 v = mix(mix(a, b, fr.x), mix(c, d, fr.x), fr.y);
-  return ch == 0 ? v.r : v.a;
+  return ch == 0 ? v.r : ch == 1 ? v.g : v.a;
 }
 float waterAt(vec2 p)   { return lutA(uLut0, p, 3); }
 float shelterAt(vec2 p) { return lutA(uLut1, p, 3); }
 float depthAt(vec2 p)   { return lutA(uDepthT, p, 0) * ${(255 / SURF_DEPTH_Q).toFixed(4)}; }
-
+float coastPaveAt(vec2 p) { return lutA(uDepthT, p, 1); }
+${COAST_SEA_GLSL}
+${COAST_FIELD_GLSL}
 // The sea at a world point, as water.js's vertex shader works it out: the warped sample point, the
 // surf zone, the swell's amplitude there and its phase.
 struct Sea { vec2 swR; float zone; float A; float fp; float gate; float shel; float deep; };
 Sea seaAt(vec2 w, vec2 kdir) {
   Sea o;
-  float water = waterAt(w);
+  mat2 coastJ;
+  vec2 wf = coastField(w, coastJ);   // the coast the floor painted (gl/coast-glsl.js)
+  float water = waterAt(wf);
   o.deep = clamp((water - 0.5) * 2.0, 0.0, 1.0);
-  vec2 gW = vec2(waterAt(w + vec2(1.0, 0.0)) - waterAt(w - vec2(1.0, 0.0)),
-                 waterAt(w + vec2(0.0, 1.0)) - waterAt(w - vec2(0.0, 1.0)));
-  vec2 gH = vec2(depthAt(w + vec2(1.0, 0.0)) - depthAt(w - vec2(1.0, 0.0)),
-                 depthAt(w + vec2(0.0, 1.0)) - depthAt(w - vec2(0.0, 1.0)));
-  float hM = depthAt(w);
+  vec2 gW = vec2(waterAt(wf + vec2(1.0, 0.0)) - waterAt(wf - vec2(1.0, 0.0)),
+                 waterAt(wf + vec2(0.0, 1.0)) - waterAt(wf - vec2(0.0, 1.0))) * coastJ;
+  vec2 gH = vec2(depthAt(wf + vec2(1.0, 0.0)) - depthAt(wf - vec2(1.0, 0.0)),
+                 depthAt(wf + vec2(0.0, 1.0)) - depthAt(wf - vec2(0.0, 1.0))) * coastJ;
+  float hM = depthAt(wf);
   vec2 sw = seaRefract(seaShoal(w, water, gW, uShoal), hM, gH, kdir, uRefract);
   o.swR = seaFrame(sw, uSeaRot);
-  o.shel = mix(1.0, shelterAt(w), uShelter);
+  o.shel = mix(1.0, shelterAt(wf), uShelter);
   float H0 = seaH0(uRoll, uWind) * o.shel;
   o.gate = seaShoalGain(o.deep, hM, H0, uSurf);
   o.zone = seaSurfZone(hM, H0) * smoothstep(0.0, 0.5, o.deep) * uSurf;
@@ -223,7 +228,7 @@ export function createSeaLip(gl) {
   const U = (n) => gl.getUniformLocation(prog, n);
   const names = ['uViewProj', 'uSnap', 'uT', 'uRoll', 'uWind', 'uState', 'uSurf', 'uShelter', 'uShoal', 'uRefract', 'uLip', 'uLipSize', 'uFace',
     'uR', 'uStep', 'uSeaRot', 'uLut0', 'uLut1', 'uDepthT', 'uMh', 'uBody', 'uHor', 'uSunDir3', 'uEye', 'uNm', 'uHz',
-    'uHazeMax', 'uDepth'];
+    'uHazeMax', 'uDepth', ...COAST_UNIFORMS];
   const loc = Object.fromEntries(names.map((n) => [n, U(n)]));
   const progB = layerProgram(gl, VERT_B, FRAG, 'sea-lip-breakers');
   const locB = Object.fromEntries(['uViewProj', 'uT', 'uRoll', 'uWind', 'uSpread', 'uR', 'uFineR', 'uFar', 'uSeaRot', 'uEye', 'uLut0', 'uMh',
@@ -310,7 +315,8 @@ export function createSeaLip(gl) {
 
   // Drawn straight after the sea, with the sea's textures still on units 2, 5 and 6, and its
   // matrices and colours from the same floor state.
-  function draw(vp, s, mh) {
+  function draw(vp, s, lut) {
+    const mh = lut.mh;
     if (!((s.seaLip || 0) > 0)) return 0;
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
@@ -339,6 +345,7 @@ export function createSeaLip(gl) {
     gl.uniform2f(loc.uSeaRot, rot[0], rot[1]);
     gl.uniform1i(loc.uLut0, 2); gl.uniform1i(loc.uLut1, 5); gl.uniform1i(loc.uDepthT, 6);
     gl.uniform1i(loc.uMh, mh | 0);
+    bindCoast(gl, loc, s, lut);
     const body = s.seaBody || [0.133, 0.243, 0.345], hor = s.hor || [0.3, 0.4, 0.5];
     gl.uniform3f(loc.uBody, body[0], body[1], body[2]);
     gl.uniform3f(loc.uHor, hor[0], hor[1], hor[2]);

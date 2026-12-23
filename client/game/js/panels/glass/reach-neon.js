@@ -9,7 +9,6 @@ import { registerNeonArt } from './neon-kit.js';
 
 export const REACH_AMBER = '#ff9526';
 export const REACH_CYAN = '#38e4ff';
-export const REACH_MAGENTA = '#ff3fb4';
 const GOLD = '#ffb347';
 const WESTERN = 'Rye,Playbill,"Rockwell Extra Bold","Bookman Old Style",Rockwell,Georgia,serif';
 const ROUND = '"Varela Round","Arial Rounded MT Bold","Segoe UI",sans-serif';

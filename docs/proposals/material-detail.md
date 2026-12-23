@@ -1,6 +1,6 @@
 # Material detail
 
-**Status: phases 1, 2 and 4 built (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades; 2026-12-22: the detail in rooms walked in GLASS, `INTERIOR_LIGHT.detail`, all but its height channel); the rest design.**
+**Status: phases 1, 2 and 4 built, and phase 5 on facades (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades; 2026-12-06: grime, `glGrime`; 2026-12-22: the detail in rooms walked in GLASS, `INTERIOR_LIGHT.detail`, and the relief of their joints, `INTERIOR_LIGHT.relief`); phases 3 and 6, and grime in rooms, are design.**
 
 How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room-renderer.js`), since it's retired on a desktop.
 
@@ -93,7 +93,7 @@ The biggest single gain for the least work, and the one the conversion needs any
 - Then a higher `texRes` on desktops, painted in a worker. With mips it no longer shimmers, and with arrays the 2048 page ceiling stops applying, since each size class is its own array.
 - Phase 0's density list says which palettes get a larger cell first. A default facade gains most, since its window grid is what eats its texels.
 
-### 4. Interiors take the detail (`INTERIOR_LIGHT.detail`, built but for the height channel)
+### 4. Interiors take the detail and their joints (`INTERIOR_LIGHT.detail` and `.relief`, built)
 
 - **The families** are the facades' nine. `ROOM_DETAIL` in gl/room-mesh.js maps every `ROOM_TEXTURES` key to one, or to null (cloth, since there's no fabric family; marble, black terrazzo, epoxy and laminate, which are polished or plastic; the facade picture; the lacquered coffer). `detail-smoke` fails a key with no entry. `roomDetailOf(key)` hands each textured part `{ layer, rep, turn }` (room-interiors.js `parts`), and the worker that paints the street on foot builds its rooms through the same function.
 - **Laid in the picture's UVs**, not in world metres off a fixed axis. The first cut did that, and the timber grain ran across the oak boards. In the UVs the layer lies as the picture does: `rep` is the layer's repeats over one of the picture's (`ROOM_TEXTURES[key] / DETAIL_METRES[fam]`), and `turn` gives a quarter turn to a picture whose grain runs along u (`roomWood`; every other board picture runs it down v, as the timber layer does). The normal comes back along the layer's axes and is leaned onto the surface along the directions u and v grow, worked out from `dFdx`/`dFdy` of the room's metres and the UVs (as gl/ballpark.js leans its lettering).
@@ -101,11 +101,19 @@ The biggest single gain for the least work, and the one the conversion needs any
 - **One tap.** The rooms read `DETAIL_GLSL_ONE_TAP`, the chunk with its hex tiling cut out (gl/core/glsl/detail.js), since a room's walls are a few repeats across and its shader is at its size budget. It still grew by 1,443 characters (`shader-size-baseline.json`).
 - **The array** is the facades' own on unit 15, bound with its sampler set at every pass (`begin`). Its strength is `RENDER_TUNE.glDetail` times `INTERIOR_LIGHT.detail` (0.45), so it's off on a phone as on the facades, and it fades out over `INTERIOR_LIGHT.detailFade` (6 to 14 m from the eye). At 1 the grain swamped a floor at arm's length: a room's picture is 512 px a repeat and already sharp there, unlike a facade's 16 by 32 texel tile.
 - **What it looks like.** Under the comic light (`uComic`, on whenever `worldLightOn()`) a surface lit by a lamp moves only 15% with its normal, so the relief shows most where the light falls away, and plaster and wood take no highlight. Checked in the Room Lab on Solenne Residence 24: the oak boards gain a figure along their length, the fine plaster a sponge-float finish; the floor's tone is unchanged.
-- **Not done:** `paintRoomTexture` painting a height channel for the materials with relief (boards, tile, brick, stone, concrete, plaster) from the geometry it already draws, so a board's joint or a tile's grout casts relief of its own; and a route bench with it on.
+- **The joints** (`gl/room-relief.js`). The detail is grain and never layout, so a joint's relief comes from the painter that drew the joint. `paintRoomTexture` takes a `relief` pad and lays heights on it in millimetres at the coordinates it paints with, so the two can't disagree. Eleven materials have it: boards, oak, teak, tile, subway tile, brick, panels, the plant's walls and ceiling, tufting and the coffered ceiling. The rest have no joint to cut (plaster, concrete, cloth, stone, wood, the polished and plastic ones); `JOINTED` in `detail-smoke` is the list.
+  - The room mesh worker bakes the heights to how far each texel leans along u and v, two bytes a texel, and it goes up beside the picture with its own mipmaps. A joint therefore flattens out with distance instead of shimmering. `gl/interiors.js` reads it with one tap and bends `rn` before `roomLight`, after the curve is measured, or every seam would take the comic glint of a sharp edge.
+  - It shares unit 7 with the still, so a room showing a still draws its materials without relief.
+  - **A painter must not take a random number for its relief.** `r()` is a sequence, and one more call moves every mark after it. `detail-smoke` paints each material with and without a pad and fails if the picture changes.
+  - `INTERIOR_LIGHT.relief` is 2.5, deeper than true. At 1 a 2.5 mm grout line, two texels wide in a room lit from all over, didn't show from standing height. It goes off with `glDetail`, so it's off on a phone.
+  - A glossy tile's joint takes no highlight. Left in, one that caught a lamp was a pixel past white, and the bloom made it a glowing dot that came and went as you turned.
+  - Two pictures were wrong and are fixed with it: the tufting's bottom quarter had no buttons, and brick overlapped itself so its upright joints were painted over.
+- **Seen in the Room Lab:** tile at the Coliseum's concessions, brick and boards at O'Toole's, and the tufted walls and coffers at zone_mq_cherry_floor gain the most. Boards show it at your feet and little past 3 m.
+- **Not done:** a route bench with the detail and the relief on.
 
-### 5. Grime in world space (`glGrime`, gl-core phase 4 step 4)
+### 5. Grime in world space (`glGrime`, gl-core phase 4 step 4, built on facades)
 
-`gl/core/glsl/grime.js`: soot and staining sampled triplanar off world position, masked by occlusion, by height above the ground, under ledges and on up-facing surfaces. One chunk for facades, interiors and the venues. It breaks up the repetition of a tiling detail better than more layers would.
+`gl/core/glsl/grime.js`: soot and staining worked out from world position with a hash, so it takes no texture and no sampler. It collects in corners (the baked occlusion), at the foot of a wall, in streaks under a top edge and on anything facing up. On at 1 since 2026-12-06, off on phones. Only the facades read it; the same chunk in rooms and the venues is still to do.
 
 ### 6. Phones
 
@@ -128,7 +136,7 @@ It writes nothing and needs no database or port, so it can run beside other gate
 - **The detail never draws layout.** A brick detail with its own courses would fight the courses in the palette tile, which are at a different scale on every building because the tile is stretched to the face. Grain, pitting and roughness only.
 - **Glass gets none.** A pane takes no detail and no relief from its neighbours, as `glassK` already enforces for the relief taps.
 - **Lite.** GLASS Lite draws buildings from a bake. Check whether the bake carries the material page's family; if it doesn't, Lite buildings get no detail until it does, and `scripts/lite/smoke.mjs` should say so rather than silently draw them flat. Re-bake after any change to what the bake stores.
-- **Texture units.** Interiors hold 28 to 31 (probe, occlusion, a set's picture and now the material's, the mirror), and GLASS binds 0 to 27. The detail's two arrays need units of their own that nothing rebinds between draws; pick them in one place and add them to the list in one-world-interiors.md.
+- **Texture units.** Interiors hold 28 to 31 (probe, occlusion, a set's picture and now the material's, the mirror), and GLASS binds 0 to 27. The rooms read the detail on 15 and a material's joints on 7, which the still owns; anything new needs a unit nothing rebinds between draws, and a line in one-world-interiors.md.
 - **Shader size.** The chunk is called once per program. A large function called at several sites killed the GPU process through D3D before; keep one call site per program.
 
 ## Out of scope

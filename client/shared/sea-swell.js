@@ -752,10 +752,6 @@ export function seaSlopeVariance(kt) {
   const u = Math.max(0, kt) * KT_TO_MS;
   return { u: SEA_SIG_CLEAN + 3.16e-3 * u, c: SEA_SIG_CLEAN + 1.92e-3 * u };
 }
-// The roughness the glitter gain is expressed against: at this, a streak's peak is 1. Roughly a
-// Force 4 sea, so a harbour reads brighter and tighter than the reference and a gale broader and
-// dimmer — see the ⚠ on normalisation in 'seaGlitter'.
-export const SEA_SIG_REF = 0.012;
 // Cox & Munk's clean-surface intercept: the slope variance of water with no wind working on it.
 export const SEA_SIG_CLEAN = 3.0e-3;
 

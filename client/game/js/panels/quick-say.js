@@ -11,6 +11,7 @@ import { loadCss } from '../../../shared/dom.js';
 import { seatUp } from './seat-keys.js';
 import { activeModal } from '../a11y-focus.js';
 import { sendCmd } from '../net.js';
+import { hotkey } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./quick-say.css', import.meta.url));
 let box = null, input = null, mirror = null, logEl = null, logObs = null;
@@ -107,7 +108,8 @@ function close() {
 
 export function installQuickSay() {
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Backquote' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    // ` by default (Settings → Controls); the box's own input is let through below, so it shuts the box
+    if (!hotkey(e, 'ui.quickSay', { typing: true }) || e.repeat) return;
     if (!seatUp() || activeModal?.()) return;
     const el = document.activeElement;
     if (el && el !== input && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/i.test(el.type)))) return;

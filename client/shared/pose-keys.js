@@ -10,7 +10,6 @@
 // front). `base: 'still'` holds the clip at its first frame, so the keys are all the motion there is. `ease` is how
 // a key goes on to the next: 'smooth' (the default), 'linear' or 'hold'.
 
-export const POSE_FORMAT = 1;
 export const EASES = Object.freeze({ smooth: 'Smooth', linear: 'Even', hold: 'Hold, then jump' });
 
 // What each bone is called on the page, and which turns it has. An elbow and a knee are hinges: one turn, about x.

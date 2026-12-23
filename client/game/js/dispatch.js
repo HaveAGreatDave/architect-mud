@@ -24,7 +24,7 @@ import { renderStatsPanel } from './panels/stats.js';
 import { renderSkillsPanel } from './panels/skills.js';
 import { receiveWhisper, sentWhisper, receiveChannelMsg, initChannels, initChannelHistory, receiveMOTD, refreshOnlinePlayers, rollbackSelfEcho, removeCorpChannels, setWhisperOwner } from './panels/whisper.js';
 import { setOnlinePlayers } from './panels/players.js';
-import { openContainerPanel, refreshContainerPanel, getActiveContainerId, showContainerNotify } from './panels/container.js';
+import { openContainerPanel, getActiveContainerId, showContainerNotify } from './panels/container.js';
 // Activity panels: minigames, machines, consoles. Loaded when one opens (lazy-views.js).
 import {
   openWardrobePanel, refreshWardrobePanel, getActiveWardrobeId, showWardrobeNotify, openLightViewDialog,
@@ -534,12 +534,6 @@ function roomVeilOff(t0 = performance.now(), frames = 0) {
   if (frames < 6 || (!late && loginRoomPending && !loginSteady())) { requestAnimationFrame(() => roomVeilOff(t0, frames + 1)); return; }
   if (loginRoomPending) { loginRoomPending = false; loginSteadyOn = false; veilReady('room-stage', null); }
   dropPreVeil('room-stage');
-}
-function closeCounters() {
-  if (isTruckDepotActive()) closeTruckDepot();
-  if (isMarinaActive()) closeMarina();
-  if (isPodracerDepotActive()) closePodracerDepot();
-  if (isHangarBayActive()) closeHangarBay();
 }
 const loadStands = () => (standsMod ??= Promise.all([import('./panels/stands.js'), loadTv()]).then(([m]) => m).catch((e) => { standsMod = null; throw e; }));
 
@@ -1649,7 +1643,15 @@ const handlers = {
   // charter/buy-rent/maintenance sub-screens, replacing the old paint modal +
   // fleet carousel.
   // in a hangar's Room Stage the tug's panel is the counter (room-hoist.js); close the Stage for the screen
-  hangar_bay_open: (msg) => { openHangarBay(msg.data); },
+  // Opened by walking in (`arrived`), it stays out of the way of somebody walking the hangar in GLASS: it mounts in the
+  // pane the street view is in, so the view closed and you landed in the text room. `hangar` typed still opens it.
+  // ⚠ The view is closed first: torn out by the counter mounting, it said `freelook close`, and the `look` that answers
+  // put the room's text over the counter, so it took typing `hangar` twice.
+  hangar_bay_open: (msg) => {
+    if (msg.data?.arrived && isFreelookActive()) return;
+    if (!msg.data?.refreshOnly && !msg.data?.service && freelookInside()) closeFreelook();
+    openHangarBay(msg.data);
+  },
   charter_open: (msg) => { if (msg.message) appendHtml(msg.message, 'system'); openCharterScreen(msg.data); },
   // Fires when the player walks out of a walk-in hangar (server-side zone.entered
   // listener). closeHangarBay() only tears down JS state — it doesn't repaint the

@@ -73,13 +73,6 @@ function wordmark() {
   return String(t || '').trim() || 'LOADING';
 }
 
-// A four-digit tag from the seat id, so each seat reads as its own feed. Flavour, not an address.
-function feedTag(id) {
-  let h = 0x811c9dc5;
-  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
-  return ((h >>> 0) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
-}
-
 // Where you're going, under the wordmark: `place` is { kicker, title, sub, blurb, room }, all optional, all the
 // caller's (the game's names and prose come from the server; nothing here knows a building).
 function placeHTML(place) {
@@ -464,12 +457,4 @@ export function placeVeil(id, place) {
   // the same name again isn't a new arrival: no second fade in
   if (was && was === (place.title || '')) { const n = node.querySelector('.ws-veil-place'); if (n) n.style.animation = 'none'; }
   node.classList.toggle('ws-veil-room', !!place.room);
-}
-// The bar to the end on a veil whose holder is about to fade it off (the street door's cover, room-stage.js arrive).
-export function finishVeil(id) {
-  const node = el(id);
-  if (!node) return;
-  const wrap = preOf(node);
-  if (wrap) { clearTimeout(wrap._ttl); clearTimeout(wrap._creep); }
-  setProgress(node, 1);
 }

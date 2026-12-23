@@ -219,7 +219,6 @@ const memo = new Map();
 // Where your own two cards are in the room this frame, or null: the Stage pins its lens on them (gl/room-dof.js), so
 // they're never the thing that's blurred.
 let mineAt = null;
-export const pokerMineAt = () => mineAt;
 // Where the table's controls hang this frame (room-stage.js pins its hotspots there): your cards, your stack, the
 // spot your bet goes out to and where you'd muck, the pot, the middle of the felt, and each empty seat. World points.
 let anchors = null;
@@ -237,8 +236,6 @@ export function pokerProps(b, L, pieces, mine, t, eye = null) {
   }
   return b;
 }
-// Whether any felt in the room has something on it, so the props layer is posed while it does.
-export const pokerLive = (pieces) => pieces.some((q) => q.board?.poker);
 
 function drawFelt(b, L, p, st, mine, t, eye) {
   const { W, rel, hw, hd } = tableFrame(L, p);

@@ -65,31 +65,7 @@ export function layerArray(gl, { w, h, layers, format = null, mips = true, mag =
 // layers are stacked into a canvas of up to 16384 rows instead and sent with UNPACK_IMAGE_HEIGHT, a few
 // calls a page. A bake of another size is scaled to the layer by drawImage with smoothing off: a 16x16
 // roof in a 16x32 layer is each row twice, never a blur.
-const STACK_ROWS = 16384;
 let stack = null;
-function stackFor(w, rows) {
-  if (!stack) {
-    const c = document.createElement('canvas');
-    stack = { c, x: c.getContext('2d', { willReadFrequently: true }) };
-  }
-  if (stack.c.width !== w || stack.c.height !== rows) { stack.c.width = w; stack.c.height = rows; }
-  stack.x.imageSmoothingEnabled = false;
-  return stack;
-}
-
-export function fillLayers(gl, arr, sources, from = 0, to = sources.length) {
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, arr.tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  const { w, h } = arr, end = Math.min(to, arr.cap), per = Math.max(1, Math.floor(STACK_ROWS / h));
-  gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, h);
-  for (let i = from; i < end; i += per) {
-    const n = Math.min(per, end - i), s = stackFor(w, n * h);
-    s.x.clearRect(0, 0, w, n * h);
-    for (let k = 0; k < n; k++) { const src = sources[i + k]; if (src && src.width) s.x.drawImage(src, 0, k * h, w, h); }
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, s.c);
-  }
-  gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
-}
 
 // Layers from..to-1 copied on the GPU out of a 2-D texture already uploaded (`src`, `sw` by `sh`):
 // rects[i] is [x0, y0, x1, y1] in its texels, scaled to the layer NEAREST, or null to clear the layer.

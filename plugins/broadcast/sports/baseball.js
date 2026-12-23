@@ -1030,7 +1030,6 @@ export function lineupForDay(club, day) {
 // outPc, in, role, why, between }, `between` when it was made at the half's start (the half_start
 // carries it too); and `warm`, the reliever who started throwing in the pen. Each side's
 // `pitchers` is everyone who pitched for it in order; `pitcher` stays the starter.
-export const PEN_ROLES = Object.freeze(['closer', 'setup', 'middle', 'middle', 'middle', 'long']);
 export const PEN = Object.freeze({
   // a starter's limit, by how durable he is (durabilityOf), and a reliever's by his role
   starter: [94, 118], closer: 28, setup: 30, middle: 34, long: 62,

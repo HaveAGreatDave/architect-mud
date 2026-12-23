@@ -174,9 +174,3 @@ export function sh76Inside(f, g, h, slack = 0) {
   }
   return false;
 }
-// Whether (f, k) is canopy glass, and which pane: the windscreen ahead of the bow, the canopy behind.
-export function sh76GlassAt(f, k) {
-  const G = SH76_GLASS;
-  if (f < G.f[0] || f > G.f[1] || k < G.k[0] || k > G.k[1]) return null;
-  return f >= G.bow ? 'windscreen' : 'canopy';
-}

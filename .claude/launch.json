@@ -565,6 +565,43 @@
       "port": 5653
     },
     {
+      "name": "oracle-listen-neural",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/voice-fit/ddsp/listen.mjs",
+        "C:/Users/david/datasets/vctk/neural/run1/say/blind",
+        "--port",
+        "5655"
+      ],
+      "port": 5655,
+      "autoPort": false
+    },
+    {
+      "name": "oracle-neural-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/voice-fit/neural/web/serve.mjs",
+        "C:/Users/david/datasets/vctk/neural/pack",
+        "--port",
+        "5656"
+      ],
+      "port": 5656,
+      "autoPort": false
+    },
+    {
+      "name": "sibyl-lan",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/voice-fit/neural/web/serve.mjs",
+        "C:/Users/david/datasets/vctk/neural/pack",
+        "--port",
+        "5660",
+        "--lan"
+      ],
+      "port": 5660,
+      "autoPort": false
+    },
+    {
       "name": "oracle-listen-prosody",
       "runtimeExecutable": "node",
       "runtimeArgs": [

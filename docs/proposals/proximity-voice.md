@@ -1,7 +1,8 @@
 # Proximity voice
 
-**Status: phase 1 built (2026-12-22): same-room voice, centred, with push-to-talk, mute and block
-([plugins/voice](../../plugins/voice/README.md), `client/game/js/panels/voice.js`). Phases 2 to 4 are design.**
+**Status: phases 1 and 2 built (2026-12-22): same-room voice with push-to-talk, mute and block; the next room through an
+open door, muffled; voices placed on figures in GLASS; and the speaking ring
+([plugins/voice](../../plugins/voice/README.md), `client/game/js/panels/voice.js`). Phases 3 and 4 are design.**
 
 Players talk with their own voices to the people near them. You hear someone in the same room clearly, from where they
 stand, with the room's reverb on them; someone in the next room through an open door is quiet and muffled; anyone
@@ -113,7 +114,20 @@ same job for nothing but upkeep.
    verb and bus, push-to-talk, mute and block. Voices at their level with no panning. As built, a room holds 9 (the
    first to arrive), and the 8-nearest cap waits for phase 3. ICE candidates ride inside the offer and answer, so a
    pair costs two relayed messages and a full room stays inside the server's message rate limit.
-2. **Placed.** The panner on figures in rooms and on the street, `through` for the next room, the speaking ring.
+2. **Placed** (built). As built:
+   - `through`: two rooms pair when each has an exit to the other (a facade resolved as a walk resolves it), one way
+     through is open each way by `lockedOnLink` and `shutStatus` asked with no viewer, and one of them is indoors.
+     Street to street waits for phase 3. The pair carries `dir`, the exit heard through. It's recomputed on a move, on
+     `door.toggled` and `door.sfx`, and by a 10-second sweep for locks that change with no event (shop hours).
+   - The client plays `through` 12 dB down through a lowpass at 900 Hz, from the room's doorway for that exit, or from
+     that compass direction when the room has no plan.
+   - Walking in GLASS, `freelook-view.js` hands `voice.js` a scene (`setVoiceScene`, in `voice-scene.js`): the ear, the way you face, each
+     figure by id (a room's people records, or the street's drawn walkers) and each doorway. Each voice has its own
+     `PannerNode` placed in the listener's frame, so the context's listener and SIREN's spatial listener aren't
+     touched: HRTF on desktop, equalpower on a touch screen. The text rungs and seats stay centred.
+   - The speaking ring is read off each arriving voice with an `AnalyserNode`, with no server message: a ring on the
+     ground under the speaker in GLASS (`voice-rings.js`), and a lit name with 🔊 in a room's "Also here".
+   - The room cap stays 9 and `through` peers come on top of it; the 8-nearest cap is phase 3.
 3. **The street.** The nine-tile rule outdoors, distance falloff, and the 8-nearest cap.
 4. **Crowds.** Cloudflare's SFU for a room past 8, if play shows it's needed.
 

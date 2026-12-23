@@ -114,7 +114,6 @@ export function buildBeaches() {
   beaches.sort((a, b) => (a.id < b.id ? -1 : 1));
   return beaches;
 }
-export const beachList = () => beaches;
 
 // ── The day's plan ──────────────────────────────────────────────────────────
 // Who goes, when and where, from the date alone. The weather is checked when a trip starts, not

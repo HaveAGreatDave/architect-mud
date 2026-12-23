@@ -1,10 +1,13 @@
-// Proximity voice, phase 1: players with voice on hear the others in the same room.
-// docs/proposals/proximity-voice.md
+// Proximity voice: players with voice on hear the others in the same room, and,
+// quieter and muffled, the people in a room joined to theirs by an open way through.
+// docs/proposals/proximity-voice.md (phases 1 and 2)
 //
 // The audio goes between the players' browsers (WebRTC) and never through this
 // server. What the server does:
-//   - decides who hears whom (the room's voice group) and tells each client its
-//     peers as `voice_peers`, from RAM on every move;
+//   - decides who hears whom and tells each client its peers as `voice_peers`, from
+//     RAM, on every move and when a door opens, shuts, locks or unlocks: `clear` for
+//     the same room, `through` for a room next door the minimap would draw open
+//     (shutStatus and lockedOnLink, movement-gates.js), with the exit it's heard through;
 //   - forwards the connection messages (`voice_signal`) between paired players
 //     only, so a client can't connect to someone it isn't paired with;
 //   - hands each client the ICE servers: Cloudflare TURN credentials when
@@ -13,17 +16,22 @@
 //
 // A guest can listen but not speak. Their peers are told `speak: false` and an
 // honest client plays nothing from them; a guest's own client sends no microphone.
-import { getLivePlayer, getZonePlayers } from '../../server/engine/world.js';
+import { getLivePlayer, getZonePlayers, getZone, isEnterableFacade, getMapByParentZone, facadeStreetTile } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { on } from '../../server/engine/events.js';
 import { getFlag, setFlag, clearFlag } from '../../server/engine/flags.js';
 import { isGuest } from '../../server/engine/guest.js';
+import { exitTargets } from '../../server/engine/exits.js';
+import { shutStatus, lockedOnLink } from '../../server/engine/movement-gates.js';
+import { schedule } from '../../server/engine/scheduler.js';
 
 export const FLAG_ON = 'voice.on';
 export const FLAG_BLOCKS = 'voice.blocks';
 // A room's voice group. Each member hears the other 8; the 10th to arrive waits.
 export const ROOM_CAP = 9;
 const SIGNAL_MAX_BYTES = 16_000;
+// How often the rooms of everyone with voice on are checked for a lock nobody announced.
+const SWEEP = '10s';
 // Each pair needs an offer and an answer (candidates ride inside them), so a full
 // room is about 16 messages. This allows rejoining a few times in a few seconds.
 const SIGNAL_BUCKET_CAP = 60;
@@ -77,28 +85,105 @@ export function roomGroup(zoneId) {
   return { members: here.slice(0, ROOM_CAP), waiting: here.slice(ROOM_CAP) };
 }
 
-// What one player should hear, as the list `voice_peers` carries. Symmetric by
-// construction: membership and blocks read the same from both sides.
-export function peersOf(playerId, group) {
-  const me = active.get(playerId);
-  if (!me || !group.members.some(p => p.id === playerId)) return [];
+const indoor = z => !!(z?.flags?.is_interior || z?.flags?.is_apartment);
+
+// Where each exit of a room leads, as a walk would land (movement.js resolveFacadeTransit):
+// through a facade into its building's entry room, or out of a building onto its street
+// tile. `legs` are the links a body crosses on the way, which is where a door hangs.
+export function exitLinks(zone) {
   const out = [];
-  for (const p of group.members) {
-    if (p.id === playerId) continue;
-    const them = active.get(p.id);
-    if (me.blocks.has(p.id) || them.blocks.has(playerId)) continue;
-    out.push({ id: p.id, name: p.handle, sid: them.sid, level: 'clear', speak: !isGuest(p) });
+  for (const dir of Object.keys(zone?.exits || {})) {
+    for (const id of exitTargets(zone, dir)) {
+      const to = getZone(id);
+      if (!to || to.id === zone.id) continue;
+      if (!isEnterableFacade(to)) { out.push({ dir, room: to.id, legs: [[zone, dir, to]] }); continue; }
+      const inside = getMapByParentZone(to.id);
+      if (zone.map_id === inside.id) {
+        const street = facadeStreetTile(to);
+        if (street) out.push({ dir, room: street, legs: [[zone, dir, to]] });
+        continue;
+      }
+      const entry = getZone(inside.entry_zone_id);
+      if (!entry) continue;
+      // the front door is on the facade's link to the entry room (frontDoorOf)
+      const inDir = Object.keys(to.exits || {}).find(d => exitTargets(to, d).includes(entry.id));
+      out.push({ dir, room: entry.id, legs: [[zone, dir, to], ...(inDir ? [[to, inDir, entry]] : [])] });
+    }
   }
   return out;
 }
 
-// Recompute a room and send `voice_peers` to every active player in it whose list changed.
-export function refreshZone(zoneId) {
-  if (!zoneId) return;
-  const group = roomGroup(zoneId);
-  for (const p of group.members) send(p.id, peersOf(p.id, group), false);
-  for (const p of group.waiting) send(p.id, [], true);
+// Asked with no viewer, so it's the door as it stands for anybody: a resident's key or
+// a shop's let-you-out-at-closing doesn't carry a voice through it.
+const linkOpen = l => l.legs.every(([a, d, b]) => !lockedOnLink(null, a, d, b));
+
+// The rooms next door that a voice carries to and from: joined by an exit each way, at
+// least one way through open each way, and one side indoors (street to street is phase 3).
+// Map roomId -> the exit it's heard through. Symmetric by construction: both sides ask
+// the same two questions.
+export function throughOf(zoneId) {
+  const zone = getZone(zoneId), out = new Map();
+  if (!zone) return out;
+  for (const l of exitLinks(zone)) {
+    if (out.has(l.room) || !linkOpen(l)) continue;
+    const far = getZone(l.room);
+    if (!far || !(indoor(zone) || indoor(far))) continue;
+    if (!exitLinks(far).some(b => b.room === zone.id && linkOpen(b))) continue;
+    // a shop shut for the night is shut to the street (commerce's shop hours, the shut seam)
+    if (zone.map_id !== far.map_id && (shutStatus(null, zone) || shutStatus(null, far))) continue;
+    out.set(l.room, l.dir);
+  }
+  return out;
 }
+
+// One pass's groups and links, worked out once however many people ask.
+function pass() {
+  const groups = new Map(), links = new Map();
+  return {
+    group: z => groups.get(z) || (groups.set(z, roomGroup(z)), groups.get(z)),
+    through: z => links.get(z) || (links.set(z, throughOf(z)), links.get(z)),
+  };
+}
+
+// What one player should hear, as the list `voice_peers` carries, and whether they're
+// waiting for a place in a full room. Symmetric by construction: membership, links and
+// blocks read the same from both sides.
+function hearingOf(playerId, ctx) {
+  const me = active.get(playerId), player = getLivePlayer(playerId);
+  if (!me || !player) return { peers: [], full: false };
+  const g = ctx.group(player.current_zone);
+  if (!g.members.some(p => p.id === playerId)) return { peers: [], full: g.waiting.some(p => p.id === playerId) };
+  const out = [], seen = new Set([playerId]);
+  const add = (p, level, dir) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    const them = active.get(p.id);
+    if (me.blocks.has(p.id) || them.blocks.has(playerId)) return;
+    out.push({ id: p.id, name: p.handle, sid: them.sid, level, ...(dir ? { dir } : {}), speak: !isGuest(p) });
+  };
+  for (const p of g.members) add(p, 'clear');
+  for (const [room, dir] of ctx.through(player.current_zone)) for (const p of ctx.group(room).members) add(p, 'through', dir);
+  return { peers: out, full: false };
+}
+
+export function peersOf(playerId) { return hearingOf(playerId, pass()).peers; }
+
+// Recompute these rooms and every room next door to them, and send `voice_peers` to each
+// active player there whose list changed. Sync and RAM only.
+export function refreshAround(...zoneIds) {
+  if (!active.size) return;
+  const ctx = pass(), rooms = new Set();
+  for (const z of zoneIds) {
+    if (!z) continue;
+    rooms.add(z);
+    for (const l of exitLinks(getZone(z))) rooms.add(l.room);
+  }
+  for (const room of rooms) {
+    const g = ctx.group(room);
+    for (const p of [...g.members, ...g.waiting]) { const h = hearingOf(p.id, ctx); send(p.id, h.peers, h.full); }
+  }
+}
+export const refreshZone = zoneId => refreshAround(zoneId);
 
 function send(playerId, peers, full) {
   const me = active.get(playerId);
@@ -136,7 +221,7 @@ export async function enable(player) {
   // Turned off, or reconnected, while the credentials were on their way.
   if (active.get(player.id) !== entry) return;
   sendToPlayer(player.id, { type: 'voice_on', sid: entry.sid, speak: !isGuest(player), iceServers });
-  refreshZone(player.current_zone);
+  refreshAround(player.current_zone);
 }
 
 export function disable(playerId, { tell = true } = {}) {
@@ -144,7 +229,7 @@ export function disable(playerId, { tell = true } = {}) {
   if (!me) return;
   active.delete(playerId);
   if (tell) sendToPlayer(playerId, { type: 'voice_off' });
-  refreshZone(me.zone);
+  refreshAround(me.zone);
 }
 
 // ── Signalling ──────────────────────────────────────────────────────────────
@@ -177,11 +262,28 @@ on('voice.signal', ({ playerId, to, data }) => { relaySignal(playerId, to, data)
 // Sync and RAM only: this runs on every move in the game.
 on('zone.entered', ({ actor, zone, from }) => {
   if (!actor?.id || !active.has(actor.id)) return;
-  if (from && from !== zone) refreshZone(from);
-  refreshZone(zone);
+  refreshAround(from !== zone ? from : null, zone);
   // Not in the new room's set (a room the world doesn't hold): hear nobody.
   if (active.get(actor.id)?.zone !== zone) send(actor.id, [], false);
 });
+
+// A door opening, shutting, locking or unlocking changes who's heard through it. Some
+// emitters say so before they set the door's state, so this waits for the stack to
+// unwind, and a burst of them (a shop closing up) is one recompute.
+const doorRooms = new Set();
+let doorFlush = null;
+function doorChanged(...zoneIds) {
+  if (!active.size) return;
+  for (const z of zoneIds) if (z) doorRooms.add(z);
+  doorFlush ??= setImmediate(() => { doorFlush = null; const z = [...doorRooms]; doorRooms.clear(); refreshAround(...z); });
+}
+on('door.toggled', ({ zoneId, targetZoneId }) => doorChanged(zoneId, targetZoneId));
+const DOOR_CUES = new Set(['open', 'close', 'lock', 'unlock']);
+on('door.sfx', ({ door, cue }) => { if (DOOR_CUES.has(cue)) doorChanged(door?.zone_id, door?.target_zone); });
+
+// Not every lock says so (shop hours, an apartment's auto-lock), so the rooms of everyone
+// with voice on are looked at again every few seconds. Only a change is sent.
+schedule(SWEEP, () => { if (active.size) refreshAround(...new Set([...active.values()].map(m => m.zone))); });
 
 on('player.login', async ({ id }) => {
   const player = getLivePlayer(id);
@@ -212,8 +314,8 @@ async function saveBlocks(player, blocks) {
 }
 
 const HELP = [
-  '<b>voice on</b> / <b>voice off</b>: talk to the people in the same room who have voice on.',
-  'Hold <b>F8</b> to talk, or click 🎙 at the top to leave your microphone open.',
+  '<b>voice on</b> / <b>voice off</b>: talk to the people in the same room who have voice on, and faintly to the room next door through an open door.',
+  'Hold your talk key (<b>F8</b> unless you changed it in Settings → Controls) to talk, or click 🎙 at the top to leave your microphone open.',
   '<b>voice who</b>: who can hear you. <b>voice mute</b> / <b>unmute &lt;name&gt;</b>: silence someone for you.',
   '<b>voice block</b> / <b>unblock &lt;name&gt;</b>: never hear each other again. <b>voice blocks</b>: your list.',
 ].join('<br>');
@@ -232,7 +334,7 @@ async function cmdVoice(args, raw, player) {
     await enable(player);
     return out(sys(isGuest(player)
       ? 'Voice is on. You can hear the people in this room who have voice on. Type <b>register</b> to talk back.'
-      : 'Voice is on. People in the same room who have voice on hear your microphone while you hold <b>F8</b> or while 🎙 is lit.'));
+      : 'Voice is on. People in the same room who have voice on hear your microphone while you hold your talk key (<b>F8</b> unless you changed it) or while 🎙 is lit.'));
   }
 
   if (sub === 'off') {
@@ -248,8 +350,12 @@ async function cmdVoice(args, raw, player) {
       const waiting = roomGroup(player.current_zone).waiting.some(p => p.id === player.id);
       return out(sys(waiting ? `This room's voice is full (${ROOM_CAP} people). You'll join when someone leaves.` : 'Nobody here has voice on.'));
     }
-    const names = [...me.peers.values()].map(p => esc(p.name) + (p.speak ? '' : ' (listening only)'));
-    return out(sys(`You can hear, and be heard by: ${names.join(', ')}.`));
+    const name = p => esc(p.name) + (p.speak ? '' : ' (listening only)');
+    const clear = [...me.peers.values()].filter(p => p.level !== 'through'), next = [...me.peers.values()].filter(p => p.level === 'through');
+    const lines = [];
+    if (clear.length) lines.push(`You can hear, and be heard by: ${clear.map(name).join(', ')}.`);
+    if (next.length) lines.push(`Next door, faintly: ${next.map(p => `${name(p)} (${esc(p.dir)})`).join(', ')}.`);
+    return out(sys(lines.join('<br>')));
   }
 
   if (sub === 'mute' || sub === 'unmute') {
@@ -265,7 +371,7 @@ async function cmdVoice(args, raw, player) {
     const blocks = me?.blocks ?? parseBlocks(await getFlag('player', FLAG_BLOCKS, player));
     blocks.set(target.id, target.handle);
     await saveBlocks(player, blocks);
-    if (me) { me.blocks = blocks; refreshZone(player.current_zone); }
+    if (me) { me.blocks = blocks; refreshAround(player.current_zone); }
     return out(sys(`You and ${esc(target.handle)} won't hear each other again. They aren't told.`));
   }
 
@@ -278,7 +384,7 @@ async function cmdVoice(args, raw, player) {
     const handle = blocks.get(id);
     blocks.delete(id);
     await saveBlocks(player, blocks);
-    if (me) { me.blocks = blocks; refreshZone(player.current_zone); }
+    if (me) { me.blocks = blocks; refreshAround(player.current_zone); }
     return out(sys(`${esc(handle)} is off your block list.`));
   }
 
@@ -292,4 +398,4 @@ async function cmdVoice(args, raw, player) {
 
 export const commands = { voice: cmdVoice };
 
-export const _test = { active, iceCache, STUN_ONLY };
+export const _test = { active, iceCache, STUN_ONLY, flushDoors: () => { if (doorFlush) { clearImmediate(doorFlush); doorFlush = null; const z = [...doorRooms]; doorRooms.clear(); refreshAround(...z); } } };

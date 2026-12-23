@@ -810,7 +810,6 @@ export const KIND_LOOK = Object.freeze({
   white: { dark: 0, blue: 0, rush: 0 }, lattice: { dark: 0.99, blue: 0, rush: 0, dim: 1 },
   black: { dark: 1, blue: 0, rush: 0, wire: 1 }, collapse: { dark: 1, blue: 0, rush: 0, wire: 1, abyss: 1, noLight: 1 },
 });
-export const VOID_KINDS = Object.freeze(Object.keys(KIND_LOOK));
 
 // THE ATTENDANT'S DOME (setVoidDome): invisible till the X-90 strikes it. Then the whole shell shows faintly blue and
 // semi-clear, a flare where the beam hit, and DOME_WAVES rings of strong blue run from the strike over the dome to the

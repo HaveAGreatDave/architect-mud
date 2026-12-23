@@ -22,7 +22,6 @@ export const OCC_GW = 64, OCC_GH = 40;
 const ANSWERS = new Map();
 export function occPublish(id, ans) { if (ans) ANSWERS.set(id, ans); }
 export function occAnswer(id) { return ANSWERS.get(id) || null; }
-export function occForget(id) { ANSWERS.delete(id); }
 // For checking from the console: the views with an answer, and each live readback's counts.
 const LIVE = new Set();
 export function occDebug() { return { ids: [...ANSWERS.keys()], readbacks: [...LIVE].map((r) => r.stats()) }; }

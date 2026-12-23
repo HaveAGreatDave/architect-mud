@@ -11,6 +11,7 @@
 //
 // It reads the same player push as the sidebar (updateVitals in render.js) and decides nothing.
 import { loadCss } from '../../../shared/dom.js';
+import { keyFor } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./vitals-hud.css', import.meta.url));
 const MODES = ['auto', 'always', 'off'];
@@ -41,7 +42,7 @@ function footHost() {
 }
 // H toggles the whole HUD on foot. Ignored while typing, with a modifier, or with the tablet up.
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'h' && e.key !== 'H') return;
+  if (keyFor(e, 'foot') !== 'h') return;   // H unless the player moved it (Settings → Controls)
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (document.getElementById('tablet-os-overlay')) return;

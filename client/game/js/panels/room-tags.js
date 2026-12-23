@@ -107,9 +107,6 @@ export function bakeRoomTag(t) {
   return bakeTagText(t.t, t.r || null, tagInkFor(t.v | 0), 0, t.v | 0, 0, 'throw', t.f || null, true, t.x || null, t.b || null);
 }
 
-// The variant the server gives a room's tag (plugins/graffiti roomTags): the same hash of the zone id.
-export const tagVariant = (zoneId) => (String(zoneId).split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7) & 0xffff);
-
 /** The room's tags as decals for gl/room-renderer.js setDecals. */
 export function tagDecals(L, tags) {
   const out = [];

@@ -466,7 +466,6 @@ function trayPieceState(zoneId, out) {
   }
   return out;
 }
-const trayWords = (s) => (s.mess.length ? 'filthy' : s.dirt >= TRAY_FUSSY ? 'dirty' : s.dirt > 0 ? 'used' : 'clean');
 function describeTray(f) {
   const t = TRAYS.get(f?.id);
   if (!t) return undefined;

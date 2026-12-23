@@ -14,6 +14,7 @@
 //     key(e)      a keydown: true if it was one of the dock's, which the view then swallows
 //     setPack     the Pack button shows as pressed while the pack is open
 
+import { keyFor } from '../../../shared/keybinds.js';
 import { loadCss } from '../../../shared/dom.js';
 
 // (both views that import it are lazy, so the sheet is in before either draws)
@@ -74,11 +75,11 @@ export function bindFootDock(root, { pack, tablet, arrange = null }) {
   tabBtn.addEventListener('click', (e) => { e.currentTarget.blur(); tablet(); });
   return {
     key(e) {
-      const k = e.key;
+      const k = keyFor(e, 'foot');   // T, P and I unless moved (Settings → Controls)
       if (!plain(e)) return false;
-      if (k === 't' || k === 'T') { if (!e.repeat) tablet(); return true; }
-      if (k === 'p' || k === 'P') { if (!e.repeat) { packSeen(); pack('eat'); } return true; }
-      if (k === 'i' || k === 'I') { if (!e.repeat) { packSeen(); pack(); } return true; }
+      if (k === 't') { if (!e.repeat) tablet(); return true; }
+      if (k === 'p') { if (!e.repeat) { packSeen(); pack('eat'); } return true; }
+      if (k === 'i') { if (!e.repeat) { packSeen(); pack(); } return true; }
       return false;
     },
     setPack(open) { packBtn.setAttribute('aria-expanded', String(!!open)); },

@@ -111,7 +111,7 @@ const RAMP_LEN = 26;           // tiles the taper runs over
 // LANES ARE SHIPPED, NOT INFERRED. The renderer would otherwise need this file's two width
 // constants to turn a half-width back into a lane count, which is the second copy of a number that
 // the `road_t`/`road_w` note further down exists to prevent.
-const LANES_FULL = 4, LANES_RAMP = 2;
+const LANES_RAMP = 2;
 // ⚠ THE WIDTH IS THE HIGHWAY TYPE'S NOW (client/shared/highways.js), eased across a change of type,
 // and still tapered where the road meets the map. A route with no typed segments is a `branch`,
 // which is 0.95 / four lanes / dirt — exactly the road that shipped before types — so every legacy

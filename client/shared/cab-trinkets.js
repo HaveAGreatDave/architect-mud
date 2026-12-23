@@ -209,8 +209,7 @@ export const trinketIn = (cd, slot) =>
 
 // The wheel dressing as one record, or null for the wheel the truck left the factory with. Both
 // wheel renderers call this rather than reading `cab` themselves, so neither can be dressed while
-// the other isn't — which is what stops the whole feature vanishing the day somebody flips
-// `RENDER_TUNE.cabWheel3d`.
+// the other isn't.
 export function wheelStyle(cab) {
   const id = (Array.isArray(cab) ? cab : []).find((k) => TRINKETS[k]?.slot === 'wheel');
   return id ? { id, ...TRINKETS[id] } : null;

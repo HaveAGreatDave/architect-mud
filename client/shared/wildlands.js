@@ -11,7 +11,7 @@
 // scripts/content/bake-wildlands.mjs bakes that with the region distance fields into
 // wildlands-field.js. Nothing in this file names a region or a place.
 //
-// ⚠ RENDER AND PROSE ONLY, with one exception: a volcano with `peakTiers` is solid (landformTile).
+// ⚠ RENDER AND PROSE ONLY, with one exception: a volcano or a range with `peakTiers` is solid (landformTile).
 // Nothing else may become `surfaceAt` or reach collision: "no placed tile
 // here" is how regionGates and voidwalking find the edge of the world (see plugins/trucking/roadnet.js).
 //
@@ -146,7 +146,10 @@ export function createWildlands(F) {
   // Cone height at a tile, for the relief shading. 0 away from any volcano.
   function landformHeight(x, y) {
     let h = 0;
-    for (const l of LANDFORMS) if (l.kind === 'volcano') { const v = volcanoAt(l, x, y); if (v) h = Math.max(h, v.h); }
+    for (const l of LANDFORMS) {
+      if (l.kind === 'volcano') { const v = volcanoAt(l, x, y); if (v) h = Math.max(h, v.h); }
+      else if (l.kind === 'range') h = Math.max(h, rangeShape(l, x, y));
+    }
     return h;
   }
   // THE SOLID CONE. A volcano with `peakTiers` stands up out of the ground as stacked bands of high
@@ -156,33 +159,157 @@ export function createWildlands(F) {
   // `ledge` is a flat bench held at the height of its own centre: the one place on the mountain an
   // aircraft can set down. Within `fade` tiles of a placed tile the cone comes down to nothing, so
   // a region's edge never meets a wall of rock.
-  // ⚠ THE SOLID CONE IS NARROWER THAN THE PAINTED ONE. The flight eye tops out about seven tiles up,
-  // so the peak can't be taller than that, and spread over the painted 74-tile foot it was a 6°
-  // heap of terraces. Stood up inside `solidRadius` it is a steep stratovolcano rising out of its
-  // own wide apron of ash and old flows, which the floor goes on painting as before.
+  // ⚠ THE SOLID CONE IS NARROWER THAN THE PAINTED ONE. Spread over the painted 74-tile foot it was a
+  // heap of terraces; stood up inside `solidRadius` it is a steep stratovolcano rising out of its own
+  // wide apron of ash and old flows, which the floor goes on painting as before.
+  // The summit is about 10,500 ft on the altimeter (zToFt in world-scale.js). `breach` shows the crater
+  // to anyone lower: one side of the rim is blown out, down to the lake's own level.
   // `part`: 'lava' for the pool at the bottom of the crater, 'crater' for its walls, 'ledge', 'flank'.
   function coneShape(l, x, y) {
-    const r = Math.hypot(x - l.x, y - l.y) + (hnoise2(x * 0.11, y * 0.11) - 0.5) * 3, CR = l.crater, SR = l.solidRadius || l.radius;
+    const dx = x - l.x, dy = y - l.y, R = Math.hypot(dx, dy), CR = l.crater, SR = l.solidRadius || l.radius;
+    const r = R + ringWobble(x, y);
     if (r >= SR) return null;
-    if (r < CR) { const u = r / CR; return { h: 0.70 + 0.30 * u * u, part: u < 0.55 ? 'lava' : 'crater' }; }
-    const h = Math.pow(1 - (r - CR) / (SR - CR), 1.5);
-    return lavaFlowAt(l, x, y, r, CR, SR) ? { h: h * 0.985, part: 'lava' } : { h, part: 'flank' };
-  }
-  // A live flow down the flank (`flows` on the landform): a channel leaving the crater on a bearing
-  // (degrees from east, clockwise toward +y), wandering as it goes, narrowing to nothing at its
-  // reach (a fraction of the flank). Its cells are lava like the crater's, so the map, the prose,
-  // the steam and the light all agree with the picture.
-  function lavaFlowAt(l, x, y, r, CR, SR) {
-    if (!l.flows) return false;
-    const a = Math.atan2(y - l.y, x - l.x), u = (r - CR) / (SR - CR);
-    for (const f of l.flows) {
-      if (u > (f.reach ?? 1)) continue;
-      const c = f.bearing * Math.PI / 180 + (f.wander || 0) * Math.sin(r * 0.19 + f.bearing) * 0.6;
-      let d = a - c; d -= Math.round(d / 6.2832) * 6.2832;
-      const w = (f.width || 1.5) * (1 - 0.6 * u / (f.reach ?? 1)) + 0.4 * Math.sin(r * 0.7 + f.bearing * 3);
-      if (Math.abs(d * r) < w) return true;
+    const ca = R > 1e-6 ? dx / R : 1, sa = R > 1e-6 ? dy / R : 0;
+    const floor = l.craterFloor ?? 0.70, t = Math.max(0, (r - CR) / (SR - CR));
+    const gap = flowGap(l, x, y, r), flow = gap.live;
+    let h, part = 'flank';
+    if (r < CR) {
+      const u = r / CR, v = Math.max(0, (u - 0.5) / 0.5);   // the lake lies flat, and the walls stand round it
+      h = floor + (1 - floor) * v * v; part = u < 0.55 ? 'lava' : 'crater';
+      // the lip is broken, not turned on a lathe
+      h -= (1 - floor) * 0.35 * v * v * hnoise2(ca * 3.1 + 40, sa * 3.1 + 40);
+    } else {
+      h = Math.pow(1 - t, l.steep ?? 1.5) * (1 - (1 - floor) * 0.35 * hnoise2(ca * 3.1 + 40, sa * 3.1 + 40) * (1 - t));
+      // Barrancos: gullies cut from the lip to the foot, deepest half way down, twice as many low down.
+      // Noise read round a circle, so there is no seam at due west.
+      const g1 = Math.abs(2 * hnoise2(ca * 7 + 90 + t * 1.2, sa * 7 + 90) - 1), g2 = Math.abs(2 * hnoise2(ca * 17 + 150, sa * 17 + 150 + t * 2) - 1);
+      h *= 1 - (l.gullies || 0) * ((1 - g1) * (1 - g1) * 0.7 + (1 - g2) * 0.3 * sstep(0.15, 0.6, t)) * sstep(0, 0.25, t) * (1 - t * 0.5) * sstep(0, 3, Math.min(gap.live, gap.cold));   // a flow has filled its gully
     }
-    return false;
+    // The breach: inside its wedge the wall comes down to a chute running out of the lake's level.
+    let cut = 1;
+    if (l.breach) {
+      const c = l.breach.bearing * Math.PI / 180, off = Math.abs(Math.atan2(sa * Math.cos(c) - ca * Math.sin(c), ca * Math.cos(c) + sa * Math.sin(c)));
+      const w = l.breach.width * Math.PI / 180 * (1 - 0.35 * t);
+      const k = sstep(w, w * 0.55, off + (hnoise2(x * 0.3, y * 0.3) - 0.5) * 0.12) * sstep(1, 0.7, t);
+      if (k > 0) h += (Math.min(h, floor * Math.pow(1 - t, 1.25)) - h) * k;
+      if (t < 0.4 && off < w * 1.6) cut = k;
+    }
+    if (gap.step) h = Math.max(0, h + gap.step / l.peakTiers);
+    // Lava keeps to the floor of the chute: up on its walls it would be running uphill to the lip.
+    return cut > 0.8 && flow < 0 ? { h, part: 'lava', flow } : { h, part, flow, cold: gap.cold };
+  }
+  // ── THE FLOWS ──
+  // Live lava down the flank (`flows` on the landform) and the old cold ones beside it (`cold`, look
+  // only). A flow leaves its vent (`from`, a fraction of the flank; the breach's own leaves the lake)
+  // on a bearing (degrees from east, clockwise toward +y), wanders, slows, spreads at its foot and
+  // stops at its reach in a round front, with a lobe broken out either side. `l.runs` is every one of
+  // them, lobes included, and flowRun is its middle and half-width at a radius: what cell is lava and
+  // where gl/volcano.js lays the channel are both read off it.
+  for (const l of LANDFORMS) if (l.kind === 'volcano') {
+    l.runs = [];
+    for (const cold of [true, false]) for (const f of (cold ? l.cold : l.flows) || []) {
+      const open = !cold && !!l.breach && Math.abs(f.bearing - l.breach.bearing) < l.breach.width / 2;
+      const main = { seed: f.bearing, bearing: f.bearing * Math.PI / 180, wander: f.wander || 0, W: f.width || 1.5, from: open ? -0.13 : f.from ?? 0, reach: f.reach ?? 1, lobe: 0, open, cold,
+        falls: f.falls ? f.falls.map((q) => ({ r: l.crater + q.at * ((l.solidRadius || l.radius) - l.crater), drop: q.drop })) : null };
+      l.runs.push(main);
+      if (f.lobes === 0) continue;
+      for (const [side, from, reach] of [[-1, 0.70, 0.97], [1, 0.79, 0.93]]) {
+        l.runs.push({ ...main, open: false, falls: null, lobe: side, W: main.W * 0.62, from: main.reach * from, reach: main.reach * reach, spread: main.W * 1.35 + 1.4 });
+      }
+    }
+  }
+  function flowRun(l, q, r) {
+    const span = (l.solidRadius || l.radius) - l.crater, u = (r - l.crater) / span;
+    if (u < q.from || u > q.reach) return null;
+    const k = Math.max(0, u / q.reach), end = (q.reach - u) * span;
+    let c = q.bearing + q.wander * Math.sin(r * 0.19 + q.seed) * 0.6 * sstep(0, 0.35, u);
+    if (q.lobe) c += q.lobe * q.spread * sstep(0, 1, (u - q.from) / (q.reach - q.from)) / r;
+    let w = q.W * (1 - 0.3 * k) + 0.35 * Math.sin(r * 0.7 + q.seed * 3) * Math.min(1, q.W / 3);
+    if (!q.lobe) w *= 1 + 0.45 * sstep(0.72, 0.92, k);
+    const n = 1 - Math.min(1, end / Math.max(1, w));
+    w *= Math.sqrt(1 - n * n);
+    if (!q.open) w *= sstep(-0.3, 1.6, (u - q.from) * span);
+    return { c, w, k };
+  }
+  // The cone's rings aren't true circles: a point's radius is its distance plus this.
+  const ringWobble = (x, y) => (hnoise2(x * 0.11, y * 0.11) - 0.5) * 3;
+  // Where a run's middle is at a radius, in world tiles, or null.
+  function flowAt(l, q, r) {
+    const f = flowRun(l, q, r);
+    if (!f) return null;
+    let R = r;
+    for (let i = 0; i < 6; i++) R = r - ringWobble(l.x + Math.cos(f.c) * R, l.y + Math.sin(f.c) * R);
+    f.x = l.x + Math.cos(f.c) * R; f.y = l.y + Math.sin(f.c) * R;
+    return f;
+  }
+  // A rock step the lava falls over (`falls` on a flow: how far down the flank, and the drop in bands).
+  // The ground is lifted toward the lip above it and let down into a hollow below, so the way is easy,
+  // then a cliff, then easy, and it's back to the mountain's own slope four tiles either side.
+  const FALL_REACH = 4;
+  function fallStep(falls, r) {
+    let h = 0;
+    for (const f of falls) {
+      const d = r - f.r;
+      if (d <= -FALL_REACH || d >= FALL_REACH) continue;
+      const up = sstep(-FALL_REACH, -0.25, d), down = 1 - sstep(0.25, FALL_REACH, d), k = clamp((d + 0.25) / 0.5, 0, 1);
+      h += f.drop * 0.5 * (up * (1 - k) - down * k);
+    }
+    return h;
+  }
+  // How far outside the nearest live and the nearest cold flow a point is, in tiles; negative inside.
+  function flowGap(l, x, y, r) {
+    const out = { live: 99, cold: 99, step: 0 };
+    if (!l.runs || !l.runs.length) return out;
+    const a = Math.atan2(y - l.y, x - l.x);
+    for (const q of l.runs) {
+      const f = flowRun(l, q, r);
+      if (!f) continue;
+      let d = a - f.c; d -= Math.round(d / 6.2831853) * 6.2831853;
+      const g = Math.abs(d * r) - f.w;
+      if (q.cold) { if (g < out.cold) out.cold = g; } else if (g < out.live) out.live = g;
+      if (q.falls && g < 5) out.step = fallStep(q.falls, r) * (1 - sstep(1.2, 5, g));
+    }
+    return out;
+  }
+  // ── A MOUNTAIN RANGE (kind 'range') ──
+  // `spine` is the crest: [x, y, height 0..1 of peakTiers, half-width in tiles] per node, so high and low
+  // nodes along it are the summits and the passes. Off the crest the ground falls away in spurs: the
+  // half-width swings along the ridge, a different swing each side, so buttresses run down between
+  // valleys the way a real range drains. 0..1, 0 off it. Solid like the cone, and the same one answer
+  // for the server's cells, the cockpit's floor, the map and the mesh (gl/volcano.js).
+  for (const l of LANDFORMS) if (l.kind === 'range') {
+    let len = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    l.segs = [];
+    l.spine.forEach(([x, y, h, w], i) => {
+      x0 = Math.min(x0, x - w - 8); x1 = Math.max(x1, x + w + 8); y0 = Math.min(y0, y - w - 8); y1 = Math.max(y1, y + w + 8);
+      if (!i) return;
+      const [ax, ay, ah, aw] = l.spine[i - 1], L = Math.hypot(x - ax, y - ay) || 1;
+      l.segs.push({ ax, ay, ux: (x - ax) / L, uy: (y - ay) / L, L, ah, dh: h - ah, aw, dw: w - aw, s0: len });
+      len += L;
+    });
+    l.box = { x0, y0, x1, y1 };
+  }
+  function rangeShape(l, x, y) {
+    const B = l.box;
+    if (x < B.x0 || x > B.x1 || y < B.y0 || y > B.y1) return 0;
+    const px = x + (hnoise2(x * 0.05 + 3.1, y * 0.05) - 0.5) * 13 + (hnoise2(x * 0.16, y * 0.16 + 8.3) - 0.5) * 4;
+    const py = y + (hnoise2(x * 0.05, y * 0.05 - 6.7) - 0.5) * 13 + (hnoise2(x * 0.16 + 4.9, y * 0.16) - 0.5) * 4;
+    let best = 0;
+    for (const g of l.segs) {
+      const rx = px - g.ax, ry = py - g.ay, q = rx * g.ux + ry * g.uy, t = clamp(q / g.L, 0, 1);
+      const ox = rx - g.ux * g.L * t, oy = ry - g.uy * g.L * t, d = Math.hypot(ox, oy), W = g.aw + g.dw * t;
+      if (d >= W) continue;
+      const H = g.ah + g.dh * t, u = d / W, s = g.s0 + clamp(q, -12, g.L + 12), side = rx * -g.uy + ry * g.ux < 0 ? 17.3 : 53.9;
+      // the crest itself is notched; the spurs open out below it
+      const n1 = Math.abs(2 * hnoise2(s * 0.105 + side, u * 1.1 + side) - 1), n2 = Math.abs(2 * hnoise2(s * 0.27 - side, u * 2.3 + side) - 1);
+      const v = u * (1 + 1.15 * (n1 * 0.7 + n2 * 0.3 * (0.4 + u)) * sstep(0, 0.35, u));
+      if (v >= 1) continue;
+      // summits stand up as points with notches between, at two sizes
+      const crest = 1 - 0.30 * Math.abs(2 * hnoise2(s * 0.085 + 7.7, 2.5) - 1) - 0.13 * Math.abs(2 * hnoise2(s * 0.31, 9.1) - 1);
+      const h = H * crest * Math.pow(1 - v, 1.35);
+      if (h > best) best = h;
+    }
+    return best;
   }
   for (const l of LANDFORMS) if (l.ledge) { const v = coneShape(l, l.ledge.x, l.ledge.y); l.ledgeH = v ? v.h : 0; }
   // The cone at a point, in bands (unrounded), or null. The renderer draws the smooth surface off
@@ -191,21 +318,37 @@ export function createWildlands(F) {
   function coneAt(x, y) {
     let best = null;
     for (const l of LANDFORMS) {
-      if (l.kind !== 'volcano' || !l.peakTiers) continue;
+      if (!l.peakTiers) continue;
+      if (l.kind === 'range') {
+        const h = rangeShape(l, x, y);
+        if (h <= 0) continue;
+        const bands = h * sstep(0, l.fade || 10, distTo('land', x, y)) * l.peakTiers;
+        if (bands > 0 && (!best || bands > best.bands)) best = { bands, part: 'ridge', id: l.id, name: l.name };
+        continue;
+      }
+      if (l.kind !== 'volcano') continue;
       const v = coneShape(l, x, y);
       if (!v) continue;
-      const ledge = !!l.ledge && Math.hypot(x - l.ledge.x, y - l.ledge.y) <= l.ledge.r;
+      // The bench is dead flat inside its radius and eases into the slope round it.
+      const ld = l.ledge ? Math.hypot(x - l.ledge.x, y - l.ledge.y) - l.ledge.r : 1e9, ledge = ld <= 0;
       const k = sstep(0, l.fade || 10, distTo('land', x, y));
-      const bands = (ledge ? l.ledgeH : v.h) * k * l.peakTiers;
-      if (bands > 0 && (!best || bands > best.bands)) best = { bands, part: ledge ? 'ledge' : v.part, id: l.id, name: l.name };
+      const bands = (ld < 4 ? l.ledgeH + (v.h - l.ledgeH) * sstep(0, 4, ld) : v.h) * k * l.peakTiers;
+      if (bands > 0 && (!best || bands > best.bands)) best = { bands, part: ledge ? 'ledge' : v.part, id: l.id, name: l.name, flow: v.flow, cold: v.cold };
     }
     return best;
   }
   const landformBands = (x, y) => coneAt(x, y)?.bands || 0;
+  // ⚠ KEPT BY TILE: a pilot's window asks it for 5,300 empty cells and their neighbours every push.
+  const TILE_CACHE = new Map();
   function landformTile(x, y) {
-    const c = coneAt(Math.round(x), Math.round(y));
-    const tier = c ? Math.round(c.bands) : 0;
-    return tier > 0 ? { tier, part: c.part, id: c.id, name: c.name } : null;
+    x = Math.round(x); y = Math.round(y);
+    const key = (x + 32768) * 65536 + (y + 32768), hit = TILE_CACHE.get(key);
+    if (hit !== undefined) return hit;
+    const c = coneAt(x, y), tier = c ? Math.round(c.bands) : 0;
+    const out = tier > 0 ? Object.freeze({ tier, part: c.part, id: c.id, name: c.name }) : null;
+    if (TILE_CACHE.size >= 100000) TILE_CACHE.clear();
+    TILE_CACHE.set(key, out);
+    return out;
   }
   const landformTier = (x, y) => landformTile(x, y)?.tier || 0;
 
@@ -268,6 +411,16 @@ export function createWildlands(F) {
     // Landforms: ash fall first (it lies over everything under the plume), then the cone itself.
     let landform = null;
     for (const l of LANDFORMS) {
+      if (l.kind === 'range') {
+        // Old lava, bare high up and buried in its own broken rock lower down.
+        const h = rangeShape(l, x, y);
+        if (h <= 0) continue;
+        const k = sstep(0, 0.12, h), up = sstep(0.1, 0.5, h);
+        for (const [b, val] of w) w.set(b, val * (1 - k));
+        add('basalt', k * (0.35 + 0.65 * up)); add('ash', k * 0.65 * (1 - up));
+        if (h > 0.1) landform = { id: l.id, name: l.name, part: 'ridge', h };
+        continue;
+      }
       if (l.kind !== 'volcano') continue;
       const ash = plumeAt(l, x, y);
       if (ash > 0) { for (const [b, v] of w) w.set(b, v * (1 - ash)); add('ash', ash); }
@@ -427,7 +580,8 @@ export function createWildlands(F) {
   // Tiles from the bay's own water (the baked `bay` plane, on its 4-tile grid). Render only: the far
   // floor asks it where wildlandsAt can't answer, on a region's placed tiles.
   function bayDist(x, y) { return inField(x, y) ? plane('bay', x, y) : 1e9; }
-  return { driftAt, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformTile, landformTier, landformBands, coneAt, landforms, routeNumber, routeType, wildlandsRect, inField, reliefAt, groundZ, highGroundAt, groundTierAt, reliefGrid, reliefShadePlanes, wildGroundAt, groundColour, reliefView: V };
+  const rangeHeight = (x, y) => { let h = 0; for (const l of LANDFORMS) if (l.kind === 'range') h = Math.max(h, rangeShape(l, x, y)); return h; };
+  return { driftAt, rangeHeight, flowAt, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformTile, landformTier, landformBands, coneAt, landforms, routeNumber, routeType, wildlandsRect, inField, reliefAt, groundZ, highGroundAt, groundTierAt, reliefGrid, reliefShadePlanes, wildGroundAt, groundColour, reliefView: V };
 }
 
 // The relief's reading of a tile (relief-rules.js RELIEF_BIOMES) → [ground-palette key, the passable
@@ -442,7 +596,6 @@ const WILD_GROUND = {
   ash: [null, 'ash', 0], basalt: [null, 'basalt', 0], lava: [null, 'basalt', 0], water: ['water', 'sand', 0],
 };
 const EDGE_FLAT = { cliff: 'redrock', plateau: 'redrock', ramp: 'redrock', scree: 'gravel', water: 'sand' };
-export const WILD_GROUND_KEYS =[...new Set(Object.values(WILD_GROUND).map((g) => g[0]).filter(Boolean))];
 
 // Terrain → biome, for the edge band (the same mapping plugins/flight/biomes.js TERRAIN_BIOME makes
 // for a placed tile; only the terrains a region edge actually carries are needed here).
@@ -466,6 +619,9 @@ export const bayDist = W.bayDist;
 export const wildlandsColour = W.wildlandsColour;
 export const landformHeight = W.landformHeight;
 export const landforms = W.landforms;
+export const rangeHeight = W.rangeHeight;
+export const flowAt = W.flowAt;
+export const BAND_Z = 0.42;   // how tall a band of a landform is drawn, tiles (windshield.js CLIFF_TIER)
 export const landformTile = W.landformTile;
 export const landformTier = W.landformTier;
 export const landformBands = W.landformBands;

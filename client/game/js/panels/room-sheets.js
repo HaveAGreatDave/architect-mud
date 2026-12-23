@@ -55,11 +55,6 @@ export function snapRun(L, wall, along, half, others) {
   }
   return best ?? snapAlong(L, along);
 }
-/** A point on a wall, `a` along it, `y` up and `d` out of it into the room, in the world. */
-export function wallPoint(L, wall, a, y, d = 0) {
-  const hu = L.w / 2;
-  return wall === 'front' ? L.world(a, d, y) : wall === 'back' ? L.world(a, L.d - d, y) : wall === 'left' ? L.world(-hu + d, a, y) : L.world(hu - d, a, y);
-}
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => { const t = clamp01(x); return t * t * t * (t * (t * 6 - 15) + 10); };
 function rng(seed) {

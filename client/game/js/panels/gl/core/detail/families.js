@@ -18,6 +18,8 @@
 // every facade in the city changes tone when the setting goes on. paintFamily recentres it after painting, and the
 // gate fails a layer whose mean is more than 1% off.
 
+import { GROUND_LAYERS } from '../../../../../../shared/ground-palette.js';
+
 // The layers, in the order they sit in the texture arrays.
 export const DETAIL_FAMILIES = ['brick', 'stone', 'concrete', 'render', 'metal', 'plate', 'timber', 'tile', 'gravel'];
 
@@ -74,6 +76,17 @@ function worley(u, v, p, s) {
   }
   return { d: best, id };
 }
+// The nearest point's offset, its hash and how much nearer it is than the next one (0 on the line between two).
+function cells(u, v, p, s) {
+  const x = u * p, y = v * p, i = Math.floor(x), j = Math.floor(y);
+  let best = 9, next = 9, id = 0, dx = 0, dy = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const ci = wrap(i + di, p), cj = wrap(j + dj, p);
+    const qx = i + di + 0.1 + 0.8 * hash(ci, cj, s) - x, qy = j + dj + 0.1 + 0.8 * hash(ci, cj, s + 7) - y, d = Math.hypot(qx, qy);
+    if (d < best) { next = best; best = d; id = hash(ci, cj, s + 13); dx = -qx; dy = -qy; } else if (d < next) next = d;
+  }
+  return { d: best, gap: next - best, id, dx, dy };
+}
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ── THE PAINTERS ─────────────────────────────────────────────────────────────────────────────────
@@ -129,25 +142,140 @@ const PAINT = {
   } },
 };
 
+// ── THE GROUNDS (gl/floor.js, RENDER_TUNE.glGroundTex) ─────────────────────────────────────────
+// An array of their own (groundTextures in detail.js), about 2.8 m to the repeat, in GROUND_LAYERS order. Unlike the
+// walls' these do draw layout, since nothing lies under them: a stone here is a stone. Drawn bold, in clear shapes with
+// dark gaps, because the game is inked and photo grain would sit under it like dirt on the lens. Their height is
+// levelled to a mean of 0.5, since the floor lets it decide who wins a seam.
+// ⚠ NOTHING BROADER THAN A BIG STONE. Ash drifts and worn patches painted in here came round every 2.8 m, and from a low
+// flight the ground was wallpaper. The floor thins a layer out in patches off the world's own noise instead (groundTap's
+// k), and the gate fails a layer whose eighths differ much.
+// Angular broken stones, one to a cell of the `p` grid: `keep` of the cells hold one, split off its neighbours along
+// straight edges and shrunk by its own amount, its top tilted its own way. { k: how much stone is here, top, id }.
+function shards(u, v, p, s, keep, small = 0.06, big = 0.42) {
+  const w = cells(u, v, p, s), r1 = hash(Math.floor(w.id * 65536), 1, s), r2 = hash(Math.floor(w.id * 65536), 2, s), a = r2 * 6.2832;
+  if (w.id > keep) return { k: 0, top: 0, id: r1 };
+  const g = small + (big - small) * r1 * r1;
+  return { k: sstep(g, g + 0.10, w.gap), foot: sstep(g - 0.16, g, w.gap), top: 0.5 + 0.5 * (w.dx * Math.cos(a) + w.dy * Math.sin(a)), id: r1 };
+}
+// Lumps of clinker, at most one to a cell of the `p` grid: a jagged round, domed, `lo` to `hi` of a cell across its radius.
+// { k: how much lump is here, top: its dome, foot: the hollow scoured round it, tail: the ash lying in its lee (+u), id }.
+function lumps(u, v, p, s, keep, lo, hi) {
+  const x = u * p, y = v * p, i = Math.floor(x), j = Math.floor(y);
+  let q = 9, id = 0, tail = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const ci = wrap(i + di, p), cj = wrap(j + dj, p);
+    if (hash(ci, cj, s) > keep) continue;
+    const n = hash(ci, cj, s + 1), m = hash(ci, cj, s + 2), r = lo + (hi - lo) * n * n;
+    const rx = (x - (i + di + 0.12 + 0.76 * hash(ci, cj, s + 3))) / r, ry = (y - (j + dj + 0.12 + 0.76 * hash(ci, cj, s + 4))) / r, a = Math.atan2(ry, rx) + m * 6.2832;
+    const d = Math.hypot(rx, ry * (1 + 0.35 * m)) / (1 + 0.10 * Math.sin(2 * a + n * 31) + 0.08 * Math.sin(3 * a) + 0.05 * Math.sin(7 * a + n * 9) + 0.05 * Math.sin(11 * a + m * 17));
+    if (d < q) { q = d; id = m; }
+    if (rx > 0.4 && rx < 2.2) tail = Math.max(tail, (1 - (rx - 0.4) / 1.8) * (1 - sstep(0.35, 0.95, Math.abs(ry))));
+  }
+  const k = 1 - sstep(0.90, 1.0, q);
+  return { k, top: Math.max(0, 1 - q * q), foot: (1 - sstep(1.0, 1.42, q)) * (1 - k), tail: tail * (1 - k), id };
+}
+// Blades of grass, one to a cell, each a tapering stroke that rises to its tip and leans with its neighbours.
+// The highest blade over this point: { h, id }.
+function blades(u, v, p, s, lean) {
+  const x = u * p, y = v * p, i = Math.floor(x), j = Math.floor(y);
+  let h = 0, id = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const ci = wrap(i + di, p), cj = wrap(j + dj, p), k = hash(ci, cj, s + 3), a = lean + (hash(ci, cj, s + 2) - 0.5) * 2.4;
+    const rx = x - (i + di + hash(ci, cj, s)), ry = y - (j + dj + hash(ci, cj, s + 1)), ca = Math.cos(a), sa = Math.sin(a), len = 0.62 + 0.36 * k;
+    const t = (rx * ca + ry * sa) / len;
+    if (t < 0 || t > 1) continue;
+    const off = Math.abs(-rx * sa + ry * ca + 0.10 * (k - 0.5) * t * t * 4), wide = 0.17 * (1 - t * 0.85);
+    if (off > wide) continue;
+    const b = (0.35 + 0.65 * t) * (0.55 + 0.45 * k) * (1 - 0.45 * (off / wide));
+    if (b > h) { h = b; id = k; }
+  }
+  return { h, id };
+}
+const GROUND = {
+  // blades that lean with their neighbours, three depths of them
+  turf: { bump: 1.9, at(u, v) {
+    const lean = fbm(u, v, 8, 2, 101) * 12.566;
+    const a = blades(u, v, 30, 103, lean), b = blades(u, v, 41, 113, lean + 0.7), c = blades(u, v, 57, 123, lean - 0.6);
+    const lo = Math.max(b.h * 0.78, c.h * 0.6), top = a.h > lo, h = top ? a.h : lo, id = top ? a.id : b.id;
+    return { h: 0.12 + 0.88 * h, c: 0.66 + 0.74 * h + 0.22 * (id - 0.5) * (h > 0.05 ? 1 : 0) };
+  } },
+  // packed earth: clods, a fine grit, and broken stones of every size sunk in it, each its own shade with a dark foot
+  soil: { bump: 2.6, at(u, v) {
+    const wx = (fbm(u, v, 24, 2, 137) - 0.5) * 0.012, clod = fbm(u, v, 9, 4, 131), grit = vnoise(u, v, 150, 150, 132), crumb = sstep(0.52, 0.64, fbm(u, v, 38, 2, 133));
+    const A = shards(u + wx, v - wx, 15, 134, 0.16, 0.22, 0.60), B = shards(u + wx, v - wx, 38, 135, 0.30, 0.12, 0.5), S = A.k > 0 || (A.foot || 0) > (B.foot || 0) ? A : B, k = S.k, foot = (S.foot || 0) * (1 - k);
+    return { h: (0.36 + 0.36 * (clod - 0.5) + 0.10 * crumb + 0.06 * (grit - 0.5) - 0.07 * foot) * (1 - k) + k * (0.52 + 0.34 * S.top),
+      c: (1 + 0.46 * (clod - 0.5) + 0.13 * (crumb - 0.4) + 0.18 * (grit - 0.5) - 0.30 * foot) * (1 - k) + k * (0.80 + 0.46 * S.id + 0.12 * (grit - 0.5)) };
+  } },
+  // blown sand: ripples with a long back and a short face, wandering and forking
+  sand: { bump: 3.4, at(u, v) {
+    const warp = fbm(u, v, 4, 3, 141) - 0.5, fine = fbm(u, v, 15, 2, 142) - 0.5, t = v * 22 + warp * 5.5 + fine * 0.9, f = t - Math.floor(t);
+    const saw = f < 0.72 ? fade(f / 0.72) : 1 - fade((f - 0.72) / 0.28), k = 0.85;
+    const grit = vnoise(u, v, 200, 200, 144);
+    return { h: 0.5 + 0.5 * (saw - 0.5) * k + 0.05 * (grit - 0.5), c: 1 + 0.17 * (saw - 0.5) * k + 0.12 * (grit - 0.5) };
+  } },
+  // dried mud: plates with lifted edges between clean dark cracks, and finer cracks that have only started
+  clay: { bump: 2.8, at(u, v) {
+    const wx = (fbm(u, v, 14, 2, 151) - 0.5) * 0.035, wy = (fbm(u, v, 14, 2, 152) - 0.5) * 0.035;
+    const w = cells(u + wx, v + wy, 9, 153), s = cells(u + wx * 1.5, v + wy * 1.5, 23, 154);
+    const crack = 1 - sstep(0.035, 0.085, w.gap), fine = (1 - sstep(0.03, 0.09, s.gap)) * (w.id > 0.45 ? 1 : 0) * 0.55;
+    const curl = (1 - sstep(0.08, 0.34, w.gap)) * 0.16, dust = fbm(u, v, 18, 3, 155), cut = Math.max(crack, fine);
+    return { h: (0.52 + curl + 0.12 * (w.id - 0.5) + 0.10 * (dust - 0.5)) * (1 - 0.85 * cut), c: (1 + 0.20 * (w.id - 0.5) + curl * 0.5 + 0.20 * (dust - 0.5)) * (1 - 0.58 * cut) };
+  } },
+  // broken rock: big slabs lying on smaller ones lying on rubble, every top at its own tilt, dark where it's deep
+  rock: { bump: 2.0, at(u, v) {
+    const wx = (fbm(u, v, 18, 2, 161) - 0.5) * 0.02, x = u + wx, y = v - wx, grain = fbm(u, v, 40, 3, 164) - 0.5;
+    const A = shards(x, y, 6, 162, 0.55, 0.05, 0.40), B = shards(x, y, 13, 165, 0.75, 0.05, 0.35), C = shards(x, y, 29, 163, 0.9, 0.05, 0.3);
+    let h = 0.08 + 0.10 * (grain + 0.5), c = 0.52;
+    for (const [S, lo, hi, own] of [[C, 0.16, 0.24, 0.44], [B, 0.32, 0.34, 0.40], [A, 0.55, 0.40, 0.16]]) {
+      const top = lo + hi * S.top; if (S.k <= 0 || top < h) { if (S.foot) c *= 1 - 0.25 * S.foot; continue; }
+      h += (top - h) * S.k; c = c * (1 - 0.3 * (S.foot || 0)) * (1 - S.k) + S.k * (0.80 + (S === A ? 0.12 : 0.34 * lo) + own * (S.id - 0.5) + 0.30 * (S.top - 0.5));
+    }
+    return { h: h + 0.07 * grain, c: c + 0.30 * grain };
+  } },
+  // cinder: burnt ash the wind has worked. Soft powder in low broken ripples, flecked with char and pale flake, and pitted
+  // clinker of three sizes half buried in it, each with a scoured hollow round it and a tail of ash in its lee
+  cinder: { bump: 3.0, at(u, v) {
+    const wx = (fbm(u, v, 26, 2, 171) - 0.5) * 0.010, x = u + wx, y = v - wx;
+    const mott = fbm(u, v, 13, 4, 175) - 0.5, fine = vnoise(u, v, 170, 170, 178) - 0.5;
+    const t = v * 31 + (fbm(u, v, 5, 3, 179) - 0.5) * 7 + mott * 1.2, f = t - Math.floor(t), rip = (f < 0.7 ? fade(f / 0.7) : 1 - fade((f - 0.7) / 0.3)) - 0.5;
+    const calm = sstep(0.36, 0.60, fbm(u, v, 11, 2, 180));
+    let h = 0.42 + 0.17 * rip * calm + 0.16 * mott + 0.05 * fine, c = 1.10 + 0.17 * rip * calm + 0.30 * mott + 0.14 * fine;
+    const char = sstep(0.68, 0.76, fbm(u + 0.4 * wx, v, 46, 3, 181)), flake = sstep(0.86, 0.93, vnoise(u, v, 96, 96, 182));
+    c += 0.24 * flake - 0.30 * char; h += 0.03 * flake;
+    for (const [p, s, keep, lo, hi, up] of [[58, 183, 0.50, 0.16, 0.34, 0.14], [27, 184, 0.42, 0.16, 0.36, 0.24], [12, 185, 0.38, 0.14, 0.30, 0.34]]) {
+      const L = lumps(x, y, p, s, keep, lo, hi);
+      c += 0.14 * L.tail - 0.20 * L.foot; h += 0.08 * L.tail - 0.05 * L.foot;
+      if (L.k <= 0) continue;
+      const pit = sstep(0.66, 0.80, vnoise(u, v, 104, 104, 186)) * (p < 50 ? 1 : 0), dust = sstep(0.55, 0.95, L.top) * sstep(0.45, 0.62, vnoise(u, v, 44, 44, 187));
+      const lh = 0.46 + up * 1.7 * L.top - 0.08 * pit, lc = 0.80 + 0.26 * L.id + 0.34 * (L.top - 0.5) - 0.22 * pit + 0.20 * dust;
+      h += (lh - h) * L.k; c += (lc - c) * L.k;
+    }
+    return { h, c };
+  } },
+};
+export const GROUND_FAMILIES = GROUND_LAYERS;
+
 // How far every painter's colour and lean are pushed. Judged on foot at 1600 px (2026-11-28): at 1 the grain was
 // there only under a 3x crop, at 2 it read as grit and pitting at the size the game draws a wall from the pavement.
 const AMP = 1.8;
 
 // One family's layer at N by N. N is a power of two (the mips).
 export function paintFamily(name, N = 256) {
-  const P = PAINT[name];
+  const P = PAINT[name] || GROUND[name], amp = GROUND[name] ? 1 : AMP;
   if (!P) throw new Error('detail: no painter for ' + name);
   const H = new Float32Array(N * N), C = new Float32Array(N * N);
   let cs = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const t = P.at((x + 0.5) / N, (y + 0.5) / N), i = y * N + x;
-    H[i] = t.h; C[i] = Math.max(0.05, 1 + (t.c - 1) * AMP); cs += C[i];
+    H[i] = t.h; C[i] = Math.max(0.05, 1 + (t.c - 1) * amp); cs += C[i];
   }
+  if (GROUND[name]) { let hs = 0; for (const h of H) hs += h; hs = hs / (N * N) - 0.5; for (let i = 0; i < H.length; i++) H[i] -= hs; }
   // the multiplier recentred on 1 (the ⚠ above), then stored halved so 0..2 fits a byte
   const k = (N * N) / cs, a = new Uint8Array(N * N * 4);
   const b8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
   // the bump is per texel at 256, so a smaller layer (the gate's) leans as far over the same stretch of wall
-  const bump = P.bump * AMP * (N / 256);
+  const bump = P.bump * amp * (N / 256);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x;
     // the normal off the height's slope, wrapping: higher toward +u tilts it toward -u
@@ -159,9 +287,9 @@ export function paintFamily(name, N = 256) {
   return { a };
 }
 
-// Every layer, in DETAIL_FAMILIES order, packed for texImage3D: { a, N, layers }.
-export function paintAll(N = 256) {
-  const L = DETAIL_FAMILIES.length, a = new Uint8Array(N * N * 4 * L);
-  DETAIL_FAMILIES.forEach((f, i) => a.set(paintFamily(f, N).a, i * N * N * 4));
+// Every layer of a set (DETAIL_FAMILIES, or GROUND_FAMILIES), in its order, packed for texImage3D: { a, N, layers }.
+export function paintAll(N = 256, list = DETAIL_FAMILIES) {
+  const L = list.length, a = new Uint8Array(N * N * 4 * L);
+  list.forEach((f, i) => a.set(paintFamily(f, N).a, i * N * N * 4));
   return { a, N, layers: L };
 }

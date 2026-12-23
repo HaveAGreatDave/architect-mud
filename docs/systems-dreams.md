@@ -539,9 +539,9 @@ what lets every generic path (`editForm`/`save`/`delete`, the post-save `loadPan
 exactly one table with no overrides. Two consequences worth knowing before touching it: rows pass their
 own panel key to `dreamSuiteEdit(panel, id)` rather than reading `currentPanel` at click time (two
 tables share one view), and the toolbar's single **+ New** is suppressed via `hideNewBtn` because it
-couldn't say which of the two tables it meant — each section carries its own. The sidebar row's
-`data-panel="dreams"` is a *nav* key, not a panel id; `NAV_ALIASES` in `js/core/panels.js` maps the
-three panels onto it so the row stays lit.
+couldn't say which of the two tables it meant — each section carries its own. Its key in the
+sidebar's Body & Mind suite, `dreams`, is a *nav* key, not a panel id; `NAV_ALIASES` in `js/core/panels.js` maps the
+three panels onto it so the tab stays lit.
 
 ---
 

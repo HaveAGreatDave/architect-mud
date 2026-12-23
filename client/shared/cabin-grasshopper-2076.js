@@ -99,11 +99,3 @@ export function gh76Point(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is glass, and which pane, for either side.
-export function gh76GlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;
-  const inR = (r, aa) => f >= r.f[0] && f <= r.f[1] && aa >= r.a[0] && aa <= r.a[1];
-  if (inR(GH76_GLASS.bubble, a)) return 'bubble';
-  if (inR(GH76_GLASS.rear, a) || inR(GH76_GLASS.rear, 180 - a)) return 'rear';
-  return null;
-}

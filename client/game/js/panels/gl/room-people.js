@@ -15,7 +15,7 @@
 import { capMap } from '../../../../shared/cap-map.js';
 import { npcDay, momentAt, momentSpeed } from '../../../../shared/npc-day.js';
 import { momentClip, MOMENT_STAND_ONLY, MOMENT_GAZE } from '../actor-moments.js';
-import { actorBake, actorOutfit, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorWalkSpeed, STRIDE_K, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
+import { actorBake, actorOutfit, actorSmears, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorWalkSpeed, STRIDE_K, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
 import { softHead, SOFT_HEADS, HARD_HEADS } from '../actor-head.js';
 import { portraitOk } from '../face-portrait.js';
 import { occlusionOf } from '../figure-occlusion.js';
@@ -58,10 +58,11 @@ import { feelBand, wearFor } from '../../../../shared/comfort.js';
 import { undressKey } from '../../../../shared/undress.js';
 import { doorwaysOf, pieceBoxes, pieceHangs, HUNG_AT, facing } from '../../../../shared/room-layout.js';
 import { proportionOf, proportionBones } from '../figure-proportion.js';
+import { smearBones } from '../figure-smear.js';
+import { strikeOf, FIGHT_STEP } from '../fight-strike.js';
 
 let bake = null;
 // The body, baked once and kept; null until asked for (it takes a few hundred milliseconds).
-export function peopleReady() { return !!bake; }
 export function preparePeople() { if (!bake) bake = actorBake({ head: true }); return bake; }
 
 // A person's rolls off their id: FNV-1a over it, then a mix per slot. An id written '#' + base 36 is that
@@ -1415,7 +1416,10 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const poseNow = () => stance(Array.isArray(body.posed) ? body.posed : mx ? actorSkinMix(mx.a, mx.pa, mx.b, mx.pb, mx.k, withToon(null)) : body.blend ? actorSkinBlend(body.blend, post ? { post } : null) : fk < 1 ? actorSkinMix(xf.from.c, fromP, cur.c, cur.p, fe, withToon(body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt)) : plan ? actorSkinMix(plan.a, plan.pa, plan.b, plan.pb, plan.k, withToon(body.arms ? { ...(poleOpt || {}), arms: body.arms } : poleOpt)) : actorSkinAt(clip, ph, withToon(strided && strided.sk !== 1 ? { ...(turn || {}), stride: strided.sk } : turn)), o.key, seated ? 0.3 : 1, lying ? 'lie' : seated ? 'sit' : 'stand');
     // on twos: the pose kept until their next step, unless it's a walk (the feet would slide), a hand-keyed pose, or the
     // clip, the seat or the figure changed under it
-    const stepping = styled && MOTION_STYLE.step > 0 && !ragged && !Array.isArray(body.posed) && !clip.startsWith('walk') && body.walked === undefined;
+    const stepping = styled && MOTION_STYLE.step > 0 && !ragged && !Array.isArray(body.posed) && !clip.startsWith('walk') && body.walked === undefined
+      // (a blow comes on its own drawings, fight-strike.js fightClipMs: held again on this clock, the drawing it lands on
+      // could show the body from the one before)
+      && !(cur && FIGHT_STEP.hz && strikeOf(cur.c));
     let S0;
     if (ragged) S0 = body.skin;
     else if (stepping) {
@@ -1468,6 +1472,9 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const S = arms.S;
     keepArms(fid, S);
     { const lk = +(body.limb || body.figure?.limb || 1); if (lk > 1.001 && lk < 1.3) longLimbs(S, lk); }
+    // a smear on the drawing before a blow lands (docs/proposals/clip-lab.md): after the arm's been solved onto what it's
+    // thrown at, with the rest of the comic timing and only then
+    if (styled && cur && !ragged) { const sm = actorSmears(cur.c, cur.p, strikeOf(cur.c) ? FIGHT_STEP.hz : MOTION_STYLE.step); if (sm) smearBones(S, sm, strikeOfBody(body, O, AX, AY, AZ, statureK(o.key, body))?.goal); }
     // stood on the floor: the lowest sole point at zero, as the bake drops its frames. Lying, the feet are where
     // placeOf puts them, and a knee drawn up mustn't slide the whole body up the bed
     let drop = lying || ragged ? 0 : Infinity;

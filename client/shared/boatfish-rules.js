@@ -52,8 +52,6 @@ export function pauseQuality(gapMs, spId) {
   if (r <= 3) return 1;
   return Math.max(0.6, 1 - (r - 3) * 0.1);
 }
-/** Back-compat name. */
-export const tempoMatch = pauseQuality;
 
 // ── INTEREST AND THE DRAW ──────────────────────────────────────────────────────────────────────
 export const NOTICE_M = 7;            // a fish this close to the lure (in 3D) can notice it at first

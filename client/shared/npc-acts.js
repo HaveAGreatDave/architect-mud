@@ -163,7 +163,6 @@ export function moodOfLine(line) {
   for (const [mood, re] of MOODS_OF) if (re.test(t)) return mood;
   return null;
 }
-export const LINE_MOODS = MOODS_OF.map(([m]) => m);
 
 // The face a spoken line is said with, or null: only what the line's own shape says. Shouted ("GET OUT!",
 // "Out!!") is angry; a line that ends "?!" or "!?" is surprised. A word or two in capitals for stress isn't

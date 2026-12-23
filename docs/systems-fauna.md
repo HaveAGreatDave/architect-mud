@@ -1385,6 +1385,47 @@ The Meltwater's pond and its backwaters are painted `marsh`, which is its own bi
 - **Frogs** aren't drawn: at their size they'd be under a pixel from any seat. They're a voice: `marshAudioFrame` in `field-audio.js` plays the chorus on the nearest marsh tile within 6 tiles, loudest at night, with the odd single frog close by.
 - **Recordings**, all CC0 from Freesound and checked by `build-field-recordings.mjs --fetch`: `heron`, `duck`, `duck_b`, `frogs` (a bed) and `frog`.
 
+## Close up: a jointed bird with its own habits (as built, 2026-12-23)
+
+Within a few tiles, eight birds are drawn as a jointed model in place of the sixty-facet one: the Canada goose, gull, pigeon, red-tailed hawk, peregrine, vulture, heron and mallard. Each has its own proportions, plumage and set of moves. The starling and the robin keep the old model: a starling is drawn by the murmuration's own GPU path, and no robin is placed anywhere.
+
+Three files, and the split matters:
+
+| File | What it holds |
+|---|---|
+| `client/shared/bird-moves.js` | What a bird is doing: the list of clips, each species' habits, and `birdOnGround` and `birdInAir`, which answer from the bird's number and the clock |
+| `client/game/js/panels/bird-rig.js` | What that looks like: eight sets of proportions and colours over one body, and a pose for every clip |
+| `client/game/js/panels/gl/birds-hd.js` | Drawing it: each species' poses in a float texture, blended in the vertex shader, with the feather patterns in the fragment shader |
+
+The one rule still holds. Nothing is stored or sent, so two players looking at one goose see it do the same thing.
+
+**What each one does**
+
+| Bird | Its own habits |
+|---|---|
+| Goose | Grazes, honks, wags its tail, sits and sleeps. One in the flock keeps watch with its head up, and the watch changes about every 42 seconds. Before a flight the flock pumps its heads. On water it dabbles and upends |
+| Gull | The long call with its head thrown back, and paddling its feet to bring worms up |
+| Pigeon | Pecks, struts and coos, and lies on one wing in the sun |
+| Hawk | Turns its head to scan, and wipes its bill on its perch |
+| Peregrine | Scans and bobs its head, and stretches both wings up |
+| Vulture | Tugs at food, squabbles, and spreads its wings to the sun |
+| Heron | Stands dead still, leans, then strikes |
+| Duck | Dabbles, upends, wags its tail, and the drake throws his head back |
+
+**Somebody on foot.** Each bird minds you for itself (`near` in its row): its head comes up, and then it walks off. About one goose in three stands its ground and hisses instead.
+
+**Traps**
+
+- ⚠ **A clip needs a pose.** Add one to `CLIPS` and to a species' habits and it needs a case in `posed()`, or the first bird to roll it throws in the render loop. `birdrig` checks every one.
+- ⚠ **A standing pose is settled onto the ground in `build()`, not clip by clip.** The body comes down until the legs reach, and a long tail bends up off the ground. Don't correct a height in a clip.
+- ⚠ **The ground isn't at 0.** `birdPaving` gives a bird the street kit's walkway or a raised footway, `drawnWater` says whether the drawn sea covers a shore tile, and a bird leaving the water starts from the swell.
+- ⚠ **No projected size means very close, not very far.** A bird nearer than 0.07 tiles has no size in `pushFauna`, and reading that as 0 put the old model back at the moment you could see it best.
+- Poses are worked out the first time a species is seen near, for up to 2.5 ms a frame, the ones on screen first. Until a pose is ready the bird holds the nearest one that is.
+
+**Switches.** `RENDER_TUNE.birdHd` is how wide a bird has to be on screen, in pixels, to be the close-up one (26, and 44 on a phone); 0 turns the model off. `birdHdMax` is the most in a frame (48, and 10 on a phone). `birdLife: 0` puts back the old shared flock movement.
+
+**Looking at one.** The Bird Lab (`/bird-lab.html` on the Modelshop) plays any clip of any species, and `__birdClose({ sp: 'goose', near: 0.08, name: 'x' })` finds a real flock in the city, stands a camera by it and saves the frames. The gate is `node scripts/shapes/birdrig.mjs`.
+
 ## Not built
 
 Ground fauna other than the hounds. Nesting, feeding, or anything that remembers a player. Birds reacting to

@@ -1,0 +1,162 @@
+"""model.py: SIBYL, the neural voice stage. Two small networks and the critics that train them.
+
+  Acoustic   ORACLE's tracks, phones and pitch, plus who is speaking -> a mel spectrum
+             (FastSpeech 2's decoder, with ORACLE as its duration, pitch and energy model)
+  Vocoder    a mel spectrum and pitch -> sound, by inverse STFT (Vocos, Siuzdak 2023)
+
+The vocoder also plays a real recording's mel, which is the best the pair could ever do.
+Frames are 10 ms; T + 1 frames, centred on 0, 240, 480... samples, make T * 240 samples.
+"""
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.nn.utils.parametrizations import weight_norm
+from feats import NCOND, PHONES
+
+SR, HOP, NFFT, NMEL = 24000, 240, 1024, 100
+
+
+def mel_bank(n_fft=NFFT, n_mel=NMEL, lo=0.0, hi=SR / 2):
+    m = lambda f: 2595 * math.log10(1 + f / 700)
+    pts = 700 * (10 ** (torch.linspace(m(lo), m(hi), n_mel + 2) / 2595) - 1)
+    f = torch.linspace(0, SR / 2, n_fft // 2 + 1)[None]
+    a, b, c = pts[:-2, None], pts[1:-1, None], pts[2:, None]
+    w = torch.clamp(torch.minimum((f - a) / (b - a), (c - f) / (c - b)), min=0)
+    return w / w.sum(1, keepdim=True).clamp(min=1e-6)      # even gain, however wide the band
+
+
+class Mel(nn.Module):
+    def __init__(self, n_fft=NFFT, hop=HOP, n_mel=NMEL):
+        super().__init__()
+        self.n_fft, self.hop = n_fft, hop
+        self.register_buffer('win', torch.hann_window(n_fft), persistent=False)
+        self.register_buffer('bank', mel_bank(n_fft, n_mel), persistent=False)
+
+    def forward(self, x):
+        with torch.autocast('cuda', enabled=False):
+            S = torch.stft(x.float(), self.n_fft, self.hop, window=self.win, return_complex=True, center=True)
+            return torch.log(torch.clamp(self.bank @ torch.sqrt(S.real ** 2 + S.imag ** 2 + 1e-9), min=1e-4))
+
+
+class Block(nn.Module):
+    """ConvNeXt in one dimension."""
+    def __init__(self, d, mult=3, k=7, dil=1, scale=0.2):
+        super().__init__()
+        self.dw = nn.Conv1d(d, d, k, padding=dil * (k // 2), dilation=dil, groups=d)
+        self.norm = nn.LayerNorm(d)
+        self.up, self.down = nn.Linear(d, d * mult), nn.Linear(d * mult, d)
+        self.g = nn.Parameter(torch.full((d,), scale))
+
+    def forward(self, x):
+        y = self.norm(self.dw(x).transpose(1, 2))
+        return x + (self.g * self.down(F.gelu(self.up(y)))).transpose(1, 2)
+
+
+def pitch_feat(f0):
+    return (torch.log2(f0 / 150))[:, None]
+
+
+class Acoustic(nn.Module):
+    def __init__(self, n_spk, d=256, layers=8):
+        super().__init__()
+        self.register_buffer('mean', torch.zeros(NCOND)); self.register_buffer('std', torch.ones(NCOND))
+        self.phone, self.spk = nn.Embedding(len(PHONES), 96), nn.Embedding(n_spk, d)
+        self.inp = nn.Conv1d(NCOND + 96 + 1, d, 7, padding=3)
+        self.blocks = nn.ModuleList(Block(d, dil=[1, 2, 4, 1][i % 4]) for i in range(layers))
+        self.norm, self.out = nn.LayerNorm(d), nn.Linear(d, NMEL)
+
+    def forward(self, cond, phone, f0, spk):           # (B, T, C), (B, T), (B, T), (B,) or (B, d) for a blend
+        c = ((cond - self.mean) / self.std).clamp(-5, 5)
+        x = self.inp(torch.cat([torch.cat([c, self.phone(phone)], 2).transpose(1, 2), pitch_feat(f0)], 1))
+        x = x + (self.spk(spk) if spk.dim() == 1 else spk)[:, :, None]
+        for b in self.blocks:
+            x = b(x)
+        return self.out(self.norm(x.transpose(1, 2))).transpose(1, 2) * 2 - 5
+
+
+class Vocoder(nn.Module):
+    def __init__(self, d=256, layers=8, n_fft=NFFT):
+        super().__init__()
+        self.n_fft = n_fft
+        self.inp = nn.Conv1d(NMEL + 1, d, 7, padding=3)
+        self.norm0 = nn.LayerNorm(d)
+        self.blocks = nn.ModuleList(Block(d, scale=1 / layers) for _ in range(layers))
+        self.norm, self.out = nn.LayerNorm(d), nn.Linear(d, n_fft + 2)
+        self.register_buffer('win', torch.hann_window(n_fft), persistent=False)
+
+    def spectrum(self, mel, f0):
+        x = self.inp(torch.cat([(mel + 5) / 2, pitch_feat(f0)], 1))
+        x = self.norm0(x.transpose(1, 2)).transpose(1, 2)
+        for b in self.blocks:
+            x = b(x)
+        return self.out(self.norm(x.transpose(1, 2))).transpose(1, 2)
+
+    def forward(self, mel, f0):
+        h = self.spectrum(mel, f0)
+        with torch.autocast('cuda', enabled=False):
+            m, p = h.float().chunk(2, 1)
+            m = torch.exp(m.clamp(max=6))
+            S = torch.complex(m * torch.cos(p), m * torch.sin(p))
+            return torch.istft(S, self.n_fft, HOP, window=self.win, center=True, length=(mel.shape[2] - 1) * HOP)
+
+
+# ── the critics ──
+class PeriodD(nn.Module):
+    def __init__(self, p, ch=(16, 64, 192, 256)):
+        super().__init__()
+        self.p = p
+        c = (1,) + tuple(ch)
+        self.cs = nn.ModuleList([weight_norm(nn.Conv2d(c[i], c[i + 1], (5, 1), (3, 1), (2, 0))) for i in range(len(ch))]
+                                + [weight_norm(nn.Conv2d(ch[-1], ch[-1], (5, 1), 1, (2, 0)))])
+        self.o = weight_norm(nn.Conv2d(ch[-1], 1, (3, 1), 1, (1, 0)))
+
+    def forward(self, x):
+        n = x.shape[1] - x.shape[1] % self.p
+        x = x[:, :n].reshape(x.shape[0], 1, -1, self.p)
+        fm = []
+        for c in self.cs:
+            x = F.leaky_relu(c(x), 0.1); fm.append(x)
+        return self.o(x), fm
+
+
+class SpecD(nn.Module):
+    def __init__(self, n_fft, ch=48):
+        super().__init__()
+        self.n_fft = n_fft
+        self.register_buffer('win', torch.hann_window(n_fft), persistent=False)
+        self.cs = nn.ModuleList(weight_norm(nn.Conv2d(a, ch, k, s, p)) for a, k, s, p in
+                                [(1, (7, 5), (2, 2), (3, 2)), (ch, (5, 3), (2, 1), (2, 1)), (ch, (5, 3), (2, 2), (2, 1)), (ch, 3, (2, 1), 1)])
+        self.o = weight_norm(nn.Conv2d(ch, 1, 3, 1, 1))
+
+    def forward(self, x):
+        with torch.autocast('cuda', enabled=False):
+            S = torch.stft(x.float(), self.n_fft, self.n_fft // 4, window=self.win, return_complex=True)
+            x = torch.log(torch.sqrt(S.real ** 2 + S.imag ** 2 + 1e-9).clamp(min=1e-4))[:, None]
+        fm = []
+        for c in self.cs:
+            x = F.leaky_relu(c(x), 0.1); fm.append(x)
+        return self.o(x), fm
+
+
+class Critics(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.ds = nn.ModuleList([PeriodD(p) for p in (2, 3, 5, 7, 11)] + [SpecD(n) for n in (2048, 1024, 512)])
+
+    def forward(self, x):
+        return [d(x) for d in self.ds]
+
+
+class MelLoss(nn.Module):
+    """L1 between log mels at three resolutions."""
+    def __init__(self):
+        super().__init__()
+        self.ms = nn.ModuleList([Mel(2048, 480, 120), Mel(1024, 240, 100), Mel(512, 120, 40)])
+
+    def forward(self, a, b):
+        return sum(F.l1_loss(m(a), m(b)) for m in self.ms) / len(self.ms)
+
+
+def count(m):
+    return sum(p.numel() for p in m.parameters())

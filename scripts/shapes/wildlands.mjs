@@ -14,7 +14,7 @@
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { BIOME_GROUND } from '../../client/shared/ground-palette.js';
-import { wildlandsAt, wildlandsRect, landforms, landformHeight, reliefAt, groundZ } from '../../client/shared/wildlands.js';
+import { wildlandsAt, wildlandsRect, landforms, landformHeight, coneAt, flowAt, landformTile, reliefAt, groundZ } from '../../client/shared/wildlands.js';
 import { WILDLANDS_FIELD as F } from '../../client/shared/wildlands-field.js';
 
 const fails = [];
@@ -58,7 +58,74 @@ for (const [id, h] of Object.entries(F.halo)) {
 }
 
 // 5. landforms
-for (const l of landforms()) {
+for (const l of landforms().filter((q) => q.kind === 'range')) {
+  // Every summit and pass on the spine stands near the height the content gives it, the ground is flat
+  // off the end of it, and it's one answer to the tile.
+  let low = 0, tall = 0;
+  for (const [x, y, h] of l.spine) {
+    let best = 0;
+    for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const c = coneAt(x + dx, y + dy); if (c) best = Math.max(best, c.bands); }
+    if (best < h * l.peakTiers * 0.55) low++;
+    tall = Math.max(tall, best);
+  }
+  check(`${l.name}: its summits stand up`, low === 0 && tall > l.peakTiers * 0.75, `${low} low, tallest ${tall.toFixed(1)} of ${l.peakTiers}`);
+  check(`${l.name}: nothing outside its box`, !coneAt(l.box.x0 - 1, l.y) || coneAt(l.box.x0 - 1, l.y).id !== l.id);
+  const [sx, sy] = l.spine[Math.floor(l.spine.length / 2)];
+  check(`${l.name}: the map calls it by name`, !!wildlandsAt(sx, sy).landform);
+}
+for (const l of landforms()) if (l.kind === 'volcano') {
+  if (l.runs && l.peakTiers) {
+    // The flows: every one starts and stops on the cone, live ones are lava there and cold ones aren't,
+    // and none runs over the ledge an aircraft lands on.
+    const span = l.solidRadius - l.crater, bad = [];
+    for (const q of l.runs) {
+      const r = l.crater + (Math.max(0.02, q.from) + q.reach) / 2 * span, f = flowAt(l, q, r), at = f && coneAt(f.x, f.y);
+      if (q.reach >= 1 || !f || !at || (at.part === 'lava') === q.cold && at.cold > 0) bad.push(`${q.seed}${q.cold ? ' cold' : ''}${q.lobe ? ' lobe' : ''}`);
+    }
+    check(`${l.name}: its flows lie on the cone`, !bad.length, bad.join(', '));
+    if (l.ledge) {
+      let over = 0;
+      for (let a = 0; a < 6.28; a += 0.3) for (let r = 0; r <= l.ledge.r; r += 1) { const c = coneAt(l.ledge.x + Math.cos(a) * r, l.ledge.y + Math.sin(a) * r); if (c && Math.min(c.flow ?? 99, c.cold ?? 99) < 1.5) over++; }
+      check(`${l.name}: no flow crosses the ledge`, over === 0, `${over} points`);
+    }
+  }
+  if (l.runs && l.peakTiers && l.runs.some((q) => q.falls)) {
+    // A fall drops, and the flow never runs uphill to reach one or to leave it.
+    const { buildFlows } = await import('../../client/game/js/panels/gl/volcano.js');
+    for (const q of l.runs) for (const f of q.falls || []) {
+      const at = (r) => { const p = flowAt(l, q, r); return coneAt(p.x, p.y).bands; };
+      let up = 0; for (let r = f.r - 5; r < f.r + 5; r += 0.25) if (at(r + 0.25) > at(r) + 0.05) up++;
+      check(`${l.name}: the fall at ${f.r.toFixed(1)} tiles is downhill all the way`, up === 0, `${up} rises`);
+      check(`${l.name}: the fall at ${f.r.toFixed(1)} tiles is a cliff`, at(f.r - 0.3) - at(f.r + 0.3) > f.drop * 0.8, `${(at(f.r - 0.3) - at(f.r + 0.3)).toFixed(1)} bands`);
+    }
+    // A flow's clock counts from a multiple of 128 so an eruption's surge can tell them apart.
+    const g = buildFlows(l, coneAt, 0.42, flowAt); let s = g.next(); while (!s.done) s = g.next();
+    const v = s.value.verts, live = new Set(); let longest = 0;
+    for (let i = 0; i < v.length; i += 10) if (v[i + 9] < 9.995) { live.add(Math.floor(v[i + 7] / 128)); longest = Math.max(longest, v[i + 7] % 128); }
+    check(`${l.name}: every live flow has its own clock, under 128 long`, live.size === l.runs.filter((q) => !q.cold).length && longest < 120, `${live.size} clocks, the longest ${longest.toFixed(0)}`);
+    check(`${l.name}: its flows are whole`, v.every(Number.isFinite));
+  }
+  if (l.eruption) {
+    const { eruptionAt, eruptionSlot, eruptionShape } = await import('../../client/shared/eruption.js');
+    const e = l.eruption, bad = [];
+    for (let n = 1e6; n < 1e6 + 400; n++) {
+      const q = eruptionSlot(e, n), t0 = q.start / 1000 - n * e.every;
+      if (t0 < 0 || t0 + e.last > e.every || !(q.size >= 0.65 && q.size <= 1)) bad.push(n);
+      if (eruptionAt(e, q.start + 40000).power < 0.4 || eruptionAt(e, q.start - 1000).power > 0) bad.push(n);
+    }
+    check(`${l.name}: every eruption fits its slot, and goes off when it says`, !bad.length, `${bad.length} don't`);
+    check(`${l.name}: an eruption starts and ends at nothing`, eruptionShape(e, 0).power === 0 && eruptionShape(e, e.last).power < 1e-6);
+  }
+  if (l.breach && l.peakTiers) {
+    // The breach shows the lake: down its middle nothing stands above the crater's floor.
+    const b = l.breach.bearing * Math.PI / 180, floor = (l.craterFloor ?? 0.7) * l.peakTiers;
+    let over = 0; for (let d = 3; d < l.solidRadius; d += 0.5) { const c = coneAt(l.x + Math.cos(b) * d, l.y + Math.sin(b) * d); if (c && c.id === l.id && c.bands > floor * 1.04) over++; }
+    check(`${l.name}: the breach is open to the lake`, over === 0, `${over} points stand in it`);
+  }
+  if (l.ledge) check(`${l.name}: its landing bench is flat, and low enough to land on`, (() => {
+    const at = [[0, 0], [l.ledge.r - 0.5, 0], [0, l.ledge.r - 0.5], [-l.ledge.r + 0.5, 0]].map(([dx, dy]) => coneAt(l.ledge.x + dx, l.ledge.y + dy));
+    return at.every((c) => c?.part === 'ledge' && Math.abs(c.bands - at[0].bands) < 0.01) && at[0].bands * 0.42 < 6 && landformTile(l.ledge.x, l.ledge.y)?.part === 'ledge';
+  })());
   check(`${l.name}: the crater is at its centre`, wildlandsAt(l.x, l.y).landform?.part === 'crater');
   let prev = Infinity, rises = 0;
   for (let d = l.crater + 2; d < l.radius - 4; d += 4) { const h = landformHeight(l.x + d, l.y); if (h > prev + 0.05) rises++; prev = h; }
@@ -105,7 +172,7 @@ if (reliefOk) {
   }
   check('every relief terrain is a real terrain', !badRelief.size, [...badRelief].join(', '));
   // Flat under every placed tile is held by the bake itself (it has the tiles), so check 1 covers it.
-  for (const l of landforms()) {
+  for (const l of landforms().filter((q) => q.kind === 'volcano')) {
     const rim = groundZ(l.x + l.crater + 2, l.y), mid = groundZ(l.x + (l.radius + l.crater) / 2, l.y), foot = groundZ(l.x + l.radius + 12, l.y);
     check(`${l.name}: the ground rises from its foot to its rim`, rim > mid && mid > foot, `foot ${foot.toFixed(2)}, flank ${mid.toFixed(2)}, rim ${rim.toFixed(2)}`);
     check(`${l.name}: the crater sits below its rim`, groundZ(l.x, l.y) < rim);

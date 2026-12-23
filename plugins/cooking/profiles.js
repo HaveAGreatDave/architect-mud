@@ -322,11 +322,6 @@ export function profileNameFor(invRow) {
   return typeof name === 'string' && PROFILES[name] ? name : null;
 }
 
-export function profileFor(invRow) {
-  const name = profileNameFor(invRow);
-  return name ? PROFILES[name] : null;
-}
-
 // ── Doneness ─────────────────────────────────────────────────────────────────
 // Only some foods have a meaningful target. A potato is cooked or it isn't; a
 // steak has four answers and the player picks one. A profile without a

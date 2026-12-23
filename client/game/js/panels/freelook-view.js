@@ -25,6 +25,7 @@
 // downloads and parses the whole 3-D stack before they can type `look`. The facade has the same
 // export names, so nothing below this line changed; what changed is that the bytes arrive when the
 // seat is opened. See scripts/client/bake-lazy-view.mjs.
+import { keyFor } from '../../../shared/keybinds.js';
 import { isEnvUnreal, isFxIndoors } from './environment.js';   // the tutorial locks the wheel's zoom
 import { FPS_EYE, METRE, FOOT_NEAR, FOOT_TUNE } from './foot-tune.js';
 import { withSkyTraffic } from './sky-feed.js';   // hover cars on the sky lanes
@@ -52,7 +53,6 @@ import { interiorRoomsOf, placeOnVessel, doorOpen } from './room-interiors.js';
 import { setVesselCut } from './gl/solids.js';
 import { setGlassFocus } from './gl/glass-dof.js';   // the lens held on the X-90 while it's the subject (owHeldPodium)   // her storey cut out of her hull while you stand in it (owVesselTick)
 import { YACHT_SCALE, YACHT_SB, YACHT_BOW, YACHT_LEN, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
-import { noteDoor, noteCarry } from './lobby-still.js';
 import { preVeil, veilReady } from './glass-veil.js';
 import { warmTvPictures, tvWarmHolds } from './tv-stage.js';
 import { pcdeskScreen } from './gl/room-office.js';   // where a computer's screen is, for the chair camera (freelookTerminal)
@@ -83,6 +83,7 @@ import { lineHeard } from '../heard-lines.js';   // a line a close-up figure act
 import { roomPeopleRecords, roomBodies, ROOM_FIGURES, FRIDGE_OPEN, lyingBodies, closeupBodies, closeupAlso, placePeople, facedPerson, noteMoves, routesOf, walking as walkingNow } from './oneworld-people.js';
 import { personActs } from '../../../shared/room-acts.js';
 import { token as personToken } from '../../../shared/person-token.js';   // inside, what somebody you face offers
+import { setVoiceScene, voiceSpeaking } from './voice-scene.js';   // proximity voice: each voice from its speaker's figure, and the ring on whoever's talking (voiceScene)
 import { litOf, switchOf, saveSwitch } from '../../../shared/room-lights.js';   // inside, each room's lamps (phase D)   // inside, the room's people (phase C)   // a locked doorway inside   // inside, what the piece you face offers
 // The rooms the server sent for the buildings near you on foot, kept for the view (each building once, by its tile)
 // The rooms a frame draws. A place's rooms (the intro's, plugins/roomstage placeRooms) only while you're in one:
@@ -187,13 +188,17 @@ const PLAN_EDGE = 0.47;
 function doorShift(s, tile) {
   const d = tile && s.foot?.doors?.find((q) => q.gx === tile.x && q.gy === tile.y);
   const g = d && s.map ? doorway(s, d) : null, E = d && EDGE_VEC[d.edge];
-  if (!g || !g.leaves || !E) return null;
+  if (!g || !E) return null;
+  // a depot's shed: its rooms stand behind its roller door, which on the heavy hangar is 8 m further out than the plan's
+  // edge. The step in had a cover over it, so nobody saw the gap; now it's walked (watchFoot)
+  if (g.bay) { const out = g.wall - PLAN_EDGE; return [out * E[0], out * E[1]]; }
+  if (!g.leaves) return null;
   const along = g.cx || 0, deep = (g.back ?? g.wall) - PLAN_EDGE;
   return [along * E[1] + deep * E[0], -along * E[0] + deep * E[1]];
 }
 import { selfLookFor, endSelfLookOn, selfLookEnded, selfLookMessage } from '../../../shared/self-look.js';   // a zone's own look for your body (the In Between's outline)
 import { loadCss } from '../../../shared/dom.js';
-import { cinePose, CINE_SHOTS, PRINTED_SHOTS, HELD_SHOTS, TAKE_SHOTS, HELD_UNTIL, OFFER_SHOTS, OFFER_UNTIL, ARRIVAL_WAKE, ARRIVAL_GREET } from './cine-cam.js';   // the locked shots a room plays as you arrive (owCineTick)
+import { cinePose, CINE_SHOTS, HELD_SHOTS, TAKE_SHOTS, HELD_UNTIL, OFFER_SHOTS, OFFER_UNTIL, ARRIVAL_WAKE, ARRIVAL_GREET } from './cine-cam.js';   // the locked shots a room plays as you arrive (owCineTick)
 import { filmPose, filmAim, filmGaze, filmWalked, filmWalking, filmPath, filmPreload, FILM_FLY_AT, FILM_SONG, FILM_LEN } from './first-out.js';   // the film the first time you walk out of a room that names one (owFilmTick)
 import { SURGE, SURGE_SHOTS, surgeBody, surgeShake, surgeStep, surgeBanner } from './lattice-surge.js';   // the holosign's touch, shown before the X-90's offered
 import { fightGuard, fightAttack, STANCES as FIGHT_STANCES } from './fight-clips.js';
@@ -414,8 +419,6 @@ export function parkFreelook() {
   owPanoStop(s);   // and the worker painting the view out
   if (s.owEnv) { s.owEnv.ui.stop(); s.owEnv.host.remove(); s.owEnv = null; }   // and a control panel's page, likewise
   if (s.owHoist) { s.owHoist.ui.dispose(); if (s.owHoist.room) s.owHoist.room.extra = null; s.owHoist = null; }   // and a depot's vehicle
-  // the keys held go through the door with you (room-stage.js takes them for its walker)
-  noteCarry(s.freeCam.heldKeys?.(), false);
   // the cover went up at the door (enterCover); a frame taken now would be from inside the model's shell
   if (!document.querySelector('.fl-cover[data-entry]')) coverPane(s);
   keepSeatRung();
@@ -767,7 +770,7 @@ function selfFightClip(s, now, walking) {
   // (fight-strike.js fightClipMs)
   if (c) {
     const dur = (FIGHT_DUR_S[c] || 1) * 1000, cp = contactPh(c);
-    const ph = fightClipMs((F.beat === 'swing' ? F.swing?.ph0 || 0 : 0) * dur + e * 1000, cp == null ? null : cp * dur) / dur;
+    const ph = fightClipMs((F.beat === 'swing' ? F.swing?.ph0 || 0 : 0) * dur + e * 1000, cp == null ? null : cp * dur, c) / dur;
     if (ph < 1) return { clip: c, ph: Math.min(0.999, ph) };
   }
   // winding up (fight-feel.js: on Attack, or your next beat off the tape): the next swing's clip, into its load fast
@@ -1199,11 +1202,12 @@ export function openFreelook(ctx = {}) {
       // frame — and a camera pinned to a number taken when the view opened would hang in the air
       // while the ship rose and fell under it. One call, every frame, to the function that puts
       // her own geometry there.
-      if (st.stand) { footPaceSync(st); const s = standSpot(st, now); if (s) freeCam.setEye(st.inside?.pipeCam ? st.inside.pipeCam.z : st.inside?.talkCam ? st.inside.talkCam.z : st.inside?.vatCam ? st.inside.vatCam.z : st.inside?.joinCam ? st.inside.joinCam.z : st.inside?.cookCam ? st.inside.cookCam.z : st.inside?.morphCam ? st.inside.morphCam.z : st.inside?.arrangeCam ? st.inside.arrangeCam.z : st.inside?.chemCam ? st.inside.chemCam.z : st.inside?.pokerCam ? st.inside.pokerCam.z : st.inside?.cupCam ? st.inside.cupCam.z : st.inside?.termCam ? st.inside.termCam.z : st.inside?.sat ? st.inside.sat.z : s.z * footEye(st, dt) + (st.inside ? owFloorZ(st) : footLift(st, dt))); }   // sat inside (owSit): the seat's eye; inside, off the floor under you (owFloorZ)
+      if (st.stand) { footPaceSync(st); const s = standSpot(st, now); if (s) freeCam.setEye(st.inside?.pipeCam ? st.inside.pipeCam.z : st.inside?.talkCam ? st.inside.talkCam.z : st.inside?.vatCam ? st.inside.vatCam.z : st.inside?.joinCam ? st.inside.joinCam.z : st.inside?.cookCam ? st.inside.cookCam.z : st.inside?.morphCam ? st.inside.morphCam.z : st.inside?.arrangeCam ? st.inside.arrangeCam.z : st.inside?.chemCam ? st.inside.chemCam.z : st.inside?.pokerCam ? st.inside.pokerCam.z : st.inside?.cupCam ? st.inside.cupCam.z : st.inside?.termCam ? st.inside.termCam.z : st.inside?.sat ? st.inside.sat.z : owGlideZ(st, s.z * footEye(st, dt) + (st.inside ? owFloorZ(st) : footLift(st, dt)))); }   // sat inside (owSit): the seat's eye; inside, off the floor under you (owFloorZ)
       const ft1 = fp ? performance.now() : 0;
       if (fp) fp.tm = ft1;
       if (st.foot && !st.inside) footBodies(st);   // an enemy is a body: you walk round it, not through it
       if (fp) fpMark(fp, 'footBodies');
+      if (st.foot) footClimbTick(st, now, dt);   // F at a ship's ladder: walked up it (footBoard)
       if (st.foot) watchFoot(st, now, flash);
       if (fp) fpMark(fp, 'watchFoot');
       if (st.foot) owGlideTick(st, now);   // in at the street door: the step from the doorway onto the floor (owGlideIn)
@@ -1291,6 +1295,8 @@ export function openFreelook(ctx = {}) {
       if (fp) fpMark(fp, 'streetTagsTick');
       owSpeechTick(st, now);   // inside, what people say over their heads, and their voices from where they stand (oneworld-speech.js)
       if (fp) fpMark(fp, 'owSpeechTick');
+      voiceRingsTick(st);   // on foot, a ring under whoever's talking on voice (voice-rings.js)
+      if (fp) fpMark(fp, 'voiceRingsTick');
       if (st.owPipe) owPipeTick(st, now);   // climbing into the Collapse's pipe (owPipeEnter)
       if (fp) fpMark(fp, 'owPipeTick');
       if (st.foot) owCardTick(st, now);
@@ -1451,7 +1457,9 @@ export function openFreelook(ctx = {}) {
   let freeIdle = null, unbindPointer = null;
 
   function onKey(e) {
-    const k = (e.key || '').toLowerCase();
+    // the default letter of whatever the press is bound to (Settings → Controls, keybinds.js), so the comparisons
+    // below read the same whichever key the player moved each action to
+    const k = keyFor(e, st.foot ? 'foot' : 'camera');
     const down = e.type === 'keydown';
     // ⚠ A PRESS ONLY COUNTS WHILE THIS SEAT HAS THE KEYBOARD, AND A RELEASE COUNTS WHEREVER IT IS
     // DELIVERED. The typing guard is right for a keydown — somebody writing a message must not be
@@ -1473,9 +1481,9 @@ export function openFreelook(ctx = {}) {
       // the kitchen over a room walked in GLASS (kitchen-stage.js) has the keys while it's up, but for walking and turning
       // when it's drawn into the room at its hob (`ks-hosted`) and not showing you something close up, as on the Stage
       const ks = document.getElementById('ks-root');
-      if (ks && !(ks.classList.contains('ks-hosted') && !st.inside?.cookCam && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[wasd]$/i.test(e.key) || e.key === 'Shift' || /^Arrow/.test(e.key)))) return;
+      if (ks && !(ks.classList.contains('ks-hosted') && !st.inside?.cookCam && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[wasd]$/.test(k) || k === 'shift' || /^arrow/.test(k)))) return;
       // U frees the cursor and turns mouse look off; pressed again it turns mouse look back on
-      if ((e.key === 'u' || e.key === 'U') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleMouselook(); return; }
+      if (k === 'u' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleMouselook(); return; }
       if (st.pack?.key(e) || st.dock?.key(e)) { e.preventDefault(); return; }
       // the arrange mode has the keys while it's up (room-arrange.js); B opens it in a room that's yours
       if (st.owArrange) return;
@@ -1709,6 +1717,7 @@ export function closeFreelook({ byPlayer = false } = {}) {
   s.alive = false;
   s.chart?.remove();
   if (s.owSound) { s.owSound.stop(); s.owSound = null; }
+  if (s.voiceRings) { s.voiceRings.dispose(); s.voiceRings = null; }   // and the rings under whoever's talking on voice
   if (s.owTv) { s.owTv.stop(); s.owTv = null; }   // and the set, which hands tv.js's panel back
   if (s.owHoist) { s.owHoist.ui.dispose(); s.owHoist = null; }   // and a depot's vehicle panel
   owLockStop(s);   // and a locked doorway's hologram
@@ -1804,7 +1813,7 @@ function watchFoot(s, now, flash) {
   if (f.pending) {
     if (now - f.pending.t < FOOT_WAIT_MS) return;
     const b = f.pending.back;
-    f.pending = null;
+    f.pending = null; f.walkIn = null;
     uncoverPane();   // a door that wouldn't let you in: the street again
     back(b[0], b[1]);
     flash("You can't go that way.");
@@ -1824,8 +1833,10 @@ function watchFoot(s, now, flash) {
   // invited) puts you back on the pier.
   const lad = ladderAt(s, ax, ay);
   if (lad?.on) {
+    const seam = owSeamless(s, lad);   // asked all the way up, so her foyer is built by the time you're at the rail
     if (lad.k <= LADDER_TOP && !f.boarding) {
       f.boarding = true;
+      f.walkIn = seam ? { t: performance.now(), gx: lad.gx, gy: lad.gy, at: [ax, ay], wide: true } : null;   // on in through her door with no cover, as at a street door
       f.back = inside(T.gx, T.gy);
       f.pending = { t: now, back: f.back };
       f.onMove(`footstep ${lad.gx} ${lad.gy}`);
@@ -1845,7 +1856,7 @@ function watchFoot(s, now, flash) {
     if (!g) continue;
     // `along` from the doorway's own middle (footBlock's sum), which a model can put off the tile's
     const off = (ax - d.gx) * E[0] + (ay - d.gy) * E[1] - g.plane, along = (ax - d.gx) * E[1] - (ay - d.gy) * E[0] - (g.cx || 0);
-    const seam = !g.bay && owSeamless(s, d), mark = g.bay ? BAY_ENTER_AT : seam ? DOOR_SEAM_AT : DOOR_ENTER_AT;
+    const seam = owSeamless(s, d), mark = g.bay ? BAY_ENTER_AT : seam ? DOOR_SEAM_AT : DOOR_ENTER_AT;
     // ⚠ NOT THE DOOR YOU JUST CAME OUT OF. Walking out of a one-world room (insideBlock) leaves you stood in that door's
     // band, a few hundredths of a tile from its glass, and this sent you straight back in: you couldn't leave by the
     // door you came in by. It takes you again only once you've stepped clear of the band.
@@ -1862,8 +1873,8 @@ function watchFoot(s, now, flash) {
     f.pending = { t: now, back: f.back };
     // a room GLASS will take, its mesh built: no cover, no fade; you walk on in and are stood inside its door when the
     // server answers (freelookTakeRoom). Anything else still goes to the Stage behind the cover.
-    noteDoor(d); if (!seam) enterCover(s, d);
-    f.walkIn = seam ? { t: performance.now(), gx: d.gx, gy: d.gy } : null;   // freelookTakeRoom walks you the rest of the way in
+    if (!seam) enterCover(s, d);
+    f.walkIn = seam ? { t: performance.now(), gx: d.gx, gy: d.gy, at: [ax, ay], ...(g.bay ? { wide: true, bay: true } : {}) } : null;   // freelookTakeRoom walks you the rest of the way in
     f.onMove(`footstep ${d.gx} ${d.gy}`);
     return;
   }
@@ -1890,8 +1901,8 @@ function watchFoot(s, now, flash) {
       // ⚠ A ROOM GLASS TAKES IS WALKED INTO HERE TOO. A doorway set back in its tile (Screw It's glass is 0.05 inside)
       // meets the tile edge before DOOR_SEAM_AT, so the crossing comes this way: no cover, and the glide in (owGlideIn)
       const seam = owSeamless(s, d);
-      noteDoor(d); if (!seam) enterCover(s, d);
-      f.walkIn = seam ? { t: performance.now(), gx: d.gx, gy: d.gy } : null;
+      if (!seam) enterCover(s, d);
+      f.walkIn = seam ? { t: performance.now(), gx: d.gx, gy: d.gy, at: [ax, ay], ...(gf?.bay ? { wide: true, bay: true } : {}) } : null;
       f.onMove(`footstep ${d.gx} ${d.gy}`);
       return;
     }
@@ -2443,7 +2454,6 @@ function fpBodyDefault() {
   try { if (document.documentElement.dataset.density === 'compact') return false; } catch { /* on */ }
   return true;
 }
-export function setFirstPersonBody(on) { FP_BODY.on = !!on; try { localStorage.setItem('fpBody', on ? '1' : '0'); } catch { /* this session only */ } }
 function fpSelf(s, now) {
   const P = s.fp || (s.fp = { gd: 0, lx: null, ly: null, mv: 0, t: 0, drawn: false });
   P.drawn = false;
@@ -3308,7 +3318,7 @@ function streetLock(s) {
 // THE PROMPT (oneworld-prompt.js): light brackets round what F works on, the card's piece or person or the street door
 // footDoor would take, with the key named the first few times. Where it is comes from the same places the card's
 // choice does; it chooses nothing.
-const DOOR_ACT = { verb: 'door', label: 'Go in' }, DOOR_OUT_ACT = { verb: 'door', label: 'Open the door' };
+const DOOR_ACT = { verb: 'door', label: 'Open the door' }, DOOR_OUT_ACT = { verb: 'door', label: 'Open the door' };
 const PROMPT_H_M = { piece: 0.75, person: 1.3, door: 1.1, drain: 0.1 }, PROMPT_W_M = { piece: 0.8, person: 0.6, door: 1.0, drain: 0.9 };
 let promptMod = null;
 function roomToTile(r, u, v) {
@@ -3339,7 +3349,7 @@ function promptTarget(s) {
   const out = I && owStreetDoorNear(s);
   if (out && (out.d.hold || 0) < performance.now()) return { id: 'doorout:' + out.d.gx + ',' + out.d.gy + ',' + out.d.edge, act: DOOR_OUT_ACT, x: out.px, y: out.py, kind: 'door', door: out.d };
   const hit = !I && footDoorNear(s);
-  if (hit) return { id: 'door:' + hit.d.gx + ',' + hit.d.gy + ',' + hit.d.edge, act: DOOR_ACT, x: hit.px, y: hit.py, kind: 'door', door: hit.d };
+  if (hit && !footDoorUp(s, hit)) return { id: 'door:' + hit.d.gx + ',' + hit.d.gy + ',' + hit.d.edge, act: DOOR_ACT, x: hit.px, y: hit.py, kind: 'door', door: hit.d };
   const lad = !I && ladderNear(s);
   if (lad) return { id: 'ladder:' + lad.gx + ',' + lad.gy, act: LADDER_ACT, x: lad.x, y: lad.y, kind: 'door' };
   const pk = !I && craftNear(s);
@@ -3497,8 +3507,8 @@ function drainLids(s, now) {
   }
   return list.map((q) => ({ x: q.x, y: q.y, open: o && o.x === q.x && o.y === q.y ? open : 0 }));
 }
-// AT THE FOOT OF A DOCKED SHIP'S LADDER, on the pier: "F to board" takes you up it and in through her door in one
-// press, as F at a street door does (footBoard). Walking up it does the same thing a tread at a time (watchFoot).
+// AT THE FOOT OF A DOCKED SHIP'S LADDER, on the pier: "F to board" walks you up it at a walk's own pace (footClimbTick),
+// and at her rail the step aboard goes as it does when you walk up it yourself (watchFoot). A walking key takes it back.
 const LADDER_ACT = { verb: 'board', label: 'Board' };
 function ladderNear(s) {
   const fv = s.foot && !s.inside && s.freeCam.view();
@@ -3511,11 +3521,23 @@ function ladderNear(s) {
 function footBoard(s) {
   const f = s.foot, L = ladderNear(s);
   if (!f || !L || f.pending) return false;
-  const fv = s.freeCam.view();
-  f.boarding = true;
-  f.pending = { t: performance.now(), back: [s.gx + fv.x, s.gy + fv.y] };
-  f.onMove(`footstep ${L.gx} ${L.gy}`);
+  f.climb = { gx: L.gx, gy: L.gy, t: performance.now() };
   return true;
+}
+const CLIMB_MAX_MS = 15000;   // a climb that hasn't got you there by now isn't going to
+function footClimbTick(s, now, dt) {
+  const f = s.foot, C = f?.climb;
+  if (!C) return;
+  const v = s.freeCam.view(), c = v && s.map ? cellOf(s, C.gx, C.gy) : null, G = c?.gw && !c.sub ? yachtGangway(c.heading, c.gw) : null;
+  if (!G?.abeam || s.inside || f.pending || s.hold || now - C.t > CLIMB_MAX_MS || s.freeCam.heldKeys?.().length) { f.climb = null; return; }
+  const ax = s.gx + v.x, ay = s.gy + v.y, L = ladderAt(s, ax, ay);
+  // to its foot first, square to it, then up the middle to her rail
+  const to = L && L.k < 0.99 && L.on ? G.top : G.foot, dx = C.gx + to[0] - ax, dy = C.gy + to[1] - ay, D = Math.hypot(dx, dy);
+  // (at the foot and not on a tread yet: on up it, or it would stand there)
+  const up = to === G.foot && D < 0.02, ux = up ? C.gx + G.top[0] - ax : dx, uy = up ? C.gy + G.top[1] - ay : dy, U = Math.hypot(ux, uy);
+  if (U < 1e-5) { f.climb = null; return; }
+  const n = Math.min(U, OW_GLIDE_TPS * dt);
+  s.freeCam.rebase(ux / U * n, uy / U * n);
 }
 // BESIDE A HOVER CAR OR BIKE PARKED ON THE STREET (plugins/flight parkedCraftNear: a contact with `parked`, and `board`
 // when you may climb in, yours or unlocked): "F to get on" sends the typed `embark <id>`, and the cockpit opens over the
@@ -3684,6 +3706,73 @@ function owCrowd(s) {
   const esc = (s.inside?.people || []).filter((p) => p.escort).map((p) => personToken(p.id));
   const out = recs && tok?.size ? recs.filter((q) => !tok.has(q.t)) : recs;
   return esc.length && Array.isArray(out) ? out.filter((q) => !esc.includes(q.t)) : out;
+}
+// PROXIMITY VOICE (docs/proposals/proximity-voice.md, phase 2). voice.js asks this a dozen times a second where your
+// ear is and which way you face, where a player's figure stands (by id) and where the room's doorway for an exit is, all
+// in the street's tiles ([x, y, z], z null for the street's ground), so each voice comes from the person saying it and a
+// voice next door from the doorway it's heard through. Null off foot, in a seat, or with no view: voices are centred.
+function voiceScene() {
+  const s = st;
+  if (!s || s.warm || !s.foot) return null;
+  const v = s.freeCam?.view?.();
+  if (!v) return null;
+  const x = s.gx + v.x, y = s.gy + v.y, yaw = v.yaw || 0, I = s.inside, r = I?.room;
+  if (I) {
+    if (!r?.L || !r.M) return { x, y, yaw, who: () => null, door: () => null };
+    const recs = owPeople(s) || [];
+    return {
+      x, y, yaw,
+      who: (id) => {
+        const t = personToken(id), q = recs.find((o) => o.t === t);
+        if (q) return [q.x, q.y, q.z];
+        const c = (I.people || []).some((p) => p.id === id) ? closeupWhere(s, { id }) : null;
+        return c ? [c.x, c.y, c.z] : null;
+      },
+      door: (dir) => {
+        const o = (r.L.spec?.openings || []).find((q) => q.dir === dir), at = o && openingInside(r.L, o)?.at;
+        if (!at) return null;
+        const q = roomPt(r.M, r.L.world(at[0], at[1], 0));
+        return [r.gx + q[0], r.gy + q[1], q[2]];
+      },
+    };
+  }
+  const spots = streetActorSpots();
+  return { x, y, yaw, who: (id) => { const t = personToken(id), q = spots.find((o) => o.t === t); return q ? [q.x, q.y, null] : null; }, door: () => null };
+}
+setVoiceScene(voiceScene);
+// THE SPEAKING RING (voice-rings.js): an ellipse on the ground under whoever's talking on voice and in sight, worked out
+// from the camera the picture was drawn from the way street-tags.js places a name (no matrix from GLASS, so it works on
+// the street with no room drawn). A voice next door has no figure here, so it has no ring.
+const RING_M = 0.45;
+let voiceRingsMod = null;
+function voiceRingsTick(s) {
+  const talk = s.foot && !s.warm ? voiceSpeaking() : null;
+  if (!talk?.size) { s.voiceRings?.clear(); return; }
+  if (!s.voiceRings) {
+    if (!voiceRingsMod) voiceRingsMod = import('./voice-rings.js').then((m) => { voiceRingsMod = m; }).catch(() => { voiceRingsMod = null; });
+    if (!voiceRingsMod || voiceRingsMod instanceof Promise) return;
+    s.voiceRings = voiceRingsMod.createVoiceRings(s.root);
+  }
+  const own = s.freeCam.view(), v = own && s.drawnCam ? s.drawnCam : own, W = s.root.clientWidth, H = s.root.clientHeight, sc = voiceScene();
+  if (!v || !own || !W || !H || !sc) { s.voiceRings.clear(); return; }
+  const focal = viewLatFocal(W, { fovMul: v.fov || 1 }), ex = s.gx + v.x, ey = s.gy + v.y, ez = v.z || 0;
+  const yw = (v.yaw || 0) * Math.PI / 180, fx = Math.sin(yw), fy = -Math.cos(yw), pc = Math.cos(v.pitch || 0), ps = Math.sin(v.pitch || 0);
+  // GLASS's sum (street-tags.js tagAt): ahead and to the side of the camera, and up from it, onto the picture
+  const proj = (x, y, z) => {
+    const dx = x - ex, dy = y - ey, ahead = dx * fx + dy * fy, side = dx * -fy + dy * fx, up = z - ez, f = ahead * pc + up * ps;
+    return f > 1e-4 ? [W / 2 + focal * side / f, H / 2 - focal * (up * pc - ahead * ps) / f] : null;
+  };
+  const ground = (own.z || 0) - m2tf(OW_EYE_M * (s.foot?.eyeK ?? 1)), k = m2tf(RING_M), rings = [];
+  for (const [id, t] of talk) {
+    if (t.level === 'through') continue;
+    const w = sc.who(id);
+    if (!w) continue;
+    const z = w[2] ?? ground, c = proj(w[0], w[1], z), side = proj(w[0] - fy * k, w[1] + fx * k, z), back = proj(w[0] + fx * k, w[1] + fy * k, z);
+    if (!c || !side || c[0] < -80 || c[0] > W + 80 || c[1] < -80 || c[1] > H + 80) continue;
+    const rx = Math.max(4, Math.hypot(side[0] - c[0], side[1] - c[1])), ry = Math.max(rx * 0.12, back ? Math.abs(back[1] - c[1]) : rx * 0.3);
+    rings.push({ x: c[0], y: c[1], rx, ry, k: t.k });
+  }
+  s.voiceRings.draw(rings);
 }
 // WHAT PEOPLE SAY (phase C, oneworld-speech.js): the line over the speaker's head, the talk clip, and their voice from
 // where they stand, answering npc-bubbles.js's events as the Stage does. Made the first time you're inside.
@@ -4450,6 +4539,13 @@ function owThrough(L, pa, pb) {
   }
   return null;
 }
+// The street door is open to walk out of: F opened it, its row stands open (`open door`, or Open on its card, which takes
+// F first at a door with a lock), or it's a depot's roller, up while you're under it. Only F's own timer counted before,
+// so a depot let you in and never out.
+function owStreetDoorUp(s, d) {
+  const now = performance.now();
+  return (d.hold || 0) > now || (!!d.held && !d.locked) || (s.foot.bays?.get(`${d.gx},${d.gy}`)?.hold || 0) > now;
+}
 function owShutHint(s) {
   const I = s.inside;
   if (performance.now() - (I.doorHint || 0) > 4000) { I.doorHint = performance.now(); s.flash?.('The door is shut. Press F to open it.', 2500); }
@@ -4471,7 +4567,7 @@ function insideBlock(s, x0, y0, x1, y1) {
     if (ahead?.dir && !L.spec?.void && !ahead.lift) {
       if (!owDoorLets(s, ahead)) return false;
       const sd = !(s.interiors || []).some((q) => q.zone === ahead.to) ? owStreetDoorOf(s, ahead.dir) : null;
-      if (sd && (sd.hold || 0) < performance.now()) { owShutHint(s); return false; }
+      if (sd && !owStreetDoorUp(s, sd)) { owShutHint(s); return false; }
     }
     // ⚠ WHERE TWO ROOMS DON'T QUITE MEET (the hostel's desk and kitchen), you can stand past this room's doorway line
     // without having crossed it on this step: a step onto the floor of the room it opens on takes you there too
@@ -4519,7 +4615,7 @@ function insideBlock(s, x0, y0, x1, y1) {
         if (!owDoorLets(s, os)) return false;
         // ⚠ NO AUTOMATIC DOORS FROM INSIDE EITHER: the street door is a wall until F opens it (owStreetDoorF)
         const sd = owStreetDoorOf(s, os.dir);
-        if (sd && (sd.hold || 0) < performance.now()) { owShutHint(s); return false; }
+        if (sd && !owStreetDoorUp(s, sd)) { owShutHint(s); return false; }
         // ⚠ OUT OF A DOCKED SHIP'S DOOR, ONTO HER LADDER (plugins/yacht, the walk ashore)
         const head = I.room.vessel ? ladderHead(s, I.gx, I.gy) : null;
         if (head) {
@@ -4531,7 +4627,7 @@ function insideBlock(s, x0, y0, x1, y1) {
           return false;
         }
         filmNote(s, I.room, x0, y0);   // a room with a film for the first way out of it (owFilmTick)
-        s.inside = null; owPanoStop(s); s.foot.pending = { t: performance.now(), back: [s.gx + x0, s.gy + y0] }; s.foot.onMove?.(os.dir);
+        s.inside = null; owPanoStop(s); s.foot.walkIn = null; s.foot.pending = { t: performance.now(), back: [s.gx + x0, s.gy + y0] }; s.foot.onMove?.(os.dir);
         s.foot.outOf = I.gx + ',' + I.gy;   // the street door you left by doesn't take you back in (watchFoot)
         return true;
       }
@@ -4643,8 +4739,11 @@ function owArrive(s, room, fromZone, walked = null) {
 // IN AT THE STREET DOOR ON YOUR OWN FEET: from where you stand in the doorway to just inside it (openingInside's depth),
 // keeping how far across the doorway you are, at about walking pace and facing the way you were. OW_GLIDE_TPS is the
 // walk's own speed in tiles a second, measured on foot (2026-12-05: 0.0125 a tenth of a second).
-const OW_GLIDE_TPS = 0.125, OW_GLIDE_MS = [90, 650];
-function owGlideIn(s, room, o, there, v) {
+// `wide` (a depot's roller door, a ship's ladder) is a longer walk than a doorway's depth, so it gets longer to be walked in.
+// `bay`: a roller door is far wider than the opening the room has in that wall (a hangar's is 16 m), so you go on in where
+// you're standing, wherever that's clear floor, not across to the opening.
+const OW_GLIDE_TPS = 0.125, OW_GLIDE_MS = [90, 650], OW_GLIDE_WIDE_MS = 2600;
+function owGlideIn(s, room, o, there, v, how = null) {
   const L = room.L, e = roomUV(s, room, v.x, v.y), m = (L.radius || 0.25) + 0.02;
   let at = there.at;
   if (e && o.wall !== 'ceiling' && o.kind !== 'stair') {
@@ -4652,11 +4751,14 @@ function owGlideIn(s, room, o, there, v) {
     const q = at.slice();
     if (hi > lo) q[across] = Math.max(lo, Math.min(hi, e[across]));
     if (roomFree(L, q[0], q[1])) at = q;
+    if (how?.bay) { const w = at.slice(); w[across] = e[across]; if (roomFree(L, w[0], w[1])) at = w; }
   }
+  // walked further in than that already while the server answered: stay there, not back to it
+  if (e && o.kind !== 'stair' && openingPast(L, o, e) < openingPast(L, o, at) && roomFree(L, e[0], e[1])) at = e;
   const P = roomPt(room.M, L.world(at[0], at[1], 0));
   const dx = room.gx + P[0] - (s.gx + v.x), dy = room.gy + P[1] - (s.gy + v.y), dist = Math.hypot(dx, dy);
-  const dur = Math.max(OW_GLIDE_MS[0], Math.min(OW_GLIDE_MS[1], dist / OW_GLIDE_TPS * 1000));
-  s.inside.glide = { dx, dy, t0: performance.now(), dur, done: 0, o };
+  const dur = Math.max(OW_GLIDE_MS[0], Math.min(how?.wide ? OW_GLIDE_WIDE_MS : OW_GLIDE_MS[1], dist / OW_GLIDE_TPS * 1000));
+  s.inside.glide = { dx, dy, t0: performance.now(), dur, done: 0, o, z0: v.z, bay: !!how?.bay };
 }
 // A spot OW_CLEAR_M further into the room than `at`, straight in from opening `o`, on clear floor, or null. Past the
 // widest leaf a street door swings (1.5 m pairs at the Solenne), so a door held open isn't in your face.
@@ -4676,11 +4778,22 @@ function owClearOfDoor(L, o, at) {
 // over the door went to bare sky for half a second (the Solenne, 2026-12-16). OW_STEP_M is a little past the near plane,
 // so the doorway's picture is never cut by it.
 const OW_STEP_M = 0.45;
+// a depot's: the shed draws its own inside, so the picture stays the street's until you're past the room's front wall,
+// which would otherwise stand across the open door
+const OW_STEP_BAY_M = -0.2;
 function owOnStep(s) {
   const I = s.inside, o = I?.glide?.o, v = o && s.freeCam.view();
   if (!v || !I.room?.M) return false;
   const at = roomUV(s, I.room, v.x, v.y), k = I.room.L.spec?.unit === 'ft' ? FT_PER_M : 1;
-  return !!at && openingPast(I.room.L, o, at) > OW_STEP_M * k;
+  return !!at && openingPast(I.room.L, o, at) > (I.glide.bay ? OW_STEP_BAY_M : OW_STEP_M) * k;
+}
+// The eye's height over the walk in: from where it was to the room's own, by how far you've come. Off a ship's ladder the
+// rail is over her deck, and a lobby's floor is seldom the pavement's height, so it dropped or rose in one frame.
+function owGlideZ(s, z) {
+  const G = s.inside?.glide;
+  if (!G || !Number.isFinite(G.z0)) return z;
+  if (G.dz === undefined) G.dz = G.z0 - z;
+  return z + G.dz * (1 - G.done);
 }
 function owGlideTick(s, now) {
   const G = s.inside?.glide;
@@ -7322,7 +7435,6 @@ function owCatStop(s) { if (s.owCat) { s.owCat.voice.stop(); s.owCat = null; } }
 // (owFigTick). Started by the morphex_panel the pod's `use` brings (dispatch.js, freelookMorphex), as the Stage's is.
 // It decides nothing: buying is the `morphex` verbs. Its visor is glass hung on the room ('morphGlass', drawn see-through
 // last by gl/interiors.js), and its glows light the room ('glowLive', gl/interiors.js glowLight); its steam and ring's halos are added over the picture ('haloLive', gl/interiors.js haloDraw).
-let morphMod = null;
 export function freelookMorphex() {
   const s = st, I = s?.inside, r = I?.room, pod = I && (I.pieces || []).find((p) => p.pod && !p.annex);
   if (!pod && r && s.owPodium?.room === r && s.owPodium.model) return owPodiumStart(s, r);
@@ -8612,7 +8724,7 @@ export function freelookTakeRoom(msg, prev = undefined) {
     // crossing has no jump. Rebased straight to the door's middle, it was a 2.2 m jump with the eye standing still first.
     const wi = s.foot.walkIn, walked = wi && !back && !msg.world && wi.gx === room.gx && wi.gy === room.gy && performance.now() - wi.t < FOOT_WAIT_MS;
     s.foot.walkIn = null;
-    if (walked) { owGlideIn(s, room, o, there, v); return true; }
+    if (walked) { owGlideIn(s, room, o, there, v, wi); return true; }
     s.freeCam.rebase(room.gx + P[0] - (s.gx + v.x), room.gy + P[1] - (s.gy + v.y));
     // turned into the room: down the stairs (`back`), and by the room button (`world`), whose street view looked away
     // from the building, so you stood inside the door facing the street
@@ -8624,6 +8736,7 @@ function footBlock(s, x0, y0, x1, y1) {
   const held = fightHoldClamp(s, x0, y0, x1, y1);
   return held ? footBlockAt(s, x0, y0, held[0], held[1]) || held : footBlockAt(s, x0, y0, x1, y1);
 }
+const WALK_IN_M = 1.2;
 function footBlockAt(s, x0, y0, x1, y1) {
   const f = s.foot;
   if (!f || !s.map) return null;
@@ -8634,6 +8747,10 @@ function footBlockAt(s, x0, y0, x1, y1) {
   if (s.drainShot) return [x0, y0];   // going down a manhole (footDrain): you're on the ladder till it's over
   if (s.inside?.talkCam) return [x0, y0];   // in a conversation the camera's on their face (owTalkTick), not walking
   if (s.inside) return insideBlock(s, x0, y0, x1, y1);
+  // through a door and the server hasn't said so yet: a stride on, no further. An answer is a fraction of a second, but a
+  // dropped one left you walking through the inside of the model till FOOT_WAIT_MS put you back
+  const wi = f.pending && f.walkIn?.at;
+  if (wi && Math.hypot(s.gx + x1 - wi[0], s.gy + y1 - wi[1]) > WALK_IN_M * METRE) return [x0, y0];
   const z = s.freeCam.view()?.z ?? FPS_EYE, a0x = s.gx + x0, a0y = s.gy + y0;
   // stood in something already (put down there, or the window changed): walking out of it is allowed
   if (solidAt(s, a0x, a0y, z)) return null;
@@ -8764,7 +8881,8 @@ function bayWalk(s, now, dt) {
     const key = `${wx},${wy}`, D = bayDims(c), E = EDGE_VEC[c.ent] || EDGE_VEC.south;
     // the walker in the shed's own frame: x along its front, y out through the door
     const ox = ax - wx, oy = ay - wy, lx = ox * E[1] - oy * E[0], ly = ox * E[0] + oy * E[1];
-    const inside = Math.abs(lx) < D.HW && Math.abs(ly) < D.HL;
+    // (in its room counts, right up to the door's line: stood there a moment, it came down and you were shut in)
+    const inside = (s.inside?.gx === wx && s.inside.gy === wy) || (Math.abs(lx) < D.HW && Math.abs(ly) < D.HL);
     const near = inside || (ly > D.HL - 0.05 && Math.hypot(Math.max(0, Math.abs(lx) - D.DOOR_W), ly - D.HL) < BAY_WALK_NEAR);
     let b = bays.get(key);
     if (!b) bays.set(key, (b = { open: near ? 1 : 0, hold: 0 }));   // come out of it, it's up behind you
@@ -8775,13 +8893,18 @@ function bayWalk(s, now, dt) {
     b.open = Math.abs(want - b.open) <= step ? want : b.open + Math.sign(want - b.open) * step;
     out.push({ x: wx, y: wy, open: b.open });
   }
-  for (const d of f.doors) { const b = bays.get(`${d.gx},${d.gy}`); if (b) d.open = b.open; }
+  for (const d of f.doors) {
+    const b = bays.get(`${d.gx},${d.gy}`);
+    if (!b) continue;
+    d.open = b.open;
+    if (Math.hypot(d.gx - ax, d.gy - ay) < DOOR_ROOM_NEAR + 1) owSeamless(s, d);   // its room kept in hand, as doorLeaves does (a heavy hangar's door is a tile out)
+  }
   return out.length ? out : null;
 }
 
-// F AT A DOOR: open it and go in. Stood on a building's doorstep within reach of its doorway, the door is held
-// open and the step through it is the ordinary 'move <dir>' (watchFoot's), so the Room Stage takes the pane as it
-// does for somebody who walks in.
+// F AT A DOOR: opens it, and you walk in. The same as from inside (owStreetDoorF): the door stays open while you're at it
+// (doorLeaves, bayWalk), and the step through it is watchFoot's. It used to walk you in as well, from up to 2.6 m off in
+// 0.65 s, twice a walk's pace.
 // The street door F would take you in by from where you stand, or null: footDoor's own test, which the prompt reads too.
 function footDoorNear(s) {
   const f = s.foot, fv = s.freeCam.view();
@@ -8793,7 +8916,9 @@ function footDoorNear(s) {
     const g = doorway(s, d);
     if (!g) continue;
     const [px, py] = g.at(0, g.wall);
-    if (Math.hypot(px - ax, py - ay) > DOOR_NEAR + (0.5 - g.wall)) continue;
+    // (never less than an arm's reach: a heavy hangar's door is 0.42 of a tile outside its own tile, and the set-back came
+    // out negative there, so F never opened it)
+    if (Math.hypot(px - ax, py - ay) > DOOR_NEAR + Math.max(0, 0.5 - g.wall)) continue;
     return { d, g, px, py, ax, ay };
   }
   return null;
@@ -8827,11 +8952,18 @@ function owStreetDoorF(s) {
   d.hold = performance.now() + DOOR_OPEN_S * 1000 + DOOR_HOLD_MS * 3;
   return true;
 }
+// Whether the door F would open is up already, or on its way: there's nothing for F to do, and no prompt
+function footDoorUp(s, { d, g }) {
+  if (d.locked && !g.bay) return false;
+  if (!g.bay) return (d.hold || 0) > performance.now() || !!d.held;
+  const b = s.foot.bays?.get(`${d.gx},${d.gy}`);
+  return !!b && b.hold > performance.now();
+}
 function footDoor(s) {
   if (s.inside) { owStreetDoorF(s); return; }
   const f = s.foot, hit = footDoorNear(s);
   if (!hit) return;
-  const { d, g, ax, ay } = hit;
+  const { d, g } = hit;
   // A LOCKED DOOR stays shut. Your own home's (`mine`) is unlocked by the ordinary verb, toward the building, and opens
   // as you come up once the server sends it unlocked; anybody else's is tried, and the move gate says it's locked.
   if (d.locked && !g.bay) {
@@ -8841,31 +8973,13 @@ function footDoor(s) {
     if (d.mine && toward) d.locked = false;
     return;
   }
-  {
-    const now = performance.now();
-    // every door opens on F at its own pace (glass parts, a leaf or a gate swings or folds), and only then does the
-    // street go dark
-    // (a depot's roller door goes up at its own pace, bayWalk's, and you go in under it once it's up)
-    const bay = g.bay ? f.bays?.get(`${d.gx},${d.gy}`) : null;
-    if (g.bay && !bay) return;
-    const wait = Math.round((bay ? BAY_UP_S : d.swing ? DOOR_SWING_S : DOOR_OPEN_S) * 1000 * (1 - (d.open || 0)));
-    if (bay) bay.hold = now + wait + BAY_HOLD_MS;
-    else d.hold = now + wait + DOOR_HOLD_MS;
-    f.pending = { t: now + wait, back: [ax, ay] };
-    const go = () => {
-      if (st !== s || f.pending?.back?.[0] !== ax) return;
-      f.pending.t = performance.now();
-      // ⚠ A ROOM GLASS TAKES IS WALKED INTO ON F TOO, NO COVER. A door that won't open as you come up (a swung leaf, a
-      // glass lock, a vault: O'Toole's, the Cherry Pit, Higher Purchase) is only ever gone through on F, and this put
-      // the cover and the loading veil up every time, though the room was built and waiting. Now it's watchFoot's
-      // seamless walk in: freelookTakeRoom glides you through from where you stand (owGlideIn).
-      const seam = !g.bay && owSeamless(s, d);
-      noteDoor(d); if (!seam) enterCover(s, d);
-      f.walkIn = seam ? { t: performance.now(), gx: d.gx, gy: d.gy } : null;
-      f.onMove(`footstep ${d.gx} ${d.gy}`);
-    };
-    if (wait) setTimeout(go, wait); else go();
-  }
+  // every door opens on F at its own pace (glass parts, a leaf or a gate swings or folds, a depot's roller goes up), and
+  // holds you till it's open (footBlockAt)
+  const now = performance.now(), bay = g.bay ? f.bays?.get(`${d.gx},${d.gy}`) : null;
+  if (g.bay && !bay) return;
+  const wait = Math.round((bay ? BAY_UP_S : d.swing ? DOOR_SWING_S : DOOR_OPEN_S) * 1000 * (1 - (d.open || 0)));
+  if (bay) bay.hold = now + wait + BAY_HOLD_MS;
+  else d.hold = now + wait + DOOR_HOLD_MS;
 }
 
 // Where the server put you after a step on foot.
@@ -8899,6 +9013,7 @@ export function freelookStep(msg) {
   }
   f.tile = { gx: msg.gx, gy: msg.gy };
   f.pending = null; f.sent = null;
+  if (msg.refused) f.walkIn = null;
   uncoverPane();
   // why it wouldn't let you (a shut club, a locked door), on the view rather than only in the log behind it
   if (msg.refused && msg.message) s.flash?.(String(msg.message).replace(/<[^>]*>/g, ''), 6000);

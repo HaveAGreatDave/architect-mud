@@ -1,4 +1,4 @@
-// Proximity voice, phase 1: the browser half (plugins/voice is the server half).
+// Proximity voice, phases 1 and 2: the browser half (plugins/voice is the server half).
 // docs/proposals/proximity-voice.md
 //
 // One RTCPeerConnection per paired player. The server says who (voice_peers) and
@@ -8,23 +8,47 @@
 // pair costs two relayed messages, inside the server's message rate limit.
 //
 // Every voice plays through SIREN's `voice` bus, so the Voices slider and the
-// master volume apply. Phase 1 centres every voice; placing them is phase 2.
+// master volume apply. Each goes through a gain, a lowpass and a panner of its own:
+//   - `clear` (the same room) is open; `through` (next door, the server's word) is
+//     12 dB down and lowpassed to about 900 Hz, as a voice through a doorway is;
+//   - walking in GLASS, the view hands us a scene (setVoiceScene: your ear, which way
+//     you face, where each person's figure stands and where each doorway is), and a
+//     voice comes from its speaker's figure, or a `through` voice from the doorway it's
+//     heard by. Anywhere else (text, a seat) every voice is centred. The panner is
+//     placed in your own frame (x right, -z ahead), so the context's listener is never
+//     moved and SIREN's spatial sound (its own listener) isn't touched.
+// Who's talking is read off each voice as it arrives (an AnalyserNode per stream), not
+// told by the server: voiceSpeaking() for the ring on a figure in GLASS, and the
+// `voice-speaking` class on their name in a room's "Also here" for the text views.
 import { state } from '../state.js';
 import { sendRaw, sendCmd } from '../net.js';
 import { appendHtml } from '../render.js';
+import { hotkey, hotkeyUp, keyText } from '/shared/keybinds.js';
+import { TILE_M } from '/shared/world-scale.js';
+import { voiceSceneNow, setVoiceSpeaking } from './voice-scene.js';
 
-const PTT_CODE = 'F8';
 const GATHER_MS = 2500;        // send what we have by then, if it's anything
 const GATHER_MAX_MS = 8000;    // a cold relay can take seconds to give its first route
 const CONNECT_MS = 20000;      // a pair still not connected by then starts over
 const MUTES_KEY = 'voice.mutes';
+// `through`, a voice in the next room: how far down, and where the lowpass closes (tune by ear)
+const THROUGH = { gain: 0.25, freq: 900, q: 0.7 };
+const OPEN_FREQ = 18000;
+// a placed voice: full level inside REF_M, then down gently (inverse), never quieter past MAX_M
+const REF_M = 1.5, ROLLOFF = 0.6, MAX_M = 40;
+// a `through` voice with no doorway to come from: this far off, the way its exit points
+const DOOR_M = 3;
+const COMPASS = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0], northeast: [0.71, -0.71], northwest: [-0.71, -0.71], southeast: [0.71, 0.71], southwest: [-0.71, 0.71] };
+// talking: the level read off a voice (RMS), and how long the ring holds after it drops
+const TALK_RMS = 0.012, TALK_HOLD_MS = 350;
+const TICK_MS = 80;
 
 const v = {
   on: false, sid: 0, speak: false, ice: [],
   mic: null, micAsked: false,
   open: false, ptt: false,
   full: false,
-  peers: new Map(),   // id -> { id, name, sid, speak, pc, audio, src, gain, tries }
+  peers: new Map(),   // id -> { id, name, sid, level, dir, speak, pc, audio, src, gain, filter, panner, tap, buf, talkUntil, tries }
   mutes: loadMutes(),
 };
 
@@ -158,26 +182,136 @@ function playRemote(p, stream) {
   try { ae?.init?.(); } catch { /* already up */ }
   const eng = ae?.engineNodes?.('voice');
   if (eng?.ctx && eng.bus) {
-    p.src = eng.ctx.createMediaStreamSource(stream);
-    p.gain = eng.ctx.createGain();
-    p.src.connect(p.gain).connect(eng.bus);
+    const c = eng.ctx;
+    p.src = c.createMediaStreamSource(stream);
+    p.gain = c.createGain();
+    p.filter = c.createBiquadFilter();
+    p.filter.type = 'lowpass';
+    p.panner = c.createPanner();
+    p.panner.panningModel = HRTF ? 'HRTF' : 'equalpower';
+    p.panner.distanceModel = 'inverse';
+    p.panner.refDistance = REF_M;
+    p.panner.rolloffFactor = ROLLOFF;
+    p.panner.maxDistance = MAX_M;
+    setPos(p, [0, 0, -1], true);
+    p.src.connect(p.gain).connect(p.filter).connect(p.panner).connect(eng.bus);
+    // the level as it arrives, before mute and the door: whether they're talking
+    p.tap = c.createAnalyser();
+    p.tap.fftSize = 512;
+    p.buf = new Float32Array(p.tap.fftSize);
+    p.src.connect(p.tap);
   } else {
     audio.muted = false;   // no SIREN on this page: the element plays it, unmixed
   }
-  applyGain(p);
+  applyGain(p, true);
+  startTick();
 }
 
-function applyGain(p) {
+// HRTF where a few voices cost little; a phone pans them plainly
+const HRTF = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+
+// Mute, a guest who can't speak, and the wall: the gain and the lowpass for this peer's level.
+function applyGain(p, first = false) {
   const silent = !p.speak || v.mutes.has(p.id);
-  if (p.gain) p.gain.gain.value = silent ? 0 : 1;
-  else if (p.audio && !p.src) p.audio.muted = silent;
+  const through = p.level === 'through';
+  if (p.gain) {
+    const t = p.gain.context.currentTime, g = silent ? 0 : through ? THROUGH.gain : 1;
+    const f = through ? THROUGH.freq : OPEN_FREQ, q = through ? THROUGH.q : 0.5;
+    if (first) { p.gain.gain.setValueAtTime(g, t); p.filter.frequency.setValueAtTime(f, t); p.filter.Q.setValueAtTime(q, t); }
+    else { p.gain.gain.setTargetAtTime(g, t, 0.08); p.filter.frequency.setTargetAtTime(f, t, 0.08); p.filter.Q.setTargetAtTime(q, t, 0.08); }
+  } else if (p.audio && !p.src) p.audio.muted = silent;
+}
+
+// Where a voice is, in the listener's own frame: [right, up, -ahead] metres.
+function setPos(p, xyz, first = false) {
+  const n = p.panner;
+  if (!n) return;
+  if (n.positionX) {
+    const t = n.context.currentTime;
+    ['positionX', 'positionY', 'positionZ'].forEach((k, i) => { if (first) n[k].setValueAtTime(xyz[i], t); else n[k].setTargetAtTime(xyz[i], t, 0.06); });
+  } else n.setPosition(xyz[0], xyz[1], xyz[2]);
+  p.at = xyz;
 }
 
 function dropAudio(p) {
-  try { p.src?.disconnect(); p.gain?.disconnect(); } catch { /* gone */ }
+  try { p.src?.disconnect(); p.gain?.disconnect(); p.filter?.disconnect(); p.panner?.disconnect(); p.tap?.disconnect(); } catch { /* gone */ }
   if (p.audio) { p.audio.srcObject = null; p.audio = null; }
-  p.src = p.gain = null;
+  p.src = p.gain = p.filter = p.panner = p.tap = p.buf = null;
+  if (p.talking) markTalking(p, false);
+  p.talkUntil = 0; p.talking = false;
 }
+
+// ── Where each voice comes from, and who's talking ──────────────────────────
+
+// The scene is the view's, handed over through voice-scene.js.
+
+// [right, ahead] in metres from the ear to a point in the scene's tiles
+function relOf(sc, pt) {
+  const dx = (pt[0] - sc.x) * TILE_M, dy = (pt[1] - sc.y) * TILE_M, h = (sc.yaw || 0) * Math.PI / 180;
+  return [dx * Math.cos(h) + dy * Math.sin(h), dx * Math.sin(h) - dy * Math.cos(h)];
+}
+
+function placeOf(p, sc) {
+  if (!sc) return [0, 0, -1];
+  if (p.level === 'through') {
+    const d = sc.door?.(p.dir);
+    let r = d ? relOf(sc, d) : null;
+    const c = !r && COMPASS[p.dir];
+    if (c) { const h = (sc.yaw || 0) * Math.PI / 180; r = [DOOR_M * (c[0] * Math.cos(h) + c[1] * Math.sin(h)), DOOR_M * (c[0] * Math.sin(h) - c[1] * Math.cos(h))]; }
+    if (!r) return [0, 0, -1];
+    // a doorway at your elbow still sounds from beyond it, not inside your head
+    const n = Math.hypot(r[0], r[1]);
+    if (n < 1) r = n > 1e-3 ? [r[0] / n, r[1] / n] : [0, 1];
+    return [r[0], 0, -r[1]];
+  }
+  const w = sc.who?.(p.id);
+  if (!w) return [0, 0, -1];
+  const r = relOf(sc, w);
+  return Math.hypot(r[0], r[1]) < 0.05 ? [0, 0, -1] : [r[0], 0, -r[1]];
+}
+
+function rms(p) {
+  if (!p.tap) return 0;
+  p.tap.getFloatTimeDomainData(p.buf);
+  let e = 0;
+  for (let i = 0; i < p.buf.length; i++) e += p.buf[i] * p.buf[i];
+  return Math.sqrt(e / p.buf.length);
+}
+
+// The ring and the name: on while the level's over TALK_RMS, held a moment after.
+function markTalking(p, on) {
+  if (!p.name || typeof document === 'undefined') return;
+  const sel = `.player-link[data-target="${CSS.escape(p.name)}"]`;
+  for (const el of document.querySelectorAll(sel)) el.classList.toggle('voice-speaking', on);
+}
+
+let tickT = null;
+function startTick() {
+  if (tickT || typeof setInterval !== 'function') return;
+  tickT = setInterval(tick, TICK_MS);
+}
+function tick() {
+  if (!v.on || !v.peers.size) { clearInterval(tickT); tickT = null; return; }
+  const sc = voiceSceneNow();
+  const now = performance.now();
+  for (const p of v.peers.values()) {
+    if (p.panner) setPos(p, placeOf(p, sc));
+    const k = p.speak && !v.mutes.has(p.id) ? rms(p) : 0;
+    p.lvl = k;
+    if (k >= TALK_RMS) p.talkUntil = now + TALK_HOLD_MS;
+    const on = (p.talkUntil || 0) > now;
+    // (every tick while on, so a room description printed mid-sentence gets the mark too)
+    if (on || p.talking) markTalking(p, on);
+    p.talking = on;
+  }
+}
+
+// Who's talking now, for the ring in GLASS (voice-scene.js voiceSpeaking).
+setVoiceSpeaking(() => {
+  const out = new Map(), now = performance.now();
+  for (const p of v.peers.values()) if ((p.talkUntil || 0) > now) out.set(p.id, { name: p.name, level: p.level, k: Math.min(1, (p.lvl || 0) * 8) });
+  return out;
+});
 
 function closePc(p) {
   dropAudio(p);
@@ -218,8 +352,8 @@ export function voicePeers(msg) {
   }
   for (const [id, w] of want) {
     let p = v.peers.get(id);
-    if (p) { p.name = w.name; p.speak = !!w.speak; applyGain(p); continue; }
-    p = { id, name: w.name, sid: w.sid, speak: !!w.speak, pc: null, tries: 0 };
+    if (p) { p.name = w.name; p.speak = !!w.speak; p.level = w.level; p.dir = w.dir || null; applyGain(p); continue; }
+    p = { id, name: w.name, sid: w.sid, level: w.level, dir: w.dir || null, speak: !!w.speak, pc: null, tries: 0 };
     v.peers.set(id, p);
     if (myId() < id) offer(p).catch(e => console.warn('[voice] offer', e));
   }
@@ -255,7 +389,8 @@ function installKeys() {
   if (keysInstalled) return;
   keysInstalled = true;
   window.addEventListener('keydown', e => {
-    if (e.code !== PTT_CODE || !v.on || e.ctrlKey || e.altKey || e.metaKey) return;
+    // the key is the player's (Settings → Controls, client/shared/keybinds.js); F8 by default
+    if (!v.on || !hotkey(e, 'voice.ptt')) return;
     e.preventDefault();
     if (e.repeat || v.ptt) return;
     if (v.speak && !v.mic) ensureMic();
@@ -263,7 +398,7 @@ function installKeys() {
     applyTalking();
   }, true);
   const release = () => { if (v.ptt) { v.ptt = false; applyTalking(); } };
-  window.addEventListener('keyup', e => { if (e.code === PTT_CODE) release(); }, true);
+  window.addEventListener('keyup', e => { if (hotkeyUp(e, 'voice.ptt')) release(); }, true);
   window.addEventListener('blur', release);
 }
 
@@ -277,7 +412,7 @@ function paintButton() {
   b.title = !v.on ? 'Voice is off. Click for how to turn it on.'
     : !v.speak ? `Voice: listening only. ${n} in earshot.`
     : !v.mic ? `Voice: no microphone. Click to ask for it again. ${n} in earshot.`
-    : `Voice: ${talking() ? 'you are being heard' : 'hold F8 to talk, or click to leave your microphone open'}. ${n} in earshot.`;
+    : `Voice: ${talking() ? 'you are being heard' : `hold ${keyText('voice.ptt')} to talk, or click to leave your microphone open`}. ${n} in earshot.`;
 }
 
 export function initVoiceButton() {
@@ -295,3 +430,4 @@ export function initVoiceButton() {
 
 // For the console and tests.
 export const _voice = v;
+export const _voiceScene = voiceSceneNow;

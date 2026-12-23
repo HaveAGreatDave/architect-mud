@@ -94,17 +94,3 @@ export function mulePoint(f, aDeg, out = 0) {
   const h = sn >= 0 ? Math.pow(sn, e) * rvT : -Math.pow(-sn, e) * rvB;
   return [f, g, s.cz + h];
 }
-// Whether (f, a) is glass, and which pane, for either side.
-export function muleGlassAt(f, aDeg) {
-  const a = ((aDeg % 360) + 540) % 360 - 180;   // -180..180
-  const inR = (r, aa) => f >= r.f[0] && f <= r.f[1] && aa >= r.a[0] && aa <= r.a[1];
-  const W = MULE76_GLASS.windscreen;
-  const aw = a < W.a[0] ? a + 360 : a;            // the windscreen's range crosses 180
-  if (inR(W, aw)) return 'windscreen';
-  for (const k of ['eyebrow', 'door']) {
-    const r = MULE76_GLASS[k];
-    if (inR(r, a) || inR(r, 180 - a)) return k;
-  }
-  for (const r of MULE76_GLASS.portholes) if (inR(r, a) || inR(r, 180 - a)) return 'porthole';
-  return null;
-}

@@ -102,11 +102,6 @@ let S = null;
 
 export const isKitchenStageActive = () => !!S;
 
-// The player chose the list. Kept for the session so the next `cook` doesn't throw them back.
-export function kitchenStageDeclined() {
-  try { return sessionStorage.getItem(LIST_KEY) === '1'; } catch { return false; }
-}
-
 export function openKitchenStage(data) {
   if (S) return refreshKitchenStage(data);
   ensureStyles();

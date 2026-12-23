@@ -88,7 +88,6 @@ export const FAN_CLIPS = (() => {
   return Object.freeze(list.map((c) => Object.freeze(c)));
 })();
 export const FAN_ROWS = FAN_CLIPS.reduce((n, c) => n + c.frames, 0);
-export const fanClip = (name) => FAN_CLIPS.find((c) => c.name === name);
 
 // ── The two levels ────────────────────────────────────────────────────────────────────────────────
 // `tris` the body's budget; the head's rings (heights, crown to under the chin) carry its landmarks:

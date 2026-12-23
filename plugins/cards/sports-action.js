@@ -192,10 +192,4 @@ export function actionSvg(card, club) {
   return `<svg class="spc-portrait spc-action" viewBox="-14 6 128 102" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${wide(bg)}${shadow}${behind}${torso}${neck}${front}${head}${props}</svg>`;
 }
 
-export const ACTION_LABEL = {
-  swing: 'At the plate', pitch: 'On the mound', catch: 'Behind the plate', field: 'In the field', leap: 'At the wall',
-  shot: 'Shooting', check: 'Finishing a check', save: 'In the butterfly',
-  wrist: 'Letting one go', deke: 'Dangling', celebrate: 'After the goal', faceoff: 'On the draw', block: 'Blocking a shot', poke: 'Poke check',
-  glove: 'Glove save', stack: 'Stacking the pads', kick: 'Kick save',
-};
 export const _test = { POSES };

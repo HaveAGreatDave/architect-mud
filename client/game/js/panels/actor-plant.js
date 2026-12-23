@@ -185,5 +185,31 @@ export function planter(K) {
     const [x, y, z] = euler(mul(tr(rot(W)), mul(ry(h), rx(e * DEG))));
     setR(P, 'foot' + s, x, y, z);
   }
-  return { plant, aimFoot, ankleAt, LEG, BALL };
+  // The feet put back where they were after an edit has moved the hips over them (client/shared/clip-layers.js):
+  // `was` the pose before it, `sides` the feet to keep, `moves` metres each is moved from there on purpose. The foot
+  // keeps the turn it had, so a heel that was up stays up; the knee bends the way it did, over the foot; and hips too
+  // far off for a leg to reach come down until it does.
+  function replant(P, was, sides, moves = {}) {
+    const W0 = fk(was), hipYaw = (F) => Math.atan2(F[8], F[10]), yaw0 = hipYaw(W0[B.pelvis]);
+    for (const s of sides) for (const b of ['thigh', 'shin', 'foot']) zeroR(P, b + s);
+    const W = fk(P), Q = sides.map((s) => {
+      const f = W0[B['foot' + s]], m = moves[s] || [0, 0, 0];
+      return { s, T: [f[12] + m[0], f[13] + m[1], f[14] + m[2]], R: rot(f), F: Float64Array.from(W[B['thigh' + s]]) };
+    });
+    const reach = LEG * 0.999;
+    let dy = 0;
+    for (const { T, F } of Q) {
+      const dx = T[0] - F[12], dz = T[2] - F[14];
+      dy = Math.min(dy, T[1] + Math.sqrt(Math.max(0.0025, reach * reach - dx * dx - dz * dz)) - F[13]);
+    }
+    P.root[1] += dy;
+    for (const { s, T, R, F } of Q) {
+      F[13] += dy;
+      const tw = clamp(was.r[B['thigh' + s] * 3 + 1] + wrap(yaw0 - hipYaw(F)), -60 * DEG, 60 * DEG);
+      const S = leg(P, F, s, T, tw), [x, y, z] = euler(mul(tr(S), R));
+      setR(P, 'foot' + s, x, y, z);
+    }
+    return P;
+  }
+  return { plant, replant, aimFoot, ankleAt, LEG, BALL };
 }

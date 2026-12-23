@@ -25,8 +25,9 @@ if (window.OPS_MODE) {
   // before you click that nothing in there will save, and the toggle below hides
   // them. Default is hidden, so the ops nav opens as the short live-world list it
   // has always been; showing the rest is one click, not a different URL.
-  nav.querySelectorAll('.nav-item[data-panel]').forEach(n => {
-    if (!opsPanelReadOnly(n.dataset.panel)) return;
+  // A suite's row is marked only if every tab in it is read-only (nav-groups.js).
+  nav.querySelectorAll('.nav-item[data-panel], .nav-item[data-suite]').forEach(n => {
+    if (!navRowReadOnly(n)) return;
     n.dataset.opsRo = '1';
     n.textContent = n.textContent.trim() + ' ';
     n.insertAdjacentHTML('beforeend', OPS_LOCK_SVG);
@@ -214,14 +215,14 @@ function bootSplashDone() {
   // your place over when you jump machines — switching from the deployed panel to
   // your own should not also cost you the screen you were working on.
   //
-  // Validated against the nav rather than trusted: the value comes off a URL, and
-  // `loadPanel` on a name that does not exist leaves you looking at an empty pane
-  // with no way back. Anything unrecognised silently falls back to the dashboard,
+  // Validated rather than trusted: the value comes off a URL, and `loadPanel` on a
+  // name that does not exist leaves you looking at an empty pane with no way back.
+  // It has to be a panel AND something the nav can open, so a hidden one stays so. Anything unrecognised silently falls back to the dashboard,
   // which is also what a bare /dev has always done.
   let startPanel = 'dashboard';
   try {
     const want = new URLSearchParams(location.search).get('panel');
-    if (want && document.querySelector(`.nav-item[data-panel="${CSS.escape(want)}"]`)) startPanel = want;
+    if (want && Object.hasOwn(PANELS, want) && navTarget(NAV_ALIASES[want] || want)) startPanel = want;
   } catch {}
   currentPanel = startPanel;
   activatePanelNav(startPanel);

@@ -469,8 +469,3 @@ export function roomHalfW(P, y, z, margin = 0.02) {
   const t = 1 - Math.pow(Math.min(1, Math.abs(dh) / rv), 2 / e);
   return t <= 0 ? 0 : Math.max(0, Math.pow(t, e / 2) * rg * D.m - margin);
 }
-// The height of the inside of the roof (or the screen) over the centre line at y, in the shell.
-export function roomCrownZ(P, y) {
-  const D = P.hc, C = D.C, s = C.section(y / D.m + C.inside.eyeF);
-  return (s.cz + s.rvT - D.inset - (C.inside.floorH + C.inside.eyeM / D.m)) * D.m;
-}

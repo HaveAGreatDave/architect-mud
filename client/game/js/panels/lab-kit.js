@@ -42,7 +42,6 @@ function fgdimOverrideCss() {
 // painted in — a light halo on light themes, a dark halo on dark ones. Call before
 // G.fillText, then textShadowOff() (or a save/restore around the block) to clear it.
 export function textShadowOn(blur = 5) { G.shadowColor = labBgLight ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.85)'; G.shadowBlur = blur; }
-export function textShadowOff() { G.shadowBlur = 0; }
 
 // ── shapes ───────────────────────────────────────────────────────────────────
 export function roundRect(x, y, w, h, r) { G.beginPath(); G.moveTo(x + r, y); G.arcTo(x + w, y, x + w, y + h, r); G.arcTo(x + w, y + h, x, y + h, r); G.arcTo(x, y + h, x, y, r); G.arcTo(x, y, x + w, y, r); G.closePath(); }

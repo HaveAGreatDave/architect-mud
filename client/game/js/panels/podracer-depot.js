@@ -180,7 +180,6 @@ const INSIDE_LABEL = { leather: 'Leather', strip: 'Lights', dash: 'Dash' };
 const outOf = (l) => (l && l.base ? { base: l.base, trim: l.trim, finish: l.finish } : null);
 const sameOut = (a, b) => (a?.base || null) === (b?.base || null) && (a?.trim || null) === (b?.trim || null) && (a?.finish || null) === (b?.finish || null);
 const sameIn = (a, b) => JSON.stringify(a?.inside || {}) === JSON.stringify(b?.inside || {});
-const sameLiv = (a, b) => sameOut(a, b) && sameIn(a, b);
 const withInside = (out, inside) => (out || inside ? { ...(out || {}), ...(inside ? { inside } : {}) } : null);
 function schemeIdOf(d, l) {
   if (!l || !l.base) return 'factory';

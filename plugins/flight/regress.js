@@ -14,6 +14,8 @@ import { liveriesFor, liveryById, unlockedLiveries, aircraftLiveryModel } from '
 import { crashSeverity, collateralBill, isSeverelyImpaired } from './collateral.js';
 import { boundUnpoweredClimb, hangarTileFor, toDeg, gearRetracts, parkedCraftNear } from './state.js';
 import { thermalLift } from '../../client/shared/thermals.js';
+import { landforms, coneAt } from '../../client/shared/wildlands.js';
+import { on, off } from '../../server/engine/events.js';
 import { sellAircraft, cancelRental, flushAirborne, pushHangarBay, _liveryTest, _setRideMs } from './hangars.js';
 import { standAt } from '../../server/engine/vehicle-stand.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
@@ -1420,6 +1422,11 @@ async function regressBody({ run, check, getPlayer }) {
         check('with the flag off the 3D bay still opens as before',
           sent.some(s => s.message?.type === 'hangar_bay_open'),
           sent.map(s => s.message?.type).join(',') || 'nothing sent');
+        check('asked for, the bay push is not marked as an arrival (the client drops an arrival over a walked room)',
+          sent.some(s => s.message?.type === 'hangar_bay_open' && s.message.data?.arrived === false));
+        sent.length = 0;
+        await pushHangarBay(p, null, { arrived: true });
+        check('walking in marks it as one', sent.some(s => s.message?.type === 'hangar_bay_open' && s.message.data?.arrived === true));
       } finally {
         setBroadcast(savedBc); p.current_zone = savedZoneH;
         await clearFlag('player', TEXT_TRAVEL_FLAG, p);
@@ -1510,6 +1517,26 @@ async function regressBody({ run, check, getPlayer }) {
     check('the autopilot climbs toward a commanded altitude', tpLive.fmState.altitude > 200, `alt=${Math.round(tpLive.fmState.altitude)}`);
     check("the assist doesn't leave her parked in a stall", !tpLive.fmState.stalled);
     check('status reads out real instruments', /ALT/.test(statusLines(tpLive)) && /HDG/.test(statusLines(tpLive)));
+
+    // Lava ahead is said once; into it is the end of her (the lake block below has the rest).
+    {
+      const was = { fx: tpLive.fx, fy: tpLive.fy, h: tpLive.fmState.heading, a: tpLive.fmState.altitude, pilot: tpLive.pilotId };
+      tpLive.pilotId = p.id;   // somebody has to be flying her to be warned
+      const l = landforms().find((q) => q.kind === 'volcano');
+      // Bare rock with lava 5 to 9 tiles east of it: over the lava itself she'd burn, and the player with her.
+      const lavaAt = (x, y) => coneAt(x, y)?.part === 'lava', maxY = Math.min(l.y, flightBounds().maxy);
+      let at = null;
+      for (let y = maxY; y > l.y - l.solidRadius && !at; y--) for (let x = l.x - l.solidRadius; x < l.x && !at; x++) {
+        if (![-1, 0, 1, 2].some((d) => lavaAt(x + d, y)) && [5, 6, 7, 8, 9].some((d) => lavaAt(x + d, y))) at = { x, y };
+      }
+      tpLive.fx = at.x; tpLive.fy = at.y; tpLive.fmState.heading = 90; tpLive.fmState.altitude = 1200;
+      tpLive.row.grid_x = Math.round(tpLive.fx); tpLive.row.grid_y = Math.round(tpLive.fy);
+      check('a text pilot too low for the lava ahead is still flying, and warned', (await tpTest.lavaCheck(tpLive)) === false && tpLive._lavaWarned === true);
+      tpLive.fmState.altitude = 14000;
+      check('…and one high enough isn\'t', (await tpTest.lavaCheck(tpLive)) === false && tpLive._lavaWarned === false);
+      tpLive.pilotId = was.pilot; tpLive.fx = was.fx; tpLive.fy = was.fy; tpLive.fmState.heading = was.h; tpLive.fmState.altitude = was.a;
+      tpLive.row.grid_x = Math.round(was.fx); tpLive.row.grid_y = Math.round(was.fy);
+    }
 
     // The log rung hears a warning when the trouble CHANGES, never every tick.
     {
@@ -1684,6 +1711,58 @@ async function regressBody({ run, check, getPlayer }) {
       liveAircraft.delete(hid);
       await query('DELETE FROM aircraft WHERE id=$1', [hid]);
       p.current_zone = savedZone; delete p.aircraftId; delete p.seat; delete p.textTravel;
+    }
+  }
+
+  // ── Lava: touching it ends the flight and everyone on it, and leaves no wreck ─────────
+  // `_dying` is held so the deaths stop at the engine's own guard: the shared player keeps their
+  // body and no corpse or vat timer is left for the next suite.
+  {
+    const l = landforms().find((q) => q.kind === 'volcano');
+    let flow = null;
+    for (let r = l.crater + 6; r < l.solidRadius && !flow; r++) for (let a = 0; a < 360 && !flow; a += 2) {
+      const x = Math.round(l.x + Math.cos(a / 57.3) * r), y = Math.round(l.y + Math.sin(a / 57.3) * r);
+      if (coneAt(x, y)?.part === 'lava') flow = { x, y };
+    }
+    check('Mount Cinder has a live flow below its crater', !!flow);
+    const lid = 'aircraft_regress_lava', seen = [], hear = (e) => { if (e.aircraftId === lid) seen.push(e); };
+    const was = { zone: p.current_zone, hp: p.hp, posture: p.posture, bc: getBroadcast(), dying: p._dying };
+    const gone = async () => {
+      for (let i = 0; i < 40; i++) { if (!(await query('SELECT 1 FROM aircraft WHERE id=$1', [lid])).rows.length) return true; await new Promise((r) => setTimeout(r, 25)); }
+      return false;
+    };
+    const fly = async (at) => {
+      seen.length = 0; p.hp = 50; p._dying = true;
+      await query('DELETE FROM aircraft WHERE id=$1', [lid]);
+      await query(`INSERT INTO aircraft (id,type_id,name,owner_id,rental,is_wreck,airborne,grid_x,grid_y,fuel) VALUES ($1,'ac_dragonfly','REGR-LAVA',$2,0,0,0,$3,$4,40)`, [lid, p.id, at.x, at.y]);
+      const live = await loadAircraft(lid);
+      live.occupants.add(p.id); live.pilotId = p.id; p.aircraftId = lid; p.seat = 'pilot';
+      live.row.airborne = 1; live.fx = at.x; live.fy = at.y;
+      return live;
+    };
+    on('flight.crashed', hear); setBroadcast(() => {});
+    try {
+      for (const [how, at] of [['the lake', { x: l.x, y: l.y }], ['a flow', flow]]) {
+        await fly(at);
+        await run(`flightevent land A 40 ${at.x}.00 ${at.y}.00`);
+        check(`a VTOL set down on ${how} is lost to the lava, not towed home`, seen[0]?.reason === 'lava' && seen[0].destroyed === true && !liveAircraft.has(lid), JSON.stringify(seen[0]));
+        check('…with no wreck left to salvage', await gone());
+      }
+      await fly(flow);
+      await run('eject');
+      check('bailing out over lava kills you, and takes the aircraft too', p.hp === 0 && seen[0]?.reason === 'lava', `hp=${p.hp} ${JSON.stringify(seen[0])}`);
+      check('…and that leaves no wreck either', await gone());
+      const ledge = { x: 0, y: 0 };
+      for (let y = l.y - 50; y <= l.y + 50; y++) for (let x = l.x - 50; x <= l.x + 50; x++) if (coneAt(x, y)?.part === 'ledge') { ledge.x = x; ledge.y = y; }
+      await fly(ledge);
+      await run(`flightevent land A 40 ${ledge.x}.00 ${ledge.y}.00`);
+      check('the landing ledge is still a place to land', !seen.length, JSON.stringify(seen[0]));
+    } finally {
+      off('flight.crashed', hear); setBroadcast(was.bc);
+      liveAircraft.delete(lid);
+      await query('DELETE FROM aircraft WHERE id=$1', [lid]);
+      p.current_zone = was.zone; p.hp = was.hp; p.posture = was.posture; p._dying = was.dying;
+      delete p.aircraftId; delete p.seat; delete p.textTravel;
     }
   }
 

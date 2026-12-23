@@ -1,7 +1,7 @@
 # Park trees in the wind
 
-**Status: built (2026-11-28).** Grown trees, the wind, the near and far levels, the comic line and the
-gate are in; the phone keeps the old trees. Shadows of the moving leaves and snow on the crowns are
+**Status: built (parks 2026-11-28; grass, forest, city ground and the willows 2026-12-22).** Grown trees, the wind, the
+near and far levels, the comic line and the gate are in; the phone keeps the old trees. Shadows of the moving leaves and snow on the crowns are
 not done (see What's left).
 
 A park's tree used to be parkGeom's `tree` in [windshield.js](../../client/game/js/panels/windshield.js):
@@ -15,6 +15,7 @@ trunk to leaf, that the wind bends on the GPU.
 | [gl/tree-kit.js](../../client/game/js/panels/gl/tree-kit.js) | Grows a tree from a seed: four variants, each at two levels. Holds the wind's numbers and `bendPoint`, the shader's bend in JS. Pure, so the gate runs it in Node. |
 | [gl/park-trees.js](../../client/game/js/panels/gl/park-trees.js) | The GL layer: one static mesh and one pivot texture for each variant and level, one instanced draw each, the wind in the vertex shader, the comic ink pass. |
 | `parkSolidsGL` and `heroTreeRec` in windshield.js | Near the eye, a park tile's faces leave its trees out (parkGeom's `hero`) and each tree goes to the bay list as a record. |
+| `grownTreesGL`, `forestStand` and `woodRec` in windshield.js | The same for the trees outside a park: a lone tree on grass or open city ground, and a forest tile's stand. |
 | `treeWind` in windshield.js | The frame's wind for the trees, on `BAY_SINK.treeWind`. |
 | [gl/context.js](../../client/game/js/panels/gl/context.js) | `uploadSolids` splits out records with `tree` set; `drawSolids` draws them after the birds. |
 | [Tree Lab](../../tools/modelshop/README.md) (`/tree-lab.html` on the Modelshop) | The trees on a lawn in a wind you set. |
@@ -40,6 +41,27 @@ the record, so a copper beech is still a copper beech.
 
 The layer grows all four far meshes the first time a tree is needed and then one near mesh a frame.
 A near tree whose mesh isn't ready yet is drawn at the far level.
+
+## The weeping willow
+
+The willow has its own recipe (`growWillow` in tree-kit.js, 2026-12-22), after *Salix babylonica*. It used to be the
+broadleaf with whips on it: a thin pole, bare spokes over the top and leaves 9 cm wide.
+
+- **The trunk** is short and stout with furrowed grey bark, and forks at about 1.5 m into five limbs that climb and spread.
+- **The crown** is a dome 8 m tall and about 9 m across. The 42 branches are grown back from ends laid evenly over it, so it
+  has no gaps, and each arches over at the top.
+- **The curtain** is about 700 whips, falling straight in one tress a branch, most to within a metre of the ground. A tress is
+  lighter on its face than in its core, and the comic line runs down its edges.
+- **The leaves** are lances 20 to 38 cm long and a sixth as wide, strung round the whole of a whip, yellower at its end, with
+  the odd pale underside. A real one is half that length; any smaller and the curtain needs more leaves than it can have.
+- **In the wind** a whip hangs like a chain (`flex` in the pivot texture, `WHIP_ROOT`, `WHIP_LAG` and `WHIP_GIVE`): its tip goes
+  further than its root and later. In a gale the longest stream about 4 m.
+
+It's 137,000 vertices near and 24,000 far, so the layer draws at most `WILLOW_NEAR_MAX` (5) near ones, the nearest.
+
+The wild willows (`form: 'weeping'` in [flora.json](../../content/map/flora.json), mostly on marsh) are the same tree through
+`grownWeepingGL`, and past `heroTreeFar`, on a phone and with `woodTrees` 0 they're the card in `glass/flora-draw.js`, painted to
+match. They stand 11 to 17 m; they were 20 to 35, which no willow is.
 
 ## The wind
 
@@ -73,7 +95,7 @@ them has to be changed in both places.
 `parkSolidsGL` asks parkGeom for a tile's faces with `hero` set when the tile is within
 `heroTreeFar` (14) tiles of the eye. Then `tree()` lists each tree on `out.trees` instead of drawing
 it, and `heroTreeRec` turns each one into a record. A tree within `heroTreeNear` (3) tiles draws the
-near level, and one further out the far level. Past 6 tiles the tile draws the old trees as before.
+near level, and one further out the far level. Past `heroTreeFar` the tile draws the old trees as before.
 The layer draws at most `NEAR_MAX` (24) near trees, the nearest, and the rest at the far level.
 
 Each record also carries `p`, a ten-sided disc at the crown, so the street-furniture shadow map
@@ -95,6 +117,36 @@ warm-up):
 
 Both differences are inside the noise between runs. The CPU sends 12 floats a tree a frame, and the
 vertex shader does the rest.
+
+## Outside the parks
+
+Grass tiles, forest tiles and the odd tree on open city ground used to send flat cards (`drawTreeBB`,
+`drawConiferBB`). Within `heroTreeFar` of the eye they send records to the same layer instead.
+`RENDER_TUNE.woodTrees` 0 puts the cards back there and leaves the parks alone.
+
+- **A lone tree stands off the tile's middle**, 0.18 to 0.28 of a tile each way. A walker arrives on
+  the middle and leaves along the middle lines, and a grown trunk would be in the way.
+- **A forest tile has four to six trees**, about a third of them conifers. `forestStand` places them and both
+  the cards and the grown trees read it, so one hands over to the other on the same spot.
+- **The conifer** is `CONIFER` in tree-kit.js, grown by the same function as the holiday fir. It stands
+  7 to 11 m and has 48,500 vertices near and 11,400 far.
+- **The governor thins them on the tile's seed**, as it did the cards.
+
+⚠ **The cards weren't visible in GLASS before this.** The billboard layer adds a card's offsets in clip space,
+where y goes up, and the scatter measures its anchor down from the top, so from 2026-09-09 every scatter
+card hung head down inside the ground. The trees, rocks, scrub, yard
+pieces and wildlands plants now carry `up` (`cardEdges` in
+[gl/billboards.js](../../client/game/js/panels/gl/billboards.js)), and the gate checks all of them but the yard
+pieces. A street person's fallback card and the marquee's rooftop neon still don't, so they're still buried.
+
+Standing them up showed four things that had never been seen, all fixed: a willow three to five times its
+form's size ran off its 512 px card (an oversized plant is now painted smaller and stretched back), its strands
+hung wider than its crown, every rock was one flat wedge that ignored the night, and the landing stage's fuel kit
+stood under its deck.
+
+Measured in the Modelshop at 1920 by 1080, on foot in the forest at 893,928, over six blocks of 21 frames each
+way: 35 ms a frame grown (blocks from 32 to 39) and 42 ms with the cards (32 to 48). The viewer rebuilds its
+map every frame, so the totals are far above the game's; what they show is no added cost.
 
 ## The comic look
 
@@ -120,7 +172,11 @@ The mirror (`noInk`) and the plain look draw the lit pass alone.
 - **Snow and wet** on the leaves: the billboards and the ground take `snowBB`; the trees don't yet.
 - **The old tree past 14 tiles** doesn't sway, but the park draw range mostly ends before that.
 - **Species.** The four variants are four crowns (`SPECIES` in tree-kit.js): an oak, a lime, a
-  flat-topped plane and a poplar. They share one branching recipe; a birch or a weeping willow (the
-  pond's willow is still the old `spike` fronds) would need a recipe of its own.
+  flat-topped plane and a poplar. They share one branching recipe. The conifer and the willow have
+  their own; a birch would need one too.
+- **Two scatter cards are still buried** (see Outside the parks): the street person's fallback card, which would
+  put low-detail people on the street, and the marquee's neon.
+- **Most of the wildlands' own trees are still cards** at any distance: mesquite and juniper (`glass/flora-draw.js`).
+  The willow is grown.
 - **The clock wraps hourly.** The shader's time is the wall clock mod 3,600 s, so once an hour the
   swing jumps by a frame's worth.

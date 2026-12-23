@@ -509,8 +509,6 @@ const PANELS = {
   },
 };
 
-const VINE_GROUP_PANELS = new Set(['vine', 'scripts', 'script-triggers', 'quests', 'vine-dialogue', 'vine-ai', 'story-map']);
-
 // Ops mode (/admin — see bootstrap.js) carries the SAME sidebar /dev carries:
 // nothing is pruned, because the server lets every read through and refuses every
 // content write anyway, which makes a content panel on production exactly a viewer.
@@ -557,11 +555,8 @@ const NAV_ALIASES = {
 };
 
 function activatePanelNav(name) {
-  const nav = NAV_ALIASES[name] || name;
-  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.panel === nav));
-  const group = document.getElementById('nav-vine-children');
-  if (group) group.classList.toggle('open', VINE_GROUP_PANELS.has(name));
-  if (typeof navRefresh === 'function') navRefresh();   // unfold the group it lives in
+  // Light its row, open its group, draw its suite's tabs (nav-groups.js).
+  navActivate(NAV_ALIASES[name] || name);
 }
 
 async function showPanel(name) {

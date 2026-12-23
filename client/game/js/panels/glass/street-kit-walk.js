@@ -72,6 +72,11 @@ function regionAt(win, X, Y) {
   const sx = lx >= 0 ? 1 : -1, sy = ly >= 0 ? 1 : -1;
   return { ...t, place, kind: 'q', sx, sy, key: `${t.rx},${t.ry},q,${sx},${sy}` };
 }
+/** How high the ground is at a world point on a kit tile: the lane's or the walkway's. null off the kit. */
+export function kitGroundAt(win, X, Y) {
+  const r = regionAt(win, X, Y);
+  return r ? (r.kind === 'lane' ? LANE_Z : KERB_H) : null;
+}
 // A region by its tile and its side or quadrant, built the way regionAt builds one.
 function regionOf(win, rx, ry, kind, a, b) {
   const place = placeOf(win, rx, ry);

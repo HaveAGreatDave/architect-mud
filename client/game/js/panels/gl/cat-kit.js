@@ -211,8 +211,6 @@ export function catLook(o = {}) {
     eyes: { ...CAT.eyes, ...(B.eyes || {}), ...(o.eyes || {}) }, fur: { ...CAT.fur, ...(B.fur || {}), ...(o.fur || {}) },
   };
 }
-/** A breed's lean to a cat's nature, under the cat's own (the Feline Five, 0..1 each). */
-export const natureOf = (look = {}, own = {}) => ({ ...(BREEDS[look.breed]?.nature || {}), ...own });
 
 // ── the head, in its own frame (the statue's, at full size; the rig sets it on at HS of it) ─────────────────
 const EYE_ROLL = 0.2, EYE_YAW = 0.3;

@@ -36,7 +36,6 @@ import { emit } from '../../server/engine/events.js';
 // `room.pieceState` (below), as `vend` on the piece: { out, plugged, menu }.
 const nudged = new Set();
 const nudgeable = (f) => !!f?.flags?.nudge;
-export const isNudgedOut = (f) => nudged.has(f?.id);
 registerPlugGate((m) => (nudgeable(m) && !nudged.has(m.id)
   ? `The ${m.name}'s plug is behind it, against the wall. NUDGE ${String(m.name).toUpperCase()} to pull it out first.` : null));
 

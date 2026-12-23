@@ -101,6 +101,7 @@
     "furniture:import": "node scripts/furniture/import.mjs",
     "furniture:bake": "node scripts/furniture/bake.mjs",
     "clips:bake": "node scripts/shapes/bake-clips.mjs",
+    "actor-clips:bake": "node scripts/shapes/bake-actor-clips.mjs",
     "models:diff": "node scripts/shapes/modeldiff.mjs",
     "models:survey": "node scripts/shapes/autoport.mjs --survey",
     "content:status": "node scripts/content/status.mjs",

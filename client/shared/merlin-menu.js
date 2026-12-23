@@ -14,7 +14,6 @@
 
 export const MENU_IDLE_MS = 8000;      // untouched this long, it shuts and the map comes back
 export const MENU_HOLD_MS = 450;       // a press held this long on the knob is the old colour step
-export const MENU_MAX_ROWS = 5;
 
 export const newMenu = () => ({ open: false, page: 'root', sel: 0, t: 0 });
 

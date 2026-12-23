@@ -114,6 +114,8 @@ four depots do it.
    bars from its own physics row, never a second table of figures.
 8. **Opens on arrival, closes on leaving**, on `zone.entered`, and a login standing in the room deals
    it a moment later. The close is only sent to somebody who was in the depot, never on every step.
+   Somebody walking in GLASS keeps the room: the client drops the arrival push (`isFreelookActive`), or the
+   counter takes the pane the view is in and shuts it. The hangar's is marked `arrived`, so `hangar` typed still opens it.
 9. **Dealt again after every change.** Every verb that changes the world re-pushes the counter (or the
    bay overlay, if the player is sitting in the vehicle): `repush`, `repushMarina`,
    `pushHangarBay`, the racer's `repush`. Nothing that changes the world ends in a bare line.

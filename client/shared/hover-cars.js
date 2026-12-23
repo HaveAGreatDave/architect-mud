@@ -31,4 +31,3 @@ export const HOVER_CARS = {
 
 export const HOVER_CAR_IDS = Object.keys(HOVER_CARS);
 export const isHoverCar = (cls) => Object.prototype.hasOwnProperty.call(HOVER_CARS, cls);
-export const hoverCar = (cls) => (isHoverCar(cls) ? HOVER_CARS[cls] : null);

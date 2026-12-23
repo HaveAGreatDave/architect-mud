@@ -12,7 +12,6 @@
 
 import { groundHeight } from './geo.js';
 
-export const BAT_LEN = 2.8;
 // half the bat's length (its middle, near enough its balance), the barrel's radius as it lies,
 // feet a second squared of gravity, the most it may be thrown (ft/s) and turned (turns a second),
 // how fast a skid dies, and how long it takes to settle flat once it's down

@@ -6,7 +6,7 @@ The controller has 65 usable sentences of David to learn from, which is enough f
 
 The source is the **CSTR VCTK corpus**: real recordings, not a neural TTS teacher. A TTS model was the first idea, but VCTK already is what a teacher was for (hours of clean speech with transcripts), with real prosody instead of a model's smoothed copy, and only one licence to clear. A TTS teacher stays as an optional later step, for the one thing VCTK can't give: the game's own register.
 
-The game ships no neural audio. What ships is the controller's weights, as now: a few hundred KB, int8, run in plain JavaScript.
+What ships from this work is the controller's weights: a few hundred KB, int8, run in plain JavaScript. The game's neural audio is [SIBYL](sibyl.md), trained on the same corpus in December 2026.
 
 ## VCTK
 

@@ -463,7 +463,7 @@ export function createFreeCam() {
     // clear, up to `max`, in the same offset tiles as `view()`. Anything not finite means all of it.
     // One per camera, set by the panel that has the map; without one nothing is ever in the way.
     setTrackReach(fn) { st.reach = typeof fn === 'function' ? fn : null; },
-    // what's held now, for whatever takes the keyboard next (lobby-still.js noteCarry)
+    // what's held now, for whatever takes the keyboard next
     heldKeys() { return [...st.keys]; },
     releaseAll() { st.keys.clear(); st.btn.clear(); stopPush(); stopStick(); },
 

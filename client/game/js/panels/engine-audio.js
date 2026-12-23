@@ -940,10 +940,6 @@ export function airHornOn(typeId, style = null) {
 export function airHornOff() {
   try { AE()?.stopLoop?.(HORN_LOOP_ID); } catch { /* never load-bearing */ }
 }
-export function hoverSpool(typeId) {
-  const ae = AE(); const d = HOVER_SPOOL[typeId] || HOVER_SPOOL.drayman;
-  try { ae?.init?.(); ae?.playSfx?.({ config: d }); } catch {}
-}
 export function spoolDown(cls) {
   const p = prof(cls); const ae = AE();
   const d = { duration: 1.2, layers: [

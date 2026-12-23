@@ -241,7 +241,7 @@ export function mountWorldMap(host, data, opts = {}) {
       const at = placedOnly ? null : wildlandsAt(x, y);
       if (!at) lines.push('<b>Nothing authored here</b>');
       else if (at.sea) lines.push('<b>Open sea</b>');
-      else if (at.landform) lines.push(`<b>${at.landform.name}</b>`, { crater: 'The crater', lava: 'Lava flow', flank: 'Basalt flank' }[at.landform.part] || at.landform.part);
+      else if (at.landform) lines.push(`<b>${at.landform.name}</b>`, { crater: 'The crater', lava: 'Lava flow', flank: 'Basalt flank', ridge: 'Bare rock and old snow' }[at.landform.part] || at.landform.part);
       else {
         const form = FORM_NAME[reliefAt(x, y, at)?.form];
         lines.push(`<b>${form || biomeName(at.biome)}</b>`, form ? biomeName(at.biome) : 'The wildlands');

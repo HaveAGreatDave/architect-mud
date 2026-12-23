@@ -23,7 +23,6 @@
 import { timeline, shotCamera, actNamed } from './sequence.js';
 import { isMood } from './expressions.js';
 
-export const SCENE_FORMAT = 1;
 export const WALK_MPS = 1.15;      // a man in no hurry crossing his own shop
 const TURN_S = 0.6;                // a turn on the spot, start to finish
 
@@ -196,6 +195,3 @@ export function checkScene(doc) {
   }
   return out;
 }
-
-// how far round a heading (degrees, the room's frame) points, as [du, dv]
-export const sceneFacing = facing;

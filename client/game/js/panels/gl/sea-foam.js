@@ -15,6 +15,7 @@
 // (the fade per frame is smaller than one 8-bit step); RGBA8 otherwise, stepped at 15 Hz so each fade
 // is big enough to register.
 import { SEA_GLSL } from './sea-glsl.js';
+import { COAST_SEA_GLSL, COAST_FIELD_GLSL, COAST_UNIFORMS, bindCoast } from './coast-glsl.js';
 import { BREAK_GLSL } from '../../../../shared/sea-breakers.js';
 import { layerProgram } from './programs.js';
 import { texture2D } from './core/texture.js';
@@ -63,25 +64,29 @@ float lutA(sampler2D s, vec2 p, int ch) {
   vec4 a = texelFetch(s, clamp(i, ivec2(0), m), 0), b = texelFetch(s, clamp(i + ivec2(1, 0), ivec2(0), m), 0);
   vec4 c = texelFetch(s, clamp(i + ivec2(0, 1), ivec2(0), m), 0), d = texelFetch(s, clamp(i + ivec2(1), ivec2(0), m), 0);
   vec4 v = mix(mix(a, b, fr.x), mix(c, d, fr.x), fr.y);
-  return ch == 0 ? v.r : v.a;
+  return ch == 0 ? v.r : ch == 1 ? v.g : v.a;
 }
 float waterAt(vec2 p)   { return lutA(uLut0, p, 3); }
 float shelterAt(vec2 p) { return lutA(uLut1, p, 3); }
 float depthAt(vec2 p)   { return lutA(uDepthT, p, 0) * ${(255 / SURF_DEPTH_Q).toFixed(4)}; }
-
+float coastPaveAt(vec2 p) { return lutA(uDepthT, p, 1); }
+${COAST_SEA_GLSL}
+${COAST_FIELD_GLSL}
 void main() {
   vec2 w = uO + vUv * uSize;
-  float water = waterAt(w);
+  mat2 coastJ;
+  vec2 wf = coastField(w, coastJ);   // the coast the floor painted (gl/coast-glsl.js)
+  float water = waterAt(wf);
   float deep = clamp((water - 0.5) * 2.0, 0.0, 1.0);
-  vec2 gW = vec2(waterAt(w + vec2(1.0, 0.0)) - waterAt(w - vec2(1.0, 0.0)),
-                 waterAt(w + vec2(0.0, 1.0)) - waterAt(w - vec2(0.0, 1.0)));
-  vec2 gH = vec2(depthAt(w + vec2(1.0, 0.0)) - depthAt(w - vec2(1.0, 0.0)),
-                 depthAt(w + vec2(0.0, 1.0)) - depthAt(w - vec2(0.0, 1.0)));
+  vec2 gW = vec2(waterAt(wf + vec2(1.0, 0.0)) - waterAt(wf - vec2(1.0, 0.0)),
+                 waterAt(wf + vec2(0.0, 1.0)) - waterAt(wf - vec2(0.0, 1.0))) * coastJ;
+  vec2 gH = vec2(depthAt(wf + vec2(1.0, 0.0)) - depthAt(wf - vec2(1.0, 0.0)),
+                 depthAt(wf + vec2(0.0, 1.0)) - depthAt(wf - vec2(0.0, 1.0))) * coastJ;
   vec2 kdir = seaUnturn(vec2(0.8529, 0.5224), uSeaRot);
-  float hM = depthAt(w);
+  float hM = depthAt(wf);
   vec2 sw = seaRefract(seaShoal(w, water, gW, uShoal), hM, gH, kdir, uRefract);
   vec2 swR = seaFrame(sw, uSeaRot);
-  float shel = mix(1.0, shelterAt(w), uShelter);
+  float shel = mix(1.0, shelterAt(wf), uShelter);
   float H0 = seaH0(uRoll, uWind) * shel;
   float zone = seaSurfZone(hM, H0) * smoothstep(0.0, 0.5, deep) * uSurf;
   float broken = smoothstep(0.75, 1.0, zone);
@@ -129,7 +134,7 @@ export function createSeaFoam(gl) {
   const prog = layerProgram(gl, VERT, FRAG, 'sea-foam');
   const U = (n) => gl.getUniformLocation(prog, n);
   const names = ['uPrev', 'uLut0', 'uLut1', 'uDepthT', 'uMh', 'uR', 'uO', 'uPO', 'uSize', 'uT', 'uDt', 'uRoll', 'uWind',
-    'uState', 'uFoam', 'uSurf', 'uShelter', 'uShoal', 'uRefract', 'uBore', 'uSeaRot', 'uWindDir', 'uNBrk', 'uBrkP', 'uBrkS'];
+    'uState', 'uFoam', 'uSurf', 'uShelter', 'uShoal', 'uRefract', 'uBore', 'uSeaRot', 'uWindDir', 'uNBrk', 'uBrkP', 'uBrkS', ...COAST_UNIFORMS];
   const loc = Object.fromEntries(names.map((n) => [n, U(n)]));
   const float = !!gl.getExtension('EXT_color_buffer_float');
   const fmt = float ? { format: gl.RGBA16F, type: gl.HALF_FLOAT } : {};
@@ -177,6 +182,7 @@ export function createSeaFoam(gl) {
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, lut.tex1 || lut.tex); gl.uniform1i(loc.uLut1, 5);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, lut.tex2 || lut.tex); gl.uniform1i(loc.uDepthT, 6);
     gl.uniform1i(loc.uMh, lut.mh | 0);
+    bindCoast(gl, loc, s, lut);
     gl.uniform1f(loc.uR, s.R || 0);
     gl.uniform2f(loc.uO, O[0], O[1]);
     gl.uniform2f(loc.uPO, PO[0], PO[1]);

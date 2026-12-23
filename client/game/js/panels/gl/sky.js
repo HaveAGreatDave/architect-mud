@@ -93,6 +93,9 @@ vec3 skyDirColor(vec3 dir, vec2 sunLobe, out float band) {
 }
 `;
 
+// `bank`: the program that also reads the far cloud bank (gl/cloudbank.js). A program of its own, so with the
+// bank off, or still compiling, the sky is the one it was. It draws the sun's disc too, since a disc painted
+// over the finished sky would sit in front of the cloud.
 const FRAG = `#version 300 es
 precision highp float;
 uniform vec2  uRes;       // the canvas, device pixels
@@ -119,12 +122,20 @@ uniform vec3  uMoonSun;   // the true sun direction, for which LIMB is lit
 uniform sampler2D uMoonFace;
 uniform float uMoonUV;
 uniform float uMoonTex;   // 0 = no sprite handed over, fall back to the noise face
+#ifdef BANK
+uniform vec3 uSunPx;        // the sun's disc: where it lands, CSS px before the bank, and 1 while it's up
+uniform sampler2D uAur;     // the aurora's canvas (windshield.js drawAurora), added behind the cloud
+uniform vec3 uAurK;         // the CSS px it covers from the top left, and 1 while there is one
+#endif
 out vec4 outColor;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // The night from its table (gl/night-sky.js nsSkyLut), filled just before this pass.
 #define NS_LUT 1
 ${SKY_DIR_GLSL}
+#ifdef BANK
+${BANK_GLSL}
+#endif
 vec3 starTint(float c) {
   vec3 blue = vec3(0.78, 0.86, 1.0), white = vec3(1.0, 0.98, 0.94), warm = vec3(1.0, 0.82, 0.62);
   return c < 0.5 ? mix(blue, white, c * 2.0) : mix(white, warm, (c - 0.5) * 2.0);
@@ -166,6 +177,7 @@ void main() {
   float e = dir.z;
   float band;
   vec3 col = skyDirColor(dir, SUN_LOBE_SKY, band);
+  vec3 bare = col;
   // The stars are sized in pixels (uPxAng), so they stay here and out of skyDirColor.
   if (uNightA > 0.0 && e > -0.02) {
     col += starField(dir, 180.0, 0.004, uNightA);
@@ -207,18 +219,58 @@ void main() {
       col = mix(col, max(col, face * mix(0.10, 1.0, lit)), edge * uMoonOn);
     }
   }
+#ifdef BANK
+  if (uSunPx.z > 0.0) {
+    // the disc and halo the 2-D sun is drawn with, at its sizes
+    float sr = length(p - uSunPx.xy);
+    float ha = sr < 16.0 ? mix(0.95, 0.5, clamp((sr - 2.0) / 14.0, 0.0, 1.0)) : 0.5 * clamp((37.0 - sr) / 21.0, 0.0, 1.0);
+    col = mix(col, uSunCol, ha * uSunPx.z);
+    col = mix(col, mix(uSunCol, vec3(1.0), 0.45), 0.95 * uSunPx.z * (1.0 - smoothstep(11.0, 13.0, sr)));
+  }
+  if (uAurK.z > 0.0 && p.y > 0.0 && p.y < uAurK.y && p.x > 0.0 && p.x < uAurK.x) col += texture(uAur, p / uAurK.xy).rgb;
+  if (e > -0.02) {   // nothing of the bank is under the horizon
+  float hid;
+  vec4 bk = bkRead(dir, hid);
+  col = mix(col, bare, hid);                      // no star, moon or sun through a cloud, however far off
+  vec4 ice = bkCirrus(dir);
+  col = mix(col, nsSrgb(clamp(ice.rgb, 0.0, 1.0)), ice.a);
+  col = col * (1.0 - bk.a) + bk.rgb;
+  if (uBk.z > 0.0 && uSunOn > 0.0) {
+    // The air this side of it: lit where the sun comes between the clouds, a little darker where it doesn't.
+    float g = pow(max(dot(dir, uSunDir), 0.0), 5.0) * uBk.z * smoothstep(-0.02, 0.03, e);
+    float sh = bkRays(dir);
+    col += uSunCol * g * max(sh * sh * 0.24 - 0.03, 0.0);
+    col *= 1.0 - g * 0.16 * (1.0 - sh);
+  }
+  }
+#endif
   // A sky is one long gradient, which bands at eight bits; half a level of noise breaks it up.
   col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
-import { declareProgram, takeWarm, compileShader } from './programs.js';
+import { declareProgram, takeWarm, compileShader, layerProgramAsync } from './programs.js';
+import { BANK_GLSL } from './cloudbank.js';
 import { texture2D } from './core/texture.js';
 import { NIGHT_SKY_GLSL, NIGHT_LUT_W, NIGHT_LUT_H, NIGHT_LUT_FRAG, nightLocs, setNightUniforms } from './night-sky.js';
 
 
+// The sky with the far cloud bank in it is the same source with BANK on: a second program, built late.
+const FRAG_BANK = FRAG.replace('#version 300 es\n', '#version 300 es\n#define BANK 1\n');
 const layers = new WeakMap();
 
+function locsOf(gl, prog) {
+  const U = (n) => gl.getUniformLocation(prog, n);
+  return {
+    res: U('uRes'), css: U('uCss'), hp: U('uHp'), FL: U('uFL'), depth: U('uDepth'), pitch: U('uPitch'),
+    sinh: U('uSinh'), cosh: U('uCosh'), bank: U('uBank'), shake: U('uShake'),
+    top: U('uTop'), hor: U('uHor'), sunDir: U('uSunDir'), sunCol: U('uSunCol'), sunOn: U('uSunOn'),
+    nightA: U('uNightA'), airglow: U('uAirglow'), time: U('uTime'), pxAng: U('uPxAng'),
+    moonDir: U('uMoonDir'), moonOn: U('uMoonOn'), moonPx: U('uMoonPx'), moonR: U('uMoonR'), moonFace: U('uMoonFace'), moonUV: U('uMoonUV'), moonTex: U('uMoonTex'), moonCosPh: U('uMoonCosPh'), moonSun: U('uMoonSun'),
+    night: nightLocs(gl, prog), nlut: U('uNLut'),
+    sunPx: U('uSunPx'), aur: U('uAur'), aurK: U('uAurK'), cloud: Object.fromEntries(['uBkA', 'uBkB', 'uBmA', 'uBmB', 'uBrB', 'uBkI', 'uBk', 'uBsA', 'uBsB', 'uBkOff', 'uBkIce', 'uBkLight', 'uBkDir'].map((n) => [n, U(n)])),
+  };
+}
 function layerFor(gl) {
   let L = layers.get(gl);
   if (L) return L;
@@ -232,15 +284,7 @@ function layerFor(gl) {
     gl.linkProgram(prog);
   }
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('sky link: ' + gl.getProgramInfoLog(prog));
-  const U = (n) => gl.getUniformLocation(prog, n);
-  const loc = {
-    res: U('uRes'), css: U('uCss'), hp: U('uHp'), FL: U('uFL'), depth: U('uDepth'), pitch: U('uPitch'),
-    sinh: U('uSinh'), cosh: U('uCosh'), bank: U('uBank'), shake: U('uShake'),
-    top: U('uTop'), hor: U('uHor'), sunDir: U('uSunDir'), sunCol: U('uSunCol'), sunOn: U('uSunOn'),
-    nightA: U('uNightA'), airglow: U('uAirglow'), time: U('uTime'), pxAng: U('uPxAng'),
-    moonDir: U('uMoonDir'), moonOn: U('uMoonOn'), moonPx: U('uMoonPx'), moonR: U('uMoonR'), moonFace: U('uMoonFace'), moonUV: U('uMoonUV'), moonTex: U('uMoonTex'), moonCosPh: U('uMoonCosPh'), moonSun: U('uMoonSun'),
-    night: nightLocs(gl, prog), nlut: U('uNLut'),
-  };
+  const loc = locsOf(gl, prog);
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const buf = gl.createBuffer();
@@ -259,8 +303,16 @@ function layerFor(gl) {
 //          sunDir [x,y,z] | null, sunCol (0-255), nightA, airglow, now (ms), moonDir | null,
 //          moonA, moonPx [x,y], moonR, moonCosPh, moonSun,
 //          moonFace (canvas), moonFaceR (the disc radius the sprite was baked at) }.
-export function drawSky(gl, canvas, s) {
+// `bank` is gl/cloudbank.js's, from stepCloudBank, or null; `s.cloudBank` is what it was stepped with. While the
+// sky's own bank program compiles, and with no bank, the plain one draws. Returns 'bank' when the bank and
+// the sun's disc are in the picture, so the caller doesn't paint a second sun over them.
+export function drawSky(gl, canvas, s, bank = null) {
   const L = layerFor(gl);
+  let P = L, banked = false;
+  if (bank && s.cloudBank) {
+    if (!L.bk) L.bk = { prog: null, loc: null, a: layerProgramAsync(gl, VERT, FRAG_BANK, 'sky with the bank', SKY_BIND) };
+    if (L.bk.loc || L.bk.a.ready()) { if (!L.bk.loc) { L.bk.prog = L.bk.a.p; L.bk.loc = locsOf(gl, L.bk.prog); } P = L.bk; banked = true; }
+  }
   // ⚠ NO STATE IS READ BACK, AND IT IS HANDED BACK AT WEBGL'S DEFAULTS. This saved and restored ten
   // pieces of state with getParameter and isEnabled, and the first of them each frame is a
   // synchronous round trip to the GPU process that waits for every command queued before it: in the
@@ -277,8 +329,8 @@ export function drawSky(gl, canvas, s) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.colorMask(true, true, true, true);
-    gl.useProgram(L.prog);
-    const lc = L.loc, u = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
+    gl.useProgram(P.prog);
+    const lc = P.loc, u = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
     const hd = (s.heading || 0) * Math.PI / 180;
     gl.uniform2f(lc.res, canvas.width, canvas.height);
     gl.uniform2f(lc.css, s.W, s.H);
@@ -315,9 +367,26 @@ export function drawSky(gl, canvas, s) {
     gl.uniform1f(lc.moonTex, face ? 1 : 0);
     gl.uniform1f(lc.moonUV, face ? s.moonFaceR / face.width : 0);
     if (nightOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.lut.tex); gl.uniform1i(lc.nlut, 1); }
+    if (banked) {
+      bank.read(lc.cloud, BANK_UNIT, s.cloudBank);
+      gl.uniform1i(lc.nlut, 1);                      // set even with the night off: two kinds of sampler may not share a unit
+      gl.uniform3f(lc.sunPx, s.sunPx ? s.sunPx[0] : -1e4, s.sunPx ? s.sunPx[1] : -1e4, s.sunPx ? 1 : 0);
+      const A = s.aurora;
+      gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT);
+      if (A) {
+        if (!L.aur) { L.aur = texture2D(gl, { w: 1, h: 1 }); L.aurOf = null; } else gl.bindTexture(gl.TEXTURE_2D, L.aur);
+        if (A.fresh || L.aurOf !== A.cv) {
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, A.cv);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); L.aurOf = A.cv;
+        }
+      }
+      gl.uniform1i(lc.aur, AURORA_UNIT); gl.uniform3f(lc.aurK, A ? A.W : 1, A ? A.H : 1, A ? 1 : 0);
+    }
     gl.bindVertexArray(L.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } finally {
+    if (banked) { bank.unread(BANK_UNIT); gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.bindVertexArray(null);
     gl.useProgram(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -326,8 +395,10 @@ export function drawSky(gl, canvas, s) {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
   }
-  return true;
+  return banked ? 'bank' : true;
 }
+const BANK_UNIT = 2;   // after the moon's face and the night's table: 2 to 7
+const AURORA_UNIT = 8;
 
 // The night's table (gl/night-sky.js nsSkyLut): NIGHT_LUT_W by NIGHT_LUT_H texels, filled each frame
 // the night is on. About 4,600 texels through the full sum, against a million pixels through it.
@@ -365,5 +436,6 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 const SKY_BIND = [[0, 'aPos']];
 declareProgram(VERT, FRAG, SKY_BIND);
+declareProgram(VERT, FRAG_BANK, SKY_BIND, { late: true });
 const LUT_FRAG = NIGHT_LUT_FRAG();
 declareProgram(VERT_LUT, LUT_FRAG, SKY_BIND);

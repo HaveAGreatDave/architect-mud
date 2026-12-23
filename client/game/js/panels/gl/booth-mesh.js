@@ -14,7 +14,7 @@
 
 import { MAT } from './ballpark-mesh.js';
 import { roomKit } from './room-kit.js';
-import { roomLayout, roomFree, roomStep, roomSeatNear } from '../../../../shared/room-layout.js';
+import { roomLayout, roomStep, roomSeatNear } from '../../../../shared/room-layout.js';
 
 // The suite as a Room Stage room (client/shared/room-layout.js): its spec in the ballpark's feet, and
 // its fitted pieces (the club chairs, the bar and its fridge, the buffet, the smokes, the stools,
@@ -69,7 +69,7 @@ export function boothLayout(spec) {
 }
 
 // The walker's rules, which are the Room Stage's (room-layout.js), by their old names.
-export const boothFree = roomFree, boothStep = roomStep, boothSeatNear = roomSeatNear;
+export const boothStep = roomStep, boothSeatNear = roomSeatNear;
 
 // THE CEILING'S PLAN: a coffered tray ringed by a soffit. The coffers are CELL feet square on a
 // grid that puts the chandelier in the middle of one, and the tray is as much of that grid as

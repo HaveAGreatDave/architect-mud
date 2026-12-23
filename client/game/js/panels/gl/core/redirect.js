@@ -11,8 +11,6 @@
 
 import { WRAP_EPOCH } from './callcount.js';
 
-export const rawGl = (gl) => (gl && gl.__raw) || gl;
-
 export function redirectGl(gl, out) {
   const bound = new Map();
   let epoch = WRAP_EPOCH;

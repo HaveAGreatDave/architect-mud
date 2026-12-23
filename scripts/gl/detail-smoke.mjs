@@ -9,11 +9,14 @@
 //   - a decoded normal leans the wrong way against its height, or is flat everywhere (the bump did nothing)
 //   - a MAT_BRDF row in windshield.js has no entry in GLASS_DETAIL (null is an entry), or an entry names no family
 //   - the same for a room's painted materials: a ROOM_TEXTURES key with no ROOM_DETAIL entry (gl/room-mesh.js)
+//   - a room material with joints paints no relief (gl/room-relief.js), one without paints some, or laying it changes a
+//     draw of the picture; or a baked joint doesn't lean down into itself from both sides, evenly
 //   - the GLSL chunk reads its arrays with texture( rather than textureGrad(
 import { readFileSync } from 'node:fs';
 import { DETAIL_FAMILIES, DETAIL_METRES, GLASS_DETAIL, paintFamily } from '../../client/game/js/panels/gl/core/detail/families.js';
 import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
-import { ROOM_TEXTURES, ROOM_DETAIL } from '../../client/game/js/panels/gl/room-mesh.js';
+import { ROOM_TEXTURES, ROOM_DETAIL, paintRoomTexture, roomReliefFor } from '../../client/game/js/panels/gl/room-mesh.js';
+import { createRelief } from '../../client/game/js/panels/gl/room-relief.js';
 
 let fails = 0;
 const fail = (m) => { fails++; console.log('  ✗ ' + m); };
@@ -69,7 +72,42 @@ for (const k of keys) {
   else if (ROOM_DETAIL[k] && !DETAIL_FAMILIES.includes(ROOM_DETAIL[k])) fail('ROOM_DETAIL "' + k + '" names no family: ' + ROOM_DETAIL[k]);
 }
 for (const k of Object.keys(ROOM_DETAIL)) if (!(k in ROOM_TEXTURES)) fail('ROOM_DETAIL "' + k + '" is no ROOM_TEXTURES key');
+// THE ROOMS' RELIEF. The materials whose layout has depth; every other one is flush, polished, cloth or has no layout.
+const JOINTED = ['roomBoards', 'roomOak', 'roomTeak', 'roomTile', 'roomSubway', 'roomBrick', 'roomPanel', 'roomPlant', 'roomPlantCeiling', 'roomTufted', 'roomCoffer'];
+// a canvas that keeps a hash of every call and colour, so two paintings can be told apart without any pixels
+const tape = () => {
+  let h = 2166136261;
+  const num = (v) => { h = Math.imul(h ^ Math.round(v * 4096), 16777619); }, put = (v) => { if (typeof v === 'number') num(v); else if (typeof v === 'string') for (let i = 0; i < v.length; i++) h = Math.imul(h ^ v.charCodeAt(i), 16777619); };
+  const calls = {}, stop = { addColorStop: (t, c) => { put(t); put(c); } };
+  const g = new Proxy({}, {
+    get: (_, k) => (calls[k] ||= k === 'measureText' ? () => ({ width: 10 }) : (...a) => { put(k); a.forEach(put); return stop; }),
+    set: (_, k, v) => { put(k); put(v); return true; },
+  });
+  return { doc: { createElement: () => ({ width: 0, height: 0, getContext: () => g }) }, hash: () => h >>> 0 };
+};
+for (const k of JOINTED) if (!keys.includes(k)) fail('JOINTED "' + k + '" is no ROOM_TEXTURES key');
+for (const k of keys) {
+  const plain = tape(), laid = tape(), R = roomReliefFor(k);
+  paintRoomTexture(plain.doc, k, 1); paintRoomTexture(laid.doc, k, 1, R);
+  if (plain.hash() !== laid.hash()) fail(k + ': asking for its relief changed its picture');
+  const b = R.bake(), has = !!b;
+  if (has !== JOINTED.includes(k)) { fail(k + (has ? ': lays a relief and isn\'t in JOINTED' : ': has joints and lays no relief')); continue; }
+  if (!b) continue;
+  let lean = 0, su = 0, sv = 0;
+  for (let i = 0; i < b.length; i += 2) { su += b[i] - 128; sv += b[i + 1] - 128; lean += Math.abs(b[i] - 128) + Math.abs(b[i + 1] - 128); }
+  const px = b.length / 2;
+  if (lean / px < 0.3) fail(k + ': its relief is flat (' + (lean / px).toFixed(2) + ')');
+  // what goes down comes up, across the sheet's edge too, so the leans of a whole sheet cancel
+  if (Math.abs(su / px) > 0.5 || Math.abs(sv / px) > 0.5) fail(k + ': its relief leans one way over the sheet');
+}
+{
+  // one joint, 3 mm deep: left of it the surface leans toward it (+u), right of it back (-u), by the same amount
+  const n = 64, R = createRelief(n, 0.128); R.rect(30, 0, 4, n, -3);
+  const b = R.bake(), at = (x) => b[(10 * n + x) * 2] - 128;
+  if (!(at(29) > 20 && at(34) < -20 && Math.abs(at(29) + at(34)) <= 1)) fail('a joint leans ' + at(29) + ' and ' + at(34) + ' either side, not evenly into itself');
+  if (at(10) || b[(10 * n + 29) * 2 + 1] !== 128) fail('a joint leans the surface where it isn\'t, or along itself');
+}
 if (/texture\(uDet/.test(DETAIL_GLSL)) fail('the detail chunk reads its arrays with texture(, not textureGrad(');
 
 if (fails) { console.log('detail-smoke: ' + fails + ' failed'); process.exit(1); }
-console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families and ' + keys.length + ' room materials mapped.');
+console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families and ' + keys.length + ' room materials mapped, ' + JOINTED.length + ' of them with relief.');

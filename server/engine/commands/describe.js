@@ -44,7 +44,7 @@ import { getPhantomsInZone, applyTransforms, applyNpcTransforms, applyPlayerTran
 import { bodyTell } from "../dreamscape.js";
 import { signalLamp, junctionOffset, isJunction, LAMP_WORD } from "../../../client/shared/traffic.js";
 // The geese, on exactly the same footing as the signals above: one answer, two surfaces.
-import { flockAt, flockState, gooseHabitat, gooseDaylight, birdDaylight, speciesAt, placeOf, habitatState, skeinForm, perchedNow, FORM_WORDS, SPECIES, doyOf, weatherTell } from "../../../client/shared/birds.js";
+import { flockAt, flockState, gooseHabitat, birdDaylight, speciesAt, placeOf, habitatState, skeinForm, perchedNow, FORM_WORDS, SPECIES, doyOf, weatherTell } from "../../../client/shared/birds.js";
 import { getZonePowerStatus, getGameHour, getGameDate, getEnvironmentState, getBirdClock, getForecast } from "../environment.js";
 import { skyTrafficNear } from "../../../client/shared/sky-traffic.js";
 import { SKY_LANES } from "../../../client/shared/sky-lanes.js";

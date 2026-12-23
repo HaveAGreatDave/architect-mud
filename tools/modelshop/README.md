@@ -41,8 +41,8 @@ a workspace together between hairlines; hover one for its full name and what it'
 
 | Workspace | Pages |
 |---|---|
-| Models | Editor (`/`), Trees (`/tree-lab.html`), Cab (`/cabtrinkets.html`) |
-| People | Figures (`/figure-lab.html`), Poses (`/pose-lab.html`), 1st Gen (`/first-gen-lab.html`) |
+| Models | Editor (`/`), Trees (`/tree-lab.html`), Birds (`/bird-lab.html`), Cab (`/cabtrinkets.html`) |
+| People | Figures (`/figure-lab.html`), Clips (`/clip-lab.html`), Poses (`/pose-lab.html`), 1st Gen (`/first-gen-lab.html`) |
 | Creatures | Bestiary (`/bestiary.html`), Cattery (`/cattery.html`) |
 | Rooms | Room Lab (`/room-lab.html`) |
 
@@ -1794,6 +1794,39 @@ the stick in orange, so you can see whether the figure lands where the rig puts 
   blade and swings the butt to where a player carries it. The gate,
   [rink-figure-rig.mjs](../../scripts/shapes/rink-figure-rig.mjs), checks the sums.
 
+## The Clip Lab: a person's animation, by hand
+
+`/clip-lab.html` edits any clip people play: attacks, idles, sitting, walks, captured ones
+([docs/proposals/clip-lab.md](../../docs/proposals/clip-lab.md)). An edit is a layer over the clip
+the game has, so the clip underneath is never lost. Its code and notes are in [clip-lab.js](clip-lab.js).
+
+- **Open a clip** by typing its name in the box at the top. `?clip=atkSwing` opens one directly.
+- **Pose it** by dragging a joint. A hand or the head pulls its limb after it. Dragging the hips moves
+  the body over its planted feet, and dragging a planted foot moves where it stands. The joint sliders
+  do the same by numbers. The first change on a one-shot clip puts a bare key at each end, so your
+  change eases in and out.
+- **Keys** are the diamonds. Drag one to move it. *Tension* 1 stops at the pose and below 0 goes
+  through it fast. *Copy*, *paste*, *mirror* and *clear* work on this layer's pose at the playhead.
+- **Marks** are the red pointers on an attack: `load`, `contact`, `recover`. Drag one and the motion
+  either side stretches. The clock line says where contact is now and where it was in the code. The
+  blow lands at the new time in the game too.
+- **Layers** each have a strength. 0 is the clip as it was, 2 is twice as much.
+- **A stretch smear** draws the arm or leg long on the one drawing before the blow (filled in on the
+  strip of drawings). *See it* takes you there. It only shows with Comic on.
+- **Comic** is how much of Comic's own wind-up and overshoot goes on top of yours. Turn it down when
+  you've keyed a wind-up, or there'll be two.
+- **As in game** plays the clip through what the game does to it, with somebody to hit at a distance
+  you set. *Without the edit* shows the clip as the code has it.
+- **A walk** can only be edited from the waist up. How far it travels is worked out from its legs.
+- **Keys:** space plays, `,` and `.` go a drawing at a time, `[` and `]` go from key to key, K adds a
+  key, Delete takes one out, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+S saves.
+
+**Save** checks the edit and bakes the whole library before it writes anything, then writes
+`content/actor_clips/<clip>.json` and `actor-clip-edits.js`. Commit both. The game shows it after a
+reload. Saving with every layer, mark and smear taken out deletes the file. If somebody has changed
+the code under an edit since it was saved, the Lab and its gate
+([clip-lab.mjs](../../scripts/shapes/clip-lab.mjs)) say so.
+
 ## The Pose Lab: Deadball's clips
 
 `/pose-lab.html` keys the clips the 3-D ballpark's players move by
@@ -2366,8 +2399,10 @@ signage and the glows gone, and the buildings still standing — a dark city, no
 emergency state adds one cold vertical line per facade, which is the stair lit at every landing and
 the one thing a battery is there for.
 
-The Bestiary (`/bestiary.html`; `npm run bestiary` starts the Modelshop and opens it, and the Modelshop's Creatures workspace and the dev panel's **🐾 Bestiary** link both get you there) draws every enemy in `content/enemies` to ROOM's standard in gl/room-renderer.js (the Room Stage's renderer, kept for the labs): the people as the close-up figure with a settled look, gear built on its bones and limbs drawn out where the description asks (`stretchRows`), and everything else from the beast kit (`client/game/js/panels/gl/beast-kit.js`: lofts, tubes, superquadrics, membranes and fur tufts, comic-lit and inked). The recipes are `client/game/js/panels/gl/bestiary.js`, which the Archideck trading cards also shoot every enemy from (`card-photo.js`); `/api/enemies` serves the names and descriptions. `?id=` opens one, `?mode=lineup` stands them all at true size in rows by kind, and `__best.draw()` renders a frame on demand. It's a concept: only the gutter hound ships, through `gl/beast-looks.js`, which the Room Stage reads.
+The Bestiary (`/bestiary.html`; `npm run bestiary` starts the Modelshop and opens it, and so does the Modelshop's Creatures workspace) draws every enemy in `content/enemies` to ROOM's standard in gl/room-renderer.js (the Room Stage's renderer, kept for the labs): the people as the close-up figure with a settled look, gear built on its bones and limbs drawn out where the description asks (`stretchRows`), and everything else from the beast kit (`client/game/js/panels/gl/beast-kit.js`: lofts, tubes, superquadrics, membranes and fur tufts, comic-lit and inked). The recipes are `client/game/js/panels/gl/bestiary.js`, which the Archideck trading cards also shoot every enemy from (`card-photo.js`); `/api/enemies` serves the names and descriptions. `?id=` opens one, `?mode=lineup` stands them all at true size in rows by kind, and `__best.draw()` renders a frame on demand. It's a concept: only the gutter hound ships, through `gl/beast-looks.js`, which the Room Stage reads.
 
 The Tree Lab (`/tree-lab.html`, in the Models workspace) draws the park trees (`client/game/js/panels/gl/tree-kit.js`) on a lawn with the layer GLASS draws them with (`gl/park-trees.js`), in a wind you set: its strength, where it comes from, how many trees, the near or the far level, the night and the comic line. `?wind=0.4&dir=270&n=5&lod=0&comic=1` opens on a setting, `__trees.at(t)` holds the clock at t seconds, and `__trees.shot(name)` writes a frame through `/api/shot`. `node scripts/shapes/park-trees.mjs` is its gate. See [park-trees.md](../../docs/proposals/park-trees.md).
+
+The Bird Lab (`/bird-lab.html`, in the Models workspace) plays the close-up birds with the layer GLASS draws them with. `?sp=goose&clip=graze` opens on one, and the clip `day` runs a whole flock through its habits. `__birds.sheet(name, sp, clip)` writes a contact sheet through `/api/shot`. For a bird in the real city, `__birdClose({ sp: 'goose', near: 0.08, name: 'x' })` on the main page finds a flock and photographs it. See [systems-fauna.md](../../docs/systems-fauna.md).
 
 The Cattery (`/cattery.html`, in the Modelshop's Creatures workspace) draws the cat kit's cats (`client/game/js/panels/gl/cat-kit.js`) in the same renderer: each pose carved from the field and baked, the idle motion skinned over it, with the build, coat and eye sliders that make a customised cat. The cats are `cattery-recipes.js`, Scrappy first. `?cat=scrappy&pose=sit` opens one, `&idle=0` holds it still, and `__cat.shot(name)` writes a frame through `/api/shot`. The clip list plays any clip (gl/cat-clips.js) on the GPU path a room draws a pet with (gl/cat-gpu.js); `?clip=groom` opens on one and `__cat.clipAt(name, t)` holds a clip at a moment. `node scripts/cats/cat-smoke.mjs` is its gate. See [pets.md](../../docs/proposals/pets.md).

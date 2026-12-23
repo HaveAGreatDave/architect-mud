@@ -40,7 +40,7 @@
   let _rendering = 0;   // > 0 while renderSfx or renderSong builds into an offline context
   let masterGain, musicGain, sfxGain, ambientGain, tvGain, uiGain;
   let _noiseBuffer = null;
-  let _settings = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, masterVolume: 0.40, musicVolume: 0.7, sfxVolume: 0.9, ambientVolume: 0.3, tvVolume: 0.6, voiceVolume: 0.8, muteWhenHidden: true };
+  let _settings = { enabled: true, music: true, sfx: true, tv: true, npcVoices: true, sibyl: false, masterVolume: 0.40, musicVolume: 0.7, sfxVolume: 0.9, ambientVolume: 0.3, tvVolume: 0.6, voiceVolume: 0.8, muteWhenHidden: true };
   let _hiddenDucked = false;
   let _monoNode = null, _mono = false;
   let echoNodes = null; // global master-bus echo send (weed): { wet, delay, fb }
@@ -565,7 +565,10 @@
   }
 
   function applyVolumeSettings(settings) {
+    const had = _settings.sibyl;
     _settings = { ..._settings, ...(settings || {}) };
+    // switched on in play: fetch the voice now, so the next line has it (at boot the first line does)
+    if (ctx && _settings.sibyl && had === false) Speech.loadSibyl();
     if (ctx) _applyGains();
   }
 
@@ -5237,8 +5240,9 @@ return out;
       // close, with a hall round it. Near ORACLE's fitted natural voice (natural 1, no ring, no growl).
       // ⚠ Not under about 60 Hz: at 40, ORACLE's floor, every fall in a line was clipped flat on the floor and he
       // droned on one note (measured 40 to 42 Hz over three lines against David's recording's 73 to 110), which
-      // read as a buzz rather than a deep man. f0 89 comes out at a median of about 83 Hz, David's own, moving
-      // about as far as his does (tools/voice-fit, part3; David chose it 2026-11-30 over 64, 71 and 77).
+      // read as a buzz rather than a deep man. f0 87 comes out at a median of about 83 Hz, David's own, moving
+      // about as far as his does (tools/voice-fit, part3; David chose it 2026-11-30 over 64, 71 and 77). It was 89 until
+      // 2026-12-22, by when it measured 85.
       'chrome attendant': {
         // (speed 1.0 was slow and he slurred: the dulled top, bright 0.8 with F4 and F5 pulled down and the shelf at
         // 8 dB, smeared his consonants. The fitted top back, and the pace of the station's other men)
@@ -5249,7 +5253,10 @@ return out;
         // spread 1.07 semitones to theirs 2.21 at 9.6 phones a second to their 14.3. 0.24 and 1.45
         // put him at 1.97, a statement ending at -2.85 to their -2.88, and 11.4 (David chose it
         // by ear, 2026-12-01). The pitch and the timbre above stay as he chose them on 11-30.
-        f0: 89, fshift: 0.92, speed: 1.45, ring: 0,
+        // British (David, 2026-12-23). `sibyl` names his speaker for Realistic Voices, a deep Surrey man near the
+        // fitted pitch, with the machine treatment below.
+        accent: 'rp', sibyl: 'p254',
+        f0: 87, fshift: 0.92, speed: 1.45, ring: 0,
         oq: 0.65,
         jitter: 0.003, breath: 0.005,
         lilt: 0.24, decl: 0.14,
@@ -6239,6 +6246,62 @@ return out;
       _wkState.set(c, p);
       return p;
     }
+    // SIBYL, the neural voice (client/shared/sibyl/, docs/proposals/sibyl.md): given a line's tracks and
+    // trace, its worker makes the sound in pieces and speak() plays them where the worklet's would go.
+    // Off unless the player turns it on (`_settings.sibyl`), and loaded by the first line that wants it.
+    // Until it's ready, or for good on a device too slow for it, ORACLE sounds the line itself.
+    const SIBYL_MIN_RATE = 3;                                  // seconds of speech a second must make, beside a game
+    const SIBYL_TIMING = ['speed', 'pause', 'durs', 'final', 'finalCoda', 'finalU', 'stressLen', 'lilt', 'decl', 'vs', 'mic', 'sell', 'level', 'verb', 'pitchMax', 'natural', 'jitter', 'breath'];
+    // A voice fitted by hand to be itself, which a VCTK speaker would replace.
+    const SIBYL_NOT = new Set(['architect']);
+    let _sib = null, _sibMake = () => new Worker(new URL('sibyl/worker.js', _SELF_SRC), { type: 'module' });
+    function loadSibyl() {
+      if (_sib) return;
+      const sb = _sib = { state: 'loading', lines: new Map(), n: 0, lead: 0.2, late: 0 };
+      const fail = (m) => { sb.state = 'off'; console.warn('[sibyl] off:', m); try { sb.w?.terminate(); } catch { /* never started */ } };
+      try { sb.w = _sibMake(); } catch (e) { return fail(e && e.message); }
+      sb.w.onerror = (e) => fail(e && e.message);
+      sb.w.onmessage = ({ data: m }) => {
+        if (m.type === 'piece') sb.lines.get(m.id)?.(m);
+        else if (m.type === 'failed') fail(m.message);
+        else if (m.type === 'ready') {
+          if (m.rate < SIBYL_MIN_RATE) return fail(`this device makes ${m.rate.toFixed(1)} s of speech a second`);
+          // the first piece's time over again, since the game is busy too
+          Object.assign(sb, { state: 'on', plan: m.plan, speakers: m.speakers, rate: m.rate, lead: Math.max(0.12, Math.min(0.6, 0.06 + m.lead * 2)) });
+        }
+      };
+      sb.fail = fail;
+    }
+    // Who a name is, among SIBYL's speakers: one or two of their sex, mixed, off the name alone, so
+    // somebody sounds the same every day and on every machine. Their own pitch, near enough.
+    const _sibCast = new Map();
+    // `who` is a speaker a named voice asks for by VCTK's name for them.
+    function sibylVoice(name, sex, f0, accent, who) {
+      const rp = isBritish(accent) && _sib.speakers.some(s => s.accent === 'rp' && s.sex === sex) ? 'rp' : undefined;
+      const key = name + '|' + sex + '|' + (rp || '');
+      let v = _sibCast.get(key);
+      if (!v) {
+        const d = mulberry32(hashName(name + '|sibyl')), pool = _sib.speakers.map((s, i) => [s, i]).filter(([s]) => s.sex === sex && (s.accent || undefined) === rp).map(x => x[1]);
+        const own1 = who ? _sib.speakers.findIndex(s => s.id === who) : -1;
+        const a = own1 >= 0 ? own1 : pool.splice(Math.floor(d() * pool.length), 1)[0], b = pool[Math.floor(d() * pool.length)], k = own1 >= 0 || d() < 0.4 || b == null ? 1 : 0.55 + 0.35 * d();
+        const mix = k === 1 ? [[a, 1]] : [[a, k], [b, 1 - k]];
+        const own = Math.exp(mix.reduce((x, [i, w]) => x + w * Math.log(_sib.speakers[i].f0), 0));
+        v = { mix, pitch: Math.max(0.88, Math.min(1.14, f0 / own)), sex, accent: rp };
+        _sibCast.set(key, v);
+      }
+      return v;
+    }
+    // The line's SIBYL voice, or null for ORACLE's own: a robot's, a whisper (nobody whispered in the
+    // recordings), a voice being mixed or doubled, and Read Aloud, which has its own pace to keep.
+    function sibylFor(c, opt, V, ui) {
+      if (!_settings.sibyl || ui || opt._layer || opt.layers || opt.blend || opt.mods || (V.mods && !V.sibyl) || (opt.backend || 'worklet') !== 'worklet') return null;
+      if (V.steps || V.buzz > 0 || V.rmod > 0 || V.crush > 0 || opt.delivery?.whisper > 0.3 || SIBYL_NOT.has(String(opt.seed || '').toLowerCase().trim())) return null;
+      loadSibyl();
+      if (_sib.state !== 'on' || _wkState.get(c) !== true) return null;
+      const sex = opt.sex === 'male' || opt.sex === 'female' ? opt.sex : V.f0 >= 145 ? 'female' : 'male';
+      return sibylVoice(String(opt.seed || 'voice'), sex, V.f0, opt.accent || V.accent, V.sibyl);
+    }
+
     // An AudioParam that remembers what it was told.
     class RecParam {
       constructor(v) { this.v0 = v; this.ev = []; }
@@ -6267,6 +6330,31 @@ return out;
       connect: (x) => x, disconnect() {}, start() {}, stop() {}, setPeriodicWave() {},
     });
     const REC = { createOscillator: recNode, createGain: recNode, createBiquadFilter: recNode, createBufferSource: recNode };
+
+    // Posts a line to SIBYL's worker and plays its pieces from t0. Returns the line's stop.
+    function playSibyl(c, who, line, t0, end, dest, mods) {
+      const sb = _sib, id = ++sb.n, playing = new Set();
+      let gone = false;
+      const done = () => { gone = true; sb.lines.delete(id); };
+      sb.lines.set(id, (p) => {
+        if (gone) return;
+        const b = c.createBuffer(1, p.audio.length, 24000), n = c.createBufferSource();
+        b.getChannelData(0).set(p.audio);
+        n.buffer = b; n.connect(dest);
+        const at = t0 + p.at / 24000, miss = c.currentTime + 0.005 - at;
+        // A piece that comes late starts where the line has got to, so the mouth and captions stay with
+        // it. Lines ask for more time after one, and a device that keeps missing goes back to ORACLE.
+        if (miss > 0) { sb.lead = Math.min(0.8, sb.lead + Math.min(0.2, miss)); if (miss > 0.15 && ++sb.late >= 4) sb.fail('too many late lines'); }
+        if (p.last) done();
+        if (miss >= b.duration) return;
+        n.onended = () => playing.delete(n);
+        playing.add(n);
+        if (miss > 0) n.start(0, miss); else n.start(at);
+      });
+      sb.w.postMessage({ type: 'line', id, line, mix: who.mix, pitch: who.pitch, register: sb.plan[who.sex].register, mods, due: Math.max(0, t0 - c.currentTime) * 1000 }, [line.tracks.buffer]);
+      setTimeout(done, Math.max(0, end + 2 - c.currentTime) * 1000);
+      return () => { if (!gone) { sb.w.postMessage({ type: 'cancel', id }); done(); } for (const n of playing) { try { n.stop(); } catch { /* over */ } } };
+    }
 
     // An en dash between names reads "versus" only for a voice with `vs` (a booth);
     // in a book it's a span.
@@ -6300,7 +6388,7 @@ return out;
       if (queued && chan.lines.length > QUEUE_MAX) return null;
       if (!queued && !LAYER) cancel(chName);
       // `opt.voice` overrides the rolled parameters (the Voice Lab auditions with it).
-      const V = blendVoice(Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null), opt.blend);
+      let V = blendVoice(Object.assign(voiceFromName(opt.seed || text, opt.sex), opt.voice || null), opt.blend);
       // On the TV every voice gets the full natural treatment: none of the rolled synthetic
       // character (grit, tremolo, sub-harmonic, buzz, ring mod, crush, stepped pitch), all of the
       // human variation (David, 2026-12-10). The Voice Lab (`opt.voice`) still hears what it sets.
@@ -6317,8 +6405,16 @@ return out;
         if (V.finalU == null) V.finalU = 2;
       }
       if (V.vs) text = readMatchups(text);
+      // SIBYL plans in the voice its network was trained on and keeps this one's timing and tune, so a
+      // line is as long either way. A British line goes to its English speakers, in RP, if the file has any.
+      const SB = sibylFor(c, opt, V, ui), SBmods = SB && Array.isArray(V.mods) ? V.mods : null;   // its worker does these
       // A named voice can carry its accent; the caller's wins.
-      const accent = opt.accent || V.accent;
+      let accent = opt.accent || V.accent;
+      if (SB) {
+        const own = V; V = Object.assign({}, own, _sib.plan[SB.sex].voice, { drive: 0, growl: 0, growl2: 0, ring: 0, f1: 1, bright: 1, mods: null });
+        for (const k of SIBYL_TIMING) if (own[k] === undefined) delete V[k]; else V[k] = own[k];
+        if (isBritish(accent)) accent = SB.accent;
+      }
       if (accent === 'can' && !ui) text = canText(text);
       // NW's tune and pace, fitted to James's Parts 3 and 5 (tools/voice-fit, fit-melody's measure):
       // bigger accents, less fall over the phrase and a shallow fall at the end.
@@ -6678,7 +6774,7 @@ return out;
 
       // A queued line starts after the last one on its channel, one line gap on (`gapMs` sets this line's own).
       const after = queued ? chan.lines[chan.lines.length - 1].end + (opt.gapMs != null ? +opt.gapMs : (TUNING.lineGapMs || 0)) / 1000 : 0;
-      const t0 = LAYER ? LAYER.t0 : Math.max(c.currentTime + 0.05, after); let t = t0;
+      const t0 = LAYER ? LAYER.t0 : Math.max(c.currentTime + 0.05 + (SB ? _sib.lead : 0), after); let t = t0;
       // F4's starting frequency; setF moves it with F3.
       forms[3].frequency.setValueAtTime(3600 * fshift, t0);
       // Formants glide (22 ms default, per-phoneme `tc`: slow transitions ARE
@@ -6999,12 +7095,12 @@ return out;
       const holdK = shoutLine ? Math.min(D.hold, 1.4) : D.hold;
 
       // `opt.trace`: an array to receive each phoneme's start (s from line start).
-      const trace = Array.isArray(opt.trace) ? opt.trace : null;
+      const trace = Array.isArray(opt.trace) ? opt.trace : SB ? [] : null;
       // A voice can turn the formant controller off for itself (`formantNet: 0`): one whose
       // vowels were measured from people already has what it corrects, and gets it twice.
       const fnet = wk && TUNING.formantNet > 0 && V.formantNet !== 0 ? _formantNet : null;
-      const snet = wk && TUNING.sourceNet > 0 ? _sourceNet : null;
-      const cnet = wk && TUNING.consonantNet > 0 ? _consonantNet : null;
+      const snet = wk && !SB && TUNING.sourceNet > 0 ? _sourceNet : null;
+      const cnet = wk && !SB && TUNING.consonantNet > 0 ? _consonantNet : null;
       const plist = wk && (V.pitchNet || fnet || snet || cnet) ? [] : null;   // the phones the controllers read
       for (let i = 0; i < phon.length; i++) {
         const code = phon[i];
@@ -7513,7 +7609,7 @@ return out;
       src.forEach(n => n.start(t0, n._off || 0));
       src.forEach(n => n.stop(end+0.1));
       // Worklet handoff: sample the recorders into tracks.
-      let wkNode = null;
+      let wkNode = null, sibOut = null;
       if (wk) {
         const frames = Math.ceil((end + 0.1 - t0) / WK.frame) + 1, NP = WK_TRACK.length;
         const tracks = new Float32Array(frames * NP);
@@ -7536,6 +7632,13 @@ return out;
         if (plist && plist.length && fnet) applyFormantNet(fnet, plist, tracks, frames, WK.frame, NP);
         if (plist && plist.length && snet) applySourceNet(snet, plist, tracks, frames, WK.frame, NP);
         if (plist && plist.length && cnet) applyConsonantNet(cnet, plist, tracks, frames, WK.frame, NP);
+        if (SB) {
+          // After the presence peak, which was tuned for the formant synth.
+          sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibOut.connect(comp);
+          const stop = playSibyl(c, SB, { tracks, frames, frame: WK.frame, trace: trace.slice() }, t0, end, sibOut, SBmods);
+          src.length = 0;
+          src.push(lfo, { stop: (when) => { if (when === undefined) stop(); } });
+        } else {
         let node;
         try {
           node = new global.AudioWorkletNode(c, 'oracle-voice', { numberOfInputs: 0, numberOfOutputs: 1,
@@ -7569,6 +7672,7 @@ return out;
         // cancel() stops a line by calling stop() with no time; the line ends itself.
         src.length = 0;
         src.push(lfo, ...(rmodOsc ? [rmodOsc] : []), { stop: (when) => { if (when !== undefined) return; node.port.postMessage({ type: 'stop' }); try { node.disconnect(); } catch { /* gone */ } } });
+        }
       }
       // `mods`: the same patchable sources as a SIREN layer (buildMods), on the voice's own
       // targets (VOICE_MOD_TARGETS). The caller's list wins over the named voice's.
@@ -7590,7 +7694,7 @@ return out;
         // cancel() calls stop() with no time
         src.push({ stop: (when) => { if (when !== undefined) return; for (const n of mnodes) { try { n.stop(); } catch { /* gone */ } } } });
       }
-      if (opt.tap && typeof opt.tap.connect === 'function') master.connect(opt.tap);
+      if (opt.tap && typeof opt.tap.connect === 'function') (sibOut || master).connect(opt.tap);
       // A layer hands its sources back to the line it rides, which owns the channel, the ducks and the cancel.
       if (LAYER) {
         if (sp) { src.push({ stop: (when) => { if (when === undefined) spatialClose(sp); } }); setTimeout(() => spatialClose(sp), Math.max(0, end + 0.6 - c.currentTime) * 1000); }
@@ -7626,7 +7730,9 @@ return out;
       }
       chan.lines.push({ src, end: end + 0.1, duck: ducks.length ? { release: () => ducks.forEach(h => h.release()) } : null });
       // The real scheduled length; `delay` is a queued line's wait.
-      const res = { duration: end - t0, delay: t0 - c.currentTime + (c.outputLatency || c.baseLatency || 0), channel: chName, backend: wk ? 'worklet' : 'graph', inhales };
+      const res = { duration: end - t0, delay: t0 - c.currentTime + (c.outputLatency || c.baseLatency || 0), channel: chName, backend: SB ? 'sibyl' : wk ? 'worklet' : 'graph', inhales };
+      // how much of `delay` is SIBYL's head start: a caller counting from now has to add it
+      if (SB) res.lead = Math.max(0, Math.min(_sib.lead, t0 - c.currentTime));
       // a performing line: its register against the voice's (semitones), and whether it began a topic
       if (P.on) res.perf = { key: Math.round(1200 * Math.log2(P.key)) / 100, topic: P.topic, n: P.n };
       if (sp) { res.move = (pos, vel) => spatialMove(sp, pos, vel); res.state = () => spatialState(sp); }
@@ -7665,7 +7771,8 @@ return out;
       out.push({ p: 'END', at: Math.max(0, end - 0.08 - t0) });
       return out;
     };
-    return { speak, cancel, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
+    return { speak, cancel, loadSibyl, sibylState: () => _sib && { state: _sib.state, rate: _sib.rate, lead: _sib.lead, late: _sib.late }, 
+      setSibylWorker: (make) => { _sib = null; _sibCast.clear(); _sibMake = make; }, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
       wk: WK, loadWorklet: loadOracleWorklet, setWorkletUrl: (u) => { _wkUrl = u || ''; },
       setFormantNet: (d) => { _formantNet = d || null; }, setFormantUrl: (u) => { _fnUrl = u || ''; }, formantLogs,
       setSourceNet: (d) => { _sourceNet = d || null; }, sourceLogs: (doc, codes, at, acc) => { const xs = headRun(doc, codes, at, acc);
@@ -7719,6 +7826,9 @@ return out;
     voiceWk: Speech.wk,         // the worklet back end's constants (WK), for tools and the Voice Lab
     // the voice worklet back end
     loadVoiceWorklet: () => Speech.loadWorklet(),
+    // SIBYL: how it stands on this device, and a stand-in worker for the gate
+    sibylState: () => Speech.sibylState(),
+    _setSibylWorker: (make) => Speech.setSibylWorker(make),
     voiceWorkletTuning: Speech.wk,
     _setVoiceWorkletUrl: (url) => Speech.setWorkletUrl(url),
     _phonemesFor: (text, opt) => Speech.phonemesFor(text, opt),

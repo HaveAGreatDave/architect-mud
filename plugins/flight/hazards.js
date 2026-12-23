@@ -23,7 +23,7 @@ import { altitudeTiles } from '../../client/shared/flight-height.js';
 import { fuelName, fmtFuel } from '../../client/shared/fuels.js';
 
 import {
-  liveAircraft, surfaceAt, pilotOf, persist, crash, toOccupants, out, sendToZone,
+  liveAircraft, surfaceAt, lavaUnder, pilotOf, persist, crash, toOccupants, out, sendToZone,
   BANDS, effStats, getLivePlayer, detach, getZone, fieldFor as fieldOf, PILOT_IP,
   avionicsDead,
 } from './state.js';
@@ -314,15 +314,23 @@ async function cmdEject(args, raw, player, broadcast) {
   if (!l || !l.row.airborne) return broadcastCommands.eject(args, raw, player, broadcast);
   const below = surfaceAt(l.row.grid_x, l.row.grid_y);
   const zone = below?.id || l.row.parked_zone_id || 'zone_start';
+  const lava = lavaUnder(l) != null;   // a parachute only takes you down to it slower
   const chute = await hasParachute(player.id);
   const wasPilot = player.seat === 'pilot';
 
   detach(player, { restore: true });
   player.current_zone = zone;
   getZone(zone)?.players.add(player.id);
-  broadcast?.(zone, { type: 'zone_event', message: `${player.handle} drops out of the sky${chute ? ' under a snapping canopy' : ', not under a canopy'} and hits the ground.`, refresh: true }, player.id);
+  if (!lava) broadcast?.(zone, { type: 'zone_event', message: `${player.handle} drops out of the sky${chute ? ' under a snapping canopy' : ', not under a canopy'} and hits the ground.`, refresh: true }, player.id);
 
-  if (chute) {
+  if (lava) {
+    out(player.id, chute
+      ? '<span class="text-red">The canopy opens and you hang there over the lava. You try to steer for rock and don\'t make it.</span>'
+      : '<span class="text-red">You bail out with no chute, straight down into the lava.</span>');
+    const { handlePlayerDeath } = await import('../../server/engine/gameLoop.js');
+    const p = getLivePlayer(player.id);
+    if (p) { p.hp = 0; await handlePlayerDeath(p, null, { type: 'lava', label: 'Bailed out over lava' }); }
+  } else if (chute) {
     out(player.id, '<span class="text-green">You punch out, the canopy cracks open, and you swing down hard but alive.</span>');
   } else {
     const p = getLivePlayer(player.id);
@@ -332,7 +340,7 @@ async function cmdEject(args, raw, player, broadcast) {
     if (p && p.hp <= 0) await handlePlayerDeath(p, null, { type: 'fall', label: 'Bailed out without a parachute' });
   }
   // A pilot bailing dooms the craft — it flies on briefly, then augers in.
-  if (wasPilot && l.occupants.size === 0) { await crash(l, 'abandoned'); }
+  if (wasPilot && l.occupants.size === 0) { await crash(l, lava ? 'lava' : 'abandoned'); }
   else await persist(l);
   return { type: 'noop' };
 }

@@ -23,6 +23,9 @@ import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
 import { momentClips } from './actor-moments.js';
 import { mocapClips, setMocap, MOCAP } from './actor-mocap.js';
+import { CLIP_EDITS } from './actor-clip-edits.js';
+import { layClip, smearsAt } from '../../../shared/clip-layers.js';
+import { strikeMarks, strikeEdit } from './fight-strike.js';
 
 // ── Matrices: column-major 4×4, element (row r, col c) at m[c * 4 + r] ─────────────────────────────
 function m4() { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
@@ -50,13 +53,6 @@ function zeroR(P, bone) { const i = B[bone] * 3; P.r[i] = P.r[i + 1] = P.r[i + 2
 // Float64Arrays a bone, and those allocations were two-thirds of the posing. The scratch versions below do the same
 // sums in the same order, so the matrices come out bit for bit as before (the bake included).
 const _rx = m4(), _ry = m4(), _rz = m4(), _t = m4(), _xy = m4(), _r = m4(), _pt = m4();
-function mulTo(o, a, b) {
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-  }
-  return o;
-}
-function transTo(m, x, y, z) { m.fill(0); m[0] = m[5] = m[10] = m[15] = 1; m[12] = x; m[13] = y; m[14] = z; return m; }
 // (Every matrix here is affine: its bottom row is 0 0 0 1. So fk and skinMats leave out the terms that are a product
 // with one of those zeros, and keep the rest in mulTo's order: adding a zero is exact, so the matrices still come out
 // bit for bit as the full 4×4 products made them, at about a fifth of the multiplies.)
@@ -145,7 +141,7 @@ function atPole(pose, opt, touch) {
 // same matrices for those bones at about half the work.
 const LEG_ONLY = Uint8Array.from(BONES, ([name]) => (name === 'pelvis' || /^(thigh|shin|foot|toe)[LR]$/.test(name) ? 1 : 0));
 const fkLegs = (P) => fk(P, LEG_ONLY);
-const { plant, aimFoot, ankleAt } = planter({ fk: fkLegs, B, BONES, REST, setR, zeroR, DEG });
+const { plant, replant, aimFoot, ankleAt } = planter({ fk: fkLegs, B, BONES, REST, setR, zeroR, DEG });
 
 // ── The mesh ───────────────────────────────────────────────────────────────────────────────────────
 // Each vertex carries two bones and the weight of the first, plus a material slot the shader colours
@@ -3959,7 +3955,6 @@ const FAN_CLIPS = [
   { name: 'fanTowel', dur: 1.1, fn: fanTowelPose },
   { name: 'fanDespair', dur: 7, fn: fanDespairPose },
 ];
-export const ACTOR_FAN_CLIPS = FAN_CLIPS.map(({ name, dur, k }) => ({ name, dur, k: !!k }));
 // A fan clip's pose at `p` as skin matrices, the lowest point of the body not yet dropped to the
 // ground (the bake does that, as it does for its own clips). Any clip actorSkinAt knows, too.
 export function actorFanSkin(name, p) {
@@ -4871,6 +4866,35 @@ for (const c of ROOM_CLIPS) if (DANCER_CALM.has(c.name)) {
   const f = c.fn;
   c.fn = (p) => { const P = f(p); for (const b of ['neck', 'head']) for (let k = 0; k < 3; k++) P.r[B[b] * 3 + k] *= CALM_HEAD; return P; };
 }
+// EDITS (docs/proposals/clip-lab.md): the Clip Lab's keys, marks and timing laid over a clip, whatever it's made of. Last of
+// all, because a clip made from another (a man's seat, the street's run) calls that one's `fn` as it plays, so it takes
+// that one's edit too. The clip as it was stays on it (`raw`), so taking an edit off is exact.
+const EDIT_RIG = { B, replant: (P, was, sides, moves) => replant(P, was, sides, moves) };
+const clipFor = (name) => CLIPS.find((c) => c.name === name) || ROOM_CLIPS.find((c) => c.name === name) || null;
+const _smeared = new Map();
+export function actorClipEdit(name, doc = null) {
+  const c = clipFor(name);
+  if (!c) return false;
+  c.raw ||= { fn: c.fn, dur: c.dur };
+  c.edit = doc;
+  if (doc?.smears?.length) _smeared.set(name, c); else _smeared.delete(name);
+  strikeEdit(name, doc);
+  c.fn = doc ? layClip(c.raw.fn, doc, strikeMarks(name), EDIT_RIG) : c.raw.fn;
+  c.dur = doc?.dur && !c.walk ? doc.dur : c.raw.dur;
+  for (const list of [ACTOR_CLIPS, ACTOR_ROOM_CLIPS]) { const e = list.find((x) => x.name === name); if (e) e.dur = c.dur; }
+  // what's been worked out from the clip before: the comic timing's table and a walk's travel
+  for (const k of [..._toon.keys()]) if (k.startsWith(name + '|')) _toon.delete(k);
+  if (c.walk && !c.of) { delete c.surge; delete c.stride; delete c.dirs; }
+  return true;
+}
+// What the Clip Lab and the bake need to know of a clip: null if there's none of that name.
+export function actorClipInfo(name) {
+  const c = clipFor(name);
+  return c ? { name, exists: true, walk: !!c.walk, once: !!c.once, mocap: !!c.mocap, dur: c.dur, dur0: c.raw?.dur ?? c.dur, marks: strikeMarks(name), edit: c.edit || null, raw: c.raw?.fn || c.fn, fn: c.fn } : null;
+}
+// The smears on the drawing a clip is at, for somebody drawn `hz` drawings a second.
+// (asked of everybody every frame, so it looks only among the few clips that have one)
+export const actorSmears = (name, ph, hz) => { const c = _smeared.get(name); return c ? smearsAt(c.edit, strikeMarks(name), ph, 1 / (hz * (c.dur || 1))) : null; };
 export const ACTOR_ROOM_CLIPS = ROOM_CLIPS.map(({ name, dur, once }) => ({ name, dur, once: !!once }));
 export const ACTOR_BONE = B;
 
@@ -5302,7 +5326,9 @@ function toonTable(clip, sigmaS) {
   return T;
 }
 // `toon` ({ k, sigma }) laid on `pose` at `ph`: the clip's own difference there, `k` times.
-function toonOver(pose, clip, ph, toon) {
+function toonOver(pose, clip, ph, toon0) {
+  // (an edited clip says how much of it it takes: one with a wind-up keyed by hand would get a second on top)
+  const share = clip.edit?.toon ?? 1, toon = toon0 && share !== 1 ? { ...toon0, k: toon0.k * share } : toon0;
   if (!toon || !(toon.k > 0)) return;
   if (clip.walk) solveRoot(clip);
   const T = toonTable(clip, toon.sigma || 0.09), f = clip.k ? ph * (TOON_N - 1) : ph * TOON_N;
@@ -5602,5 +5628,7 @@ export function actorPoseAt(name, phase) {
   const P = clip.fn(phaseIn(clip, phase));
   return { r: Float64Array.from(P.r), root: P.root.slice() };
 }
+// the edits on file, now everything they need is made (_toon, above, is the last of it)
+for (const [name, doc] of Object.entries(CLIP_EDITS)) actorClipEdit(name, doc);
 export const actorPoseSkin = (pose) => skinMats(fk(pose));
 export const actorPoseJoints = (pose) => fk(pose).map((w) => [w[12], w[13], w[14]]);

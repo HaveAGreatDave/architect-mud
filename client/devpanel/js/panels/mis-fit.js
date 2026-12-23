@@ -260,7 +260,7 @@ async function misFitFetch() {
 
 // ── Staying hidden ───────────────────────────────────────────────────────────
 //
-// This tab has no nav item in the markup. It is injected at runtime, and only
+// This tab isn't in NAV_SUITES (core/nav-groups.js). It is injected at runtime, and only
 // when BOTH of these are true:
 //
 //   1. somebody deliberately types the unlock word into the dev panel, and
@@ -276,21 +276,14 @@ const MISFIT_UNLOCK = 'maturity';
 let _misFitBuffer = '';
 
 async function misFitReveal({ silent = true } = {}) {
-  if (document.querySelector('[data-panel="mis-fit"]')) return true;
+  if (navSuiteOf('mis-fit')) return true;
   // API() resolves with { error } rather than throwing, so the check has to be
   // on the payload — a try/catch here would never fire and would reveal the tab
   // on a server with MIS switched off.
   const probe = await API('/mis-fit');
   if (!probe || probe.error || !Array.isArray(probe.rows)) return false;  // silent by design
-  const nav = document.querySelector('[data-panel="scavenging"]');
-  if (!nav) return false;
-  const item = document.createElement('div');
-  item.className = 'nav-item';
-  item.dataset.panel = 'mis-fit';
-  item.textContent = '🔞 MIS Fit';
-  item.onclick = () => showPanel('mis-fit');
-  nav.insertAdjacentElement('afterend', item);
-  if (typeof navRefresh === 'function') navRefresh();
+  // `secret`: never pinned or listed as recent, so it's gone again next session.
+  if (!navAddTab('body', { key: 'mis-fit', label: '🔞 MIS Fit', secret: true })) return false;
   sessionStorage.setItem('misFitUnlocked', '1');
   if (!silent) showPanel('mis-fit');
   return true;

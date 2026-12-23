@@ -24,13 +24,18 @@ import { HEIGHT_FOG_GLSL } from './fog.js';
 import { seaSlopeVariance } from '../../../../shared/sea-swell.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { VNOISE_T_GLSL, bindValueNoise } from './core/valuenoise.js';
+import { groundTextures } from './core/detail/detail.js';
 import { SEA_GLSL } from './sea-glsl.js';
+import { COAST_GLSL } from './coast-glsl.js';
+import { SHORE_GLSL, SHORE_WASH_GLSL } from './shore-glsl.js';
 import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js';   // the ONE GLSL copy of the swell — water.js includes the same string, and client/shared/sea-swell.js is the JS original
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { TOON_GLSL } from './toon.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
+import { CLIFF_ROCK_GLSL } from './cliff-rock.js';
+import { ASH_COVER_GLSL } from './ash-cover.js';
 
 // A screen-filling triangle rather than a quad: no diagonal seam, one fewer vertex, and the
 // interpolators do not care. The vertex shader synthesises it from gl_VertexID, so there is no
@@ -81,6 +86,12 @@ uniform sampler2D uLut1;   // r = grassness, g = hillshade/2, b = paved
 // Footfall, from footfallFill in windshield.js: r = wear, g = path bits x 16 (N 1, E 2, S 4, W 8),
 // b = litter, a = how green the open country round the tile is.
 uniform sampler2D uLut3;
+// How each tile's ground meets the next (GROUND_BLEND in client/shared/ground-palette.js): r = its row, g = its rise,
+// b = its softness, a = 1 on natural ground, 0 on water and paving.
+uniform sampler2D uLut4;
+uniform float uBlend;      // RENDER_TUNE.glGroundBlend; 0 is the seams as they were
+uniform highp sampler2DArray uGTex;   // the six grounds up close (gl/core/detail/families.js GROUND)
+uniform float uGTexK;      // RENDER_TUNE.glGroundTex; 0 is the ground as it was, and nothing is read
 uniform float uWear;       // RENDER_TUNE.glWear; 0 is the ground as it was
 uniform float uGrain;      // RENDER_TUNE.glGrain; 0 is the material as it was
 uniform float uMud;        // the ground's pond level, 0-1: puddles in the mud grow with it
@@ -94,6 +105,10 @@ uniform float uHazeMax;
 uniform float uNm;         // night dim, 1 - night * 0.42
 uniform float uFreq;       // RENDER_TUNE.tile
 uniform float uCwarp;      // coast warp amplitude, in tiles
+uniform float uShoreWash;  // the wash up the shore (glShoreWash); 0 is the band at the waterline
+uniform float uShoreKinds; // the edge by what it's made of (glShoreKinds)
+uniform sampler2D uShoreT; // the depth plane: g near paving, a the kind of shore (windshield.js seabedDepthBytes)
+uniform float uShoreWet;   // wet ground at the waterline (RENDER_TUNE.glShoreWet); 0 is the faint band that shipped
 uniform vec2  uWc;         // the window centre in WORLD tiles — the warp phase is absolute
 uniform float uSeamEB;
 // Holes in the ground: a truck shed's lift well while its platform is down (windshield.js BAY_LIFT), so the
@@ -112,7 +127,7 @@ uniform vec3 uFarRock;
 uniform sampler2D uWild;   // the wildlands: rgb ground colour, a = sea (client/shared/wildlands.js)
 uniform vec4  uWildRect;  // x0, y0 in world tiles, then the texture's size in world tiles
 uniform float uWildOn;
-uniform sampler2D uRelief;  // the carved relief: r = ground height (world z), g = how far into the wildlands (wildlands.js reliefShadePlanes)
+uniform sampler2D uRelief;  // the carved relief: r = ground height (world z), g = how far into the wildlands (wildlands.js reliefShadePlanes), b = how much ash lies on a cliff there
 uniform vec4  uReliefRect;  // x0, y0 in world tiles, then the texture's size in world tiles
 uniform float uReliefOn;
 uniform float uGZOn;        // RENDER_TUNE.groundZ: march the ray through the relief's height
@@ -121,7 +136,10 @@ uniform float uGZFar;
 uniform float uGZFlat;      // the ground is 0 this far round the eye (windshield.js groundFlatRadius): the march starts there
 // how far the march looks, in forward tiles (uGZFar); the height itself is gl/ground-height.js
 ${GROUND_HEIGHT_GLSL}
-const int GZ_STEPS = 40;
+${CLIFF_ROCK_GLSL}
+${ASH_COVER_GLSL}
+uniform vec2 uCliffK;       // the rock's own detail (RENDER_TUNE.cliffRock), a cliff's shadow (cliffShadow)
+const int GZ_STEPS = 96;
 uniform int uGZN;           // the steps actually taken (RENDER_TUNE.groundZSteps), at most GZ_STEPS
 uniform float uFarOn;     // RENDER_TUNE.farTerrain; 0 puts the clamp back
 
@@ -411,7 +429,7 @@ vec4 lut1At(int x, int y) {
 float pavedAt(float fx, float fy) {
   return lut1At(int(floor(fx)), int(floor(fy))).b;
 }
-vec4 lut3At(int x, int y) {
+${COAST_GLSL}vec4 lut3At(int x, int y) {
   return texelFetch(uLut3, ivec2(clamp(x, 0, uMh - 1), clamp(y, 0, uMh - 1)), 0);
 }
 // The yard weight in a footfall texel: g's low three bits, in sevenths.
@@ -449,6 +467,10 @@ float seamF(float u) {
   return t * t * (3.0 - 2.0 * t);
 }
 
+vec4 lut4At(int x, int y) {
+  return texelFetch(uLut4, ivec2(clamp(x, 0, uMh - 1), clamp(y, 0, uMh - 1)), 0);
+}
+
 // The same smooth value noise the raster runs, on a hash a 32-bit float can hold — see the note at
 // the top of this file for why it is not the raster's own hash.
 float vn2h(int a, int b) {
@@ -468,6 +490,69 @@ float vnoise2(float x, float y) {
 // The surface grain below reads value noise from a texture (core/valuenoise.js, RENDER_TUNE.glNoiseTex); the relief,
 // the far ground and the coast wobble above keep vnoise2, since the CPU raster has to agree with them.
 ${VNOISE_T_GLSL}
+
+// ── WHERE TWO GROUNDS MEET ───────────────────────────────────────────────────────────────────
+//
+// How much of each of the four taps shows here, 00 10 01 11. 'w' is the bilinear weight of each, over the natural
+// ones only. A ground's share of the corner (W) races its height, and the highest wins with a little give, so an
+// edge breaks into clumps and leaves islands instead of running as a smooth curve.
+// ⚠ W IS SUMMED OVER A GROUND'S OWN TILES. Raced one by one, three tiles of redrock lose the corner to a single
+// tile of turf that no one of them outweighs, and every patch is a square again.
+// ⚠ A TAP WITH NO WEIGHT MUST GET NO SHARE, whatever its height, or the ground jumps where the four taps change: the
+// height is taken off as W goes to 0, and it never passes 0.42, so a tile always owns its own middle.
+// 'th' is how high each tap's own texture stands here, about 0, so turf closes over the hollows between real stones.
+vec4 groundShares(vec4 w, vec4 id, vec4 rise, vec4 soft, vec4 th, vec2 p, float fp) {
+  vec4 W = vec4(dot(w, vec4(equal(id, id.xxxx))), dot(w, vec4(equal(id, id.yyyy))),
+                dot(w, vec4(equal(id, id.zzzz))), dot(w, vec4(equal(id, id.wwww))));
+  if (max(max(W.x, W.y), max(W.z, W.w)) > 0.999) return w;   // one ground: its own tiles blend smoothly, and no noise is read
+  // Two fields, and each ground breaks up along its own direction through the pair: one field between them would
+  // cancel wherever two grounds rose together. An octave goes when its wavelength nears the pixel.
+  vec2 n = vec2(0.0);
+  float f = 1.3, a = 1.0;
+  for (int i = 0; i < 5; i++) {
+    float k = a * clamp((0.25 - fp * f) / 0.15, 0.0, 1.0);
+    if (k <= 0.0) break;
+    n += k * (vec2(vnoiseT(p.x * f + 3.1, p.y * f - 7.9), vnoiseT(p.x * f - 41.7, p.y * f + 19.3)) - 0.5);
+    f *= 3.1; a *= 0.62;
+  }
+  vec4 an = id * 2.39996;
+  vec4 h = (rise * 255.0 - 128.0) / 127.0 + 1.05 * (n.x * cos(an) + n.y * sin(an)) + th;
+  vec4 s = W + clamp(h, -0.42, 0.42) * min(W * 3.0, 1.0);
+  float give = 0.012 + dot(w, soft) * 0.55 + fp * 3.0;
+  vec4 b = max(s - (max(max(s.x, s.y), max(s.z, s.w)) - give), 0.0) * w / max(W, vec4(1e-4));
+  return b / max(dot(b, vec4(1.0)), 1e-5);
+}
+
+// ── A GROUND'S OWN TEXTURE ───────────────────────────────────────────────────────────────────
+//
+// One layer at two sizes, 2.8 m and 8 m to the repeat, turned against each other so neither one's repeat lines up.
+// Gives (albedo multiplier - 1, the lean of the surface along world x and y, height about 0).
+// ⚠ BOTH TURNS ARE WHOLE NUMBERS A TILE. The window recentres a tile at a time, so a whole number of repeats is what
+// keeps the ground still under it; the lean is turned back by the same matrix, or the light comes off a stone's wrong side.
+// ⚠ textureGrad, off derivatives main took at its top level: this is called inside branches.
+// 'k' is how much of each size: the big one is a ghost of the small one up close, so it only comes in as that blurs out.
+// ⚠ Keep it to two reads and no loop. A version that slid the layer about in patches, over all four taps, unrolled to
+// twenty, and a cold compile of the floor through Direct3D went from 16 s to 23.
+vec4 groundTap(float layer, vec2 p, vec2 dx, vec2 dy, vec2 k) {
+  const mat2 A = mat2(6.0, -2.0, 2.0, 6.0), B = mat2(1.0, 2.0, -2.0, 1.0);
+  vec4 a = textureGrad(uGTex, vec3(A * p, layer), A * dx, A * dy) * 2.0 - 1.0;
+  vec4 b = (textureGrad(uGTex, vec3(B * p, layer), B * dx, B * dy) * 2.0 - 1.0);
+  vec2 la = vec2(6.0 * a.g - 2.0 * a.b, 2.0 * a.g + 6.0 * a.b) / 6.3246, lb = vec2(b.g + 2.0 * b.b, b.b - 2.0 * b.g) / 2.2361;
+  return vec4(a.r * k.x + b.r * k.y, la * k.x + lb * k.y, (a.a * k.x + b.a * k.y) * 0.5);
+}
+// What the high places of each ground do to its colour, by GROUND_LAYERS: grass tips yellower, stone tops paler.
+const vec3 GTINT[6] = vec3[6](vec3(0.55, 0.30, -0.10), vec3(0.16, 0.14, 0.12), vec3(0.08, 0.05, 0.0), vec3(0.10, 0.12, 0.16), vec3(0.10, 0.08, 0.05), vec3(0.46, 0.41, 0.36));
+
+// How the wind has left the ash (GROUND_LAYERS 5): under 0.5 it's scoured down to char and clinker, over it pale powder has
+// drifted. Long the way the wind runs, off the world's own noise, so it never comes round as something in the layer would.
+// Each size goes as its wavelength nears the pixel. 'fp' is this pixel's ground footprint.
+float ashDrift(vec2 p, float fp) {
+  vec2 q = vec2(p.x * 0.52 + p.y * 0.30, p.y * 1.56 - p.x * 0.90);
+  float w = vnoiseT(q.x * 0.9 + 3.1, q.y * 0.45 - 7.7) - 0.5;
+  q.y += w * 1.4;
+  float a = vnoiseT(q.x, q.y) - 0.5, b = vnoiseT(q.x * 1.9 + 9.2, q.y * 3.1 - 1.6) - 0.5, c = vnoiseT(q.x * 3.7 - 5.0, q.y * 9.7 + 4.4) - 0.5, e = vnoiseT(q.x * 11.0 + 2.0, q.y * 27.0 - 3.3) - 0.5;
+  return 0.5 + a * 0.55 + b * 0.50 * clamp((0.25 - fp * 5.5) / 0.15, 0.0, 1.0) + c * 0.38 * clamp((0.25 - fp * 17.0) / 0.15, 0.0, 1.0) + e * 0.20 * clamp((0.25 - fp * 48.0) / 0.15, 0.0, 1.0);
+}
 
 // ── THE GROUND PAST THE MAP WINDOW ───────────────────────────────────────
 //
@@ -555,12 +640,17 @@ float farShade(float awx, float awy, vec2 lit) {
 const float FAR_FADE = 26.0, DEEP_INTO = 0.786, COAST_WOBBLE = 6.0;
 // How much sea the wildlands put at this world point, or -1 where they have no answer (not loaded,
 // or off the baked rect). uWildRect spans first to last sample, so the uv is inset half a texel.
-float farSeaAt(float awx, float awy) {
-  if (uWildOn < 0.5) return -1.0;
-  vec2 q = (vec2(awx, awy) - uWildRect.xy) / uWildRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return -1.0;
+vec4 farWildAt(vec2 aw) {
+  if (uWildOn < 0.5) return vec4(-1.0);
+  vec2 q = (aw - uWildRect.xy) / uWildRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec4(-1.0);
   vec2 n = vec2(textureSize(uWild, 0));
-  return texture(uWild, (q * (n - 1.0) + 0.5) / n).a;
+  return texture(uWild, (q * (n - 1.0) + 0.5) / n);
+}
+// How much ash lies on the country here, for its cliffs and the far ground they stand on.
+float ashLand(vec2 aw) {
+  vec2 q = clamp((aw - uReliefRect.xy) / uReliefRect.zw, 0.0, 1.0), n = vec2(textureSize(uRelief, 0));
+  return uReliefOn * smoothstep(0.12, 0.62, texture(uRelief, (q * (n - 1.0) + 0.5) / n).b);
 }
 vec4 farGround(float awx, float awy, vec2 lit) {
   float rr = clamp(DEEP_INTO * 0.7 + vnoise2(awx * 0.06, awy * 0.06) * 0.6 - 0.15, 0.0, 1.0);
@@ -611,6 +701,15 @@ float roadCoverage(vec2 gp, float fp) {
 ${HEIGHT_FOG_GLSL}
 ${SEA_GLSL}
 ${SEA_DETAIL_GLSL}
+${SHORE_GLSL}
+${SHORE_WASH_GLSL}
+// The depth plane at a LUT point, the floor's own clamped bilinear read.
+vec4 shoreAt(vec2 f) {
+  vec2 fr = f - floor(f);
+  ivec2 i = ivec2(floor(f)), m = ivec2(uMh - 1);
+  return mix(mix(texelFetch(uShoreT, clamp(i, ivec2(0), m), 0), texelFetch(uShoreT, clamp(i + ivec2(1, 0), ivec2(0), m), 0), fr.x),
+             mix(texelFetch(uShoreT, clamp(i + ivec2(0, 1), ivec2(0), m), 0), texelFetch(uShoreT, clamp(i + ivec2(1), ivec2(0), m), 0), fr.x), fr.y);
+}
 void main() {
   // CSS pixel coordinates, which is the frame drawMode7Floor works in.
   // ⚠ LESS THE TAA JITTER, OR THE ROAD FLICKERS. The floor casts its own ray from the pixel and writes
@@ -664,22 +763,59 @@ void main() {
     } else if (u > 1e-5) f1 = min(f1, (uGZMax - uEH) / u);
     if (f1 > f0) {
       int nSteps = clamp(uGZN, 4, GZ_STEPS);
-      float r = pow(f1 / f0, 1.0 / float(nSteps));
-      float fa = f0, fb = f0;
-      bool hit = false;
-      for (int i = 0; i < GZ_STEPS; i++) {
-        if (i >= nSteps) break;
-        fb = fa * r;
-        vec2 aw = uA + stepW * fb + uWc;
-        if (uEH + u * fb <= groundHeight(aw)) { hit = true; break; }
-        fa = fb;
+      // ⚠ A STRIDE AS LONG AS THE NEAREST CLIFF IS FAR, NEVER A FIXED RATIO. Forty strides a quarter
+      // longer each time were 0.75 of a tile three tiles out, so a ray that only clipped a rim
+      // stepped over it and drew the sky behind: a ribbon of rock hung in the air above the wall.
+      // Beside a cliff the stride is a small share of the distance, and that share grows as the
+      // steps are used up, so a ray along a rim still gets to the end of its range.
+      // ⚠ AND A RIM CAN STAND BETWEEN TWO STRIDES THAT BOTH CLEARED IT. If the ray was under the higher
+      // end's ground at the lower of its own two heights it may have clipped the edge, so the edge is
+      // found by halving (mode 1). Without it a cliff's skyline was cut in stairs.
+      // ⚠ ONE LOOP AND ONE READ OF THE HEIGHT, with a mode, not a halving loop inside the march: nested,
+      // the D3D compiler unrolled the pair and never came back. 0 strides, 1 looks for an edge, 2 closes
+      // in on the hit.
+      float slen = max(length(stepW), 1e-5), gd = 0.0, ha = 0.0;
+      float fa = f0, fb = f0, ea = f0, eb = f0, mid = 0.0;
+      vec2 hn = vec2(0.0);
+      int mode = 0, k = 0, n = 0;
+      bool hit = false, rising = false;
+      for (int i = 0; i < GZ_STEPS + 24; i++) {
+        float fm = 0.5 * (ea + eb);
+        if (mode == 0) {
+          float dt = fa * slen;
+          float fine = max(0.15, dt * mix(0.012, 10.0 / float(nSteps), float(n) / float(nSteps)));
+          fm = min(fa + min(max(gd, fine), 0.3 + dt * 0.25) / slen, f1);
+        }
+        vec2 hd = groundHD(uA + stepW * fm + uWc);
+        // Ground at 0 is the plane's own answer, which is already right.
+        bool under = hd.x > 1e-4 && uEH + u * fm <= hd.x;
+        bool on = false;
+        if (mode == 0) {
+          fb = fm; hn = hd; k = 0;
+          if (under) { hit = true; mode = 2; ea = fa; eb = fm; }
+          else if (abs(hd.x - ha) > 0.02 && max(ha, hd.x) - min(uEH + u * fa, uEH + u * fm) > 1e-3) {
+            mode = 1; ea = fa; eb = fm; rising = hd.x > ha; mid = mix(min(ha, hd.x), max(ha, hd.x), 0.94);
+          } else on = true;
+        } else if (mode == 1) {
+          if (under) { hit = true; mode = 2; eb = fm; k = 0; }
+          else {
+            if ((hd.x > mid) == rising) eb = fm; else ea = fm;
+            k++;
+            if (k >= 7) { mode = 0; on = true; }
+          }
+        } else {
+          if (under) eb = fm; else ea = fm;
+          k++;
+          if (k >= 7) break;
+        }
+        if (on) {
+          n++;
+          if (fb >= f1 || n >= nSteps) break;
+          fa = fb; ha = hn.x; gd = hn.y;
+        }
       }
       if (hit) {
-        for (int i = 0; i < 7; i++) {
-          float fm = 0.5 * (fa + fb);
-          vec2 aw = uA + stepW * fm + uWc;
-          if (uEH + u * fm <= groundHeight(aw)) fb = fm; else fa = fm;
-        }
+        fb = eb;
         // Only when the hill stands in front of the plane's own hit: a plane hit nearer than any
         // ground is the plane (ground at 0 there), and the march found it as the same point.
         fz = fb;
@@ -718,6 +854,7 @@ void main() {
   // the corners — and it is NOT invisible under a specular lobe, where it walks the highlight
   // toward the horizon as you look sideways. Fixed with the lit sea so the shipped picture is
   // bit-identical at uSeaLit 0, since 'fres' has exactly one consumer and it is the water.
+  vec2 gdx = dFdx(vec2(wx, wy)), gdy = dFdy(vec2(wx, wy));   // for groundTap, taken here where every pixel still runs
   float gr2 = d * d + (uSeaLit > 0.001 ? l * l : 0.0);
   float cosI = uEH / sqrt(gr2 + uEH * uEH);
   float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
@@ -742,20 +879,10 @@ void main() {
   // frequency with a fifth of the throw. Min determinant 0.383, so it never folds at any
   // phase; rms displacement 0.73 tiles against 0.90, so the coast moves about as far as it did.
   //
-  // ⚠ WINDSHIELD.JS HOLDS THE SAME EXPRESSION AND THE TWO MUST MATCH TERM FOR TERM. The raster
-  // and this shader are two renderings of one ground, and a coast that meanders differently
-  // depending on which one is drawing it is the drift 'drawMode7Floor' exists to prevent.
-  // Both are pinned by scripts/shapes/coastwarp.mjs, which reads the coefficients out of the
-  // two files rather than restating them.
-  float wpx = wx, wpy = wy;
-  if (uCwarp > 0.001 && pavedAt(uR + wx, uR + wy) < 0.5) {
-    float awx = wx + uWc.x, awy = wy + uWc.y;
-    float nx = wx + uCwarp * (0.78 * sin(awy * 0.55 + awx * 0.15) + 0.22 * sin(awy * 1.9 + awx * 0.5));
-    float ny = wy + uCwarp * (0.78 * sin(awx * 0.55 - awy * 0.15 + 2.1) + 0.22 * sin(awx * 1.9 - awy * 0.5 + 2.1));
-    float jx = uR + nx, jy = uR + ny;
-    if (pavedAt(jx, jy) < 0.5 && pavedAt(jx + 1.0, jy) < 0.5
-     && pavedAt(jx, jy + 1.0) < 0.5 && pavedAt(jx + 1.0, jy + 1.0) < 0.5) { wpx = nx; wpy = ny; }
-  }
+  // ⚠ THE BEND IS STATED ONCE, in gl/coast-glsl.js, which the sea mesh, its foam and its curling lip
+  // include too, so the land and the water have one coast. scripts/shapes/coastwarp.mjs checks it.
+  vec2 wp = coastPoint(vec2(wx, wy));
+  float wpx = wp.x, wpy = wp.y;
 
   float fx = uR + wpx, fy = uR + wpy;
   // How far outside the window this sampling position sits — needed HERE, before the taps, because
@@ -810,7 +937,8 @@ void main() {
   // any of the four taps is paved the colour, grass and paving switch at the tile seam over a few
   // percent of a tile instead of feathering across it; turf next to turf still blends. Past the
   // window edge the far fade below puts the smooth weights back.
-  float slabK = step(0.5, max(max(m00.b, m10.b), max(m01.b, m11.b))) * (1.0 - step(0.5, max(max(s00.a, s10.a), max(s01.a, s11.a))));
+  vec4 qc = vec4(c00, c10, c01, c11), qg = vec4(w00, w10, w01, w11);   // the shares colour and turf were laid with
+  float slabK = step(0.5, max(max(m00.b, m10.b), max(m01.b, m11.b))) * (1.0 - (1.0 - uShoreKinds) * step(0.5, max(max(s00.a, s10.a), max(s01.a, s11.a))));
   if (slabK > 0.0) {
     float hx = smoothstep(0.47, 0.53, fxr), hy = smoothstep(0.47, 0.53, fyr);
     float h00 = (1.0 - hx) * (1.0 - hy), h10 = hx * (1.0 - hy), h01 = (1.0 - hx) * hy, h11 = hx * hy;
@@ -818,6 +946,117 @@ void main() {
     grassW = m00.r * h00 + m10.r * h10 + m01.r * h01 + m11.r * h11;
     pavedW = m00.b * h00 + m10.b * h10 + m01.b * h01 + m11.b * h11;
     shadeW = (m00.g * h00 + m10.g * h10 + m01.g * h01 + m11.g * h11) * 2.0;
+    qc = qg = vec4(h00, h10, h01, h11);
+    // And a quay is a slab with the sea against it: square, where a beach is a curve (glShoreKinds;
+    // gl/water.js coverAt has the same rule). Its rim is wet.
+    waterW = dot(qc, vec4(s00.a, s10.a, s01.a, s11.a));
+  }
+  // The first water is so thin you see the ground through it, so the strip under the sea mesh's faded
+  // edge is this shore's own ground, not the open sea's blue: sand off a beach, mud off a marsh. A quay
+  // drops straight in, so paving keeps the blue.
+  if (uShoreWet > 0.0 && waterW > 0.2 && waterW < 0.85) {
+    vec4 dry = qc * (1.0 - vec4(s00.a, s10.a, s01.a, s11.a)) + 0.02 * (1.0 - step(0.5, vec4(s00.a, s10.a, s01.a, s11.a)));
+    float dk = dot(dry, vec4(1.0));
+    if (dk > 0.001) base = mix(base, (s00.rgb * dry.x + s10.rgb * dry.y + s01.rgb * dry.z + s11.rgb * dry.w) / dk * 0.72,
+                               uShoreWet * smoothstep(0.35, 0.5, waterW) * (1.0 - smoothstep(0.6, 0.85, waterW)) * clamp(1.0 - 3.0 * pavedW, 0.0, 1.0));
+  }
+  // ── WHAT THE SHORE IS MADE OF (glShoreKinds; gl/shore-glsl.js) ──
+  // Turf and soil don't run to the water's edge: the sea takes them back to a strip of sand and shingle
+  // on earth, or black mud on a marsh, and leaves rock dark and weedy as high as it wets it.
+  // shoreN is 1 on a natural shore and 0 by a quay; shoreX is the tiles up from the waterline.
+  float shoreN = 0.0, shoreK = 0.45, shoreX = 0.5 - waterW;
+  if ((uShoreKinds > 0.0 || uShoreWash > 0.0) && waterW > 0.002 && waterW < 0.9 && fOut <= 0.0) {
+    vec4 q = shoreAt(vec2(fx, fy));
+    shoreK = q.a; shoreN = 1.0 - smoothstep(0.84, 0.99, q.g);
+    if (uShoreKinds > 0.0 && shoreN > 0.0) {
+      vec2 aw = vec2(wx, wy) + uWc;
+      float n1 = vnoiseT(aw.x * 2.1 + 4.0, aw.y * 2.1) - 0.5, n2 = vnoiseT(aw.x * 11.0, aw.y * 11.0 + 3.0) - 0.5;
+      float rock = smoothstep(0.6, 0.9, shoreK), mud = 1.0 - smoothstep(0.08, 0.35, shoreK);
+      float wide = 0.23 + 0.26 * n1 + 0.10 * n2;
+      float st = shoreN * uShoreKinds * (1.0 - smoothstep(wide - 0.05, wide + 0.02, shoreX)) * (1.0 - smoothstep(0.2, 0.38, -shoreX));
+      // Stones a fist across and coarser cobbles, near enough to see them; a flat tone past that.
+      float peb = (vnoiseT(aw.x * 62.0, aw.y * 62.0) - 0.5) * clamp(1.0 - fpx * 62.0, 0.0, 1.0) + (vnoiseT(aw.x * 27.0 + 9.0, aw.y * 27.0) - 0.5) * clamp(1.0 - fpx * 27.0, 0.0, 1.0);
+      float shingle = smoothstep(0.42, 0.62, vnoiseT(aw.x * 1.3 + 9.0, aw.y * 1.3) + 0.5 * n2);
+      vec3 bank = mix(vec3(0.52, 0.44, 0.31), vec3(0.42, 0.39, 0.35), shingle) * (1.0 + peb * mix(0.18, 0.75, shingle));
+      bank = mix(bank, vec3(0.20, 0.165, 0.105) * (1.0 + 0.5 * n2 + 0.2 * peb), mud);
+      // A beach is already sand and keeps its own colour; it only takes the stones.
+      float cover = (1.0 - rock) * mix(0.30 + 0.35 * shingle, 1.0, max(mud, clamp(grassW * 2.0, 0.0, 1.0)));
+      base = mix(base, bank * (shoreX < 0.0 ? 0.72 : 1.0), st * cover);
+      grassW *= 1.0 - st * cover;
+      float wetRock = rock * shoreN * uShoreKinds * (1.0 - smoothstep(0.10, 0.22 + 0.12 * n1, shoreX));
+      base *= 1.0 - wetRock * vec3(0.52, 0.40, 0.50);
+    }
+  } else if (uShoreKinds > 0.0 && slabK > 0.0 && waterW > 0.0) base *= 1.0 - 0.45 * smoothstep(0.0, 0.5, waterW);
+
+  // Natural ground against natural ground (groundShares). Only the share the natural taps already hold is
+  // dealt again among them, so the waterline and a slab's edge stay exactly where they were.
+  // gt is the ground's own texture here (groundTap), gtc what it does to the colour, and gtK how much of the fine noise
+  // further down it stands in for. fpx fades it out from the air, and the noise comes back (all but the hair cracks, gtC).
+  vec4 gt = vec4(0.0); vec3 gtc = vec3(0.0); float gtK = 0.0, gtC = 0.0;
+  if (uBlend > 0.5 || uGTexK > 0.001) {
+    vec4 g00 = lut4At(ix, iy), g10 = lut4At(ix + 1, iy), g01 = lut4At(ix, iy + 1), g11 = lut4At(ix + 1, iy + 1);
+    vec4 nat = step(0.5, vec4(g00.a, g10.a, g01.a, g11.a));
+    vec4 wn = vec4(w00, w10, w01, w11) * nat;
+    float wN = dot(wn, vec4(1.0));
+    if (wN > 1e-4) {
+      wn /= wN;
+      float natK = dot(qc, nat), gfade = uGTexK > 0.001 ? clamp((0.013 - fpx) / 0.009, 0.0, 1.0) : 0.0;
+      vec4 lay = floor(vec4(g00.a, g10.a, g01.a, g11.a) * 255.0 + 0.5) - 128.0, th = vec4(0.0);
+      // The two textures that matter here: the heaviest tap's, and the heaviest of whatever isn't that. Three meet only at
+      // a corner, where the lightest borrows the second's. m1 is which taps wear the first.
+      vec4 t1 = vec4(0.0), t2 = vec4(0.0), m1 = vec4(1.0);
+      vec4 isAsh = vec4(equal(lay, vec4(5.0)));
+      float drift = uGTexK > 0.001 && dot(wn, isAsh) > 0.0 ? ashDrift(vec2(wx + uWc.x, wy + uWc.y), fpx) : 0.5;
+      float l1 = 0.0, l2 = 0.0;
+      if (gfade > 0.0) {
+        float top = max(max(wn.x, wn.y), max(wn.z, wn.w));
+        l1 = wn.x == top ? lay.x : wn.y == top ? lay.y : wn.z == top ? lay.z : lay.w;
+        m1 = vec4(equal(lay, vec4(l1)));
+        vec4 w2 = wn * (1.0 - m1);
+        float top2 = max(max(w2.x, w2.y), max(w2.z, w2.w));
+        // Stronger here and fainter there, and each size gone before its own repeat is small enough to read as a weave.
+        // The patches are a layer's own ash drifts and worn places, which it can't carry itself (families.js GROUND).
+        float vary = smoothstep(0.30, 0.66, vnoiseT((wx + uWc.x) * 2.9 + 2.7, (wy + uWc.y) * 2.9 - 8.1) * 0.65 + vnoiseT((wx + uWc.x) * 9.1 - 4.4, (wy + uWc.y) * 9.1 + 1.2) * 0.35);
+        float far = smoothstep(0.0010, 0.0036, fpx);
+        vec2 near = vec2(mix(0.42, 1.12, vary) * (1.0 - far), mix(0.12, 0.30 + 0.45 * vary, far));
+        // Ash wears its clinker where it's scoured, and lies nearly smooth where it has drifted.
+        vec2 ashNear = near * mix(1.25, 0.45, smoothstep(0.42, 0.62, drift));
+        t1 = groundTap(l1, vec2(wx, wy), gdx, gdy, l1 == 5.0 ? ashNear : near);
+        if (top2 > 1e-4) {
+          l2 = w2.x == top2 ? lay.x : w2.y == top2 ? lay.y : w2.z == top2 ? lay.z : lay.w;
+          t2 = groundTap(l2, vec2(wx, wy), gdx, gdy, l2 == 5.0 ? ashNear : near);
+          th = m1 * t1.w + (1.0 - m1) * t2.w;
+        }
+      }
+      vec4 sh = wn;
+      if (uBlend > 0.5) {
+        sh = groundShares(wn, vec4(g00.r, g10.r, g01.r, g11.r) * 255.0, vec4(g00.g, g10.g, g01.g, g11.g),
+                          vec4(g00.b, g10.b, g01.b, g11.b), th * 0.8, vec2(wx + uWc.x, wy + uWc.y), fpx);
+        vec4 dc = sh * natK - qc * nat, dg = sh * dot(qg, nat) - qg * nat;
+        base += s00.rgb * dc.x + s10.rgb * dc.y + s01.rgb * dc.z + s11.rgb * dc.w;
+        grassW = clamp(grassW + dot(vec4(m00.r, m10.r, m01.r, m11.r), dg), 0.0, 1.0);
+      }
+      gtC = natK * min(uGTexK, 1.0);
+      if (gfade > 0.0) {
+        gtK = gtC * gfade * (1.0 - clamp(waterW * 4.0, 0.0, 1.0));
+        float k1 = dot(sh, m1), k2 = 1.0 - k1;
+        gt = t1 * k1 + t2 * k2;
+        gtc = GTINT[int(clamp(l1, 0.0, 5.0))] * (t1.w * k1) + GTINT[int(clamp(l2, 0.0, 5.0))] * (t2.w * k2);
+        gt *= natK * gfade * uGTexK; gtc *= natK * gfade * uGTexK;
+      }
+      // Its drifts and its char, near and far. The clinker's own height frays the powder's edge, which has a lit lip and a
+      // dark foot, so a drift lies on the ground instead of being painted on it; the scorched ground between runs brown.
+      float ashK = dot(sh, isAsh) * natK * min(uGTexK, 1.0);
+      if (ashK > 0.002) {
+        float e = drift - gt.w * 0.22, soft = 0.09 + clamp(fpx * 3.0, 0.0, 0.12);
+        float pale = smoothstep(0.52 - soft, 0.52 + soft, e), burnt = 1.0 - smoothstep(0.20, 0.46, e);
+        vec3 ash = mix(vec3(0.92, 0.88, 0.85), vec3(1.20, 1.19, 1.17), pale);
+        ash = mix(ash, vec3(0.62, 0.58, 0.57), burnt);
+        ash = mix(ash, vec3(1.00, 0.84, 0.73), 0.45 * smoothstep(0.26, 0.38, e) * (1.0 - smoothstep(0.40, 0.52, e)));
+        ash *= 1.0 + gfade * (0.07 * smoothstep(0.52, 0.57, e) * (1.0 - smoothstep(0.58, 0.68, e)) - 0.10 * smoothstep(0.41, 0.48, e) * (1.0 - smoothstep(0.48, 0.54, e)));
+        base *= mix(vec3(1.0), ash, ashK);
+      }
+    }
   }
   // Footfall takes the smooth blend, like the materials: wear, litter and the green vote.
   // yardW is worked dirt (a works yard), packed in g's low three bits under the path bits; see
@@ -887,12 +1126,14 @@ void main() {
     // 'Math.sin' per call for it.
     vec3 baseSmooth = s00.rgb * w00 + s10.rgb * w10 + s01.rgb * w01 + s11.rgb * w11;
     base = mix(base, baseSmooth, k);
-    float ws = farSeaAt(wpx + uWc.x, wpy + uWc.y);
-    if (ws >= 0.0) waterW = mix(waterW, ws, k);   // the wildlands know where the coast is; the clamp only guessed
+    vec4 fw = farWildAt(vec2(wpx, wpy) + uWc);
+    if (fw.a >= 0.0) waterW = mix(waterW, fw.a, k);   // the wildlands know where the coast is; the clamp only guessed
     float wet = smoothstep(0.0, 1.0, waterW);
     float kl = k * (1.0 - wet);
     farSea = k * wet;
     vec4 far = farGround(wpx + uWc.x, wpy + uWc.y, lit);
+    // Ash country is grey as far as you can see it, not the far field's dirt and red rock.
+    if (fw.a >= 0.0) far.rgb = mix(far.rgb, fw.rgb, ashLand(vec2(wpx, wpy) + uWc));
     base = mix(base, far.rgb, kl);
     shadeW = mix(shadeW, far.a, kl);
     grassW *= 1.0 - k;
@@ -961,7 +1202,7 @@ void main() {
     // Clumps at two scales: turf patches a couple of tiles across, tufts inside them.
     float gC = vnoiseT(wx * 1.7 + 3.0, wy * 1.7 + 1.0) - 0.5;
     float gT = vnoiseT(wx * 5.3, wy * 5.3) - 0.5;
-    float g = gC * (0.16 + 0.08 * uGrain) * ldet(1.7, fpx, detail) + gT * (0.12 + 0.05 * uGrain) * ldet(5.3, fpx, detail);
+    float g = gC * (0.16 + 0.08 * uGrain) * ldet(1.7, fpx, detail) + gT * (0.12 + 0.05 * uGrain) * ldet(5.3, fpx, detail) * (1.0 - 0.6 * gtK);
     tex = tex * (1.0 - grassW) + (1.0 + g) * grassW;
     if (uGrain > 0.001) {
       // Colour as well as light: straw where it has dried out, a darker blue-green where it grows
@@ -1021,12 +1262,12 @@ void main() {
     float t3 = vnoiseT(wx * 7.3 + 2.2, wy * 7.3 - 9.1) - 0.5;       // a hand across
     base *= 1.0 + vec3(0.10, 0.04, -0.03) * t1 * ak;
     float t4 = vnoiseT(wx * 23.0 - 5.5, wy * 23.0 + 1.3) - 0.5;      // a palm across: the grain itself
-    tex *= 1.0 + (t2 * 0.16 * ldet(1.9, fpx, detail) + t3 * 0.12 * ldet(7.3, fpx, detail) + t4 * 0.09 * ldet(23.0, fpx, 0.0)) * ak;
+    tex *= 1.0 + (t2 * 0.16 * ldet(1.9, fpx, detail) + (t3 * 0.12 * ldet(7.3, fpx, detail) + t4 * 0.09 * ldet(23.0, fpx, 0.0)) * (1.0 - gtK)) * ak;
     // Hair cracks: the 0.5 contour of a warped noise, which closes into cells the way drying ground
     // splits. Only on hard patches, never through mud (the trodden block below paints over them).
     // The line is held to its own width and faded as the pixel outgrows it, not widened.
     vec2 cq = vec2(gwx, gwy) * 2.6 + (vec2(vnoiseT(gwx * 0.9 + 3.0, gwy * 0.9 - 1.0), vnoiseT(gwx * 0.9 - 5.0, gwy * 0.9 + 4.0)) - 0.5) * 0.9;
-    float hard = smoothstep(0.42, 0.68, vnoiseT(gwx * 0.37 - 6.0, gwy * 0.37 + 9.0)) * (1.0 - 0.6 * yardW);
+    float hard = smoothstep(0.42, 0.68, vnoiseT(gwx * 0.37 - 6.0, gwy * 0.37 + 9.0)) * (1.0 - 0.6 * yardW) * (1.0 - gtC);
     if (hard > 0.01) {
       float cw0 = 0.016, cwE = max(cw0, fpx * 2.6 * 1.4);
       float crack = (1.0 - smoothstep(cwE * 0.4, cwE, abs(vnoiseT(cq.x, cq.y) - 0.5))) * min(1.0, cw0 / cwE) * hard;
@@ -1105,6 +1346,17 @@ void main() {
   //
   // ⚠ Widths are set against this pixel's ground footprint, never fwidth: these branches aren't
   // uniform, and a derivative taken inside one is undefined along its edge.
+  // The ground's own texture over all of that: its tone, its tint and the light across its bumps. The light is the
+  // sun's, raking harder the lower it is, the moon's at night and a faint fixed key under neither (as plit has it), and
+  // it's measured from level ground, so it never brightens or darkens a field as a whole. The comic look takes it in steps.
+  // ⚠ Only uniform branches here, for toonBands' derivative (toon.js); where there's no texture gt is 0 and it's all 1.
+  if (uGTexK > 0.001) {
+    vec3 key = uSunElev > 0.05 ? vec3(uSunDir, 1.5 - 1.05 * min(1.0, uSunElev)) : uMoonElev > 0.05 ? vec3(uMoonDir, 0.6) : vec3(-0.62, -0.62, 0.35);
+    float lam = clamp(dot(gt.yz, key.xy) * key.z, -0.6, 0.6);
+    if (uToon > 0.0) lam = mix(lam, toonBands(lam / 0.6, 2.0) * 0.6, uToon);
+    base *= max(1.0 + gtc, 0.0);
+    tex *= (1.0 + gt.x) * (1.0 + lam);
+  }
   float mudW = 0.0;
   if (wearW > 0.004 && landK > 0.0) {
     vec2 fu = vec2(uR + wx, uR + wy);
@@ -1380,7 +1632,8 @@ void main() {
     }
     // Surf: a bright band just on the water side of the line, pulsing with the swell and breaking
     // unevenly along the coast.
-    if (uSurf > 0.0) {
+    if (uShoreWash > 0.0) { /* the wash, below, over the ground it wets */ }
+    else if (uSurf > 0.0) {
       // ── SWASH ─────────────────────────────────────────────────────────────────────────────────
       // The surf band used to pulse on a clock of its own with nothing to do with the sea. It rides
       // the swell now: the same long train the mesh displaces, sampled at this point on the shore,
@@ -1414,9 +1667,51 @@ void main() {
   // Wet sand where the wash reaches, then a sunlit bank lip over a contact shadow in the shallows.
   // With no vertical displacement on a flat floor the coast lies flush with the sea and reads as a
   // pancake; the lip-over-shadow pair is what stands the land up out of the water.
-  if (waterW > 0.14 && waterW < 0.5) tex *= 1.0 - clamp(1.0 - abs(waterW - 0.32) / 0.18, 0.0, 1.0) * 0.14;
-  if (waterW > 0.38 && waterW < 0.5) tex *= 1.0 + clamp(1.0 - abs(waterW - 0.44) / 0.06, 0.0, 1.0) * 0.11;
-  if (waterW >= 0.5 && waterW < 0.60) tex *= 1.0 - clamp(1.0 - abs(waterW - 0.53) / 0.05, 0.0, 1.0) * 0.17;
+  // uShoreWet: wet ground is darker (Jensen, Legakis & Dorsey 1999: water in the pores sends light on
+  // into the grain instead of back out). Darkest at the water and drying up the beach to a ragged
+  // edge; turf and paving show it less.
+  //
+  // With uShoreWash the wash runs up it (gl/shore-glsl.js): a thin sheet behind a bright front that
+  // stalls and drains back, the sand shining where it's just gone and drying after, a torn line of
+  // foam where it stopped, and above that the weed and stones the highest ones left.
+  float washK = uShoreWash * shoreN * (1.0 - smoothstep(0.56, 0.64, waterW));
+  if (washK > 0.0) {
+    vec2 aw = vec2(wx, wy) + uWc;
+    float n1 = vnoiseT(aw.x * 3.1, aw.y * 3.1) - 0.5, n2 = vnoiseT(aw.x * 11.7 + 2.0, aw.y * 11.7) - 0.5;
+    float mud = 1.0 - smoothstep(0.05, 0.3, shoreK), rock = smoothstep(0.6, 0.9, shoreK);
+    float R = shoreReach(uSeaRoll, m00.a * w00 + m10.a * w10 + m01.a * w01 + m11.a * w11, shoreK);
+    float x = shoreX + R * (0.34 * n1 + 0.16 * n2);
+    Wash ws = shoreWash(x, shorePhase(aw, uT), R);
+    float net = seaFoamNet(aw, uT, gdx, gdy);
+    // Wet ground is darker (Jensen, Legakis & Dorsey 1999: water in the pores sends light on into the
+    // grain instead of back out), as far up as the biggest wave reaches and ragged past it.
+    float damp = 1.0 - smoothstep(R * 0.85, R * 1.35 + 0.03, x + 0.03 * n2);
+    tex *= 1.0 - 0.36 * damp * uShoreWet * washK * (1.0 - 0.5 * grassW);
+    // The tide line: weed in clumps, and stones among it. None on mud, which has reeds, or on rock.
+    float line = R * 1.12 + 0.035 + 0.05 * n1;
+    float wrack = (1.0 - smoothstep(0.008, 0.028, abs(shoreX - line + 0.02 * n2))) * washK * (1.0 - mud) * (1.0 - rock);
+    if (wrack > 0.0) {
+      // Shreds a hand long, gathered in clumps with bare sand between.
+      float clump = smoothstep(0.45, 0.75, vnoiseT(aw.x * 17.0, aw.y * 17.0) + 0.3 * n1);
+      float shred = vnoiseT(aw.x * 230.0 + 6.0 * n2, aw.y * 97.0) * 0.55 + vnoiseT(aw.x * 83.0, aw.y * 260.0 + 6.0 * n1) * 0.45;
+      float weed = clump * mix(smoothstep(0.52, 0.60, shred), 0.35, clamp(fpx * 90.0, 0.0, 1.0));
+      base = mix(base, mix(vec3(0.15, 0.13, 0.06), vec3(0.27, 0.21, 0.12), vnoiseT(aw.x * 41.0, aw.y * 41.0)), wrack * weed * 0.8);
+    }
+    // The sheet: water a finger deep, so it only tints the ground and shines.
+    base = mix(base, base * vec3(0.66, 0.80, 0.83) + vec3(0.0, 0.02, 0.025), ws.sheet * washK);
+    float shine = washK * max(ws.sheet, 0.75 * ws.film) * clamp(0.05 + 1.25 * fres, 0.0, 0.85) * (1.0 - 0.5 * mud);
+    base = mix(base, uHor, shine); tex = mix(tex, 1.0, shine);
+    float white = max(ws.front * (0.55 + 0.45 * smoothstep(0.2, 0.55, net)), 0.8 * ws.lace * smoothstep(0.62, 0.92, net + 0.12 * ws.lace));
+    white = max(white, 0.75 * ws.strand * smoothstep(0.35, 0.62, net)) * washK * (1.0 - 0.8 * mud);
+    base = mix(base, vec3(0.86, 0.89, 0.90), white); tex = mix(tex, 1.0, white);
+  } else if (uShoreWet > 0.0 && waterW > 0.08 && waterW < 0.62) {
+    float rag = vnoiseT((wx + uWc.x) * 2.3, (wy + uWc.y) * 2.3) - 0.5 + 0.4 * (vnoiseT((wx + uWc.x) * 9.7, (wy + uWc.y) * 9.7) - 0.5);
+    float wetK = smoothstep(0.12, 0.36, waterW + 0.13 * rag) * (1.0 - smoothstep(0.5, 0.62, waterW));
+    tex *= 1.0 - 0.38 * wetK * uShoreWet * (1.0 - 0.6 * max(grassW, pavedW));
+  } else if (waterW > 0.14 && waterW < 0.5) tex *= 1.0 - clamp(1.0 - abs(waterW - 0.32) / 0.18, 0.0, 1.0) * 0.14;
+  if (washK > 0.0) {}
+  else if (waterW > 0.38 && waterW < 0.5) tex *= 1.0 + clamp(1.0 - abs(waterW - 0.44) / 0.06, 0.0, 1.0) * 0.11;
+  if (washK <= 0.0 && waterW >= 0.5 && waterW < 0.60) tex *= 1.0 - clamp(1.0 - abs(waterW - 0.53) / 0.05, 0.0, 1.0) * 0.17;
 
   // Near-camera grain. Forward resolution collapses as d approaches the eye height — the classic
   // Mode-7 near smear — so the closest rows sample a razor-thin slice of world, the mid-field
@@ -1439,11 +1734,13 @@ void main() {
       if (wv2 > 0.86) cap = max(cap, (wv2 - 0.86) * 6.0 * nearK * waterW);
     } else {
       // Fine dirt and gravel: two smooth octaves, never hashed squares (see the base material).
+      if (gtK < 0.99) {
       float n1 = vnoiseT(wx * 14.7, wy * 14.7) - 0.5;
       float n2 = vnoiseT(wx * 31.0 + 7.0, wy * 31.0 - 4.0) - 0.5;
-      tex *= 1.0 + n1 * 0.16 * grit1 + n2 * 0.09 * grit2;
+      tex *= 1.0 + (n1 * 0.16 * grit1 + n2 * 0.09 * grit2) * (1.0 - gtK);
       // And one finer, near to: at a walker's eye the coarser two are a hand's width across.
-      if (uGrain > 0.001) tex *= 1.0 + (vnoiseT(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * clamp((0.25 - fpx * 83.0) / 0.15, 0.0, 1.0);
+      if (uGrain > 0.001) tex *= 1.0 + (vnoiseT(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * (1.0 - gtK) * clamp((0.25 - fpx * 83.0) / 0.15, 0.0, 1.0);
+      }
     }
   }
   // Stones and clods underfoot: a few cells in a hundred hold one, pale or dark, more of them on
@@ -1604,7 +1901,11 @@ void main() {
   // 'detail', so a highlight that outlived it would sparkle on a horizon that has gone flat.
   spc *= detail;
 
-  float haze = clamp(1.0 - p * uHz, 0.0, uHazeMax);
+  // The ramp to the weather's cap, eased over the whole near ground. It was clamp(1 - p * uHz, 0, cap), which in clear
+  // weather went from none to all of it between 2.2 and 2.5 eye heights out: on foot, a line across every ground 4 m off.
+  // This has the same middle, and the same cap at the horizon. The sea's own copies stay as they were: their p is a focal
+  // length over a distance, past the near end of either ramp, so they draw no haze.
+  float haze = uHazeMax * (1.0 - smoothstep(0.0, (2.0 - uHazeMax) / max(uHz, 0.05), p));
   float ih = 1.0 - haze;
   // The raster composes in 0-255 and this works in 0-1, so every constant below is its own over 255.
   // The lit sea's lobe rides in the same composite as the rest of the water's specular adds, in
@@ -1619,29 +1920,63 @@ void main() {
            + mAdd + capAdd * vec3(1.0, 1.0, 1.06);
   // ── A CLIFF FACE (gl/ground-height.js) ──────────────────────────────────────────────────────
   // Steep ground is rock: the relief's height is the cliff, so the face is shaded here from the
-  // height's own normal, in sandstone beds by height (a darker cap at each tier's top, desert
-  // varnish streaking down), lit by the sun and dark on the side away from it.
+  // height's own normal and given its beds, joints and scree by gl/cliff-rock.js.
+  //
+  // ── AND ITS SHADOW ──
+  // The same height marched toward the sun, on the ground at its foot and on the face alike. Only
+  // where a cliff stands within the longest shadow it could throw, so open country pays one read.
+  float cliffSh = 1.0;
+  vec3 cliffL = normalize(vec3(uSunDir, max(0.15, uSunElev)));
+  if (uGZOn > 0.5 && uReliefOn > 0.5 && uCliffK.y > 0.0 && uSunElev > 0.05 && d < 70.0) {
+    vec2 sp0 = vec2(wx, wy) + uWc;
+    float run = max(length(cliffL.xy), 1e-3), rise = cliffL.z / run;
+    float reach = min((uGZMax - hz) / max(rise, 1e-3), 12.0);
+    if (reach > 0.05) {
+      float st = 0.05, sr = pow(reach / st, 1.0 / 15.0);
+      for (int i = 0; i < 17; i++) {
+        vec2 ch = groundHD(sp0 + (i == 0 ? vec2(0.0) : cliffL.xy / run * st));
+        if (i == 0) { if (ch.y >= reach) break; continue; }
+        // The edge softens with how far the light has come past it.
+        cliffSh = min(cliffSh, 0.5 + (hz + 0.012 + st * rise - ch.x) / (0.03 + st * 0.10));
+        if (cliffSh <= 0.0) break;
+        st *= sr;
+      }
+      cliffSh = smoothstep(0.0, 1.0, clamp(cliffSh, 0.0, 1.0));
+      cliffSh = mix(1.0, cliffSh, uCliffK.y * smoothstep(0.05, 0.16, uSunElev) * (1.0 - smoothstep(50.0, 70.0, d)));
+      col -= base * tex * ih * uNm * 0.46 * (1.0 - cliffSh);
+    }
+  }
   if (gzHit) {
     vec2 hp = vec2(wx, wy) + uWc;
-    float e = 0.12;
-    float h0 = groundHeight(hp);
-    vec2 gr = vec2(groundHeight(hp + vec2(e, 0.0)) - h0, groundHeight(hp + vec2(0.0, e)) - h0) / e;
-    float steep = smoothstep(1.1, 2.4, length(gr));
+    float cpx = d * uLAT / max(uHalfW, 1.0) / max(uDpr, 1.0);   // tiles a pixel, square to the eye
+    float e = clamp(cpx * 1.5, 0.025, 0.12);
+    vec3 hs = vec3(0.0);
+    for (int i = 0; i < 3; i++) hs[i] = groundHeight(hp + (i == 1 ? vec2(e, 0.0) : i == 2 ? vec2(0.0, e) : vec2(0.0)));
+    vec2 gr = (hs.yz - hs.x) / e;
+    float steep = smoothstep(0.45, 0.95, length(gr));
     if (steep > 0.0) {
       vec3 nrm = normalize(vec3(-gr, 1.0));
-      vec3 sunV = normalize(vec3(uSunDir, max(0.15, uSunElev)));
-      float lam = 0.35 + 0.75 * max(0.0, dot(nrm, sunV));
-      // Beds of uneven thickness: a slow wobble along the face, so no two lines run parallel.
-      float bed = hz * 3.4 + fbm2(hp.x * 0.35, hp.y * 0.35, 2, 0.5) * 0.9;
-      float band = fract(bed), thick = fract(bed * 0.37 + 0.2);
-      vec3 rock = mix(vec3(0.60, 0.31, 0.19), vec3(0.76, 0.47, 0.30), smoothstep(0.2, 0.7, band));
-      rock = mix(rock, vec3(0.88, 0.70, 0.52), smoothstep(0.86, 0.97, thick) * 0.55);   // a pale bed
-      float cap = smoothstep(0.80, 0.98, fract(hz / max(uGZK.z * uGZK.y, 1e-3)));
-      rock = mix(rock, vec3(0.42, 0.22, 0.14), cap * 0.5);                           // the caprock lip
-      float varnish = smoothstep(0.55, 0.9, fbm2(hp.x * 3.1 + hp.y * 0.4, hz * 2.0, 2, 0.5));
-      rock *= 1.0 - varnish * 0.35;
-      vec3 face = (rock * lam * ih + uHor * haze) * uNm;
-      col = mix(col, face, steep);
+      float lam = max(0.0, dot(nrm, cliffL)) * cliffSh;
+      // The rock runs in a few thick formations, each its own red; the beds are cut inside them.
+      float form = hz * 1.9 + fbm2(hp.x * 0.22, hp.y * 0.22, 2, 0.5) * 0.8;
+      float fi = floor(form), ff = smoothstep(0.86, 1.0, form - fi);
+      float fk = mix(vn2h(int(fi), 5), vn2h(int(fi) + 1, 5), ff);
+      vec3 rock = mix(vec3(0.50, 0.245, 0.15), vec3(0.71, 0.42, 0.265), fk);
+      // Scree is the same rock broken up and dusted over: greyer, and part of the ground it lies on.
+      float scree = smoothstep(0.30, 0.60, nrm.z);
+      rock = mix(rock, mix(vec3(0.60, 0.40, 0.29), base, 0.45), scree);
+      // In ash land the rock is the volcano's, and the ash lies on it (gl/ash-cover.js).
+      float ash = ashLand(hp);
+      rock = mix(rock, ashRock(fk), ash);
+      // A gully sees less of the sky than a buttress, and the wall's foot less than its top.
+      float gul = clamp(-gzFlute(hp + gzWarp(hp)) * 7.0, 0.0, 1.0) * (1.0 - scree);
+      float share = fract(hz / max(uGZK.z * uGZK.y, 1e-3));
+      float sky = (0.40 + 0.12 * nrm.z) * (1.0 - 0.40 * gul) * mix(0.80, 1.0, smoothstep(0.18, 0.55, share));
+      // The shade takes the sky's colour, and the sun its own.
+      vec3 faceL = sky * mix(vec3(1.0), vec3(0.90, 0.98, 1.12), 0.6) + 0.86 * lam * vec3(1.05, 1.0, 0.93), face = rock * faceL;
+      if (uCliffK.x > 0.0) face = cliffRock(face, vec3(hp, hz), nrm, lam > 0.02 ? cliffL : normalize(vec3(cliffL.xy * 0.4, 1.0)), cpx, uCliffK.x, 0.0);
+      if (ash > 0.01) face = ashCover(face, dot(face, vec3(1.0)) / max(dot(rock * faceL, vec3(1.0)), 1e-3), faceL, vec3(hp, hz), nrm, cpx, ash, 0.0);
+      col = mix(col, (face * ih + uHor * haze) * uNm, steep);
     }
   }
   // Greyer as well as darker after dark, as the walls and roads are; the lights below add colour back.
@@ -1770,6 +2105,12 @@ void main() {
       if (uD < -1e-4) dz = uEH / -uD;
     } else if (syD > uHorizonY) dz = uEH / ((syD - uHorizonY) / uDepth);
   }
+  // ⚠ THE SEA'S BED OF PAINT LIES UNDER ITS TROUGHS. The mesh (gl/water.js) dips below z = 0 in every
+  // trough, and a floor at 0 there hid it, in flat patches nobody saw while both were one blue. So
+  // open water's depth is the plane that much lower, seen down the same ray. It starts inside the
+  // waterline's fade, where the mesh lies at 0 and would fight the floor for the pixel.
+  if (uSeaRoll > 0.0001 && waterW > 0.15 && !gzHit)
+    dz *= 1.0 + (1.4 * (uSeaRoll + uSeaWind + uSeaAmp) + 0.03) * clamp((waterW - 0.15) * 3.0, 0.0, 1.0) / max(uEH, 0.02);
   gl_FragDepth = clamp((uZA + uZB / max(dz, 1e-4) + 1.0) * 0.5, 0.0, 1.0);
   // The readouts are display values at every level, so at level 2 they're decoded here, which is
   // what glassOut does for them at level 1.
@@ -1828,6 +2169,8 @@ const ROAD_SEG = new Float32Array(MAX_ROAD * 4);
 // RENDER_TUNE.glNoiseTex 0: the old program, the grain's value noise as the inlined hash (VNOISE_MATH).
 const FRAG_MATH = FRAG.replace('#version 300 es\n', '#version 300 es\n#define VNOISE_MATH\n');
 
+const GROUND_TEX_UNIT = 12;   // nothing else in the floor's program is on it
+
 export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const prog = layerProgram(gl, VERT, noiseTex ? FRAG : FRAG_MATH, 'floor');
   const vnoiseLoc = noiseTex ? gl.getUniformLocation(prog, 'uVNoise') : null;
@@ -1839,14 +2182,14 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const loc = {
     EH: U('uEH'), pitch: U('uPitch'), horizonY: U('uHorizonY'), depth: U('uDepth'), cx: U('uCx'), halfW: U('uHalfW'),
     LAT: U('uLAT'), sinh: U('uSinh'), cosh: U('uCosh'), A: U('uA'), dpr: U('uDpr'), viewH: U('uViewH'), jitPx: U('uJitPx'),
-    lut0: U('uLut0'), lut1: U('uLut1'), lut3: U('uLut3'), mh: U('uMh'), R: U('uR'),
+    lut0: U('uLut0'), lut1: U('uLut1'), lut3: U('uLut3'), lut4: U('uLut4'), blend: U('uBlend'), gtex: U('uGTex'), gtexK: U('uGTexK'), mh: U('uMh'), R: U('uR'),
     wear: U('uWear'), grain: U('uGrain'), toon: U('uToon'), toonBands: U('uToonBands'), mud: U('uMud'),
     hor: U('uHor'), hz: U('uHz'), hazeMax: U('uHazeMax'), nm: U('uNm'), sheenK: U('uSheenK'),
-    freq: U('uFreq'), cwarp: U('uCwarp'), wc: U('uWc'), seamEB: U('uSeamEB'),
+    freq: U('uFreq'), cwarp: U('uCwarp'), shoreWet: U('uShoreWet'), shoreWash: U('uShoreWash'), shoreKinds: U('uShoreKinds'), shoreT: U('uShoreT'), wc: U('uWc'), seamEB: U('uSeamEB'),
     hole: U('uHole'), holeN: U('uHoleN'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
     wild: U('uWild'), wildRect: U('uWildRect'), wildOn: U('uWildOn'),
-    relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzFlat: U('uGZFlat'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
+    cliffK: U('uCliffK'), relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzFlat: U('uGZFlat'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
     nRoad: U('uNRoad'), roadSeg: U('uRoadSeg'), roadW: U('uRoadW'), roadCol: U('uRoadCol'),
     fogAmt: U('uFogAmt'), fogNear: U('uFogNear'), fogFar: U('uFogFar'), fogCol: U('uFogCol'),
     fogH: U('uFogH'), fogHScale: U('uFogHScale'),
@@ -1865,7 +2208,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   };
 
   const vao = gl.createVertexArray();   // nothing bound: the triangle is synthesised from gl_VertexID
-  let t0 = null, t1 = null, t2 = null, t3 = null, lutTag = null, lutN = 0, tW = null, wildTag = null, tR = null, reliefTag = null, tGZ = null, gzTag = null;
+  let t0 = null, t1 = null, t2 = null, t3 = null, t4 = null, lutTag = null, lutN = 0, tW = null, wildTag = null, tR = null, reliefTag = null, tGZ = null, gzTag = null;
 
   function tex(unit) {
     const t = gl.createTexture();
@@ -1881,10 +2224,13 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   // ⚠ RE-UPLOADED ONLY WHEN THE LUT CHANGES. groundLUT already caches on (map, window centre, sun,
   // sky) and hands back the same object when nothing moved, so the tag is that object's own
   // identity plus its size — no hashing, and no texture upload on a frame that is standing still.
-  function setLut(n, a0, a1, tag, a2, a3) {
+  function setLut(n, a0, a1, tag, a2, a3, a4) {
     if (tag != null && tag === lutTag && n === lutN) return;
     lutTag = tag; lutN = n;
-    if (!t0) { t0 = tex(0); t1 = tex(1); t2 = tex(1); t3 = tex(2); }
+    if (!t0) { t0 = tex(0); t1 = tex(1); t2 = tex(1); t3 = tex(2); t4 = tex(3); }
+    // The blend plane. A caller with none has no natural ground in it, and draw() leaves uBlend at 0.
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, a4 || new Uint8Array(n * n * 4));
     // The footfall plane. A caller with none (a bench, a gate) gets bare ground, never last window's.
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, t3);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, a3 || new Uint8Array(n * n * 4));
@@ -1905,14 +2251,21 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     const linIn = LIN.out > 0 && s.linear >= 2;
     gl.useProgram(prog); applyLinOut(gl, prog, linIn ? 0 : LIN.out);
     gl.uniform1f(loc.linIn, linIn ? 1 : 0);
-    setLut(s.n, s.lut0, s.lut1, s.tag, s.lut2, s.lut3);
+    setLut(s.n, s.lut0, s.lut1, s.tag, s.lut2, s.lut3, s.lut4);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, t3); gl.uniform1i(loc.lut3, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t4); gl.uniform1i(loc.lut4, 3);
     bindValueNoise(gl, vnoiseLoc);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t0); gl.uniform1i(loc.lut0, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t1); gl.uniform1i(loc.lut1, 1);
     // Written every frame, like every other switch here: a uniform keeps its last value.
     gl.uniform1f(loc.wear, s.wear == null ? 1 : s.wear);
     gl.uniform1f(loc.grain, s.grain == null ? 1 : s.grain);
+    gl.uniform1f(loc.blend, s.lut4 && (s.blend == null || s.blend > 0) ? 1 : 0);
+    // The grounds' own textures. ⚠ The unit is set whether or not they're drawn: an array sampler left on unit 0 beside
+    // the LUT's 2-D one fails the draw (core/detail/detail.js). Until they're painted, the ground is as it was.
+    const GT = s.gtex > 0 && s.lut4 ? groundTextures(gl) : null, gtOn = GT && GT.ready();
+    gl.uniform1i(loc.gtex, GROUND_TEX_UNIT); gl.uniform1f(loc.gtexK, gtOn ? s.gtex : 0);
+    if (gtOn) GT.bind(GROUND_TEX_UNIT);
     gl.uniform1f(loc.toon, s.toon > 0 ? Math.min(1, s.toon) : 0);
     gl.uniform1f(loc.toonBands, s.toonBands > 0 ? s.toonBands : 3);
     gl.uniform1f(loc.mud, s.mud > 0 ? Math.min(1, s.mud) : 0);
@@ -1929,7 +2282,10 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform3f(loc.hor, s.hor[0], s.hor[1], s.hor[2]);
     gl.uniform1f(loc.hz, s.hz); gl.uniform1f(loc.hazeMax, s.hazeMax); gl.uniform1f(loc.nm, s.nm);
     gl.uniform1f(loc.sheenK, s.sheenK || 0);
-    gl.uniform1f(loc.freq, s.freq); gl.uniform1f(loc.cwarp, s.cwarp);
+    gl.uniform1f(loc.freq, s.freq); gl.uniform1f(loc.cwarp, s.cwarp); gl.uniform1f(loc.shoreWet, s.shoreWet || 0);
+    // The depth plane, on unit 6 (the sea's own unit for it). With none built there's no kind of shore to draw.
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, t2); gl.uniform1i(loc.shoreT, 6); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(loc.shoreWash, s.lut2 ? s.shoreWash || 0 : 0); gl.uniform1f(loc.shoreKinds, s.lut2 ? s.shoreKinds || 0 : 0);
     gl.uniform2f(loc.wc, s.wcx, s.wcy); gl.uniform1f(loc.seamEB, s.seamEB);
     // Written every frame, so a well that has closed isn't left cut out of the ground.
     const holes = s.holes && s.holes.length ? s.holes.slice(0, 6) : null;   // MAX_HOLE: a lift well, or the rooms of the building you're in at street level
@@ -1959,7 +2315,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
       gl.uniform4f(loc.wildRect, wd.x0, wd.y0, (wd.w - 1) * wd.step, (wd.h - 1) * wd.step);
       gl.activeTexture(gl.TEXTURE0);
     }
-    // The relief, the same way on unit 8: RG16F, which WebGL2 filters LINEAR without an extension,
+    // The relief, the same way on unit 8: RGBA16F, which WebGL2 filters LINEAR without an extension,
     // so the shader's bilinear read is the JS planes' bilinear read and the window edge has no seam.
     const rd = s.relief;
     if (rd && rd !== reliefTag) {
@@ -1970,7 +2326,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, rd.w, rd.h, 0, gl.RG, gl.FLOAT, rd.data);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, rd.w, rd.h, 0, gl.RGBA, gl.FLOAT, rd.data);
     }
     gl.uniform1f(loc.reliefOn, rd ? 1 : 0);
     const hd = s.groundZ && rd ? s.height : null;
@@ -1981,7 +2337,8 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1f(loc.gzMax, hd ? hd.rMax * (s.gzK ? s.gzK.cliff : 1) + Math.max(0, hd.gMax) * (s.gzK ? s.gzK.gentle : 1) + 0.01 : 0);
     gl.uniform1f(loc.gzFar, s.gzFar || 260);
     gl.uniform1f(loc.gzFlat, Number.isFinite(s.gzFlat) ? s.gzFlat : 0);
-    gl.uniform1i(loc.gzN, s.gzSteps || 40);
+    gl.uniform1i(loc.gzN, s.gzSteps || 80);
+    gl.uniform2f(loc.cliffK, s.rock ? s.rock.k : 0, s.rock ? s.rock.shadow : 0);
     if (rd) {
       gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, tR); gl.uniform1i(loc.relief, 8);
       gl.uniform4f(loc.reliefRect, rd.x0, rd.y0, (rd.w - 1) * rd.step, (rd.h - 1) * rd.step);
@@ -2109,6 +2466,8 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    // Other programs use this unit for other things (the atlas's night page), so the array isn't left on it.
+    if (gtOn) { gl.activeTexture(gl.TEXTURE0 + GROUND_TEX_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); gl.activeTexture(gl.TEXTURE0); }
     gl.enable(gl.BLEND);
     return 1;
   }

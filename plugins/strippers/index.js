@@ -44,7 +44,6 @@ const REDRESS_GRACE  = 8;                // ticks (~2 min) with no new tip befor
 const REDRESS_EVERY  = 4;                // and after that, one layer back on every this many ticks (~1 min)
 const DANCE_CHANCE   = 0.55;             // per dancer per tick, chance to emit a line
 const VIP_FLAG       = 'stripclub_vip_until'; // player Flag holding the pass expiry (ms)
-const MIS_ZONE_FLAG  = 'mis_ok';         // zone flag that VIP rooms carry (matches NPC gate)
 const PUNTER_TIP     = 0.15;             // per dancer per tick, chance a punter NPC in the room holds up a note
 
 // ── Runtime state (ephemeral — resets on restart; the VIP pass persists in a Flag) ──

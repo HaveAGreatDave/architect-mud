@@ -30,10 +30,13 @@ export const STRIKE_TUNE = {
   hold: 0.3,          // of the fall from p to b, how long the hand stays on what it hit before it's let go
 };
 
+import { marksOfStrike, retimeStrike } from '../../../shared/clip-layers.js';
+import { CLIP_EDITS } from './actor-clip-edits.js';
+
 const B = (side, end, a, p, b, o = {}) => ({ side, end, a, p, b, ...o });
 // per clip: `load` where a wind-up holds, `part` what it's thrown at if nothing's called, `blows` in order, `main` the
 // index of the blow the hit is (the last by default)
-export const STRIKES = Object.freeze({
+const AUTHORED = Object.freeze({
   // fists (and a mutant's claws, a cop's baton)
   atkSwing: { load: 0.28, part: 'head', blows: [B('R', 'fist', 0.3, 0.46, 0.85)] },
   atkJab: { load: 0.06, part: 'head', blows: [B('L', 'fist', 0.08, 0.2, 0.36), B('L', 'fist', 0.42, 0.56, 0.78)] },
@@ -69,6 +72,16 @@ export const STRIKES = Object.freeze({
   atkRifleShotKneel: { load: 0.15, part: 'torso', gun: true, two: true, blows: [B('R', 'gun', 0.16, 0.2, 0.5)] },
   atkRifleBurstKneel: { load: 0.08, part: 'torso', gun: true, two: true, blows: [B('R', 'gun', 0.08, 0.12, 0.3), B('R', 'gun', 0.22, 0.26, 0.44), B('R', 'gun', 0.36, 0.4, 0.58), B('R', 'gun', 0.5, 0.54, 0.8)] },
 });
+
+// A clip whose timing the Clip Lab has moved (docs/proposals/clip-lab.md) carries its blows with it, so where a blow
+// lands is said once. strikeEdit is how the Lab tries one before it's saved.
+export const STRIKES = Object.fromEntries(Object.entries(AUTHORED).map(([k, S]) => [k, retimeStrike(S, CLIP_EDITS[k])]));
+export const strikeMarks = (clip) => marksOfStrike(AUTHORED[clip]);
+const _edits = { ...CLIP_EDITS };
+export function strikeEdit(clip, doc) {
+  if (doc) _edits[clip] = doc; else delete _edits[clip];
+  if (AUTHORED[clip]) STRIKES[clip] = retimeStrike(AUTHORED[clip], doc);
+}
 
 // ── What's in the hand ──────────────────────────────────────────────────────────────────────────────────────────
 // Read off the clip alone, so every figure that plays it holds the same thing: a weapon guard (actor3d.js guardKnife,
@@ -183,14 +196,17 @@ export function impactKick(tau) {
 // only fight clips come through here. FIGHT_STEP.hz 0 plays them smooth.
 // The contact drawing stays up one step plus holdMs: about 110 ms at 12 a second.
 export const FIGHT_STEP = { hz: 12, holdMs: 30 };
-export function fightClipMs(ms, contactMs = null) {
+// A clip with a smear has its drawings counted from the contact, so the smeared one before it is up a whole step: counted
+// from the clip's start, it could be up for the odd few milliseconds before the blow.
+export function fightClipMs(ms, contactMs = null, clip = null) {
   let t = ms;
   if (contactMs != null && t > contactMs) t = t < contactMs + FIGHT_STEP.holdMs ? contactMs : t - FIGHT_STEP.holdMs;
   if (!FIGHT_STEP.hz) return t;
   const step = 1000 / FIGHT_STEP.hz;
   // the contact drawing itself is always one of the drawings, so the hold lands on the blow and not a frame short of it
   if (contactMs != null && t >= contactMs && t < contactMs + step) return contactMs;
-  return Math.floor(t / step) * step;
+  const off = contactMs != null && clip && _edits[clip]?.smears?.length ? contactMs % step : 0;
+  return Math.max(0, Math.floor((t - off) / step + 1e-9) * step + off);
 }
 // A wind-up held: into the load fast and kept there till the blow (WIND_IN_MS), not crept into over the whole wait.
 // `p` is how far through the wait (0 to 1) as the caller has it, `waitMs` the wait's length; the share of the load reached.
