@@ -882,6 +882,8 @@ export function meshChannels(params) {
 //   fold  { ch, aft, spread, tuck }  stops the blades and swings them aft together; `tuck` moves the hub
 //   run   '<channel>'                 stopped at `phase` at 0 on the channel, turning normally at 1
 //   slide { ch, by: [f,g,h] }         moves the disc by `by` at 1, like a part's `anim.slide`
+//   ring false                       no blur disc or tip ring: a fan under bodywork, where the ring (a stroke, pulled
+//                                    toward the eye) would show through the skin. The Regent's.
 //   angle ch                         the blade angle, in radians, from the owner (who integrates it, so a
 //                                    slow rotor turns slowly); with `run` for the blur. The Merlin's pusher.
 const PLANE_AXES = { h: [[1, 0, 0], [0, 1, 0]], side: [[1, 0, 0], [0, 0, 1]], fore: [[0, 0, 1], [0, 1, 0]] };
@@ -898,7 +900,7 @@ export function resolveRotors(params) {
       blades: r.blades ?? 2, lead: r.lead ?? 0.85,
       spinMul: r.spinMul, phase: r.phase, hub: r.hub,
       fold: !r.fold ? null : (S === 1 || !r.fold.tuck) ? r.fold : { ...r.fold, tuck: r.fold.tuck.map((v) => v * S) },
-      run: r.run || null, angle: r.angle || null,
+      run: r.run || null, angle: r.angle || null, ring: r.ring !== false,
       slide: !r.slide ? null : S === 1 ? r.slide : { ...r.slide, by: r.slide.by.map((v) => v * S) },
     };
   });
@@ -1097,7 +1099,7 @@ const KEY_ORDER = {
   cabin: ['note', 'mPerUnit', 'head', 'eye', 'pilotEye', 'floor', 'back', 'wall'],
   station: ['f', 'rg', 'rv', 'rvT', 'rvB', 'cz', 'keel', 'boxy', 'upper', 'u', 'minDetail', 'note'],
   face: ['role', 'sh', 'p'],
-  rotor: ['at', 'plane', 'r', 'blades', 'lead', 'dir', 'spinMul', 'phase', 'hub', 'fold', 'run', 'slide'],
+  rotor: ['at', 'plane', 'r', 'blades', 'lead', 'dir', 'spinMul', 'phase', 'hub', 'fold', 'run', 'slide', 'ring'],
   region: ['at', 'k', 'omit', 'role', 'tint', 'art', 'uvDiv', 'paint'],
   cap: ['kind', 'at', 'sh', 'role', 'tint', 'reverse', 'paint'],
   shade: ['base', 'amp', 'mul', 'alt', 'phase'],

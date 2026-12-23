@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIR = join(ROOT, 'content', 'street_lanes');
 const OUT = join(ROOT, 'client', 'shared', 'street-lanes.js');
-const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'hedgehog']);
+const CLASSES = new Set(['merlin', 'regent', 'wolverine', 'hornet', 'hedgehog']);
 const isTile = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger);
 
 const errors = [];

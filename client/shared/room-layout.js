@@ -1987,8 +1987,9 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
     const lo = q.wall === 'front' || q.wall === 'back' ? -hu + 0.12 : 0.12, hi = q.wall === 'front' || q.wall === 'back' ? hu - 0.12 : d - 0.12;
     const a = clampN(Math.min(q.a, q.b), lo, hi, lo), b = clampN(Math.max(q.a, q.b), a + 0.3, hi, hi), y0 = clampN(q.y0, 0.05, h - 0.6, 0.6);
     // `kind: 'sash'` is a timber sash in place of the black-framed glass, for a building whose model draws
-    // sash windows where its room's panes are (the Coyote's Rest, scripts/content/coyotes-rest-rooms.mjs)
-    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' ? 'sash' : 'curtain' };
+    // sash windows where its room's panes are (the Coyote's Rest, scripts/content/coyotes-rest-rooms.mjs).
+    // `bare` is the glass with no frame, where the room's `display` pieces draw the window (the Carriage House's arches)
+    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' ? 'sash' : 'curtain', ...(q.bare === true ? { bare: true } : {}) };
   }).filter((q) => q.b - q.a >= 0.3);
   if (shop.length) { out.windows = shop; out.window = [shop[0].a, shop[0].b, shop[0].y0, shop[0].y1]; }
   // Venetian blinds in a sash window, run from the room's control panel (plugins/envcontrol): the mesh hangs a
@@ -2049,10 +2050,11 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
     out.sign = { text: line(s.text, 24), wall: ['back', 'left', 'right', 'front'].includes(s.wall) ? s.wall : 'back', y: clampN(s.y, 0.5, h - 0.2, Math.min(h - 0.6, 2.6)), size: clampN(s.size, 0.08, 1.2, 0.32), at: Number.isFinite(s.at) ? s.at : 0 };
     if (typeof s.sub === 'string' && line(s.sub, 32)) out.sign.sub = line(s.sub, 32);
   }
-  // its own colours: { wall, trim, ceiling, accent }, each a hex, accent a metal run round the room
+  // its own colours: { wall, trim, ceiling, accent, metal }, each a hex: accent a metal run round the room, metal what a
+  // lift's surround and doors and an open deck's handrail are made of, bronze when unset
   if (base.tone && typeof base.tone === 'object') {
     const t = {};
-    for (const k of ['wall', 'trim', 'ceiling', 'accent', 'floor']) if (/^#[0-9a-f]{6}$/i.test(base.tone[k] || '')) t[k] = base.tone[k];
+    for (const k of ['wall', 'trim', 'ceiling', 'accent', 'floor', 'metal']) if (/^#[0-9a-f]{6}$/i.test(base.tone[k] || '')) t[k] = base.tone[k];
     if (Object.keys(t).length) out.tone = t;
   }
   // how it's finished past the plain walls (gl/room-decor.js): cladding, a ceiling, lights, a runner, plants,
@@ -2143,8 +2145,9 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   if (base.bay === 'truck') out.bay = 'truck';
   return out;
 }
-// A showroom's display cars, from `flags.room.display`: a list of `{ bay, at: [u, v], turn, r, h }`. `bay` names a
-// bay of client/shared/dealer-display.js (which car that is lives there, never here), `at` the plinth's middle on
+// A showroom's display cars, from `flags.room.display`: a list of `{ bay, at: [u, v], turn, r, h, dealer }`. `bay` names a
+// bay of client/shared/dealer-display.js (which car that is lives there, never here), `dealer` whose floor it is there
+// (none is Brakk's), `at` the plinth's middle on
 // the floor, `turn` the car's nose in degrees clockwise from the front wall, `r` the plinth's radius (2.2 m) and
 // `h` its height (0.14 m). Kept inside the room. The Stage draws them (panels/room-hoist.js `displays`).
 export function displaysOf(list, w, d) {
@@ -2155,7 +2158,7 @@ export function displaysOf(list, w, d) {
     const r = clampN(s.r, 1.2, 3.2, 2.2), h = clampN(s.h, 0.04, 0.5, 0.14);
     const at = Array.isArray(s.at) && s.at.length === 2 && s.at.every(Number.isFinite) ? s.at : [0, d / 2];
     const u = clampN(at[0], -w / 2 + r, w / 2 - r, 0), v = clampN(at[1], r, Math.max(r, d - r), d / 2);
-    out.push({ bay: s.bay, at: [u, v], turn: clampN(s.turn, -360, 360, 0), r, h, box: [u - r, u + r, v - r, v + r] });
+    out.push({ bay: s.bay, ...(typeof s.dealer === 'string' ? { dealer: s.dealer } : {}), at: [u, v], turn: clampN(s.turn, -360, 360, 0), r, h, box: [u - r, u + r, v - r, v + r] });
   }
   return out;
 }

@@ -106,10 +106,10 @@ export function streetDoorLook(sd) {
 // type not listed is read off its name (a `tower` turns, a `_yard` or `_plant` is a grille), else a shop's door.
 const TYPE_DOOR = {
   revolving: ['chrome_tower', 'bead_tower', 'torque_tower', 'glass_prism', 'corporate_office', 'exchange', 'asc_spire'],
-  sliding: ['clinic', 'asc_clinic', 'dept_store', 'grocery', 'transit_halt', 'departures', 'arrivals', 'vtol_dealer',
+  sliding: ['clinic', 'asc_clinic', 'dept_store', 'grocery', 'transit_halt', 'departures', 'arrivals', 'vtol_dealer', 'vtol_salon',
     'chrome_slab', 'cascade_block', 'atrium_court', 'sky_court', 'office', 'vertical_farm', 'institute', 'lens_hall',
     'vet', 'greenhouse', 'winter_garden', 'ice_rink', 'asc_vats', 'asc_weave', 'control_tower'],
-  swing: ['hotel', 'bank', 'civic', 'members_club', 'palais_foyer', 'palais_bar', 'concert_hall', 'cinema', 'casino',
+  swing: ['hotel', 'bank', 'civic', 'vtol_coachhouse', 'members_club', 'palais_foyer', 'palais_bar', 'concert_hall', 'cinema', 'casino',
     'auction_house', 'museum', 'land_office', 'harbour_office', 'lending_library', 'box_office', 'pavilion', 'asc_gate'],
   single: ['shop', 'store', 'bodega', 'diner', 'mercantile', 'boutique', 'butcher', 'laundromat', 'coffee_shop',
     'chip_shop', 'noodle_bar', 'tailor', 'cobbler', 'comic_shop', 'hardware', 'off_licence', 'gun_shop', 'blade_shop',
@@ -127,7 +127,7 @@ const LEAVES = ['#5a3a28', '#2e3e48', '#4a1e1a', '#28402e', '#5c574a', '#3a2c40'
 const LEAF_OF = { bar: '#4a1a16', sports_bar: '#1e3a26', pool_hall: '#1e3a26', honkytonk: '#5a3a22', shebeen: '#3a2a1e',
   nightclub: '#141418', club: '#141418', police: '#1e2c48', fire_station: '#6a1e18', church: '#4e3420', gym: '#2c3a44' };
 // brass on the doors with brass about them; a bank's and a hotel's glass a little warm
-const BRASS = new Set(['hotel', 'bank', 'members_club', 'palais_foyer', 'palais_bar', 'concert_hall', 'casino', 'auction_house', 'museum']);
+const BRASS = new Set(['hotel', 'bank', 'vtol_coachhouse', 'members_club', 'palais_foyer', 'palais_bar', 'concert_hall', 'casino', 'auction_house', 'museum']);
 
 export function doorForType(bt, tone = 0) {
   const t = String(bt || '').toLowerCase();

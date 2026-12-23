@@ -1,0 +1,185 @@
+{
+  "ambient_events": [
+    "A log settles in the fire.",
+    "Somebody on the pavement stops at an arch, looks at the car, and looks at the price.",
+    "The lift goes up with a hum, and a minute later comes back empty."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#141c18",
+  "color": "#ecd9a4",
+  "description": "A warm, high room with green panelling, oak beams and brass lamps. A dark green Castellan coupe stands on a round wooden turntable by the arches, and a Courser bike in the same green stands on a smaller one. Two armchairs face the fire on the back wall. The sales desk and the showroom computer are beside it. The lift, <b>in</b>, goes up to the roof pad. Marrow Street is <b>south</b>.",
+  "exits": {
+    "down": "zone_util_zone_dealer_carriage_showroom",
+    "in": "zone_dealer_carriage_lift",
+    "south": "zone_district_912_908"
+  },
+  "flags": {
+    "building_name": "The Carriage House",
+    "building_type": "vtol_coachhouse",
+    "floor": "stone",
+    "hangar_ramp": "zone_district_912_908",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 10.08,
+      "decor": {
+        "doors": [
+          {
+            "at": 8.9,
+            "finish": "wood",
+            "w": 1,
+            "wall": "left"
+          }
+        ],
+        "downlights": false,
+        "rug": false,
+        "signs": [
+          {
+            "along": -5.4,
+            "font": "Playfair Display SC",
+            "h": 0.13,
+            "hex": "#ecd9a4",
+            "plateHex": "#1a4230",
+            "rimHex": "#c49c52",
+            "style": "plate",
+            "text": "ROOF PAD",
+            "track": 0.08,
+            "wall": "back",
+            "y": 4.05
+          },
+          {
+            "along": -2.2,
+            "font": "Playfair Display SC",
+            "h": 0.34,
+            "hex": "#c49c52",
+            "style": "cut",
+            "sub": "COACHBUILDERS",
+            "subFont": "Playfair Display SC",
+            "text": "CASTELLAN",
+            "track": 0.1,
+            "wall": "back",
+            "y": 4.3
+          },
+          {
+            "along": 8.9,
+            "font": "Playfair Display SC",
+            "h": 0.08,
+            "hex": "#ecd9a4",
+            "plateHex": "#1a4230",
+            "rimHex": "#c49c52",
+            "style": "plate",
+            "text": "WORKSHOP",
+            "track": 0.1,
+            "wall": "left",
+            "y": 2.3
+          }
+        ]
+      },
+      "display": [
+        {
+          "at": [
+            3.69,
+            3.15
+          ],
+          "bay": "a",
+          "dealer": "castellan",
+          "h": 0.22,
+          "r": 2.66,
+          "turn": 38
+        },
+        {
+          "at": [
+            -1.4,
+            2.66
+          ],
+          "bay": "b",
+          "dealer": "castellan",
+          "h": 0.22,
+          "r": 1.8,
+          "turn": -21
+        }
+      ],
+      "doors": {
+        "in": 5.4,
+        "south": 5.76
+      },
+      "face": 180,
+      "finish": "fine",
+      "ground": "stone",
+      "h": 6.71,
+      "kiosk": {
+        "at": [
+          -3.28,
+          9.2
+        ],
+        "face": "front",
+        "kept": "On the roof pad",
+        "label": "SHOWROOM"
+      },
+      "panes": [
+        {
+          "a": 0.16,
+          "b": 3.62,
+          "bare": true,
+          "wall": "front",
+          "y0": 0.05,
+          "y1": 5.06
+        },
+        {
+          "a": -3.85,
+          "b": -0.4,
+          "bare": true,
+          "wall": "front",
+          "y0": 0.05,
+          "y1": 5.06
+        },
+        {
+          "a": 2.66,
+          "b": 6.12,
+          "bare": true,
+          "wall": "right",
+          "y0": 0.05,
+          "y1": 5.06
+        },
+        {
+          "a": 6.55,
+          "b": 10.01,
+          "bare": true,
+          "wall": "right",
+          "y0": 0.05,
+          "y1": 5.06
+        }
+      ],
+      "street_door": {
+        "kind": "plain",
+        "leaf": "#1c4633",
+        "lite": "half",
+        "trim": "#c49c52",
+        "w": 1.62
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#cfc3a6",
+        "metal": "#c49c52",
+        "trim": "#70492a",
+        "wall": "#d9ceb2"
+      },
+      "w": 14.4
+    },
+    "window": {
+      "description": "Four tall arches, two on Marrow Street and two on Meltwater Row, where the carriages used to come in. The glass goes nearly to the floor. People walking past slow down to look at the car.",
+      "light": 0.9,
+      "name": "the arched windows",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_912_908"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_dealer_carriage_showroom",
+  "map_id": "map_int_dealer_carriage",
+  "name": "The Carriage House Showroom",
+  "parent_zone": "zone_district_912_908"
+}

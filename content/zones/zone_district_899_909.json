@@ -5,8 +5,7 @@
   "exits": {
     "east": "zone_district_900_909",
     "north": "zone_district_899_908",
-    "south": "zone_district_899_910",
-    "west": "zone_district_898_909"
+    "south": "zone_district_899_910"
   },
   "flags": {
     "district": "filaments",

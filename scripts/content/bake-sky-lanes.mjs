@@ -15,7 +15,7 @@ const DIR = join(ROOT, 'content', 'sky_lanes');
 const OUT = join(ROOT, 'client', 'shared', 'sky-lanes.js');
 const BANDS = new Set(['low', 'cruise', 'high']);
 // Only hover cars and hover bikes fly the lanes: no aircraft over the city.
-const CLASSES = new Set(['merlin', 'wraith', 'wolverine', 'hornet', 'hedgehog', 'swift']);
+const CLASSES = new Set(['merlin', 'regent', 'wolverine', 'hornet', 'hedgehog', 'swift', 'courser']);
 const NPCS = join(ROOT, 'content', 'npcs');
 
 // A ridden lane (`rider`: an NPC id) is one person's own bike. Their look is baked in off their file, so GLASS can

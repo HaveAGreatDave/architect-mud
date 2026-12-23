@@ -1,27 +1,28 @@
 {
   "ambient_events": [
-    "The cars behind the glass catch the light as a cloud moves off.",
-    "A hover car settles onto the roof pad and its fans wind down.",
-    "Somebody stops on the corner to look up at the car in the ring."
+    "The brass on the doors has just been polished, and somebody has already touched it.",
+    "A green car lifts off the roof behind the tower and turns away over the rooftops.",
+    "Woodsmoke comes down off the roof and hangs about the corner."
   ],
   "ambient_theme": "urban",
-  "bg_color": "#161a20",
-  "color": "#d6e8ff",
-  "description": "A Brakk showroom on the corner of Marrow Street and Meltwater Row: a tall glass hall held in an orange crane gantry, with BRAKK along the girder in stencil letters. On the corner of the roof a Wolverine noses out through a steel ring. There is a landing pad behind it. The doors are <b>north</b>.",
+  "bg_color": "#141c18",
+  "color": "#ecd9a4",
+  "description": "A stone carriage house on the corner of Marrow Street and Meltwater Row, with tall round arches along both streets and green doors with brass on them. A square tower with battlements stands on the corner, and the Castellan shield is on it in brass. There is a landing pad on the roof. The doors are <b>north</b>.",
   "exits": {
-    "north": "zone_dealer_marrow_showroom",
+    "north": "zone_dealer_carriage_showroom",
     "south": "zone_district_912_909"
   },
   "flags": {
-    "airfield_id": "af_dealer_marrow",
-    "building_name": "Higher Purchase",
-    "building_type": "vtol_dealer",
+    "airfield_id": "af_dealer_carriage",
+    "building_name": "The Carriage House",
+    "building_type": "vtol_coachhouse",
+    "dealer_maker": "Castellan Coachbuilders",
     "dealer_stock": "hover_car, hover_bike",
     "district": "marrow",
     "entrance": "south",
     "facade": true,
     "floors": 2,
-    "hangar_interior_zone": "zone_dealer_marrow_showroom",
+    "hangar_interior_zone": "zone_dealer_carriage_showroom",
     "is_building": true,
     "region_id": "region_coldwater",
     "sign_trade": "HOVER CARS",
@@ -32,7 +33,7 @@
   "grid_z": 0,
   "id": "zone_district_912_908",
   "map_id": "map_world",
-  "marker": "HP",
-  "name": "Higher Purchase",
+  "marker": "CH",
+  "name": "The Carriage House",
   "parent_zone": null
 }

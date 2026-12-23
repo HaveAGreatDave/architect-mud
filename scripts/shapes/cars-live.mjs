@@ -29,7 +29,7 @@ const car = (id, cls, t, y, extra) => {
   const dx = -0.6 + V * t, dy = y;
   return { id, cls, dx, dy, rng: Math.hypot(dx, dy), sizeMul: 1, alt: 3, altDiff: 3, groundZ: 0, hdg: 90 + 3 * Math.sin(t), pitch: 1.5 * Math.sin(3 * t), bank: 1.5 * Math.cos(2 * t), ias: 13, ...extra };
 };
-const contacts = (t) => [car('a', 'hornet', t, -1.2, { street: 1 }), car('b', 'swift', t, -1.6, { street: 1 }), car('s', 'wraith', t, -2, { sky: 1, groundZ: undefined, alt: 40, altDiff: 40 })];
+const contacts = (t) => [car('a', 'hornet', t, -1.2, { street: 1 }), car('b', 'swift', t, -1.6, { street: 1 }), car('s', 'regent', t, -2, { sky: 1, groundZ: undefined, alt: 40, altDiff: 40 })];
 const view = (t) => ({ cls: 'merlin', phase: 'cruise', external: true, hideOwnShip: true, worldBlend: 1, height: 0, eyeH: 0.12, hour, weather: 'clear', speed: 0,
   map, heading: 0, resFloor: 1, mapCenter: { x: X, y: Y }, mapOffset: { x: 0, y: 0 }, acX: X, acY: Y,
   freeCam: { x: 0, y: 0, z: 0.12, yaw: 0, pitch: 0, fov: 1 }, contacts: contacts(t) });

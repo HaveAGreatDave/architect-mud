@@ -1,0 +1,25 @@
+{
+  "description": "A high-backed armchair in green velvet, pulled up to the fire. The seat has been sat in a lot.",
+  "flags": {
+    "aliases": "armchair,chair,green armchair,wing chair",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "wingback",
+      "tone": "emerald"
+    },
+    "spot": {
+      "at": [
+        4.72,
+        7.96
+      ],
+      "turn": 205
+    }
+  },
+  "id": "furn_dealer_carriage_chair_a",
+  "name": "a green armchair",
+  "object_type": "furniture",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

@@ -123,14 +123,15 @@ const brakeCue = (cls) => {
 };
 
 // ── HORNS ────────────────────────────────────────────────────────────────────
-// Each car has its own: the Merlin a bright two-tone, the Wraith a soft three-note chord, the Wolverine a
+// Each car has its own: the Merlin a bright two-tone, the Regent a soft three-note chord, the Wolverine a
 // low brassy blast, the Hornet a high beep it taps twice. `len` is how long it's held.
 const HORNS = {
   merlin:    { notes: [523, 659], wave: 'square', bright: 2.4, len: 0.35, gain: 0.13 },
-  wraith:    { notes: [311, 392, 466], wave: 'sawtooth', bright: 1.6, len: 0.55, gain: 0.1 },
+  regent:    { notes: [311, 392, 466], wave: 'sawtooth', bright: 1.6, len: 0.55, gain: 0.1 },
   wolverine: { notes: [185, 233], wave: 'sawtooth', bright: 1.9, len: 0.65, gain: 0.15 },
   hornet:    { notes: [880], wave: 'square', bright: 2.8, len: 0.18, gain: 0.12, taps: 2 },
   hedgehog:  { notes: [988], wave: 'square', bright: 2.6, len: 0.14, gain: 0.1, taps: 2 },
+  courser:   { notes: [349, 440], wave: 'sawtooth', bright: 1.7, len: 0.3, gain: 0.1 },
   car:       { notes: [440, 554], wave: 'square', bright: 2.2, len: 0.45, gain: 0.13 },
 };
 export const hornOf = (cls) => HORNS[cls] || HORNS.car;

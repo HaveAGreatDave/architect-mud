@@ -46,11 +46,13 @@ SHINY.set(T.steel, { spec: 0.35, pow: 20 }); SHINY.set(T.drab, { spec: 0.12, pow
 // and dresses it (`skin`: 'corvane', a carbon pod moulded onto the tank with a smoked face and the maker's
 // light line round it; 'brakk', a bolted gunmetal plate with chunky caps, a guard round START and hazard
 // stripes round BOOST), the names in the maker's face (the Merlin's Michroma, the Wolverine's Alfa Slab).
+// `skin` can also be a table of its own (interior-courser.js): `flush` keys, with `rim` a metal frame in place of
+// the light line and `glyph` one dark ink for the symbols on a pale cap.
 // Unset, it's a Brakk plate on the pod's stem, under the pod.
 const BIKE_KEYS = [['master', 'START'], ['hover', 'HOVER'], ['boost', 'BOOST']];
 const KEY_RGB = { master: [235, 50, 44], hover: [60, 214, 232], boost: [255, 96, 20] };
 const SKINS = {
-  corvane: { font: 'michroma', housing: [15, 15, 18], face: [14, 14, 18], cap: [30, 30, 34], label: [206, 208, 220], ramp: [0, -0.09, -0.045] },
+  corvane: { flush: true, font: 'michroma', housing: [15, 15, 18], face: [14, 14, 18], cap: [30, 30, 34], label: [206, 208, 220], ramp: [0, -0.09, -0.045] },
   brakk: { font: 'alfaslab', housing: [52, 56, 36], face: [28, 30, 28], cap: null, label: [226, 228, 214], bolt: [150, 152, 150], hazard: [212, 164, 34] },
 };
 TEXTURE.set(SKINS.corvane.housing, 'carbon'); SHINY.set(SKINS.corvane.housing, { spec: 0.5, pow: 50, coat: 0.4 });
@@ -61,7 +63,7 @@ function keyConsole(pod, keys) {
   const d = Math.hypot(C.y, C.z), w = C.w;
   const u = C.up != null ? [0, Math.cos(C.up), Math.sin(C.up)] : [0, -C.z / d, C.y / d];
   return {
-    o: [0, C.y, C.z], u, w, ph: w * 0.44, skin: SKINS[C.skin] ? C.skin : 'brakk', depth: C.depth ?? w * 0.3,
+    o: [0, C.y, C.z], u, w, ph: w * 0.44, sk: typeof C.skin === 'object' ? C.skin : SKINS[C.skin] || SKINS.brakk, depth: C.depth ?? w * 0.3,
     keys: BIKE_KEYS.map(([id, name], i) => ({ id: 'ck:' + id, key: id, name, a: (i - 1) * w * 0.62, b: w * 0.07,
       r: w * (id === 'master' ? 0.19 : id === 'hover' ? 0.24 : 0.25) })),
   };
@@ -98,7 +100,7 @@ function glyph(Pn, k, w0, rgb, emis, l) {
   }
 }
 function bikeKeys(K, live, pod, keys, ink) {
-  const R = readings(live), on = R.powered, L = driveLights(R, live), S = keyConsole(pod, keys), sk = SKINS[S.skin], w = S.w;
+  const R = readings(live), on = R.powered, L = driveLights(R, live), S = keyConsole(pod, keys), sk = S.sk, w = S.w;
   const n = norm3(cross3([1, 0, 0], S.u)), toEye = dot3(n, S.o) > 0 ? n.map((v) => -v) : n;
   // The housing behind the face, sunk into the bike, and the face on it.
   K.obox(add(S.o, toEye.map((v) => v * -S.depth)), [1, 0, 0], S.u, toEye, w + 0.01, S.ph + 0.01, S.depth, 'dash', 0.35, sk.housing, 0);
@@ -114,9 +116,9 @@ function bikeKeys(K, live, pod, keys, ink) {
     K.face([a, b, add(b, d), add(a, d)], norm3(cross3([1, 0, 0], d)).map((v, i, n) => (n[2] < 0 ? -v : v)), 'dash', 0.35, sk.housing, 0);
   }
   const Pn = K.panel(S.o, [1, 0, 0], S.u, 'dash', 0.3);
-  if (S.skin === 'corvane') {
+  if (sk.flush) {
     // A smoked face inset in the paint, the maker's light line round it.
-    Pn.plate(octagon(w + 0.004, S.ph + 0.004, w * 0.2), on ? ink : ink.map((v) => v * 0.25), on ? 0.9 : 0, 0.0008);
+    Pn.plate(octagon(w + 0.004, S.ph + 0.004, w * 0.2), sk.rim || (on ? ink : ink.map((v) => v * 0.25)), sk.rim ? 0.05 : on ? 0.9 : 0, 0.0008);
     Pn.plate(octagon(w, S.ph, w * 0.19), sk.face, 0, 0.0016);
   } else {
     Pn.rect(-w, -S.ph, w, S.ph, sk.face, 0, 0.0012);
@@ -132,7 +134,7 @@ function bikeKeys(K, live, pod, keys, ink) {
     const col = KEY_RGB[k.key], glow = Math.max(lit, hov ? 0.55 : 0);
     const lift = (pressed ? 0.004 : 0.009) * (w / 0.15), capL = lift + 0.0006, top = lift + 0.0012;
     const dim = (c, f) => c.map((v) => v * f);
-    if (S.skin === 'corvane') {
+    if (sk.flush) {
       // Dark caps; the key's colour is its light: a ring or outline lit round it and the symbol on it. START is a
       // push button; HOVER and BOOST are flush glass keys that sink a hair when pressed.
       if (k.key === 'master') {
@@ -145,7 +147,7 @@ function bikeKeys(K, live, pod, keys, ink) {
         const capPts = k.key === 'hover' ? pill(k.a, k.b, k.r, w * 0.15) : arrow(k.a, k.b, w);
         Pn.plate(capPts, sk.cap, 0, pressed ? 0.0028 : 0.0036);
       }
-      glyph(Pn, k, w, on ? dim(col, 0.55 + 0.45 * glow) : dim(col, 0.35), on ? 0.35 + 0.65 * glow : 0, k.key === 'master' ? top : (pressed ? 0.0034 : 0.0042));
+      glyph(Pn, k, w, sk.glyph || (on ? dim(col, 0.55 + 0.45 * glow) : dim(col, 0.35)), sk.glyph ? 0 : on ? 0.35 + 0.65 * glow : 0, k.key === 'master' ? top : (pressed ? 0.0034 : 0.0042));
       fancyText(Pn, k.name, k.a, -S.ph + w * 0.12, w * 0.085, on ? sk.label : dim(sk.label, 0.55), on ? 0.35 : 0, 0.0022, sk.font, w * 0.5);
     } else {
       // Chunky coloured caps with the symbol in black, START in a hazard-yellow guard, BOOST in hazard stripes.
@@ -286,8 +288,9 @@ function binnacle(K, Pn, P, R, ink, on) {
 function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
 
 // A bike's seat: `label`, its pod (POD's keys), the eye over the ground at rest `eyeM`, the maker's ink and
-// whether the pod's box is drawn here (`box` false where the mesh has its own).
-export function bikeSeatProfile({ label, pod = POD, eyeM = EYE_M, ink = T.ink, box = true, keys = null }) {
+// whether the pod's box is drawn here (`box` false where the mesh has its own). `gauges(K, live, ink)` draws the
+// bike's own instruments in place of the pod's readings.
+export function bikeSeatProfile({ label, pod = POD, eyeM = EYE_M, ink = T.ink, box = true, keys = null, gauges = null }) {
   return {
     label,
     xCentre: 0, halfW: 0.7,
@@ -303,7 +306,7 @@ export function bikeSeatProfile({ label, pod = POD, eyeM = EYE_M, ink = T.ink, b
     eyeM,
     normalLit: true,
     floods: [{ p: [0, pod.y, pod.z + 0.05], r: 0.35 }],
-    room: (P, live, push) => { const K = makeKit(push); bikePod(K, live || {}, pod, ink, box); bikeKeys(K, live || {}, pod, keys, ink); },
+    room: (P, live, push) => { const K = makeKit(push); if (gauges) gauges(K, live || {}, ink); else bikePod(K, live || {}, pod, ink, box); bikeKeys(K, live || {}, pod, keys, ink); },
     hotspots() { return bikeKeyHotspots(pod, keys); },
   };
 }

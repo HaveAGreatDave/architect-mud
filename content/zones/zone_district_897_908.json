@@ -3,7 +3,6 @@
   "ambient_theme": "city",
   "description": "A drying green, which is to say a rectangle of trodden grass with four posts and a great deal of line. Sheets crack in the wind off the basin like something being unloaded.",
   "exits": {
-    "east": "zone_district_898_908",
     "north": "zone_kettle_897_907",
     "south": "zone_district_891_908",
     "west": "zone_district_896_908"

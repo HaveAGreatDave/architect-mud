@@ -1,0 +1,7 @@
+{
+  "capacity_kw": 5000,
+  "generator_id": "gen_zone_util_zone_dealer_carriage_showroom",
+  "id": "zone_util_zone_dealer_carriage_showroom",
+  "name": "The Carriage House Plant Room",
+  "source_type": "junction_box"
+}

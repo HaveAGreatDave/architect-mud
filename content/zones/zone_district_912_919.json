@@ -1,26 +1,39 @@
 {
   "ambient_events": [
-    "Freezing fog rolls out from under the Frosthouse dock doors and settles knee-deep in the street.",
-    "A cylinder vents with a shriek and a white plume, and then stops."
+    "The cars behind the glass catch the light as a cloud moves off.",
+    "A hover car settles onto the roof pad and its fans wind down.",
+    "Somebody stops on the corner to look up at the car in the ring."
   ],
-  "ambient_theme": "city",
-  "color": "#8ba36a",
-  "description": "A loading dock along the Frosthouse's west wall, its timber edge splintered and patched with plate. Battered steel cryo-cylinders stand chained in rows waiting for trucks, frost round every valve. The dock doors leak fog onto the ground.",
+  "ambient_theme": "urban",
+  "bg_color": "#161a20",
+  "color": "#d6e8ff",
+  "description": "A Brakk showroom on the corner of Meltwater Row and Clinker Street: a tall glass hall held in an orange crane gantry, with BRAKK along the girder in stencil letters. On the corner of the roof a Wolverine noses out through a steel ring. There is a landing pad behind it. The doors are <b>east</b>.",
   "exits": {
-    "north": "zone_district_912_918",
-    "south": "zone_district_912_924",
+    "east": "zone_dealer_marrow_showroom",
     "west": "zone_district_911_925"
   },
   "flags": {
+    "airfield_id": "af_dealer_marrow",
+    "building_name": "Higher Purchase",
+    "building_type": "vtol_dealer",
+    "dealer_maker": "Brakk Motor Works",
+    "dealer_stock": "hover_car, hover_bike",
     "district": "industrial",
+    "entrance": "west",
+    "facade": true,
+    "floors": 2,
+    "hangar_interior_zone": "zone_dealer_marrow_showroom",
+    "is_building": true,
     "region_id": "region_coldwater",
-    "terrain": "dirt"
+    "sign_trade": "HOVER CARS",
+    "world_exit_zone": "zone_district_911_925"
   },
   "grid_x": 912,
   "grid_y": 919,
   "grid_z": 0,
   "id": "zone_district_912_919",
   "map_id": "map_world",
-  "name": "The Cylinder Dock",
+  "marker": "HP",
+  "name": "Higher Purchase",
   "parent_zone": null
 }

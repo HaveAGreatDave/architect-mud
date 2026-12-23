@@ -960,6 +960,8 @@
       help: 'A diesel pump a truck can `fuel` at. Redundant on a tile whose building_type is already fuel_yard — this is for a depot that keeps a pump without being one.' },
     dealer_stock: { label: 'Dealer Stock', shape: 'text', scope: 'zone', group: 'Zone: Flight',
       help: 'On a field\'s tile: the segments its dealer and hire desk offer, one word or several split by commas (hover_car, hover_bike). Only aircraft_types rows whose data.segment is one of them are listed (plugins/flight state.js acquirableTypes), on top of the fuel rule. The hover car dealership\'s is hover_car. Absent, the field offers everything it can fuel.' },
+    dealer_maker: { label: 'Dealer Maker', shape: 'text', scope: 'zone', group: 'Zone: Flight',
+      help: 'On a field\'s tile: the one maker its dealer and hire desk offer, as aircraft_types data.maker spells it (Brakk Motor Works). It narrows dealer_stock and the fuel rule. Absent, every maker\'s are offered.' },
     dealer_desk: { label: 'Dealer Desk', shape: 'flag', scope: 'furniture', group: 'Zone: Flight',
       help: 'A dealership\'s sales desk: it offers Showroom on examine and on the Room Stage\'s card, which deals the field\'s counter (the showroom verb, plugins/flight). The room must name its field with hangar_ramp.' },
     hangar_interior: { label: 'Hangar Interior', shape: 'flag', scope: 'zone', group: 'Zone: Flight',

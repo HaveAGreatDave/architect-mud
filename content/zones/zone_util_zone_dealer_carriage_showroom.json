@@ -1,0 +1,18 @@
+{
+  "description": "A brick cellar under the showroom. The junction box is on one wall and the charger for the roof pad is on the other. There is a rack along the back with nothing in it, where wine used to be kept.",
+  "exits": {
+    "up": "zone_dealer_carriage_showroom"
+  },
+  "flags": {
+    "floor": "concrete",
+    "is_interior": true,
+    "world_exit_zone": "zone_district_912_908"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": -1,
+  "id": "zone_util_zone_dealer_carriage_showroom",
+  "map_id": "map_int_dealer_carriage",
+  "name": "The Carriage House Plant Room",
+  "parent_zone": "zone_district_912_908"
+}

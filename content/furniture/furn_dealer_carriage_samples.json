@@ -1,0 +1,10 @@
+{
+  "description": "Three oak frames on the wall. One has the four paints in it, racing green, claret, ivory and midnight. The other two have squares of hide and strips of veneer you can touch. The corners of the hides are dark from people touching them.",
+  "flags": {
+    "aliases": "samples,sample boards,boards,paints,hides,leather,veneers,colours"
+  },
+  "id": "furn_dealer_carriage_samples",
+  "name": "the sample boards",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

@@ -39,7 +39,7 @@ import { startTextPilot, stopTextPilot, textPilotTick, landingGrade, statusLines
 import { query } from '../../server/models/db.js';
 import { world } from '../../server/engine/world.js';
 import { isOpenTile, parkedIn, noteParked, noteGone } from '../../server/engine/vehicle-access.js';
-import { parkAt, underglowOf, dealerStockOf } from './state.js';
+import { parkAt, underglowOf, dealerStockOf, dealerMakerOf } from './state.js';
 import { unindexAircraft, indexAircraft } from './access.js';
 import { scuttleDamage } from './scuttle.js';
 import { TYPES as FM_TYPES, SURFACES as FM_SURFACES, createState as fmCreate, step as fmStep } from '../../client/game/js/panels/flight-model.js';
@@ -383,11 +383,20 @@ async function regressBody({ run, check, getPlayer }) {
       check('a field with no dealer_stock offers the whole list', all.some(t => segmentOf(t) !== 'hover_car'), all.length + ' types');
       check('a segment nothing is sold in is an empty lot, not the whole list',
         (await acquirableTypes({ flags: { dealer_stock: 'regress_no_such_segment' } })).length === 0);
+      // one maker's, where the tile names one (`flags.dealer_maker`)
+      const makers = [...new Set(cars.map(t => t.data?.maker).filter(Boolean))];
+      const one = makers.length ? await acquirableTypes({ flags: { dealer_stock: 'hover_car', dealer_maker: makers[0].toUpperCase() } }) : [];
+      check('a dealer_maker field offers only that maker, whatever case it is written in',
+        makers.length > 1 && one.length > 0 && one.length < cars.length && one.every(t => t.data?.maker === makers[0]), makers[0] + ': ' + one.map(t => t.id).join(','));
+      check('a maker nobody builds for is an empty lot, not the whole list',
+        (await acquirableTypes({ flags: { dealer_maker: 'regress no such maker' } })).length === 0);
       const dealers = fields.map(f => getZone(f.id)).filter(z => z?.flags?.dealer_stock);
       for (const z of dealers) {
         const here = await acquirableTypes(z);
         check(`${z.name} has cars to sell`, here.length > 0 && here.every(t => dealerStockOf(z).includes(segmentOf(t))),
           here.map(t => t.id).join(',') || 'EMPTY: no aircraft_types row carries data.segment ' + z.flags.dealer_stock);
+        if (dealerMakerOf(z)) check(`${z.name} sells ${z.flags.dealer_maker} and nobody else`,
+          here.every(t => String(t.data?.maker).toLowerCase() === dealerMakerOf(z)), here.map(t => t.id + ':' + t.data?.maker).join(','));
         const room = getZone(z.flags.hangar_interior_zone);
         // Walked in like any room: no hangar_interior, which would open the full-screen hangar on entry.
         check(`${z.name} is a room you walk into, and it names its field`,

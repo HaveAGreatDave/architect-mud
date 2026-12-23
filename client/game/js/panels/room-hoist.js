@@ -43,7 +43,7 @@ const REACH = 2.2;
 const APRON = 0.6;
 // how long each kind is, nose to tail, in metres, so a small aircraft isn't blown up to fill a big hangar's stand.
 // The stand's box is the most it can be; this is what it would be
-const TRUE_LEN = { truck: 9.5, prop: 9, ultralight: 6.5, grasshopper: 7, locust: 8.5, heli: 12, gunship: 15, heavy: 21, divebomber: 11, podracer: 9, merlin: 4.6, hornet: 4, wolverine: 4.7, wraith: 4.9, hedgehog: 3, swift: 2.7,
+const TRUE_LEN = { truck: 9.5, prop: 9, ultralight: 6.5, grasshopper: 7, locust: 8.5, heli: 12, gunship: 15, heavy: 21, divebomber: 11, podracer: 9, merlin: 4.6, hornet: 4, wolverine: 4.7, regent: 4.9, hedgehog: 3, swift: 2.7, courser: 2.9,
   skiff: 5.5, hydro: 7, spur: 8, gamecock: 9 };
 // the words for each kind: what's on the floor, the way out, the way in
 const WORDS = {
@@ -95,7 +95,7 @@ function modelOf(look) {
 /**
  * The stand of one open Stage. `send(cmd)` sends a verb; `walker()` is where you stand, [u, v], or null.
  */
-export function createRoomHoist({ host, send, walker, project = null }) {
+export function createRoomHoist({ host, send, walker, project = null, onUse = null }) {
   ensureStyles();
   const panel = document.createElement('div');
   panel.className = 'rh-panel'; panel.hidden = true;
@@ -104,7 +104,7 @@ export function createRoomHoist({ host, send, walker, project = null }) {
   board.type = 'button'; board.className = 'rh-board'; board.hidden = true;
   host.append(panel, board);
   // a hangar's display (room-hangar-kiosk.js), in a room whose stand has a 'kiosk'; the host must project for it
-  const kiosk = project ? createHangarKiosk({ host, project, send, walker }) : null;
+  const kiosk = project ? createHangarKiosk({ host, project, send, walker, onUse }) : null;
   panel.addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (b) { send(b.dataset.cmd); b.blur(); } });
   board.addEventListener('click', () => { if (board.dataset.cmd) { send(board.dataset.cmd); board.blur(); } });
 
@@ -502,7 +502,7 @@ export function createRoomHoist({ host, send, walker, project = null }) {
     }
   }
 
-  return { load, into, frame, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
+  return { load, into, frame, kiosk, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
     dispose() { kiosk?.dispose(); panel.remove(); board.remove(); setSolid('body', null); setSolid('water', null); } };
 }
 

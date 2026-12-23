@@ -126,7 +126,7 @@ function along(lane, g, s) {
 }
 
 function pickClass(lane, u) {
-  const w = lane.classes || { merlin: 1, wraith: 1, wolverine: 1, hornet: 1 };
+  const w = lane.classes || { merlin: 1, regent: 1, wolverine: 1, hornet: 1 };
   const ks = Object.keys(w).filter((k) => isHoverCraft(k) && w[k] > 0);
   if (!ks.length) return 'merlin';
   let sum = 0;

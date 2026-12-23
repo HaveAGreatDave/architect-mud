@@ -25,7 +25,7 @@ const lastHit = new Map();          // pid -> ms
 const follow = new Map();           // car id -> its follower (street-traffic.js streetHold)
 const told = new Map();             // 'car|pid' -> ms, so a car that's pulled up for you says so once
 
-const CAR_NAME = { merlin: 'a Merlin', wraith: 'a Wraith', wolverine: 'a Wolverine', hornet: 'a Hornet', hedgehog: 'a Hedgehog' };
+const CAR_NAME = { merlin: 'a Merlin', regent: 'a Regent', wolverine: 'a Wolverine', hornet: 'a Hornet', hedgehog: 'a Hedgehog' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 function lines(car, v, parts) {
   const what = cap(CAR_NAME[car.cls] || 'a hover car');

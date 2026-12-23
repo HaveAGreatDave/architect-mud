@@ -1,0 +1,11 @@
+{
+  "id": "clinker_regional",
+  "name": "Clinker run",
+  "note": "Higher Purchase on Clinker Street to Coldwater Regional, over the works: demo drives and new owners going home. Brakks only.",
+  "band": "low",
+  "ends": ["pad", "pad"],
+  "points": [[912, 919], [919, 913], [926, 903]],
+  "slots": 3,
+  "period_s": 110,
+  "classes": { "wolverine": 2, "hedgehog": 1 }
+}

@@ -228,11 +228,12 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
   }
   // Four fans, diagonal pairs turning the same way, and the pusher on its own axis: it turns with
   // forward drive (the cockpit integrates `pushAng` and `push`), not with the lift fans.
-  function rotors({ blades = 7, pusherBlades = 9 } = {}) {
+  function rotors({ blades = 7, pusherBlades = 9, ring = true } = {}) {
     const out = [];
     for (const [f, g] of D.at) for (const s of [1, -1]) {
       const r = { at: [f, R(s * g), D.fanH], plane: 'h', r: D.fanR, blades, lead: 0.6, spinMul: 2.6, phase: R((f + s * g) * 3.1) };
       if (s * (f > 0 ? 1 : -1) < 0) r.dir = -1;
+      if (!ring) r.ring = false;   // a fan with bodywork over it
       out.push(r);
     }
     out.push({ at: [R(C.pusher.f - 0.02), 0, C.pusher.h], plane: 'fore', r: C.pusher.r, blades: pusherBlades, lead: 0.5, run: 'push', angle: 'pushAng' });
@@ -255,9 +256,10 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
   // front-right and the rear-left (`yawL`), right the other two (`yawR`). A nozzle is a dark-throated
   // ring on the skin; its plume is a hot cone parked inside the body that slides out of the nozzle as
   // its channel rises (cockpit.js classAnim), so a still model shows none.
-  const JET_R = 0.016, JET_L = 0.12, JET_N = 12;
-  function jet(name, fj, side, ch) {
-    const sg = side, sk = at(fj, side > 0 ? 0 : 180), g0 = sk[1], h0 = sk[2];
+  const JET_L = 0.12, JET_N = 12;
+  // `skinAt(f, side)` is [f, g, h] on whatever skin the jet stands in, for a car whose flank isn't the body's.
+  function jet(name, fj, side, ch, skinAt, JET_R = 0.016) {
+    const sg = side, sk = skinAt ? skinAt(fj, side) : at(fj, side > 0 ? 0 : 180), g0 = sk[1], h0 = sk[2];
     const ringAt = (g, r) => Array.from({ length: JET_N }, (_, k) => { const a = k / JET_N * Math.PI * 2; return [fj + Math.cos(a) * r, g, h0 + Math.sin(a) * r]; });
     const out = [0, sg, 0];
     const inner = ringAt(g0 - sg * 0.004, JET_R * 1.15), outer = ringAt(g0 + sg * 0.008, JET_R * 1.15), lip = ringAt(g0 + sg * 0.008, JET_R * 0.75);
@@ -276,9 +278,9 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     }
     return [poly(name + ' nozzle', nozzle, FINE), poly(name + ' plume', plume, { ...FINE, anim: { ch, slide: [0, R(sg * travel), 0], def: 0 } })];
   }
-  const jets = (fFront, fRear) => [
-    ...jet('front right jet', fFront, 1, 'yawL'), ...jet('rear left jet', fRear, -1, 'yawL'),
-    ...jet('front left jet', fFront, -1, 'yawR'), ...jet('rear right jet', fRear, 1, 'yawR'),
+  const jets = (fFront, fRear, skinAt, r) => [
+    ...jet('front right jet', fFront, 1, 'yawL', skinAt, r), ...jet('rear left jet', fRear, -1, 'yawL', skinAt, r),
+    ...jet('front left jet', fFront, -1, 'yawR', skinAt, r), ...jet('rear right jet', fRear, 1, 'yawR', skinAt, r),
   ];
 
   // ── The feet: three legs with mag-lock pucks ───────────────────────────────────
@@ -302,12 +304,12 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
   }
 
   // ── The coarse body, for range ─────────────────────────────────────────────────
-  function coarse({ idx, glassAt = [], glassK = [2, 3, 4], capFore, capAft = { kind: 'flat' } }) {
+  function coarse({ idx, glassAt = [], glassK = [2, 3, 4], capFore, capAft = { kind: 'flat' }, farDucts = true }) {
     return [
       { kind: 'loft', name: 'body (far)', role: 'body', section: 'super', sides: 14, paint: 'hull', ...COARSE,
         stations: idx.map((i) => ST[i]).map((s) => ({ f: s.f, rg: s.rg, rvT: s.rvT, rvB: s.rvB, cz: s.cz, boxy: s.boxy })),
         capFore, capAft, regions: glassAt.length ? [{ at: glassAt, k: glassK, role: 'glass', tint: glassTint }] : [] },
-      mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut + 0.018, n: 8, z: [D.h0, R(D.h1 + 0.05)], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE }))),
+      ...(!farDucts ? [] : [mirror('ducts (far)', D.at.map(([f, g], i) => ({ kind: 'drum', name: (i ? 'rear' : 'front') + ' duct (far)', f, g, r: D.rOut + 0.018, n: 8, z: [D.h0, R(D.h1 + 0.05)], role: 'nacelle', paint: 'hull', sh: { base: 0.62, alt: 0.12 }, top: { sh: 0.3 }, ...COARSE })))]),
     ];
   }
 

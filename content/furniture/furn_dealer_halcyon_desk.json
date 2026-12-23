@@ -1,0 +1,31 @@
+{
+  "description": "A long black desk that leans out toward you over a line of violet light. There is one screen on it, one pen and one stack of contracts, all squared to the edge.",
+  "flags": {
+    "aliases": "desk,sales desk,counter,contracts,pen",
+    "dealer_desk": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        3,
+        0.7,
+        1.02
+      ],
+      "form": "reception",
+      "tone": "black"
+    },
+    "spot": {
+      "at": [
+        3.33,
+        8.78
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_dealer_halcyon_desk",
+  "name": "the sales desk",
+  "object_type": "fixture",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

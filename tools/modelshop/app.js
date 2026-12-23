@@ -80,7 +80,8 @@ const VEHICLES = [
   ...['nero', 'giallo', 'bianco'].map((s) => ({ key: 'vehicle:merlin/' + s, vehicle: { cls: 'merlin', variant: s }, m: { type: 'merlin ' + s } })),
   ...['custard', 'coral', 'slate'].map((s) => ({ key: 'vehicle:hornet/' + s, vehicle: { cls: 'hornet', variant: s }, m: { type: 'hornet ' + s } })),
   ...['black', 'primer', 'plum'].map((s) => ({ key: 'vehicle:wolverine/' + s, vehicle: { cls: 'wolverine', variant: s }, m: { type: 'wolverine ' + s } })),
-  ...['claret', 'ivory', 'midnight'].map((s) => ({ key: 'vehicle:wraith/' + s, vehicle: { cls: 'wraith', variant: s }, m: { type: 'wraith ' + s } })),
+  ...['claret', 'ivory', 'midnight'].map((s) => ({ key: 'vehicle:regent/' + s, vehicle: { cls: 'regent', variant: s }, m: { type: 'regent ' + s } })),
+  ...['claret', 'ivory', 'midnight'].map((s) => ({ key: 'vehicle:courser/' + s, vehicle: { cls: 'courser', variant: s }, m: { type: 'courser ' + s } })),
   // Every body variant a class's mesh file names in `variants`: the eleven 2076 editions and the
   // podracer's types. Each is a different model, but it's still its class with a variant, so
   // without these the list drew only the stock bodies. The Viper's variants are on its own file

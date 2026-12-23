@@ -1,0 +1,10 @@
+{
+  "description": "A lift in the back wall with ROOF PAD on a plate over the doors. The car you buy is waiting at the top.",
+  "flags": {
+    "aliases": "lift,lift door,elevator,roof pad,pad"
+  },
+  "id": "furn_dealer_halcyon_lift",
+  "name": "the lift",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

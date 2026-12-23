@@ -41,8 +41,14 @@ export const TRIMS = {
     { id: 'giallo', label: 'Giallo · yellow and black' },
     { id: 'bianco', label: 'Bianco · pearl, red pinstripe' },
   ],
-  // The Wraith's four factory paint jobs (mesh_wraith.json 'schemes').
-  wraith: [    { id: 'racing', label: 'Racing · green, cream line' },
+  // The Regent's four factory paint jobs (mesh_regent.json 'schemes').
+  regent: [    { id: 'racing', label: 'Racing · green, cream line' },
+    { id: 'claret', label: 'Claret · deep red, cream line' },
+    { id: 'ivory', label: 'Ivory · cream, green line' },
+    { id: 'midnight', label: 'Midnight · dark blue, silver line' },
+  ],
+  // The Courser's, in the same four Castellan colours (mesh_courser.json 'schemes').
+  courser: [    { id: 'racing', label: 'Racing · green, cream line' },
     { id: 'claret', label: 'Claret · deep red, cream line' },
     { id: 'ivory', label: 'Ivory · cream, green line' },
     { id: 'midnight', label: 'Midnight · dark blue, silver line' },

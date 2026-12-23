@@ -162,6 +162,8 @@ import { podracerProfile } from './interior-podracer.js';
 import { hedgehogProfile } from './interior-hedgehog.js';
 // The Swift: the same, on Corvane's sport bike (interior-swift.js).
 import { swiftProfile } from './interior-swift.js';
+// The Courser: the same, on Castellan's tourer (interior-courser.js).
+import { courserProfile } from './interior-courser.js';
 // An open boat's seat (interior-skiff.js): no room, the inside of the hull. One per hull, kept.
 import { skiffProfile } from './interior-skiff.js';
 const OPEN_BOAT_PROFILES = {};
@@ -185,8 +187,8 @@ import { merlinProfile } from './interior-merlin.js';
 import { hornetProfile } from './interior-hornet.js';
 // The Wolverine: a muscle car's steel dash, a deep-dish wheel and a floor lever (interior-wolverine.js).
 import { wolverineProfile } from './interior-wolverine.js';
-// The Wraith: a coachbuilt tourer's cabin with a wood wheel (interior-wraith.js).
-import { wraithProfile } from './interior-wraith.js';
+// The Regent: a coachbuilt tourer's cabin with a wood wheel (interior-regent.js).
+import { regentProfile } from './interior-regent.js';
 import { defaultLivery, aircraftLiveryModel } from './livery-sets.js';
 const CRAFT_PROFILE = {};
 const craftProfile = (id, build) => (CRAFT_PROFILE[id] ||= build());
@@ -360,7 +362,7 @@ export const SHELL_PROFILES = {
   get merlin() { return craftProfile('merlin', merlinProfile); },
   get hornet() { return craftProfile('hornet', hornetProfile); },
   get wolverine() { return craftProfile('wolverine', wolverineProfile); },
-  get wraith() { return craftProfile('wraith', wraithProfile); },
+  get regent() { return craftProfile('regent', regentProfile); },
   // The generic bubble the Dragonfly used to borrow, kept as the reference `bubbleRoom` shape.
   bubble: {
     label: 'helicopter bubble',
@@ -422,6 +424,8 @@ export const SHELL_PROFILES = {
   get hedgehog() { return craftProfile('hedgehog', hedgehogProfile); },
   // The Swift: you sit on the bike, tucked; its readings on the mesh's own dash pod.
   get swift() { return craftProfile('swift', swiftProfile); },
+  // The Courser: you sit up on the bike; its readings on the mesh's own two dials.
+  get courser() { return craftProfile('courser', courserProfile); },
   // ⚠ A CESSNA 172 NOW, NOT AN OPEN ULTRALIGHT: the airframe became a closed cabin (mesh_ultralight
   // .json), so the seat did too. Side by side, the pilot on the left, a centre strip in the
   // windscreen, a door each side with the window in it; the fit-out is interior-mayfly.js.
@@ -488,10 +492,11 @@ export const SHELL_CLASS = {
   merlin: 'merlin',       // a supercar's tub with a race wheel (interior-merlin.js)
   hornet: 'hornet',       // a city car's open tray, one big dial and a row of keys (interior-hornet.js)
   wolverine: 'wolverine',       // a muscle car's steel dash, a deep-dish wheel and a floor lever (interior-wolverine.js)
-  wraith: 'wraith',       // a coachbuilt tourer's cabin with a wood wheel (interior-wraith.js)
+  regent: 'regent',       // a coachbuilt tourer's cabin with a wood wheel (interior-regent.js)
   podracer: 'podracer',   // an open tub on two cables (interior-podracer.js)
   hedgehog: 'hedgehog',   // a hover bike: the rider on the model (interior-hedgehog.js)
   swift: 'swift',         // Corvane's sport bike, the same way (interior-swift.js)
+  courser: 'courser',     // Castellan's tourer, the same way (interior-courser.js)
 };
 
 // ⚠ `armed` SPLITS THE HELICOPTERS: the Dragonfly and the Viper are both class `heli`, and the

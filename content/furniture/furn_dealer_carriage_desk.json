@@ -1,0 +1,31 @@
+{
+  "description": "An oak desk with a panelled front and a brass rail along the foot of it. There is an order book on it, a pen in a stand and a dish of mints.",
+  "flags": {
+    "aliases": "desk,sales desk,counter,order book,pen,mints",
+    "dealer_desk": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        3,
+        0.7,
+        1.02
+      ],
+      "form": "reception",
+      "tone": "wood"
+    },
+    "spot": {
+      "at": [
+        -0.72,
+        8.78
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_dealer_carriage_desk",
+  "name": "the sales desk",
+  "object_type": "fixture",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

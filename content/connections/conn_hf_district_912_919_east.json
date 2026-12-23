@@ -1,0 +1,9 @@
+{
+  "a": "zone_district_912_919",
+  "b": "zone_dealer_marrow_showroom",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_hf_district_912_919_east",
+  "lockable": true,
+  "one_way": false
+}

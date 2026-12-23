@@ -1,0 +1,13 @@
+{
+  "description": "A drawer in the sales desk with a brass lock, for deposits and spare keys.",
+  "flags": {
+    "aliases": "drawer,desk drawer,cash drawer",
+    "hack_difficulty": 5,
+    "vendor_npc_id": "npc_beatrix_garrod",
+    "vendor_safe": true
+  },
+  "id": "furn_dealer_carriage_drawer",
+  "name": "the desk drawer",
+  "object_type": "fixture",
+  "zone_id": "zone_dealer_carriage_showroom"
+}

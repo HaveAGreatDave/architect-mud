@@ -1,22 +1,21 @@
 {
   "ambient_events": [],
-  "ambient_theme": "city",
-  "description": "Back green, communal, and contested along lines nobody has written down. A carpet beater hangs on a nail by the gate and gets used for carpets about a third of the time.",
-  "exits": {
-    "east": "zone_district_899_908",
-    "north": "zone_district_898_907",
-    "south": "zone_district_898_909",
-    "west": "zone_district_897_908"
-  },
+  "ambient_theme": "urban",
+  "description": "The low end of Strike Price, where the black roof comes down to the pavement. A Shrike dive bomber hangs behind the glass.",
+  "exits": {},
   "flags": {
+    "building_type": "vtol_salon_wing",
     "district": "filaments",
-    "region_id": "region_coldwater",
-    "terrain": "grass"
+    "entrance": "west",
+    "floors": 1,
+    "part_of": "zone_district_898_909",
+    "region_id": "region_coldwater"
   },
   "grid_x": 898,
   "grid_y": 908,
   "grid_z": 0,
   "id": "zone_district_898_908",
   "map_id": "map_world",
+  "name": "Strike Price",
   "parent_zone": null
 }

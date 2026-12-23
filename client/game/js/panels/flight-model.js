@@ -201,11 +201,11 @@ export const TYPES = {
     engineLag: 0.45, boostK: 0.8, pitKt: 16,
     vne: 150, cruise: 120, vs0: 12,       // read by the HUD and the gauges, not by stepRoad
   },
-  // Wraith: Castellan's grand tourer (docs/proposals/hover-cars.md). The Merlin's machinery in a longer,
+  // Regent: Castellan's grand tourer (docs/proposals/hover-cars.md). The Merlin's machinery in a longer,
   // heavier, slipperier body: the best cruise and the longest legs in the class, and the slowest to
   // roll and to answer the lever. It steadies itself a little more than the Merlin does.
-  wraith: {
-    name: 'Wraith', heli: true, mass: 1.15,
+  regent: {
+    name: 'Regent', heli: true, mass: 1.15,
     vne: 240, cruise: 186, vs0: 12,
     vr: 0, aoaCrit: 90, liftScale: 1,
     pitchRate: 31, pitchTau: 0.32, rollRate: 56, rollTau: 0.28,
@@ -221,9 +221,9 @@ export const TYPES = {
     ceiling: 22000,
     boostK: 0.85, boostVne: 0.22,
   },
-  // The Wraith on the road: a little slower off the line than the Merlin, and faster flat out.
-  wraith_road: {
-    name: 'Wraith (road)', road: true, mass: 1.15,
+  // The Regent on the road: a little slower off the line than the Merlin, and faster flat out.
+  regent_road: {
+    name: 'Regent (road)', road: true, mass: 1.15,
     accel: 17, topSpeed: 128, dragP: 0.00098, rollFric: 1.2, brake: 34,
     reverse: 6, reverseMax: 14,
     steerRate: 90,
@@ -323,6 +323,35 @@ export const TYPES = {
     // BOOST: three times the pull, a shove on top, and a top speed lifted to about 215 kt.
     engineLag: 0.32, boostK: 2.2, boostPush: 30, pitKt: 16,
     vne: 156, cruise: 130, vs0: 12,
+  },
+  // Courser: Castellan's tourer (docs/proposals/hover-bikes.md). The steadiest of the bikes and the highest
+  // ceiling, with the longest range (its type row), and the slowest of the three to roll, yaw and pull away.
+  courser: {
+    name: 'Courser', heli: true, mass: 0.75,
+    vne: 212, cruise: 161, vs0: 12,
+    vr: 0, aoaCrit: 90, liftScale: 1,
+    pitchRate: 35, pitchTau: 0.27, rollRate: 66, rollTau: 0.25,
+    pitchStable: 1.0, rollStable: 1.1,
+    yawRate: 86,
+    engineLag: 0.42,
+    cyclicThrust: 6.2,
+    dragP: 0.00098,
+    liftMax: 2.55, hoverThrust: 1.0,
+    vsGain: 1100, vsGainUp: 2400, vsMax: 3100, vsTau: 0.7,
+    vrsVs: 900,
+    rollFric: 10,
+    ceiling: 20000,
+    boostK: 0.9, boostVne: 0.22,
+  },
+  // The Courser on the road: a long, smooth pull and an easy top speed, slower into a corner than the others.
+  courser_road: {
+    name: 'Courser (road)', road: true, mass: 0.75,
+    accel: 20, topSpeed: 121, dragP: 0.00125, rollFric: 1.2, brake: 36,
+    reverse: 5, reverseMax: 10,
+    steerRate: 96,
+    rideFt: 1.3,
+    engineLag: 0.42, boostK: 0.85, pitKt: 16,
+    vne: 150, cruise: 121, vs0: 12,
   },
   // Hornet: Vex's city car (docs/proposals/hover-cars.md). Light, short and upright: the quickest yaw
   // and the best climb in the class, a quick lever, and a tall blunt body that tops out early.

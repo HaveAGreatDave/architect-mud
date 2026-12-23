@@ -41,7 +41,7 @@
         "trim": "#d6e8ff"
       },
       "d": 2.2,
-      "face": 180,
+      "face": 270,
       "finish": "fine",
       "h": 2.7,
       "studio": false,
@@ -49,11 +49,11 @@
       "windowless": true
     }
   },
-  "grid_x": 0,
-  "grid_y": -1,
+  "grid_x": 1,
+  "grid_y": 0,
   "grid_z": 0,
   "id": "zone_dealer_marrow_lift",
   "map_id": "map_int_dealer_marrow",
   "name": "Higher Purchase Lift",
-  "parent_zone": "zone_district_912_908"
+  "parent_zone": "zone_district_912_919"
 }

@@ -1,23 +1,39 @@
 {
-  "ambient_events": [],
-  "ambient_theme": "city",
-  "description": "A verge of thin grass between the terrace and the boulevard, kept short by feet rather than by anybody's intent. The kerb is high here and the drop catches at least one ankle a week.",
+  "ambient_events": [
+    "The violet line along the roof is the only light on this side of the boulevard.",
+    "A hover car drops onto the roof and goes out of sight behind the point.",
+    "A kid runs up the low end of the roof, thinks about it, and runs back down."
+  ],
+  "ambient_theme": "urban",
+  "bg_color": "#0e0e12",
+  "color": "#c8c2ff",
+  "description": "A long black building on the corner of Halcyon Boulevard. Its roof is one flat plate that starts on the pavement at the north end and climbs to a sharp point over the corner, with a thin violet light along the whole edge. A warplane hangs in a dive behind the glass at the low end. There is a landing pad on the roof. The doors are <b>east</b>.",
   "exits": {
-    "east": "zone_district_899_909",
-    "north": "zone_district_898_908",
-    "south": "zone_district_898_910",
+    "east": "zone_dealer_halcyon_showroom",
     "west": "zone_district_891_908"
   },
   "flags": {
+    "airfield_id": "af_dealer_halcyon",
+    "building_name": "Strike Price",
+    "building_type": "vtol_salon",
+    "dealer_maker": "Corvane Aerospace",
+    "dealer_stock": "hover_car, hover_bike",
     "district": "filaments",
+    "entrance": "west",
+    "facade": true,
+    "floors": 2,
+    "hangar_interior_zone": "zone_dealer_halcyon_showroom",
+    "is_building": true,
     "region_id": "region_coldwater",
-    "terrain": "grass"
+    "sign_trade": "HOVER CARS",
+    "world_exit_zone": "zone_district_891_908"
   },
   "grid_x": 898,
   "grid_y": 909,
   "grid_z": 0,
   "id": "zone_district_898_909",
   "map_id": "map_world",
-  "name": "Halcyon Verge",
+  "marker": "CV",
+  "name": "Strike Price",
   "parent_zone": null
 }

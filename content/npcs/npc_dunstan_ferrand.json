@@ -1,0 +1,278 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "atm_emote": {
+        "action_type": "EMOTE",
+        "next": "atm_wait",
+        "params": {
+          "message": "steps up to the ATM terminal and makes a deposit."
+        },
+        "type": "action"
+      },
+      "atm_wait": {
+        "jitter": 20,
+        "next": "deposit",
+        "seconds": 10,
+        "type": "wait"
+      },
+      "cash_up": {
+        "jitter": 900,
+        "next": "collect_safe",
+        "seconds": 20,
+        "type": "wait"
+      },
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "cash_up",
+        "goToWork": "go_to_work",
+        "haveLife": "have_life",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "collect_safe": {
+        "action_type": "VENDOR_COLLECT_SAFE",
+        "next": "go_to_atm",
+        "type": "action"
+      },
+      "deposit": {
+        "action_type": "VENDOR_DEPOSIT",
+        "next": "post_shift",
+        "type": "action"
+      },
+      "go_home_off": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_home_ps": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_atm": {
+        "action_type": "VENDOR_GO_TO_ATM",
+        "next": "atm_emote",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "player_check",
+        "type": "action"
+      },
+      "have_life": {
+        "action_type": "HAVE_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "home_life_ps": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "no": "off_random",
+        "type": "condition",
+        "yes": "home_idle"
+      },
+      "off_random": {
+        "options": [
+          "go_home_off",
+          "have_life"
+        ],
+        "type": "random"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_PRESENT",
+        "no": "work_wait",
+        "type": "condition",
+        "yes": "work_say"
+      },
+      "post_shift": {
+        "options": [
+          "go_home_ps",
+          "home_life_ps"
+        ],
+        "type": "random"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "work_wait": {
+        "jitter": 20,
+        "next": "check_work",
+        "seconds": 25,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "puts his glasses on to read a gauge and pushes them back up",
+    "\"Don't touch the fan blades, please. They're sharper than they look.\"",
+    "\"I dust that plane every Monday. It takes all morning.\"",
+    "crouches by the Swift and tightens something a quarter turn",
+    "\"Cold day today. You'll lose a bit of range.\""
+  ],
+  "description": "A heavy man in black overalls with a torque wrench in the leg pocket and reading glasses pushed up on his head. He used to look after Shrikes. He still looks up at the one in the hall when he walks past it.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"All right.\""
+    },
+    "fix": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Yes. Land it on the roof and ask at the desk. <b>repair</b> fixes the body and <b>refuel</b> charges it up.\""
+    },
+    "fly": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Not without an engine, no.\""
+    },
+    "pick": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"The Merlin. I've got a bad back and it's got a proper seat.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "Can you fix mine?",
+          "next": "fix"
+        },
+        {
+          "label": "Is that a real Shrike?",
+          "next": "shrike"
+        },
+        {
+          "label": "Which would you buy?",
+          "next": "pick"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "bye"
+        }
+      ],
+      "text": [
+        "\"You want Maren if you're buying.\"",
+        "\"Hi. Something wrong with yours?\""
+      ],
+      "text_by_relation": {
+        "familiar": "\"Hello, you. Is she running all right?\"",
+        "first": "\"Hi. I'm Dunstan, I fix them. Maren sells them.\"",
+        "known": "\"You're back. Did you break it?\""
+      }
+    },
+    "shrike": {
+      "options": [
+        {
+          "label": "Would it still fly?",
+          "next": "fly"
+        },
+        {
+          "label": "Something else.",
+          "next": "root"
+        }
+      ],
+      "text": "\"It's real. The engine's out and there's nothing on the racks. I used to work on them. They were loud.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "black overalls with CORVANE across the back",
+      "a grey T-shirt",
+      "black steel-toed boots",
+      "grey boxers"
+    ],
+    "personality": "gruff"
+  },
+  "home_activities": [],
+  "home_zone": "zone_filament_u1_2",
+  "hp": 26,
+  "hp_max": 26,
+  "id": "npc_dunstan_ferrand",
+  "name": "Dunstan Ferrand",
+  "npc_type": "vendor",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 0,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "mon": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sat": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sun": [
+      {
+        "from": 9,
+        "to": 17
+      }
+    ],
+    "thu": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "tue": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "wed": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ]
+  },
+  "vendor_shop_name": "Strike Price",
+  "vendor_stock_size": 0,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_dealer_halcyon_showroom"
+}

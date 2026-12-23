@@ -1,0 +1,10 @@
+{
+  "description": "A Corvane Merlin in black with violet lines, on a lit stand cut to the shape of a dart. It is a wedge with two seats and a fan in each corner where a wheel would be. The card gives the top speed first and the price last.",
+  "flags": {
+    "aliases": "merlin,merlin stand,car,hover car"
+  },
+  "id": "furn_dealer_halcyon_bay_a",
+  "name": "the Merlin",
+  "object_type": "decoration",
+  "zone_id": "zone_dealer_halcyon_showroom"
+}

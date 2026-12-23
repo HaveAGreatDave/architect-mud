@@ -406,6 +406,9 @@ registerStandKind('aircraft', {
     if (!field || !(af?.dealer || af?.rental)) return null;
     const types = await acquirableTypes(field), cr = player.credits || 0;
     return types.map((t) => ({ id: t.id, name: lineName(t), seats: t.seats, fuel: t.fuel_type,
+      ...(t.data?.maker ? { maker: t.data.maker } : {}), ...(t.data?.feel ? { feel: t.data.feel } : {}),
+      // the display's bars, each measured against the best on this field's list
+      stats: { speed: t.cruise_speed, handling: t.handling, hull: t.hull_hp, range: t.fuel_burn_base > 0 ? Math.round(t.fuel_capacity / t.fuel_burn_base) : 0, cargo: t.cargo_capacity },
       ...(af.dealer ? { price: t.price_buy, afford: cr >= t.price_buy, cmd: `buy ${t.id}` } : {}),
       ...(af.rental && t.price_rent_hourly > 0 ? { rent: t.price_rent_hourly, affordRent: cr >= t.price_rent_hourly, rentCmd: `rent ${t.id}` } : {}),
       look: { cls: t.class, variant: lineVariant(t), armed: t.class === 'heli' && (t.hardpoints || 0) > 0,
