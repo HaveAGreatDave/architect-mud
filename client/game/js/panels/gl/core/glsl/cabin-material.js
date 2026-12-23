@@ -1,4 +1,4 @@
-// GL CORE · A COCKPIT'S MATERIALS, AS GLSL (docs/proposals/cockpit-showcase.md): the layers cabin-families.js paints,
+// GL CORE · A COCKPIT'S MATERIALS, AS GLSL (docs/proposals/cockpit-materials.md): the layers cabin-families.js paints,
 // read in the cab's own frame in metres and bent into the normal the cabin is lit by. For the cabin half of
 // gl/solids.js, which has the varyings and uniforms this reads (vLocal, vRP, vED, vTex, uKey, uUp, uOutK, uSunC...).
 //
@@ -10,7 +10,7 @@
 // ⚠ NO TANGENTS ARE SENT. The relief comes back as a slope in the material's frame (vRP, the part at rest), its change
 // across a pixel is that slope against vRP's derivatives, and the normal is bent by it (Mikkelsen, "Bump Mapping
 // Unparametrized Surfaces on the GPU"). So one path serves a flat panel, a rounded rim and a wheel turned a half turn.
-// ⚠ EVERY DERIVATIVE IS TAKEN AT THE TOP OF main (cdPx and the rest), and the layers are read with textureGrad: a
+// ⚠ EVERY DERIVATIVE IS TAKEN IN main, OUTSIDE ANY BRANCH (cdPx and the rest), and the layers are read with textureGrad: a
 // derivative taken inside a branch some of the quad skipped is undefined, and picks a wrong mip along every edge.
 // ⚠ TWO TAP SITES IN ONE LOOP. Direct3D pastes a function in at each call (scripts/gl/shader-inline.mjs).
 import { CABIN_FAMILIES, CABIN_MATS, CABIN_KINDS, WEAR_LAYER, WEAR_METRES } from '../detail/cabin-families.js';

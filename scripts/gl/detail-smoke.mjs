@@ -9,9 +9,12 @@
 //   - a decoded normal leans the wrong way against its height, or is flat everywhere (the bump did nothing)
 //   - a MAT_BRDF row in windshield.js has no entry in GLASS_DETAIL (null is an entry), or an entry names no family
 //   - the same for a room's painted materials: a ROOM_TEXTURES key with no ROOM_DETAIL entry (gl/room-mesh.js)
+//   - a cockpit layer (cabin-families.js) breaks the first three, or a cockpit material names no layer or no kind
 //   - the GLSL chunk reads its arrays with texture( rather than textureGrad(
 import { readFileSync } from 'node:fs';
 import { DETAIL_FAMILIES, DETAIL_METRES, GLASS_DETAIL, paintFamily } from '../../client/game/js/panels/gl/core/detail/families.js';
+import { CABIN_FAMILIES, CABIN_MATS, CABIN_KINDS, paintCabin } from '../../client/game/js/panels/gl/core/detail/cabin-families.js';
+import { TEX_KINDS, TEX_PLAIN } from '../../client/shared/interior-kit.js';
 import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
 import { ROOM_TEXTURES, ROOM_DETAIL } from '../../client/game/js/panels/gl/room-mesh.js';
 
@@ -53,6 +56,30 @@ for (const f of DETAIL_FAMILIES) {
   if (lean / (N * N) < 0.5) fail(f + ': its normal is flat everywhere');
 }
 
+// The cockpit's layers. Their alpha is gloss, not height, so the wrap is read off the colour as well and the lean isn't
+// checked against it.
+for (const f of CABIN_FAMILIES) {
+  const M = 128, { a } = paintCabin(f, M);
+  let mean = 0, lean = 0;
+  for (let i = 0; i < M * M; i++) { mean += a[i * 4]; lean += Math.abs(a[i * 4 + 1] - 128) + Math.abs(a[i * 4 + 2] - 128); }
+  mean /= M * M;
+  if (Math.abs(mean - 128) > 1.28) fail('cockpit ' + f + ': albedo multiplier mean ' + mean.toFixed(1) + ', not 128');
+  if (lean / (M * M) < 0.5) fail('cockpit ' + f + ': its normal is flat everywhere');
+  for (const ch of [0, 3]) for (const along of ['u', 'v']) {
+    const at = (i, k) => a[(along === 'u' ? k * M + (i % M) : (i % M) * M + k) * 4 + ch];
+    let seam = 0, inner = 0;
+    for (let k = 0; k < M; k++) for (let i = 0; i < M; i++) { const d = Math.abs(at(i, k) - at(i + 1, k)); if (i === M - 1) seam += d; else inner += d; }
+    seam /= M; inner /= M * (M - 1);
+    if (seam > inner * 2.5 + 2) fail('cockpit ' + f + ': does not wrap along ' + along + ' (seam ' + seam.toFixed(1) + ', inner ' + inner.toFixed(1) + ')');
+  }
+}
+if (TEX_KINDS.length !== CABIN_KINDS) fail('TEX_KINDS has ' + TEX_KINDS.length + ' kinds and the cockpit shader tables ' + CABIN_KINDS);
+for (const [k, M] of Object.entries(CABIN_MATS)) {
+  if (!TEX_KINDS.includes(k)) fail('CABIN_MATS "' + k + '" is no TEX_KINDS name');
+  if (!CABIN_FAMILIES.includes(M.layer || k)) fail('CABIN_MATS "' + k + '" names no layer: ' + (M.layer || k));
+}
+for (const [k, v] of Object.entries(TEX_PLAIN)) if (!TEX_KINDS.includes(k) || !TEX_KINDS.includes(v)) fail('TEX_PLAIN "' + k + '": "' + v + '" is no kind');
+
 // every MAT_BRDF row has a detail entry
 const ws = readFileSync(new URL('../../client/game/js/panels/windshield.js', import.meta.url), 'utf8');
 const block = ws.slice(ws.indexOf('const MAT_BRDF = {'), ws.indexOf('\n};', ws.indexOf('const MAT_BRDF = {')));
@@ -72,4 +99,4 @@ for (const k of Object.keys(ROOM_DETAIL)) if (!(k in ROOM_TEXTURES)) fail('ROOM_
 if (/texture\(uDet/.test(DETAIL_GLSL)) fail('the detail chunk reads its arrays with texture(, not textureGrad(');
 
 if (fails) { console.log('detail-smoke: ' + fails + ' failed'); process.exit(1); }
-console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' families tile and keep their mean; ' + rows.length + ' GLASS families and ' + keys.length + ' room materials mapped.');
+console.log('✓ detail-smoke: ' + DETAIL_FAMILIES.length + ' city and ' + CABIN_FAMILIES.length + ' cockpit layers tile and keep their mean; ' + rows.length + ' GLASS families and ' + keys.length + ' room materials mapped.');

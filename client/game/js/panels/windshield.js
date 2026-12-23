@@ -494,7 +494,7 @@ export const RENDER_TUNE = {
   cockpit3d: 1,
   cabStreet: 1,        // street lamps and neon light the 3-D cockpit (applyCabinStreetLight); 0 is the cab lit by the sky alone
   cockpitTex: 1,
-  // THE COCKPIT'S PAINTED MATERIALS (docs/proposals/cockpit-showcase.md): leather, cloth, lining, wood, carpet and metal
+  // THE COCKPIT'S PAINTED MATERIALS (docs/proposals/cockpit-materials.md): leather, cloth, lining, wood, carpet and metal
   // from layers painted at true size (gl/core/detail/cabin-families.js), as a normal, a colour and a gloss each, with
   // rounded and worn edges, stitched seams, curved parts lit as curves and a light that can't bleach a hide to white.
   // 2 all of it; 1 the phone's: one read a pixel off a smaller set, no wear layer; 0 the grain it replaced.

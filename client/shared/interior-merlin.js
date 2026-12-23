@@ -1223,7 +1223,7 @@ function fasciaKey(K, W, name, lit, panel, glow, depth, hand, flash) {
   wheelKey(K, W, '', 0, 0, FASCIA_R, T.glow, lit, panel, glow, depth, hand, flash);
   const Pn = hubPanel(K, W);
   Pn.rect(-0.008, -0.0014, 0.008, 0.0014, glow > 0.02 ? T.glow : [120, 116, 140], lit ? 0.25 + 0.7 * glow : 0.1, depth + 0.001);
-  fancyText(Pn, name, 0, 0.0325, 0.0105, [226, 222, 236], panel ? 0.75 : 0.5, 0.001, F_TITLE, 0.044);
+  Pn.fitText(name, 0, 0.034, 0.043, 0.013, [236, 232, 246], panel ? 0.8 : 0.55, 0.001);
 }
 function wheelHeat(K, W, heat, hot, lit) {
   const Pn = hubPanel(K, W), bx = DRIVE[2].x, by = DRIVE[2].y, br = DRIVE[2].r;
@@ -1246,7 +1246,7 @@ function wheelPaddle(K, W, i, pull, hov, flash, lit, panel, line) {
 
 // ── THE FAN PAGE: the Merlin from above, its four ducts and the pusher turning, each ringed at its speed ──
 function fanPage(Pn, R, sc) {
-  const s = 0.066, P2 = (f, g) => [g * s, -0.004 + f * s];
+  const s = 0.056, P2 = (f, g) => [g * s, 0.001 + f * s];
   // The body, in outline: a wedge.
   const outline = [[0.8, 0], [0.6, 0.21], [-0.3, 0.24], [-0.8, 0.18], [-0.8, -0.18], [-0.3, -0.24], [0.6, -0.21]];
   for (let i = 0; i < outline.length; i++) {

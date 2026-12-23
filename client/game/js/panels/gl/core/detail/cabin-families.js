@@ -1,4 +1,4 @@
-// GL CORE · THE COCKPIT'S MATERIALS (docs/proposals/cockpit-showcase.md): what a cabin's leather, cloth, lining, carpet,
+// GL CORE · THE COCKPIT'S MATERIALS (docs/proposals/cockpit-materials.md): what a cabin's leather, cloth, lining, carpet,
 // wood, metal and plastic look like from half a metre, painted by the same painter as the city's detail (families.js).
 //
 // A set of its own rather than more layers on the city's array: a dashboard is read at about a millimetre a pixel, so

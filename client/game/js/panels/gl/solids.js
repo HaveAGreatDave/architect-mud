@@ -912,9 +912,6 @@ float markPool(vec3 P, vec3 C, vec3 at) {
 // the sines of her roll and pitch, so the band tilts with her as her hull does (windshield.js drawYacht's lift).
 uniform vec4 uVCutA; uniform vec4 uVCutB; uniform vec2 uVCutZ; uniform vec3 uVCutT;
 void main() {
-#ifdef CABIN
-  cdPx = dFdx(vLocal); cdPy = dFdy(vLocal); cdMx = dFdx(vRP); cdMy = dFdy(vRP); cdEx = dFdx(vED); cdEy = dFdy(vED);
-#endif
   if (uVCutA.w > 0.5) {
     vec2 q = vPos.xy - uVCutA.xy; float sh = sin(uVCutA.z), ch = cos(uVCutA.z);
     float fw = q.x * sh - q.y * ch, st = q.x * ch + q.y * sh, zl = vPos.z - (uVCutT.x + st * uVCutT.y + fw * uVCutT.z);
@@ -1043,22 +1040,21 @@ void main() {
       float sum = mMet + mFilm;
       if (sum > 0.92) { mMet *= 0.92 / sum; mFilm *= 0.92 / sum; }
       float mx = max(max(c.r, c.g), max(c.b, 1.0 / 255.0));
-      float k = (0.34 + 0.66 * nl) * (1.0 - 0.30 * wet) * (1.0 - mMet - mFilm);
+      float k = (0.34 + 0.66 * nl) * (1.0 - 0.3 * wet) * (1.0 - mMet - mFilm);
       float spec = 0.0;
-      if (uMarkP.w > 0.5) spec = pow(max(0.0, dot(n, normalize(uMarkL2 + v))), 10.0 + 54.0 * wet) * (0.28 + 1.07 * wet) * day * (210.0 / 255.0);
+      if (uMarkP.w > 0.5) spec = pow(max(0.0, dot(n, normalize(uMarkL2 + v))), 10.0 + 54.0 * wet) * (0.28 + 1.07 * wet) * day * 0.8235;
       c = clamp(c * k + env * (mMet * c / mx + mFilm) + spec, 0.0, 1.0);
     } else {
-      c = clamp(c * (0.34 + 0.66 * max(0.0, dot(n, uMarkL2))) * (1.0 - 0.30 * uMarkP.y), 0.0, 1.0);
+      c = clamp(c * (0.34 + 0.66 * max(0.0, dot(n, uMarkL2))) * (1.0 - 0.3 * uMarkP.y), 0.0, 1.0);
     }
   }
   // Every textured face reads its surface here, once (surfaceTex above says why); each branch below uses it its own way.
-  vec2 skin = vec2(1.0, 0.0);
+  vec2 skin = vec2(1, 0);
 #ifdef CABIN
-  bool oldGrain = uCMat < 0.5;
-#else
-  const bool oldGrain = true;
+  cdPx = dFdx(vLocal); cdPy = dFdy(vLocal); cdMx = dFdx(vRP); cdMy = dFdy(vRP); cdEx = dFdx(vED); cdEy = dFdy(vED);
+  if (uCMat < 0.5)
 #endif
-  if (oldGrain && vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
+  if (vTex > 0 && vTex != 10 && !cu) skin = surfaceTex(vTex, vLocal, dot(vNL, vNL) > 0.01 ? normalize(vNL) : vec3(0.0, 0.0, 1.0));
   if (vTex == 10) {
     // ── COCKPIT GLASS ─────────────────────────────────────────────────────────
     // Glass you look through, so it is nearly nothing straight on: what makes a pane apparent is

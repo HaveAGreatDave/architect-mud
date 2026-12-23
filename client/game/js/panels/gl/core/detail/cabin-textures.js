@@ -1,4 +1,4 @@
-// GL CORE · THE COCKPIT'S MATERIALS ON THE GPU (docs/proposals/cockpit-showcase.md): the layers cabin-families.js paints,
+// GL CORE · THE COCKPIT'S MATERIALS ON THE GPU (docs/proposals/cockpit-materials.md): the layers cabin-families.js paints,
 // as one RGBA8 TEXTURE_2D_ARRAY a context, mipmapped, REPEAT, anisotropic. The city's array has its own in detail.js.
 //
 //   const T = cabinTextures(gl, 512);  // starts the painting the first time it's asked for
