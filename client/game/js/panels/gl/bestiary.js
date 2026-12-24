@@ -814,13 +814,13 @@ export const BESTIARY = {
   }),
   enemy_halcyon_adjuster: fig({
     group: 'people', fam: 'halcyon', clip: 'idleBehind', mood: 'neutral',
-    figure: { cut: 'blazer', top: rgb('#2c2e33'), shirt: rgb('#e8e6e0'), legs: rgb('#2a2c30'), shoes: rgb('#101012'), skin: rgb('#c09a80'), hair: rgb('#1c1a18'), hair_style: 1, weight: 0.45, fabric_shoes: 'leather', facial: 'clean' },
+    figure: { cut: 'blazer', top: rgb('#2c2e33'), shirt: rgb('#e8e6e0'), legs: rgb('#2a2c30'), shoes: rgb('#101012'), skin: rgb('#c09a80'), hair: rgb('#1c1a18'), hair_style: 1, weight: 0.45, muscle: 0.3, mass: 0.4, fabric_shoes: 'leather', facial: 'clean' },
     gear: (M) => { on(M, 'chest'); glow(M, [0.12, 1.36, 0.12], [0.011, 0.011, 0.004], '#4fd1c5', { halo: 0.45, haloR: 2.5, light: 0.15 }); blob(M, [0.12, 1.36, 0.121], [0.0045, 0.0045, 0.003], { col: '#10141a', mat: GLOSS, nu: 8, nv: 4 }); },
     note: 'A charcoal suit and a lapel pin: a calm eye.',
   }),
   enemy_halcyon_supervisor: fig({
     group: 'people', fam: 'halcyon', clip: 'idleHip', mood: 'annoyed', moodI: 0.5, facial: 'trimmed',
-    figure: { cut: 'shortsleeve', top: rgb('#3a5a8c'), legs: rgb('#b4a274'), shoes: rgb('#4a3424'), skin: rgb('#d0a888'), hair: rgb('#6a4a2a'), hair_style: 1, build: 'dadbod', weight: 0.6 },
+    figure: { cut: 'shortsleeve', top: rgb('#3a5a8c'), legs: rgb('#b4a274'), shoes: rgb('#4a3424'), skin: rgb('#d0a888'), hair: rgb('#6a4a2a'), hair_style: 1, build: 'dadbod', weight: 0.6, muscle: 0.2, mass: 0.3 },
     gear: (M) => { plate(M, 'chest', [0.1, 1.31, 0.135], [0.035, 0.045, 0.004], '#f0eee0', { n: [0, 0.1, 1], e1: 0.2, e2: 0.2 }); plate(M, 'chest', [0, 1.28, 0.105], [0.155, 0.14, 0.02], '#3a5a8c', { n: [0, 0, 1] }); },
     note: 'A polo shirt over body armour, and the escalation matrix in the pocket.',
   }),
@@ -829,7 +829,7 @@ export const BESTIARY = {
   enemy_wanted_patrol_officer: fig({
     // the sidearm is drawn in the hand and fired (`arms`: windshield.js drawStreetFoes, the pistol's clips)
     group: 'law', mood: 'annoyed', hat: 'cap', arms: 'guardPistol',
-    figure: { cut: 'uniform', top: rgb('#1e2a44'), legs: rgb('#1a2236'), shoes: rgb('#0e0e10'), skin: rgb('#a07a60'), hair: rgb('#201a14'), hair_style: 0, weight: 0.4 },
+    figure: { cut: 'uniform', top: rgb('#1e2a44'), legs: rgb('#1a2236'), shoes: rgb('#0e0e10'), skin: rgb('#a07a60'), hair: rgb('#201a14'), hair_style: 0, weight: 0.4, muscle: 0.6, mass: 0.5 },
     gear: (M) => {
       plate(M, 'chest', [0, 1.29, 0.115], [0.155, 0.13, 0.03], '#2a3448', { n: [0, 0.1, 1] });
       plate(M, 'chest', [0, 1.29, -0.105], [0.15, 0.13, 0.03], '#2a3448', { n: [0, 0, -1] });
@@ -2009,6 +2009,9 @@ const GROUP_FAM = { people: 'people', law: 'police', mutant: 'bleed', thorn: 'th
 for (const rcp of Object.values(BESTIARY)) {
   const fam = rcp.fam || GROUP_FAM[rcp.group] || 'people';
   rcp.fam = fam;
+  // a recipe's body was shaped at full tone (half on a woman), so it's said here, or each enemy would roll its own as
+  // people do (client/shared/physique.js); the street and the bestiary page both read it off the recipe
+  if (rcp.figure && rcp.figure.muscle == null) rcp.figure = { ...rcp.figure, muscle: rcp.sex === 'female' ? 0.5 : 1 };
   rcp.stage = FAMILY[fam]?.stage;
   for (const k of ['build', 'gear']) {
     const fn = rcp[k];

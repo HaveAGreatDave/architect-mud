@@ -23,7 +23,7 @@ import { FIGURE_BONE, buildFigure, figureKey } from '../figure.js';
 
 const FT = 3.2808;
 export const KEN_FIGURE = {
-  head: 0, build: 'average', weight: 0.6, cut: 'hoodie', gear: false, hair_style: 4, facial: 'trimmed', age: 0.15,
+  head: 0, build: 'average', weight: 0.6, physique: [0.1, 0.7], cut: 'hoodie', gear: false, hair_style: 4, facial: 'trimmed', age: 0.15,
   brow: 1.05, mouth: 1.05, beard: 1.4, smile: 1, layout: 0,
   skin: [228, 164, 128], hair: [96, 62, 38], iris: [96, 128, 104], top: [112, 116, 122], legs: [54, 72, 104], shoes: [36, 36, 40], shirt: [24, 30, 46], trim: [210, 210, 210],
   fabric_top: 'knit', fabric_legs: 'denim', fabric_shoes: 'canvas',

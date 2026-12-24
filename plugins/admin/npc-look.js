@@ -13,7 +13,7 @@
 import { world, getZoneNpcs, updateNpc } from '../../server/engine/world.js';
 import { logActivity } from '../../server/models/db.js';
 import { syncEntityFile } from '../../server/api/content-sync.js';
-import { figureFromText } from '../../client/shared/figure-text.js';
+import { figureFromText, physiqueOf } from '../../client/shared/figure-text.js';
 import { wornLayers } from '../../client/shared/work-wear.js';
 
 const RGB = 'rgb', UNIT = 'unit';
@@ -23,7 +23,7 @@ export const EDITABLE = {
   top: { t: RGB }, legs: { t: RGB }, shoes: { t: RGB }, shirt: { t: RGB }, trim: { t: RGB }, tie: { t: RGB }, hat_col: { t: RGB },
   glasses: { t: RGB, off: true },
   head: { t: 'num', range: [0, 14], int: true }, hair_style: { t: 'num', range: [0, 63], int: true },
-  weight: { t: UNIT }, bust: { t: UNIT }, butt: { t: UNIT }, muscle: { t: UNIT }, age: { t: UNIT }, grit: { t: UNIT },
+  weight: { t: UNIT }, bust: { t: UNIT }, butt: { t: UNIT }, muscle: { t: UNIT }, mass: { t: UNIT }, age: { t: UNIT }, grit: { t: UNIT },
   spikes: { t: UNIT }, fan: { t: UNIT }, smile: { t: UNIT },
   brow: { t: 'num', range: [0, 2] }, height: { t: 'num', range: [1.4, 2.2] },
   cut: { t: 'name' }, facial: { t: 'name' }, build: { t: 'name' },
@@ -88,12 +88,13 @@ export function searchNpcs(q, limit = 24) {
 }
 
 // What the editor opens on: the NPC's own figure, and the look their words give them (`base`), which a
-// figure with `text` sits on. RAM only.
+// figure with `text` sits on. `physique` is what their words or work say of their muscle, which the roll of it
+// leans on until `muscle` is set (client/shared/physique.js). RAM only.
 export function lookOf(npc) {
   const own = npc.flags?.figure || null;
   let base = null;
   if (!own || own.text) { try { base = figureFromText(npc.description || '', wornLayers(npc), npc.sex) || null; } catch { base = null; } }
-  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, zone: npc.zone_id || null };
+  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, physique: physiqueOf(npc), zone: npc.zone_id || null };
 }
 
 async function written(player, npc, cols, note) {

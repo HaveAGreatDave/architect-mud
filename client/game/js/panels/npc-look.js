@@ -79,7 +79,8 @@ function rowsOf(tab) {
     list('build', 'Build', ['average', 'woman', 'older', 'hunched'], null, 'The body they stand in.'),
     slider('bust', 'Bust', [0, 1, 0.1], 0.5, pct, 'Flat to full.'),
     slider('butt', 'Butt', [0, 1, 0.1], 0.5, pct, 'Flat to big.'),
-    slider('muscle', 'Muscle tone', [0, 1, 0.1], 0.5, pct, 'Soft to cut.'),
+    slider('muscle', 'Muscle tone', [0, 1, 0.1], 0.5, pct, 'Soft to cut. Rolled leans on their words and their work.'),
+    slider('mass', 'Muscle size', [0, 1, 0.1], 0.5, pct, 'Slight to bulky. Half is what their weight gives them.'),
     ...tunes('shape', BODY_TUNE, BODY_SHAPE_CODE),
   ];
   if (tab === 'face') return [
@@ -145,7 +146,7 @@ export function mountNpcLook(host, look, { act }) {
   const changes = () => TABS.reduce((n, [t]) => n + rowsOf(t).filter(changed).length, 0);
 
   // the figure the room will draw: the draft over the words' look when it asks for them (figure-text.js npcFigure)
-  const effective = () => (draft.figure.text ? { ...(look.base || {}), ...draft.figure, text: 1 } : { ...draft.figure });
+  const effective = () => ({ ...(look.physique && draft.figure.muscle == null ? { physique: look.physique } : {}), ...(draft.figure.text ? { ...(look.base || {}), ...draft.figure, text: 1 } : draft.figure) });
   function wantPreview() {
     clearTimeout(preview.timer);
     preview.timer = setTimeout(shoot, 220);
