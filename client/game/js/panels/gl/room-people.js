@@ -213,9 +213,11 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   // a shirt under a vest, a cloak, horn and bone, and the one blue a Wildblood wears: salvage
   put(FIG_SLOT.shirt, c(fg?.shirt ?? pickOf(SHIRTS, 33)), MAT.CLOTH); put(FIG_SLOT.cloak, c(pickOf(WILD.cloak, 34)), surf[FIG_SLOT.cloak] === MAT.LEATHER ? MAT.LEATHER : MAT.CLOTH);
   put(FIG_SLOT.horn, c(pickOf(WILD.horn, 35)), MAT.SATIN); put(FIG_SLOT.salvage, c([58, 110, 190]), MAT.GLOSS);
-  // a hat in the shoes' colour and cloth, as it always was, unless the look names its own (`hat_col`, plain cloth);
+  // a hat in the shoes' colour, unless the look names its own (`hat_col`, plain cloth); a woolly or a felt one in cloth
+  // of its own, not the shoes' leather, which put a hard glint on a beanie;
   // a pair of glasses' frames in theirs (`glasses`)
   if (fg?.hat_col) put(FIG_SLOT.hat, c(fg.hat_col), MAT.CLOTH);
+  else if (sculpt && HAT_CLOTH[wardrobe.hat] != null) { put(FIG_SLOT.hat, shoes, MAT.CLOTH); fab[FIG_SLOT.hat] = HAT_CLOTH[wardrobe.hat]; }
   else { put(FIG_SLOT.hat, shoes, surf[FIG_SLOT.shoes]); fab[FIG_SLOT.hat] = fab[FIG_SLOT.shoes]; }
   // a chain round the neck (`chain`, its colour) shares the frames' slot: a pair of glasses keeps theirs
   put(FIG_SLOT.specs, c(Array.isArray(fg?.glasses) ? fg.glasses : Array.isArray(fg?.chain) ? fg.chain : [30, 32, 38]), MAT.GLOSS);
@@ -1217,6 +1219,7 @@ function pairsOf(L, bodies) {
 // people wear trousers bareheaded; women roll skirts more often than men, and the Wildblood none of it.
 const BOTTOMS_M = [['', 70], ['shorts', 8], ['cutoffs', 4], ['bermudas', 5], ['capris', 1]];
 const BOTTOMS_F = [['', 44], ['shorts', 6], ['cutoffs', 5], ['bermudas', 2], ['capris', 6], ['mini', 7], ['pencil', 8], ['aline', 9], ['midi', 8], ['longskirt', 5]];
+const HAT_CLOTH = { beanie: FIG_FABRIC.knit, fedora: FIG_FABRIC.plain, bucket: FIG_FABRIC.canvas, flatcap: FIG_FABRIC.plain, cap: FIG_FABRIC.plain };
 const HATS = [['', 78], ['beanie', 6], ['cap', 6], ['fedora', 3], ['bucket', 2], ['hardhat', 2], ['flatcap', 3]];
 const SCARVES = [['', 88], ['scarf', 5], ['chunky', 3], ['snood', 2], ['bandana', 2]];
 const weighed = (list, x) => { let t = 0; for (const [, w] of list) t += w; x *= t; for (const [v, w] of list) if ((x -= w) < 0) return v; return list[0][0]; };

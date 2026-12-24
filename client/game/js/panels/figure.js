@@ -733,16 +733,18 @@ export const FIGURE_BOTTOMS = {
 // A hat is two shapes on the head bone: a crown and, for most, a brim. [centre, radii, roundness] in the head's
 // rest space (actor-head.js FACE: the crown at 1.75, the brow at 1.657); the crown's lower half sits inside the head.
 export const FIGURE_HATS = {
-  beanie: { crown: [[0, 1.705, -0.008], [0.1, 0.075, 0.11], 2.2], band: [[0, 1.672, -0.006], [0.104, 0.016, 0.114], 2.4] },
+  // (`under`: the hair is cut back under it at `cut`, a height inside the hat just over its lower edge. Until 2026-12-23
+  // only the cap did it, and spikes, a mohawk or an afro stood up through every other hat)
+  beanie: { under: true, cut: () => 1.67, crown: [[0, 1.705, -0.008], [0.1, 0.075, 0.11], 2.2], band: [[0, 1.672, -0.006], [0.104, 0.016, 0.114], 2.4] },
   // a cap's peak is a `bill`: a two-sided slab out from the crown's front, `span` radians round it, `out` metres
   // past it at the middle, curved down at the sides by `bend` and tipped down by `tilt` (hatBill)
   // the cap's crown is `fit`: a shell `off` out from the skull (actor-head.js skullPoint) from the ballpark's band
   // (capBandY) to the top, so it sits on the head as a fitted cap does; the hair is cut back under it (hatShell)
   cap: { fit: { off: 0.0095 }, crown: [[0, 1.71, -0.01], [0.097, 0.062, 0.106], 2.2], bill: { y: 1.684, span: 1.18, out: 0.074, bend: 0.013, tilt: 0.011, th: 0.0035 } },
-  fedora: { crown: [[0, 1.735, -0.008], [0.088, 0.062, 0.098], 3], brim: [[0, 1.686, -0.006], [0.17, 0.007, 0.175], 2.2] },
-  bucket: { crown: [[0, 1.72, -0.008], [0.096, 0.062, 0.104], 3], brim: [[0, 1.666, -0.006], [0.13, 0.012, 0.136], 2.4] },
-  hardhat: { crown: [[0, 1.722, -0.006], [0.106, 0.072, 0.116], 2.2], brim: [[0, 1.682, 0.004], [0.124, 0.006, 0.142], 2.2] },
-  flatcap: { crown: [[0, 1.718, 0.0], [0.1, 0.04, 0.116], 2.4], brim: [[0, 1.69, 0.09], [0.072, 0.006, 0.05], 2.2] },
+  fedora: { under: true, cut: () => 1.688, crown: [[0, 1.725, -0.006], [0.094, 0.072, 0.11], 3], brim: [[0, 1.686, -0.006], [0.17, 0.007, 0.175], 2.2] },
+  bucket: { under: true, cut: () => 1.67, crown: [[0, 1.71, -0.006], [0.1, 0.072, 0.113], 3], brim: [[0, 1.666, -0.006], [0.13, 0.012, 0.136], 2.4] },
+  hardhat: { under: true, cut: () => 1.684, crown: [[0, 1.722, -0.006], [0.106, 0.072, 0.116], 2.2], brim: [[0, 1.682, 0.004], [0.124, 0.006, 0.142], 2.2] },
+  flatcap: { under: true, cut: () => 1.692, crown: [[0, 1.718, 0.0], [0.1, 0.04, 0.116], 2.4], brim: [[0, 1.69, 0.09], [0.072, 0.006, 0.05], 2.2] },
   // a Santa hat: a red cone off the head that flops over to the back and one side (`cone`, [x, y, z, r] along it),
   // a white fur band round the brow and a white bobble on the end, in the hat's under colour (hat_under)
   // the hair is cut back under the fur band's lower edge all round, so only sideburns (and what hangs below at the back) show
@@ -4838,7 +4840,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   const Lv = sculpt ? { ...FIGURE_LEVELS[level], dy: SCULPT_DY[level] } : FIGURE_LEVELS[level];
   GIRDLE = !!Lv.skin;
   const C0 = FIGURE_CUTS[cut] || FIGURE_CUTS.coat, C = sculpt ? sculptCut(C0, SW ? SW.fat : 0) : C0, code = gearCode(gear);
-  const G = { belt: code.includes('b'), strap: code.includes('s') && Lv.skin, pouch: code.includes('p') && Lv.skin, pads: code.includes('k') && Lv.skin };
+  const G = { belt: code.includes('b'), strap: code.includes('s') && Lv.skin, pouch: code.includes('p') && Lv.skin, pads: code.includes('k') && Lv.skin && !apron && (C.legs || !FIGURE_BOTTOMS[bottoms]?.skirt) };   // (no knee pads under an apron or a skirt: they came out through it)
   const on = { top: true, legs: true, shoes: true, ...(wear || {}) };
   // a sport's kit (figure-kits.js): its pads under the cut, socks, skates, gloves
   const KIT = FIGURE_KITS[kit] || null;
@@ -5033,7 +5035,11 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
         cinch: C.rib ? { top: Sl.cuff + 0.035, foot: Sl.cuff - 0.001, ease: 0.004 } : null,
       };
       const rings = clothRings(layers, sp, Lv);
-      for (const r of rings) r.pts = r.pts.map(lean);
+      // (and the sleeve's top seated just under the shoulder it comes out of: level with it at rest, it stood up past it
+      // as a ball once the arm moved)
+      const seat = sculpt ? (p) => [p[0], p[1] - 0.007 * smooth(1.395, 1.44, p[1]), p[2]] : (p) => p;
+      for (const r of rings) r.pts = r.pts.map((p) => seat(lean(p)));
+      if (sculpt) { const cap = sp.capTop; sp.capTop = (R0) => seat(cap(R0)); }
       const part = clothMesh(rings, sp, Lv, sculpt ? armWS(L) : (x, y) => armW(L)(y), slotOf(Sl.slot, slot0));
       parts.push(part);
       layers['arm' + L].push(clothLayer(rings));

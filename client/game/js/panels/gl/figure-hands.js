@@ -22,7 +22,8 @@ export const HAND_SHAPES = Object.freeze({
   relax: S([0.2, 0.25, 0.3, 0.34], 0.25, 0.1, 0.05),
   // at rest as a hand hangs with nothing to do: the cascade a relaxed hand falls into, each finger curled further
   // than the one before it, a little apart, the thumb by the index's side
-  rest: S([0.16, 0.25, 0.34, 0.44], 0.28, 0.25, 0.12),
+  // (0.16 to 0.44 hooked every fingertip in level with the floor, a claw from the front)
+  rest: S([0.02, 0.09, 0.17, 0.26], 0.2, 0.22, 0.08),
   // held ready, the fingers half closed and together: anger, cold, nerves
   tense: S([0.5, 0.56, 0.62, 0.68], 0.55, 0.45, 0),
   // fanned wide, every finger back: surprise, a shove, "stop"

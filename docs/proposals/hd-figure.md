@@ -419,6 +419,17 @@ Still to do:
 - the growth bones' bases on the chest (extra arms, wings, stalks), not yet looked at on the fitted body;
 - deleting the old station path.
 
+### The clean-up of 2026-12-23
+
+Faults seen with real NPCs in their own clothes, and what each was:
+
+- **Black wedges where the neck meets the shoulders.** The ink is a copy of the body pushed outward and set back 2 cm from the eye. The top of the shoulders is seen edge on, so the copy of its front edge covered it. The copy is now set back further there (`ridgeInk` in [gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)).
+- **Sleeves like pads.** A jacket's yoke seam was painted round every sleeve, so a tee's shoulder read as a separate cap. Only a jacket or a coat has it now. The top of a sleeve also sits 7 mm lower, under the shoulder.
+- **Aprons in holes.** Shorts and skirts stood further off the thigh than the apron over them. The apron now keeps the distance it was cut at, within 1.2 to 3.5 cm of the thigh, and takes its depth from 3 cm nearer the eye.
+- **Laps.** The middle of a skirt, an apron or a dress is on the pelvis, so seated it dropped between the knees. With both thighs up, the front now follows the two of them (`gLap`). A coat is left to open. Knee pads are left off with an apron or a skirt.
+- **Hair through hats.** Only the cap cut the hair back under it. Every soft hat and the hard hat do now (`under` and `cut` in `FIGURE_HATS`), and the fedora's and the bucket hat's crowns sit lower, or the forehead showed over the brim. A cloth hat is drawn as cloth, where it used to take the shoes' leather.
+- **Hands like claws.** A resting hand is less hooked (`rest` in [gl/figure-hands.js](../../client/game/js/panels/gl/figure-hands.js)) and the red in its shade is about half what it was. Fuller fingers were tried and dropped: every ball and bat grip is fitted to the finger's own thickness, and `figure-rig.mjs` fails.
+
 ## Portrait faces
 
 **Built 2026-12-21.** A close-up face is painted from a few numbers, so it can look like a type but not like one real person. A portrait is a traced picture of someone laid over the head as a colour texture ([face-portrait.js](../../client/game/js/panels/face-portrait.js)). The first is Marwan El-Nashar (`npc_marwan_el_nashar`), from an SVG traced off a photograph.

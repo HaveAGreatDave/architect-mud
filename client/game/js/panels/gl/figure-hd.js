@@ -16,7 +16,7 @@
 //
 // ⚠ NO FACE CULLING, as in room-renderer.js: the cloth is one-sided and is seen from both sides.
 
-import { buildFigure, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
+import { buildFigure, cutIsDress, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
 import { drawsFloat, filterBound, pictureTexture, texture2D } from './core/texture.js';
 import { anisoTop } from './core/texture-array.js';
@@ -590,9 +590,13 @@ float stretchOf(float b) { mat3x4 M = boneAt(b); return length(vec3(M[0].y, M[1]
 // (how far the thighs pushed this point of a skirt out, in metres, and which way: the outline's pass reads them)
 float gPush = 0.0;
 vec3 gPushN = vec3(0.0, 0.0, 1.0);
+// (how much of a point of a skirt lies across a seated lap, and the lap's own frame there: main turns its normal by it)
+float gLap = 0.0;
+mat3x4 gLapM;
 vec3 drape(vec3 p, vec3 r, float slot, float aux) {
   p = jiggle(p, r);
-  bool skirtP = (abs(slot - ${FIG_SLOT.legs}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.skirt}) || (abs(slot - ${FIG_SLOT.gear}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.apron});
+  bool apronP = abs(slot - ${FIG_SLOT.gear}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.apron};
+  bool skirtP = apronP || (abs(slot - ${FIG_SLOT.legs}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.skirt});
   if (!skirtP && (abs(slot - ${FIG_SLOT.top}.0) > 0.5 || int(aux + 0.5) != ${FIG_PIECE.torso})) return p;
   float ax = abs(r.x);
   if ((uDrape.x > 0.0 || skirtP) && r.y < 0.93) {
@@ -603,9 +607,23 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
     vec3 H = A + vec3(0.0, -drop, 0.0) + uSway * len * 1.4 + cs;
     // over the top of each thigh it's held up; between the legs, outside them and behind, it falls
     float held = max(exp(-pow((ax - 0.09) / 0.075, 2.0)), smoothstep(0.03, -0.03, r.z));
-    float f = (skirtP ? 1.0 : uDrape.x) * smoothstep(0.04, 0.3, len) * (1.0 - held) * 0.85;
+    float f = (skirtP ? 1.0 : min(uDrape.x, 1.0)) * smoothstep(0.04, 0.3, len) * (1.0 - held) * 0.85;
     // (what's held over the thighs takes a little of the panels: more, and the front crumpled into the leg on a stride)
     vec3 q = mix(p + uSway * len * 0.5 + cs * 0.25, H, f);
+    // Sat down, the front of a skirt or an apron lies across the lap from one thigh to the other. Its middle is on the
+    // pelvis and hangs, which is right standing; seated it dropped between the knees as a tongue and left the lap bare.
+    // So as both thighs come up it goes with the two of them, by how near each it is, and past the knee with the shins.
+    // (a dress's skirt is in the top's slot: uDrape.x is 2 for one. A coat opens over the lap and is left to.)
+    if (skirtP || uDrape.x > 1.5) {
+      mat3x4 LL = boneAt(${FIGURE_BONE.thighL}.0), LR = boneAt(${FIGURE_BONE.thighR}.0);
+      float upL = normalize(vec4(-0.017, -0.43, 0.007, 0.0) * LL).y, upR = normalize(vec4(0.017, -0.43, 0.007, 0.0) * LR).y;
+      gLap = smoothstep(-0.8, -0.4, upL) * smoothstep(-0.8, -0.4, upR) * smoothstep(0.02, 0.14, len) * smoothstep(-0.03, 0.01, r.z) * smoothstep(0.24, 0.18, ax);
+      if (gLap > 0.0) {
+        float wl = smoothstep(-0.09, 0.09, r.x), sh = smoothstep(0.54, 0.42, r.y);
+        gLapM = (LR * (1.0 - sh) + boneAt(${FIGURE_BONE.shinR}.0) * sh) * (1.0 - wl) + (LL * (1.0 - sh) + boneAt(${FIGURE_BONE.shinL}.0) * sh) * wl;
+        q = mix(q, vec4(r, 1.0) * gLapM, gLap);
+      }
+    }
     // A thigh never comes through a skirt, and a skirt doesn't fold in between the two of them. The skin's weights
     // can't promise either: a skirt that follows the thighs closely splits down the middle as they part, and one
     // that doesn't is walked through. So the two thighs are one shape, a tapered rod each from hip to knee where the
@@ -624,6 +642,14 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
       // (as wide as a full thigh, a woman's or a heavy man's, sat on and spread: at a lean thigh's 0.098 they came
       // through a seated skirt in patches)
       float L = length(d), R = mix(0.114, 0.08, t) + 0.01;
+      // An apron goes over whatever is on the legs, and shorts or a skirt stand further off them than that: it's kept
+      // as far out as it was cut (its own distance off the same rods at rest), or they came through it in holes, and
+      // always a little further than a skirt under it, which is put on the surface above.
+      if (apronP) {
+        float t0 = clamp((0.92 - r.y) / 0.43, 0.0, 1.0), w0 = mix(0.095, 0.078, t0);
+        // (no more than that much further, or over a big stomach's the lap stood off a seated thigh as a tent)
+        R += clamp(length(vec2(max(0.0, ax - w0), r.z - mix(0.005, 0.012, t0))) - R, 0.012, 0.035);
+      }
       if (L < R && L > 1e-4) { gPush = (R - L) * smoothstep(0.0, 0.05, len); gPushN = d / L; q += gPushN * gPush; }
     }
     q.y = max(q.y, uDrape.w + 0.012);
@@ -699,6 +725,7 @@ layout(location = 7) in vec3 aNorF0;
 layout(location = 8) in float aAo;     // how shut in the vertex is (figure-occlusion.js): 1 open, 0 shut
 ${SKIN_VS_GLSL}
 uniform mat4 uVP;
+uniform vec3 uEye;
 out vec3 vPos; out vec3 vNor; out vec3 vNorF; out vec3 vRest; out vec3 vMouthP; out vec2 vUv; out float vAux; out float vAo; flat out float vSlot;
 ${FACELESS_GLSL}void main() {
   vec3 aPos = aPos0, aNor = aNor0, aNorF = aNorF0;
@@ -711,8 +738,16 @@ ${FACELESS_GLSL}void main() {
   vec3 sN = aNor, sNF = aNorF;
   vMouthP = seamTuck(mouthMorph(psdBend(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aPosC), aSlot, aUv), aPosC, aAux, sN, sNF);
   vec3 p = polePress(hairSway(drape(skinPos(faceLift(vMouthP, aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
-  vPos = p; vNor = skinAll(vec4(hR * sN, 0.0)); vNorF = skinAll(vec4(hR * sNF, 0.0)); vRest = aPosC; vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
+  vPos = p; vNor = skinAll(vec4(hR * sN, 0.0)); vNorF = skinAll(vec4(hR * sNF, 0.0)); vRest = aPosC;
+  if (gLap > 0.0) { vNor = mix(vNor, vec4(sN, 0.0) * gLapM, gLap); vNorF = mix(vNorF, vec4(sNF, 0.0) * gLapM, gLap); }
+  vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
   gl_Position = uVP * vec4(p, 1.0);
+  // An apron lies on what's under it with a centimetre to spare, and a stride or a chair folds the two differently, so
+  // it takes its depth from a point a little nearer the eye: what it covers can't come through it in slivers.
+  if (abs(aSlot - ${FIG_SLOT.gear}.0) < 0.5 && int(aAux + 0.5) == ${FIG_PIECE.apron} && dot(uEye, uEye) > 0.0) {
+    vec4 q = uVP * vec4(p + normalize(uEye - p) * 0.03, 1.0);
+    if (q.w > 0.0) gl_Position.z = q.z / q.w * gl_Position.w;
+  }
 }`;
 
 const FS = `#version 300 es
@@ -2377,9 +2412,10 @@ float paintSculpt(int s, int piece, vec3 r, inout vec3 base) {
     fold(q, vec2(0.16, hem + 0.17), vec2(0.1, hem + 0.12), 0.009, 0.18, base);
   } else if (s == ${FIG_SLOT.top} && piece == ${FIG_PIECE.sleeve}) {
     // the shoulder's seam, a tab over it, and the elbow's breaks
+    // (the seam runs on from a jacket's yoke, so only what has a yoke has it: round a tee's or a shirt's sleeve it
+    // drew the top of the shoulder as a cap, a puffed pad)
     float lz = r.z, top = 1.36 + 0.02 * lz / 0.05;
-    ink = max(ink, inkL(r.y - top, W));
-    base *= r.y > top ? 1.09 : 1.0;
+    if (built) { ink = max(ink, inkL(r.y - top, W)); base *= r.y > top ? 1.09 : 1.0; }
     float tb = max(abs(r.z - 0.005) - 0.014, 0.0);
     if (built) ink = max(ink, 0.9 * inkL(tb, W) * within(r.y, 1.372, 1.405));
     vec2 p = vec2(r.z, r.y);
@@ -3136,7 +3172,7 @@ void main() {
   if (uSculpt > 0.5) {
     ink = max(ink, paintSculpt(s, piece, vRest, base));
     // the hand: warm at the knuckles and fingertips
-    if (s == ${FIG_SLOT.skin} && abs(vRest.x) > 0.15 && vRest.y < 0.885) base *= mix(vec3(1.0), vec3(1.02, 0.84, 0.78), smoothstep(0.8, 0.77, handY(vRest)) * 0.75);
+    if (s == ${FIG_SLOT.skin} && abs(vRest.x) > 0.15 && vRest.y < 0.885) base *= mix(vec3(1.0), vec3(1.02, 0.84, 0.78), smoothstep(0.8, 0.77, handY(vRest)) * 0.4);   // (0.75: in shadow the fingers went dark red, a glove on a bare hand)
     // creases the light doesn't reach: the sides of the body behind the arms, under the jacket's hem
     if (s == ${FIG_SLOT.legs} && vRest.y > uCutY.x - 0.05 && vRest.y < uCutY.x) base *= mix(0.55, 1.0, smoothstep(uCutY.x, uCutY.x - 0.05, vRest.y));
     if (s == ${FIG_SLOT.top} && int(vAux + 0.5) == ${FIG_PIECE.torso}) base *= 1.0 - 0.32 * smoothstep(0.13, 0.19, abs(vRest.x)) * smoothstep(1.32, 1.24, vRest.y);
@@ -3273,7 +3309,8 @@ void main() {
   // light kept a little lower down, where the room's light doesn't reach
   // (bare skin above the armpit takes no crease shade beside the arm: baked where the arm lies against the body, it
   // ran up between them to the top of the shoulder as a dark band, a line by another name)
-  float ao = s == ${FIG_SLOT.skin} && abs(vRest.x) > 0.1 && vRest.y < 1.5 ? mix(vAo, 1.0, smoothstep(1.32, 1.37, vRest.y)) : vAo;
+  // (a top and its sleeve the same: the band stood in for a gap between them)
+  float ao = (s == ${FIG_SLOT.skin} || ((s == ${FIG_SLOT.top} || s == ${FIG_SLOT.shirt}) && (piece == ${FIG_PIECE.torso} || piece == ${FIG_PIECE.sleeve}))) && abs(vRest.x) > 0.1 && vRest.y < 1.5 ? mix(vAo, 1.0, smoothstep(1.32, 1.37, vRest.y)) : vAo;
   base *= (0.8 + 0.2 * clamp(vRest.y / 0.9, 0.0, 1.0)) * (0.62 + 0.38 * ao);
   // The comic light (gl/comic-light.js, in ROOM_LIGHT_GLSL): lit or in shadow by the FORM, so a head or a limb takes
   // one clean shadow shape and the small forms only shade within it. The key is the lamp while it's
@@ -3644,9 +3681,21 @@ float growInk(float slot, float aux) { return abs(slot - ${FIG_SLOT.horn}.0) < 0
 // sculpted arm's skin, aux the sleeve's piece) the line is set much further back along the eye's ray: wherever the
 // chest, the trapezius or the back is behind it, they cover it, and only where there's nothing behind, the
 // shoulder's own outline against the room, does it show. 0 is the ordinary line, 1 the deltoid's.
+// (a sleeve the same, from the armpit up: a heavy line round its whole top made it a pad stuck on beside the chest)
 float joinInk(float slot, float aux, vec3 r) {
-  if (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 || abs(aux - ${FIG_PIECE.sleeve}.0) > 0.5) return 0.0;
-  return smoothstep(1.2, 1.3, r.y);
+  if (abs(aux - ${FIG_PIECE.sleeve}.0) > 0.5) return 0.0;
+  if (abs(slot - ${FIG_SLOT.skin}.0) < 0.5) return smoothstep(1.2, 1.3, r.y);
+  return abs(slot - ${FIG_SLOT.top}.0) < 0.5 || abs(slot - ${FIG_SLOT.shirt}.0) < 0.5 ? smoothstep(1.29, 1.36, r.y) : 0.0;
+}
+// The top of the shoulders, from beside the neck out to the arm, is seen almost edge on, so it falls away behind its
+// own front edge by far more than uBack within the line's few pixels, and the line of the front edge stood in front
+// of it: a black wedge from the neck to the shoulder on everybody, bare or dressed. Its line is set back past the
+// whole of it, like the deltoid's, so only the outline against the room is left. (Not beside the neck, where a
+// collar's or a neckline's edge keeps its line over the skin.)
+float ridgeInk(float slot, float aux, vec3 r) {
+  if (abs(aux - ${FIG_PIECE.torso}.0) > 0.5) return 0.0;
+  if (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 && abs(slot - ${FIG_SLOT.top}.0) > 0.5 && abs(slot - ${FIG_SLOT.shirt}.0) > 0.5) return 0.0;
+  return smoothstep(1.36, 1.4, r.y) * smoothstep(0.055, 0.08, abs(r.x));
 }
 // Set back alone, the line still showed at the front, where the deltoid sinks into the pec and the chest is
 // barely behind it. So round the join the arm's line also thins to nothing on the faces that turn in toward
@@ -3662,7 +3711,7 @@ float joinWidth(float j, vec3 r, vec3 nr) {
 // chest and a hanging arm as a line all the way up to the top of the shoulder. It goes where the torso faces out
 // to the side, and stays on the shoulder's top.
 float trunkWidth(float slot, float aux, vec3 r, vec3 nr) {
-  if (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 || abs(aux - ${FIG_PIECE.torso}.0) > 0.5) return 1.0;
+  if (abs(aux - ${FIG_PIECE.torso}.0) > 0.5 || (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 && abs(slot - ${FIG_SLOT.top}.0) > 0.5 && abs(slot - ${FIG_SLOT.shirt}.0) > 0.5)) return 1.0;
   // (and above the armpit there's none at all beside the arm, front or back: only what faces up, the line of the
   // shoulder's top in toward the neck, is kept. The arm joins at the armpit and nowhere over it.)
   float ln = max(length(nr), 1e-4), side = smoothstep(0.3, 0.65, sign(r.x) * nr.x / ln), notTop = 1.0 - smoothstep(0.35, 0.75, nr.y / ln);
@@ -3688,7 +3737,8 @@ ${FACELESS_GLSL}void main() {
   // drawn heavy, a thick comic line round each form (David 2026-12-03)
   float gk = abs(aSlot - ${FIG_SLOT.skin}.0) < 0.5 && abs(aAux - ${FIG_PIECE.torso}.0) < 0.5 ? exp(-pow(aPosC.x / 0.034, 2.0)) * smoothstep(0.87, 0.85, aPosC.y) * smoothstep(0.74, 0.77, aPosC.y) * smoothstep(0.045, 0.06, aPosC.z) : 0.0;
   grow *= 1.0 + 1.2 * gk;
-  p += normalize(p - uEyeI) * uBack * (1.0 + 5.0 * join) * (1.0 - gk);
+  p += normalize(p - uEyeI) * uBack * (1.0 + 5.0 * max(join, ridgeInk(aSlot, aAux, aPosC))) * (1.0 - gk);
+  if (gLap > 0.0) sn = mix(sn, vec4(sN, 0.0) * gLapM, gLap);
   float nl = dot(sn, sn);
   vec4 c = uVP * vec4(p, 1.0);
   if (nl < 0.01 || c.w <= 0.0) { c.z += uInk.w * max(c.w, 0.0); gl_Position = c; return; }
@@ -3986,7 +4036,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
     { const q = r.pole; s4(P, 'uPole', q ? q[0] : 0, q ? q[1] : 0, q ? q[2] : 0, q ? 1 : 0); s2(P, 'uPoleY', q ? q[3] : 0, q ? q[4] : 0); }
     // a chrome figure's head is the faceless egg in every program that shares this vertex shader (stand-in, depth/shadow, lit, ink), so its shadow and depth match
     s1(P, 'uChrome', r.chrome ? 1 : 0);
-    s4(P, 'uDrape', D.top.hem < 0.81 ? 1 : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
+    s4(P, 'uDrape', D.top.hem < 0.81 ? (D.front !== 'open' && cutIsDress(r.key.cut) ? 2 : 1) : 0, D.front === 'open' ? 1 : 0, D.top.hem, r.floor ?? -10);
     s3(P, 'uSway', sw[0], sw[1], sw[2]);
     { const C = r.coat; s4(P, 'uCoatK', C ? 1 : 0, (performance.now() / 1000) % 1000, C ? C.hem : 0, 0); if (C) { sv(P, 'uCoat', C.s, 3); sv(P, 'uCoatH', C.h, 3); } }
     s4(P, 'uBust', jg[0], jg[1], jg[2], r.jiggle ? r.key.bust || 0 : 0);
