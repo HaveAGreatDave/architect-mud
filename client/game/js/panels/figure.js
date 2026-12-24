@@ -27,6 +27,7 @@
 
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
+import { framedBuild } from '../../../shared/frame.js';
 import { formNormals, faceDesigned } from './form-normals.js';
 import { FIGURE_KITS, kitTab } from './figure-kits.js';
 import { footballRing, footballRed } from '../../../shared/football-helmet.js';
@@ -3630,16 +3631,16 @@ function heldParts(...a) {
   for (const [k, P] of Object.entries(partsFor(...a))) out[k] = { ...P, at: heldAt(P.at) };
   return out;
 }
-function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1, mass = null) {
+function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1, mass = null, frame = '') {
   let out = PARTS;
   if (sculpt) {
-    const Bd0 = shapedBuild(buildOf(build), shape), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, FEM = buildOf(build).bust > 0, seatK = (butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt)) - (anatomyOn() && FEM ? buttOf(0.5) : 0), W = weight === null ? null : somaParts(weight, FEM), S = W?.S, PS = W?.parts || (anatomyOn() ? refSomaParts(0.5, FEM).parts : PARTS), ANAT = anatomyOn();
+    const Bd0 = framedBuild(shapedBuild(buildOf(build), shape), frame), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, FEM = buildOf(build).bust > 0, seatK = (butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt)) - (anatomyOn() && FEM ? buttOf(0.5) : 0), W = weight === null ? null : somaParts(weight, FEM), S = W?.S, PS = W?.parts || (anatomyOn() ? refSomaParts(0.5, FEM).parts : PARTS), ANAT = anatomyOn();
     // (the fitted woman's table is a woman already: her build's proportions go on as they stand against the woman
     // build's, and her seat, which the reference has, as it stands against the woman's own)
     // (the fitted woman's groin: the line, rising from the groin to the hip, where her thighs go in under her torso)
     const FEM_GROIN = ANAT ? (x, y) => y - ((FEM ? 0.83 : 0.815) + 0.55 * Math.max(0, Math.abs(x) - 0.03)) : null;
     const BF = ANAT && FEM ? SCULPT_BUILDS.woman : null, rel = (k, v) => (BF ? v / (BF[k] ?? 1) : v), relT = (v) => (BF ? v - (BF.thigh || 0) : v);
-    const waistK = 1 + (Bd.waist - 1) * (S ? S.waist : 1), bustK = S ? S.bust : 1;
+    const waistK = (1 + (Bd.waist - 1) * (S ? S.waist : 1)) * (Bd.wk ?? 1), bustK = S ? S.bust : 1;
     // the seat goes with the thighs: big thighs carry a big seat, slim ones a small one, so it runs into the leg
     const thighK = Math.max(0.45, Math.min(1.6, (Bd.leg || 1) * (1 + 6 * ((W?.S.thigh || 0) + (Bd.thigh || 0)))) ** 2);
     const widthK = BF ? spline([[0.8, rel('hips', Bd.hips)], [0.93, rel('hips', Bd.hips)], [1.12, waistK / (BF.waist ?? 1)], [1.33, rel('chest', Bd.chest)], [1.46, 1 + (rel('chest', Bd.chest) - 1) * 0.5]]) : spline([[0.8, Bd.hips], [0.93, Bd.hips], [1.12, waistK], [1.33, Bd.chest], [1.46, 1 + (Bd.chest - 1) * 0.5]]);
@@ -4815,7 +4816,7 @@ export function figureForget(k) { const key = figureKey(k); _cache.delete(key); 
 const GEAR_LETTER = { belt: 'b', strap: 's', pouch: 'p', pads: 'k' };
 const gearCode = (g) => Object.entries(GEAR_LETTER).map(([k, c]) => ((k === 'belt' ? g?.belt !== false : !!g?.[k]) ? c : '')).join('');
 // `sculpt` is the revised figure (docs/proposals/sculpted-figure.md), on the close-up levels only.
-export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null, kit = '' } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (mass === null ? '' : '|M' + mass) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && (anat ?? FIGURE_TUNE.anatomy) ? '|A' : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}${kit && FIGURE_KITS[kit] ? '|K' + kit : ''}`;
+export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', frame = '', tear = 0, anat = null, kit = '' } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (mass === null ? '' : '|M' + mass) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && (anat ?? FIGURE_TUNE.anatomy) ? '|A' : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${sculpt && frame ? '|q' + frame : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}${kit && FIGURE_KITS[kit] ? '|K' + kit : ''}`;
 const SCULPT_DY = { hd: { torso: 0.018, arm: 0.02, leg: 0.024, foot: 0.016 }, lite: { torso: 0.023, arm: 0.025, leg: 0.03, foot: 0.024 } };
 // Whether a key is drawn on the fitted body: asked for (its own `anat`, else FIGURE_TUNE), sculpted, and a man's build
 export const fittedBody = (key) => !!((key?.anat ?? FIGURE_TUNE.anatomy) && key?.sculpt);
@@ -4827,8 +4828,8 @@ export function buildFigure(opts = {}) {
   FIGURE_TUNE.anatomy = a;
   try { return buildFigureNow({ ...opts, anat: a }); } finally { FIGURE_TUNE.anatomy = A0; }
 }
-function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null } = {}) {
-  const key = figureKey({ kit, cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, mass, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, tear, anat });
+function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', frame = '', tear = 0, anat = null } = {}) {
+  const key = figureKey({ kit, cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, mass, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, frame, tear, anat });
   const was = kept(key);
   if (was) return was;
   // a MORPHEX cut is drawn by the sculpted figure only; any other level draws the street style it's nearest
@@ -4856,7 +4857,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   const slide = boots === 'slide' && sculpt && !!Lv.fingers, flat = (boots === 'sandal_flat' || boots === 'slide') && sculpt && !!Lv.fingers, sandal = (boots === 'sandal' && sculpt && !!Lv.fingers) || flat;
   const TR = C.legs ? { ...TR0, ...C.legs } : BT ? { ...TR0, ...BT.legs } : TR0, legHem = over ? (low ? 0.072 : 0.085) : TR.hem, legWaist = TR.waist;
   // the street's levels have no sculpted head or paint, but they can take its body, for actor3d.js's body offsets
-  const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null), BD = Lv.skin ? body || {} : {};
+  const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null, sculpt ? frame : ''), BD = Lv.skin ? body || {} : {};
   SPINDLY = !!BD.spindly;
   const slotOf = (name, dflt) => (name === 'shirt' ? FIG_SLOT.shirt : name === 'cloak' ? FIG_SLOT.cloak : dflt);
   const parts = [];

@@ -6,15 +6,23 @@
 //   - what the words name is never changed, and a settled look isn't touched at all
 //   - everybody in content/npcs passes, and the room and the street dress them alike
 //
+//   frames (client/shared/frame.js)
+//   - every sort of figure turns up, the thin have fewer curves than the heavy, and no two sorts are one shape
+//   - words pick the sort and work leans on it; a settled look, a player and a crowd's shared body have no frame
+//   - built at the far end of every sort, light and heavy, the arm still caps the shoulder and no ledge stands out
+//     under the armpit (figure-fitted.mjs holds the same of the bodies nobody has a frame on)
+//
 //   node scripts/shapes/variety.mjs
 //
 // No DOM, no GL.
 import { readdirSync, readFileSync } from 'node:fs';
 import { figureLook, streetLook } from '../../client/game/js/panels/gl/room-people.js';
-import { FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, figureGear } from '../../client/game/js/panels/figure.js';
+import { FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, figureGear, figureKey, buildFigure, SCULPT_BUILDS } from '../../client/game/js/panels/figure.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { outfitOf, outfitFaults, clash, wearsOfWords, wearsOfWork, WEARS, WEARS_TRADES } from '../../client/shared/outfit-rules.js';
 import { TRADES, setWorkWear } from '../../client/shared/work-wear.js';
+import { frameRoll, framedBuild, frameOfWords, frameNamed, readFrame, FRAMES, FRAME_TRADES, FRAME_STEPS } from '../../client/shared/frame.js';
+import { playerFigure } from '../../client/shared/player-figure.js';
 import { token } from '../../server/engine/street-actors.js';
 
 let fails = 0, checks = 0;
@@ -83,6 +91,77 @@ for (const shift of [false, true]) {
 }
 setWorkWear({});
 console.log(`  clothes: ${looked / 2} rolled looks and ${settled / 2} settled, ${Object.entries(wearing).map(([k, v]) => `${v} ${k}`).join(', ')}`);
+
+// ── frames ──────────────────────────────────────────────────────────────────────────────────────────
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+const randOf = (i) => (k) => { let x = Math.imul((i * 7919) ^ (k * 0x9E3779B1), 0x85EBCA6B) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+const crowd = (opts, n = 1500) => Array.from({ length: n }, (_, i) => frameRoll(randOf(i + 1), opts));
+for (const sex of ['female']) {
+  const female = sex === 'female', by = (w) => crowd({ female, weight: w });
+  for (const w of [0.1, 0.5, 0.9]) {
+    const C = by(w), n = {};
+    for (const f of C) n[f.sort] = (n[f.sort] || 0) + 1;
+    const top = Math.max(...Object.values(n)) / C.length;
+    check(top < 0.4, `${sex} at ${w}: ${(top * 100).toFixed(0)}% are one sort`);
+    check(Object.keys(n).length >= FRAMES[sex].length - 2, `${sex} at ${w}: only ${Object.keys(n)}`);
+    console.log(`  ${sex} at weight ${w}: ${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round((v / C.length) * 100)}%`).join(', ')}`);
+  }
+  const all = [0, 0.3, 0.5, 0.7, 1].flatMap(by);
+  check(FRAMES[sex].every((s) => all.some((f) => f.sort === s)), `${sex}: a sort nobody has`);
+  check(new Set(all.map((f) => f.frame)).size > 500, `${sex}: too few frames for the city`);
+  check(all.every((f) => { const o = readFrame(f.frame); return Object.keys(o).every((k) => Number.isInteger(o[k]) && Math.abs(o[k]) <= FRAME_STEPS[k]); }), `${sex}: a frame out of range`);
+  check(new Set(FRAMES[sex].map((s) => frameNamed(s, female))).size === FRAMES[sex].length, `${sex}: two sorts are one shape`);
+}
+{
+  const thin = crowd({ female: true, weight: 0.1 }), big = crowd({ female: true, weight: 0.9 }), H = (l) => mean(l.map((f) => readFrame(f.frame).h));
+  check(H(thin) < H(big) - 0.5 && mean(thin.map((f) => f.bust)) < mean(big.map((f) => f.bust)) - 0.15, 'a thin woman has fewer curves than a heavy one');
+  check(big.concat(thin).every((f) => f.bust >= 0.1 && f.bust <= 1 && f.butt >= 0 && f.butt <= 1), 'a bust or a seat out of range');
+  check(frameOfWords('A broad-shouldered woman in a hi-vis tabard', true) === 'broad' && frameOfWords('A statuesque woman with an hourglass figure', true) === 'hourglass' && frameOfWords('A round face at the window', true) === null, 'the words pick the sort');
+  const dock = crowd({ female: true, weight: 0.5, lean: 'dock' }), any = crowd({ female: true, weight: 0.5 }), broad = (l) => l.filter((f) => f.sort === 'broad').length;
+  check(broad(dock) > broad(any) * 1.6, 'a docker is broad more often than most');
+  for (const t of FRAME_TRADES) check(TRADES.includes(t), `${t} isn't a trade in work-wear.js`);
+}
+{
+  const Bd = SCULPT_BUILDS.woman;
+  check(framedBuild(Bd, '') === Bd, 'no frame is the build itself');
+  const K = { cut: 'tee', sculpt: true, build: 'woman' };
+  check(figureKey({ ...K, frame: 's:2' }) !== figureKey(K) && figureKey({ ...K, frame: '' }) === figureKey(K), "the key carries the frame, and says nothing where there's none");
+  const settledLook = person('v1', 'female', { cut: 'tee', bust: 0.4 }), player = person('v1', 'female', playerFigure({ sex: 'female', shape: { hips: 3 } }));
+  check(!settledLook.key.frame && !player.key.frame, 'a settled look and a player keep the body they had');
+  check(person('v1', 'female', { cut: 'tee', frame: 'pear' }).key.frame === frameNamed('pear', true), 'a settled look can name its frame');
+  let framed = 0;
+  for (const n of NPCS) {
+    const fig = npcFigure(n), k = person(n.id, sexOf(n), fig).key;
+    if (fig && !fig.text) check(!!k.frame === !!fig.frame, `${n.id}: a settled look rolled a frame`);
+    else if (n.sex === 'female') { framed++; check(streetLook(token(n.id), true, fig).hd.id === '#' + token(n.id) && person('#' + token(n.id), 'female', fig).key.frame === k.frame, `${n.id}: another body on the street`); }
+  }
+  console.log(`  frames: ${framed} women in content/npcs`);
+}
+// built at the far ends
+{
+  const BARE = { top: false, legs: false, shoes: false };
+  const half = (F, name, y) => {
+    const p = F.parts.find((q) => q.name === name);
+    let w = 0;
+    for (let t = p.start; t < p.start + p.count; t += 3) for (let e = 0; e < 3; e++) {
+      const a = F.I[t + e] * 3, b = F.I[t + ((e + 1) % 3)] * 3, ya = F.P[a + 1], yb = F.P[b + 1];
+      if ((ya < y) !== (yb < y)) w = Math.max(w, Math.abs(F.P[a] + ((F.P[b] - F.P[a]) * (y - ya)) / (yb - ya)));
+    }
+    return w;
+  };
+  let built = 0;
+  for (const sex of ['female']) for (const sort of FRAMES[sex]) for (const [weight, end] of [[0, -1], [0.5, 1], [1, 1]]) {
+    // the sort with its own roll all the way out
+    const { frame, bust, butt } = frameRoll((k) => (k >= 181 && k <= 187 ? (end > 0 ? 0.999 : 0) : 0.5), { female: sex === 'female', weight, lean: sort });
+    const F = buildFigure({ cut: 'tee', level: 'lite', sculpt: true, build: sex === 'female' ? 'woman' : 'average', weight, bust, butt, frame, wear: BARE, anat: 1 }), name = `${sort} ${sex} at ${weight} (${frame})`;
+    built++;
+    check(F.P.every(Number.isFinite), `${name}: a point that isn't a number`);
+    for (const y of [1.3, 1.35]) { const a = half(F, 'armL', y), t = half(F, 'torso', y); check(a - t > 0.025, `${name}: at ${y} m the arm is out to ${a.toFixed(3)} and the torso ${t.toFixed(3)}, past the shoulder`); }
+    let last = null;
+    for (let y = 1.15; y < 1.38; y += 0.01) { const w = half(F, 'torso', y); if (last !== null) check(w - last < 0.0135, `${name}: a ledge of ${((w - last) * 100).toFixed(1)} cm under the armpit at ${y.toFixed(2)} m`); last = w; }
+  }
+  console.log(`  built ${built} bodies at the far ends`);
+}
 
 console.log(`variety: ${checks - fails}/${checks} passed`);
 process.exit(fails ? 1 : 0);

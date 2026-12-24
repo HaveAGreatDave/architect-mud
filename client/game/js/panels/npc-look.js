@@ -146,7 +146,7 @@ export function mountNpcLook(host, look, { act }) {
   const changes = () => TABS.reduce((n, [t]) => n + rowsOf(t).filter(changed).length, 0);
 
   // the figure the room will draw: the draft over the words' look when it asks for them (figure-text.js npcFigure)
-  const effective = () => ({ ...(look.physique && draft.figure.muscle == null ? { physique: look.physique } : {}), ...(draft.figure.text ? { ...(look.wears ? { wears: look.wears } : {}), ...(look.base || {}), ...draft.figure, text: 1 } : draft.figure) });
+  const effective = () => ({ ...(look.physique && draft.figure.muscle == null ? { physique: look.physique } : {}), ...(draft.figure.text ? { ...(look.wears ? { wears: look.wears } : {}), ...(look.frame ? { frame: look.frame } : {}), ...(look.base || {}), ...draft.figure, text: 1 } : draft.figure) });
   function wantPreview() {
     clearTimeout(preview.timer);
     preview.timer = setTimeout(shoot, 220);

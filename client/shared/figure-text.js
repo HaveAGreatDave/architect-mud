@@ -14,6 +14,7 @@
 import { summerLayers } from './summer-wear.js';
 import { wornLayers, dressedForWork, workFigure, tradeOf } from './work-wear.js';
 import { physiqueOfWords, physiqueOfWork } from './physique.js';
+import { frameLean } from './frame.js';
 import { wearsOfWork, wearsOfWords } from './outfit-rules.js';
 
 const COLOURS = [
@@ -203,6 +204,8 @@ export function physiqueOf(npc) {
   leans.set(npc, { desc, trade, lean });
   return lean;
 }
+// The sort of frame their words name, or the trade whose odds it rolls on (frame.js).
+export const frameOf = (npc) => frameLean(npc.description, npc.flags?.cphl?.player ? 'hockey' : tradeOf(npc), npc.sex === 'female');
 // The kind of work they dress for (outfit-rules.js WEARS), off their trade and then their name and words.
 export const wearsOf = (npc) => wearsOfWork(tradeOf(npc)) || wearsOfWords(`${npc.name || ''}. ${npc.description || ''}`);
 export function npcFigure(npc) {
@@ -224,8 +227,10 @@ export function npcFigure(npc) {
   const dressed = work ? { ...(base || { text: 1 }), ...work } : base;
   const built = lean ? { ...(dressed || { text: 1 }), physique: lean } : dressed;
   // what's left to roll of their clothes goes by their work; a settled look has nothing left to roll
-  const wears = !built || built.text ? wearsOf(npc) : null;
-  const fig = wears ? { ...(built || { text: 1 }), wears } : built;
+  const rolls = !built || !!built.text, wears = rolls ? wearsOf(npc) : null;
+  // and so does the frame under them, unless their look names one (frame.js)
+  const frame = rolls && !own?.frame ? frameOf(npc) : null;
+  const fig = wears || frame ? { ...(built || { text: 1 }), ...(wears ? { wears } : {}), ...(frame ? { frame } : {}) } : built;
   seen.set(npc, { sig, fig });
   return fig;
 }

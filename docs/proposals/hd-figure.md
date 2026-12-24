@@ -397,6 +397,18 @@ To look at it:
 
 [figure-fitted.mjs](../../scripts/shapes/figure-fitted.mjs) gates it, for each body. Every build at both ends of weight, dressed and bare, builds sound, and its key says it's fitted while the old key is untouched. The built torso stays within 1.5 cm of its own table below the armpit, and the man's front too. The torso stops inside the arm's deltoid. The glutes overhang the thigh. The torso's side doesn't step out more than 1.25 cm in a centimetre from 1.15 to 1.38 m at any weight; the lean woman's armpit is the closest, at 1.2. Both ends of `mass` build sound and keep the shoulder capped, and the key carries it.
 
+#### Each person's own frame
+
+Until 2026-12-23 every woman rolled one build, a strong hourglass, whatever she weighed. Now each has a frame from [frame.js](../../client/shared/frame.js):
+
+- **The sorts.** Average, straight, broad (shouldered), flat, narrow (hipped), pear, hourglass and round. Each is a few steps of the build's own numbers, with a middle for the bust and the seat.
+- **The roll.** `frameRoll` picks one off their id by odds that go with their weight: a thin woman is mostly flat or straight, a heavy one mostly pear or round. A step or so of her own goes on each number, so two pears aren't one woman.
+- **What moves it.** `npcFigure` sends a `frame`: a sort their words name (broad-shouldered, an hourglass figure), or the trade whose odds they roll on.
+- **On the key.** It's a short string, `s:2,h:-3` (shoulders, ribs, waist, hips, thighs, arms, belly), and `framedBuild` lays it on the build in figure.js `partsFor`.
+- **Who doesn't roll.** A settled look, a player, and any host whose people have a settled `figure` (the stands, the two sports, the bestiary) keep the body they had. A settled look can name a sort, `flags.figure.frame`.
+
+`scripts/shapes/variety.mjs` checks the spread and builds every sort at its far ends, to see that the arm still caps the shoulder and nothing stands out under the armpit.
+
 #### Clothes that go together
 
 An NPC's words name some of what they wear and the rest rolls off their id. Until 2026-12-23 each piece rolled without the others, so an office worker had knee pads and plaid trousers with a plaid blazer. [outfit-rules.js](../../client/shared/outfit-rules.js) takes the whole rolled outfit (`outfitOf`, called by `lookOf`) and puts right what doesn't go:
