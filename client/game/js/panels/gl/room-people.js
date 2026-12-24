@@ -18,7 +18,7 @@ import { momentClip, MOMENT_STAND_ONLY, MOMENT_GAZE } from '../actor-moments.js'
 import { actorBake, actorOutfit, actorSmears, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorWalkSpeed, STRIDE_K, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
 import { softHead, SOFT_HEADS, HARD_HEADS } from '../actor-head.js';
 import { physiqueRoll } from '../../../../shared/physique.js';
-import { frameRoll, frameNamed } from '../../../../shared/frame.js';
+import { frameRoll, frameNamed, framedPose } from '../../../../shared/frame.js';
 import { outfitOf, SMART } from '../../../../shared/outfit-rules.js';
 import { portraitOk } from '../face-portrait.js';
 import { occlusionOf } from '../figure-occlusion.js';
@@ -188,7 +188,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   const roll = sculpt && (fg?.muscle == null || fg?.mass != null) ? physiqueRoll(R, { lean: fg?.physique, female: soft, age, weight }) : null;
   const tone = !sculpt ? null : fg?.muscle != null ? unit(fg.muscle) : roll.muscle, mass = !sculpt ? null : fg?.mass != null ? unit(fg.mass) : fg?.muscle != null ? null : roll.mass;
   // the frame under it (client/shared/frame.js): rolled for a look read from words, as named on a settled one
-  const fr0 = !sculpt || wild ? null : !fg || fg.text ? frameRoll(R, { lean: fg?.frame, female: soft, weight }) : null, frame = fr0 ? fr0.frame : sculpt && fg?.frame ? frameNamed(fg.frame, soft) : '';
+  const fr0 = !sculpt || wild ? null : !fg || fg.text ? frameRoll(R, { lean: fg?.frame, female: soft, weight, mass }) : null, frame = fr0 ? fr0.frame : sculpt && fg?.frame ? frameNamed(fg.frame, soft) : '';
   // what each is made of (figure.js figureFabric), slots 60 to 62; a settled look may name them
   const fb = figureFabric([R(60), R(61), R(62)], f.cut, wild), g0 = figureGear(R), named = (k0) => k0 in ch || (!!fg && k0 in fg && fg[k0] != null);
   let fit = { fabric_top: fg?.fabric_top ?? fb.top, fabric_legs: fg?.fabric_legs ?? fb.legs, fabric_shoes: fg?.fabric_shoes ?? fb.shoes, shirt: fg?.shirt ?? pickOf(SHIRTS, 33), boots: fg?.boots,
@@ -1015,6 +1015,7 @@ const FACE_UP = 0.016, FACE_UP_SOFT = 0.01, faceUpOf = (key) => (!key.sculpt ? 0
 const CHIN_LONG = 0.75, CHIN_LONG_SOFT = 0.36, chinLongOf = (key) => (!key.sculpt ? 0 : softHead(key.head) ? CHIN_LONG_SOFT : CHIN_LONG), chinDropOf = (key) => ((softHead(key.head) ? 0.021 : 0.027) + 0.0035) * chinLongOf(key);
 // `how` is 'stand', 'sit' or 'lie', for the legs' length (figure-proportion.js): the array it gives back carries `raise`,
 // how far that put the hips up the body
+const ARM_BONES = ['uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR'].map((b) => BN[b]);
 function stance(S, key, armsOff = 1, how = 'stand') {
   const B0 = key.sculpt ? SCULPT_BUILDS[key.build] : null, Bd = B0 && key.weight !== null && key.weight !== undefined ? { ...B0, abduct: (B0.abduct || 0) + somaOf(key.weight).abduct } : B0;
   if (!Bd) return S;
@@ -1024,6 +1025,9 @@ function stance(S, key, armsOff = 1, how = 'stand') {
     turn(M, [BN.uarmL, BN.farmL, BN.handL], 0, 1, Bd.abduct * armsOff, at(M[BN.uarmL], JOINT.uarmL));
     turn(M, [BN.uarmR, BN.farmR, BN.handR], 0, 1, -Bd.abduct * armsOff, at(M[BN.uarmR], JOINT.uarmR));
   }
+  // their own frame's part of the pose (client/shared/frame.js): the arms hung lower off sloping shoulders
+  const Fr = framedPose(key.frame);
+  if (Fr?.drop || Fr?.wide) ARM_BONES.forEach((i, j) => { const m = (M[i] = Float32Array.from(M[i])), C = M[BN.chest], x = j < 3 ? Fr.wide : -Fr.wide; for (let r = 0; r < 3; r++) m[12 + r] += x * C[r] - Fr.drop * C[4 + r]; });
   if (Bd.hunch) {
     turn(M, UPPER, 2, 1, Bd.hunch, at(M[BN.chest], JOINT.chest));
     turn(M, [BN.head], 2, 1, -Bd.hunch * 0.75, at(M[BN.head], JOINT.head));
@@ -1031,11 +1035,11 @@ function stance(S, key, armsOff = 1, how = 'stand') {
   // the head sits lower on the neck: the sculpted figure's is too long otherwise
   const hd = (M[BN.head] = Float32Array.from(M[BN.head]));
   // and lower again on a heavy body, whose neck is short
-  const sink = HEAD_SINK + faceUpOf(key) - chinDropOf(key) + (key.weight === null || key.weight === undefined ? 0 : 0.012 * somaOf(key.weight).fat);
+  const sink = HEAD_SINK + faceUpOf(key) - chinDropOf(key) + (key.weight === null || key.weight === undefined ? 0 : 0.012 * somaOf(key.weight).fat) - (Fr?.neck || 0);
   for (let r = 0; r < 3; r++) hd[12 + r] -= sink * hd[4 + r];
   // and smaller, about the top of the neck: next to the target sheet the head was too big for the body. A scale on
   // the head bone takes the face, hair, eyes, a hat and specs with it, and the neck's blend to the head eases into it.
-  const k = Bd.head ?? HEAD_K;
+  const k = (Bd.head ?? HEAD_K) * (Fr?.head ?? 1);
   if (k !== 1) {
     const J = at(hd, JOINT.head);
     for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) hd[c * 4 + r] *= k;

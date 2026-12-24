@@ -21,7 +21,7 @@ import { FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { outfitOf, outfitFaults, clash, wearsOfWords, wearsOfWork, WEARS, WEARS_TRADES } from '../../client/shared/outfit-rules.js';
 import { TRADES, setWorkWear } from '../../client/shared/work-wear.js';
-import { frameRoll, framedBuild, frameOfWords, frameNamed, readFrame, FRAMES, FRAME_TRADES, FRAME_STEPS } from '../../client/shared/frame.js';
+import { frameRoll, framedBuild, framedPose, frameOfWords, frameNamed, readFrame, FRAMES, FRAME_TRADES, FRAME_STEPS } from '../../client/shared/frame.js';
 import { playerFigure } from '../../client/shared/player-figure.js';
 import { token } from '../../server/engine/street-actors.js';
 
@@ -96,7 +96,7 @@ console.log(`  clothes: ${looked / 2} rolled looks and ${settled / 2} settled, $
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const randOf = (i) => (k) => { let x = Math.imul((i * 7919) ^ (k * 0x9E3779B1), 0x85EBCA6B) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 const crowd = (opts, n = 1500) => Array.from({ length: n }, (_, i) => frameRoll(randOf(i + 1), opts));
-for (const sex of ['female']) {
+for (const sex of ['female', 'male']) {
   const female = sex === 'female', by = (w) => crowd({ female, weight: w });
   for (const w of [0.1, 0.5, 0.9]) {
     const C = by(w), n = {};
@@ -122,6 +122,17 @@ for (const sex of ['female']) {
   for (const t of FRAME_TRADES) check(TRADES.includes(t), `${t} isn't a trade in work-wear.js`);
 }
 {
+  // a man's: a pot belly on a thin man, a bigger head and neither narrow shoulders nor a belly on a strong one
+  const M = (weight, mass, lean) => crowd({ weight, mass, lean }), k = (l) => mean(l.map((f) => readFrame(f.frame).k)), share = (l, ...s) => l.filter((f) => s.includes(f.sort)).length / l.length;
+  check(share(M(0.1, 0.3), 'potbelly') > 0.08, 'no thin man has a belly');
+  check(share(M(0.5, 0.8), 'narrow', 'potbelly') < 0.12 && share(M(0.5, 0.3), 'narrow', 'potbelly') > 0.15, "a well muscled man isn't often narrow");
+  check(k(M(0.5, 0.9)) > k(M(0.5, 0.3)) + 2 && k(M(1, 0.4)) > k(M(0.5, 0.4)) + 1, "the biggest men's heads don't come up with them");
+  const necks = M(0.5, 0.4).map((f) => readFrame(f.frame).n);
+  check(Math.max(...necks) >= 3 && Math.min(...necks) <= -3, 'the necks are all one length');
+  for (const [words, sort] of [['A big, slope-shouldered man of about sixty', 'sloping'], ['A lanky young man', 'lanky'], ['A narrow, dry man of about sixty', 'narrow'], ['A barrel-chested man in his forties', 'barrel'], ['A block of a man in body armour', 'block'], ['A broad, watchful man', 'broad'], ['A thin man with a pot belly', 'potbelly'], ['in a room four feet wide, a broad smile', null]]) check(frameOfWords(words, false) === sort, `"${words}" is read as ${frameOfWords(words, false)}`);
+  check(framedPose('') === null && framedPose('t:4').drop > 0.02 && framedPose('n:3').neck > 0 && framedPose('k:4').head > 1.03, 'the posed bones take the slope, the neck and the head');
+}
+{
   const Bd = SCULPT_BUILDS.woman;
   check(framedBuild(Bd, '') === Bd, 'no frame is the build itself');
   const K = { cut: 'tee', sculpt: true, build: 'woman' };
@@ -133,9 +144,9 @@ for (const sex of ['female']) {
   for (const n of NPCS) {
     const fig = npcFigure(n), k = person(n.id, sexOf(n), fig).key;
     if (fig && !fig.text) check(!!k.frame === !!fig.frame, `${n.id}: a settled look rolled a frame`);
-    else if (n.sex === 'female') { framed++; check(streetLook(token(n.id), true, fig).hd.id === '#' + token(n.id) && person('#' + token(n.id), 'female', fig).key.frame === k.frame, `${n.id}: another body on the street`); }
+    else { framed++; check(streetLook(token(n.id), sexOf(n) === 'female', fig).hd.id === '#' + token(n.id) && person('#' + token(n.id), sexOf(n), fig).key.frame === k.frame, `${n.id}: another body on the street`); }
   }
-  console.log(`  frames: ${framed} women in content/npcs`);
+  console.log(`  frames: ${framed} people in content/npcs`);
 }
 // built at the far ends
 {
@@ -150,7 +161,7 @@ for (const sex of ['female']) {
     return w;
   };
   let built = 0;
-  for (const sex of ['female']) for (const sort of FRAMES[sex]) for (const [weight, end] of [[0, -1], [0.5, 1], [1, 1]]) {
+  for (const sex of ['female', 'male']) for (const sort of FRAMES[sex]) for (const [weight, end] of [[0, -1], [0.5, 1], [1, 1]]) {
     // the sort with its own roll all the way out
     const { frame, bust, butt } = frameRoll((k) => (k >= 181 && k <= 187 ? (end > 0 ? 0.999 : 0) : 0.5), { female: sex === 'female', weight, lean: sort });
     const F = buildFigure({ cut: 'tee', level: 'lite', sculpt: true, build: sex === 'female' ? 'woman' : 'average', weight, bust, butt, frame, wear: BARE, anat: 1 }), name = `${sort} ${sex} at ${weight} (${frame})`;

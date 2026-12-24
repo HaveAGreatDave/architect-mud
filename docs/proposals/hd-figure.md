@@ -399,12 +399,13 @@ To look at it:
 
 #### Each person's own frame
 
-Until 2026-12-23 every woman rolled one build, a strong hourglass, whatever she weighed. Now each has a frame from [frame.js](../../client/shared/frame.js):
+Until 2026-12-23 every woman rolled one build, a strong hourglass, whatever she weighed, and every man the same square one. Now each person has a frame from [frame.js](../../client/shared/frame.js):
 
-- **The sorts.** Average, straight, broad (shouldered), flat, narrow (hipped), pear, hourglass and round. Each is a few steps of the build's own numbers, with a middle for the bust and the seat.
-- **The roll.** `frameRoll` picks one off their id by odds that go with their weight: a thin woman is mostly flat or straight, a heavy one mostly pear or round. A step or so of her own goes on each number, so two pears aren't one woman.
+- **The sorts.** A woman's are average, straight, broad (shouldered), flat, narrow (hipped), pear, hourglass and round. A man's are average, narrow (shouldered), sloping, lanky, potbelly, broad, block and barrel. Each is a few steps of the build's own numbers, with a middle for the bust and the seat.
+- **The roll.** `frameRoll` picks one off their id by odds that go with their weight: a thin woman is mostly flat or straight, a heavy one mostly pear or round, and a well muscled man is seldom narrow. A step or so of their own goes on each number, so two pears aren't one woman.
 - **What moves it.** `npcFigure` sends a `frame`: a sort their words name (broad-shouldered, an hourglass figure), or the trade whose odds they roll on.
 - **On the key.** It's a short string, `s:2,h:-3` (shoulders, ribs, waist, hips, thighs, arms, belly), and `framedBuild` lays it on the build in figure.js `partsFor`.
+- **In the pose.** The slope of the shoulders (`t`), the neck's length (`n`) and the head's size (`k`) move the posed bones, in room-people.js `stance`: the arms hang lower, and the head rides higher or is a little bigger. Everybody's head was one size, so the biggest men's read as a doll's; theirs now comes up with their muscle and weight.
 - **Who doesn't roll.** A settled look, a player, and any host whose people have a settled `figure` (the stands, the two sports, the bestiary) keep the body they had. A settled look can name a sort, `flags.figure.frame`.
 
 `scripts/shapes/variety.mjs` checks the spread and builds every sort at its far ends, to see that the arm still caps the shoulder and nothing stands out under the armpit.
