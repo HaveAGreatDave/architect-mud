@@ -4,7 +4,7 @@ import { getZone, getZoneNpcs, updateFurniture, deleteFurniture } from '../../se
 import { schedule } from '../../server/engine/scheduler.js';
 import { transferCredits } from '../../server/engine/economy.js';
 import { awardSkillUse, effectiveSkill } from '../../server/engine/skills.js';
-import { getPowerMap } from '../../server/engine/environment.js';
+import { getPowerMap, isZonePowered } from '../../server/engine/environment.js';
 import { emit } from '../../server/engine/events.js';
 import { getReputation } from '../../server/engine/ideologies.js';
 import { gameMsToReal } from '../../server/engine/gametime.js';
@@ -192,13 +192,6 @@ export function overCapMessage(kind, amount, allowance, atm, teller) {
     ? ` You've already moved ${allowance.spent}₵ through it in the last 24 hours, leaving ${allowance.remaining}₵.`
     : '';
   return `${net} won't ${verb} more than ${allowance.cap}₵ in any 24 hours: you asked for ${amount}₵.${spent} ${out}`;
-}
-
-function isZonePowered(zoneId) {
-  const map = getPowerMap();
-  const z = map.find(e => e.zoneId === zoneId);
-  // Zones not in the power map (no generator assigned) are treated as powered.
-  return !z || z.status === 'powered' || z.status === 'overloaded';
 }
 
 async function checkFactionAccess(player, atm) {

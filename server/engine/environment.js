@@ -4582,6 +4582,25 @@ export function getZonePowerStatus(zoneId) {
   return z ? z.powerStatus : 'unpowered';
 }
 
+// Whether a zone has power, for the plugins that gate a machine on it (cameras, ATMs,
+// the bounty board). Unlike getZonePowerStatus, a zone with no power row counts as
+// powered: that's the rule those plugins always used.
+//
+// ⚠ ASK THIS, NEVER getPowerMap().find(). getPowerMap builds a fresh object for every
+// zone in the world (18,000 of them), so a find() per device was 1.6 million objects
+// each time the cameras' battery tick ran. On prod's 0.1 CPU the GC for that froze the
+// loop past Render's health check, and visitors got 503s (2026-12-20).
+export function isZonePowered(zoneId) {
+  const z = state.zones.get(zoneId);
+  return !z || z.powerStatus === 'powered' || z.powerStatus === 'overloaded';
+}
+
+// Every zone's power status as [zoneId, status], with no object per zone. For a tick
+// that walks the whole map; getPowerMap is for the dev panel's one-off reads.
+export function* zonePowerStatuses() {
+  for (const [zoneId, z] of state.zones) yield [zoneId, z.powerStatus];
+}
+
 // Whether a zone keeps a light on when the grid drops. The sim has honoured this
 // indoors since it shipped — computeArtificialLight returns EMERGENCY_LIGHT_LEVEL
 // for a dark zone that has it — and the flight window now asks the same question,

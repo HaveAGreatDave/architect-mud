@@ -10,7 +10,7 @@
 //
 // Seams used: the event bus (on/emit), formatChitchat for NPC speech, SIFT for
 // "ask <npc>", the deception skill for rumour believability, a player Flag for
-// the spread cooldown, and getPowerMap diffing in the tick for blackout news.
+// the spread cooldown, and zonePowerStatuses diffing in the tick for blackout news.
 
 import { on, emit } from '../../server/engine/events.js';
 import { schedule } from '../../server/engine/scheduler.js';
@@ -22,7 +22,7 @@ import { registerAction, dispatchAction } from '../../server/engine/actions.js';
 import { getRelation, relationAtLeast } from '../../server/engine/relations.js';
 import { skillCheck, awardSkillUse } from '../../server/engine/skills.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
-import { getPowerMap } from '../../server/engine/environment.js';
+import { zonePowerStatuses } from '../../server/engine/environment.js';
 import { neighborZoneIds } from '../../server/engine/exits.js';
 import { getBuildingName } from '../../server/engine/apartments.js';
 import { sendToZone } from '../../server/engine/messaging.js';
@@ -507,13 +507,13 @@ function gossipTick() {
   pool.gc();
 
   // Blackout / power-restored news, derived by diffing the power map (no engine emit).
-  for (const e of getPowerMap()) {
-    const powered = (s) => s === 'powered' || s === 'overloaded';
-    const prev = lastPower.get(e.zoneId);
-    if (prev !== undefined && powered(prev) !== powered(e.status)) {
-      add(powered(e.status) ? 'power_back' : 'blackout', { zoneId: e.zoneId, vars: { zone: zn(e.zoneId) } });
+  const powered = (s) => s === 'powered' || s === 'overloaded';
+  for (const [zoneId, status] of zonePowerStatuses()) {
+    const prev = lastPower.get(zoneId);
+    if (prev !== undefined && powered(prev) !== powered(status)) {
+      add(powered(status) ? 'power_back' : 'blackout', { zoneId, vars: { zone: zn(zoneId) } });
     }
-    lastPower.set(e.zoneId, e.status);
+    lastPower.set(zoneId, status);
   }
 
   if (Math.random() < PASSPHRASE_CHANCE) seedPassphraseGossip().catch(e => console.error('[gossip] passphrase seed:', e.message));
