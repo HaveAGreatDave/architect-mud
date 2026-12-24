@@ -80,7 +80,9 @@ const tintOf = (key, seed) => {
 // glass only under those): left out, the panel printed its line and nothing came down (2026-12-07)
 // (`bent`: a balcony rail's panes, which gl/interiors.js draws bending what's behind them, gl/room-bent.js)
 // (`fogs`: a club's hazers, { p, dir } in the room's frame, gl/room-club.js, for gl/room-haze.js)
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing', 'fogs'];
+// (`windows`: its panes as lights, for `winsNow`. Left out until 2026-12-24, so a room built here never had the day
+// through its panes, on its walls or on its people: only one built on the page did, which is the gates')
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'windows', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing', 'fogs'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];

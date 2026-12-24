@@ -137,7 +137,7 @@
     "\"Tip the girls, not me. I get paid.\"",
     "tops up a bottle from a jerry can under the bar and puts it back on the shelf."
   ],
-  "description": "Rudi Kask works the Cherry Pit's bar in a black shirt with the sleeves rolled and a towel over one shoulder. He pours fast and short without looking at the glass, and he keeps half an eye on the door in case Deacon needs a hand.",
+  "description": "Rudi Kask works the Cherry Pit's bar in the house red waistcoat, a black shirt with the sleeves rolled and a towel over one shoulder. He pours fast and short without looking at the glass, and he keeps half an eye on the door in case Deacon needs a hand.",
   "dialogue_tree": {
     "root": {
       "_vine": {
@@ -179,6 +179,47 @@
       "black jeans",
       "trainers that stick to the floor"
     ],
+    "figure": {
+      "frame": "lanky",
+      "height": 1.83,
+      "text": 1,
+      "weight": 0.2
+    },
+    "figure_work": {
+      "boots": "trainer",
+      "cut": "vest",
+      "fabric_legs": "plain",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "legs": [
+        20,
+        18,
+        20
+      ],
+      "print": "plain",
+      "scarf": false,
+      "shirt": [
+        20,
+        18,
+        20
+      ],
+      "shoes": [
+        24,
+        22,
+        24
+      ],
+      "top": [
+        176,
+        18,
+        34
+      ],
+      "trim": [
+        20,
+        18,
+        20
+      ]
+    },
     "mis_willing": false,
     "parley": {
       "circle": [
@@ -276,7 +317,14 @@
     },
     "personality": "bartender",
     "post": "furn_cherry_bar",
-    "trade": "bartender"
+    "trade": "bartender",
+    "work_layers": [
+      "a cherry-red waistcoat with a pair of cherries stitched on the chest",
+      "a black shirt with the sleeves rolled to the elbow",
+      "a bar towel over one shoulder",
+      "black trousers and black trainers that stick to the floor",
+      "black boxer briefs"
+    ]
   },
   "home_activities": [],
   "home_zone": "zone_hf_chainfree_u1",

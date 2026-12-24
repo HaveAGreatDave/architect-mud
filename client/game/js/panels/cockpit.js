@@ -943,6 +943,7 @@ const FSIM_TUNE = [
   ['cloudVolTemporal', 'Cloud volume history blend', 0, 0.95, 0.05],
   ['cloudVolPhase', 'Cloud forward scatter (silver lining)', 0, 0.9, 0.05],
   ['cloudVolMs', 'Cloud scattering octaves', 1, 3, 1],
+  ['cloudVolEdge', 'Cloud edge firmness', 0, 1, 0.05],
   ['cloudVolGlow', 'Cloud volume city underglow', 0, 2, 0.1],
   ['glCloudShadow', 'Cloud shadows on the city', 0, 1, 0.1],
   ['glSunShafts', 'Sun shafts through cloud gaps', 0, 1, 0.1],

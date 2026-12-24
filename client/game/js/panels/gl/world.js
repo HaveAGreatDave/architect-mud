@@ -20,7 +20,7 @@ import { REMOTE_VP } from './remote-vp.js';
 import { strokeRuns, bayCasterSplit } from './propshadow.js';
 import { cloudShadowFor } from './cloudshadow.js';
 import { pickShadowLamps } from './lampshadow.js';
-import { jitterFor, reprojMatrix, TAA_TUNE } from './taa.js';
+import { jitterFor, reprojMatrix, carMotion, TAA_TUNE } from './taa.js';
 import { createSkylineStrip } from './skyline.js';
 import { FOG_H_SCALE } from './fog.js';
 import { fogDensity, FOG_LEAST } from './fog-vol.js';
@@ -2083,7 +2083,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     opts.pano.faces.forEach((f, i) => { if (f && f.pic && f.seq !== seen[i]) { g.view.setPanoFace(i, f.pic, f.lens, f.eye); seen[i] = f.seq; } });
   }
   if (opts.pano && g.view.drawPano) g.view.drawPano(cam, cssH, opts.pano.room, opts.pano.ground || 0, !!opts.pano.over);
-  if (opts.interiors && g.view.drawInteriors) cpuMark('w:interiors', () => g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun, detail: opts.glDetail > 0 ? opts.glDetail : 0 }));
+  if (opts.interiors && g.view.drawInteriors) cpuMark('w:interiors', () => g.view.drawInteriors(cam, opts.interiors, cssH, { night: opts.night || 0, sun: opts.sun, detail: opts.glDetail > 0 ? opts.glDetail : 0, figShadow: opts.glFigShadow || 0 }));
   // ⚠ Lights and the layers after them take the plain camera: they're camera-frame, only the cached
   // mesh is map-window. ⚠ Their gain needs the float target (exactly 1 without it), or glows clip white.
   // TAA split (gl/taa.js): everything above was jittered and resolved; everything below draws
@@ -2095,9 +2095,13 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     const reset = !p || p.w !== g.canvas.width || p.h !== g.canvas.height || p.up !== taau || !(Math.abs(now - p.t) < TAA_TUNE.maxGapMs)
       || Math.abs(shift[0]) > TAA_TUNE.maxShift || Math.abs(shift[1]) > TAA_TUNE.maxShift;
     // RENDER_TUNE.glTaaSharpen: the resolve's output sharpened (taa.js RCAS) on its way back to the frame
-    taaDone = g.view.taaSplit({ reproj: reset ? null : reprojMatrix(p.vp, taaVP, shift), jit: taaJit, reset, sharpen: opts.glTaaSharpen > 0 ? opts.glTaaSharpen : 0 });
-    g.taa = taaDone ? { vp: taaVP, wc: { x: wc.x, y: wc.y }, w: g.canvas.width, h: g.canvas.height, t: now, up: taau } : null;
-    if (TAA_TUNE.debug) TAA_TUNE.last = { vp: taaVP, prev: p ? p.vp : null, shift, reset, cam: { fx: camAt.fx, fy: camAt.fy, ox: camAt.ox, oy: camAt.oy, near: camAt.near, back: camAt.back, EH: camAt.EH, sinh: camAt.sinh, cosh: camAt.cosh } };
+    // RENDER_TUNE.glTaaCars: each moving car's pixels go back with the car (taa.js carMotion). The poses are the frame's own
+    // (windshield.js CAR_POSES), filled as this pass placed the hulls; the last resolve's are kept beside its matrix.
+    const cars = opts.glTaaCars > 0 && opts.cars ? opts.cars : null;
+    const moves = cars && !reset ? carMotion(cars, p.cars, p.vp, taaVP, g.canvas.width, g.canvas.height, shift) : null;
+    taaDone = g.view.taaSplit({ reproj: reset ? null : reprojMatrix(p.vp, taaVP, shift), jit: taaJit, reset, cars: moves, sharpen: opts.glTaaSharpen > 0 ? opts.glTaaSharpen : 0 });
+    g.taa = taaDone ? { vp: taaVP, wc: { x: wc.x, y: wc.y }, w: g.canvas.width, h: g.canvas.height, t: now, up: taau, cars: cars && new Map(cars.map((c) => [c.id, c])) } : null;
+    if (TAA_TUNE.debug) TAA_TUNE.last = { vp: taaVP, prev: p ? p.vp : null, shift, reset, cars, moves, cam: { fx: camAt.fx, fy: camAt.fy, ox: camAt.ox, oy: camAt.oy, near: camAt.near, back: camAt.back, EH: camAt.EH, sinh: camAt.sinh, cosh: camAt.cosh } };
   }
   const lights = g.view.drawSprites(cam, opts.sprites, cssH, hdrLive ? EMISSIVE_GAIN : 1);
   // ⚠ After the mass: depth-tested, writing none.

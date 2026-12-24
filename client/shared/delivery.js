@@ -55,7 +55,7 @@ export function voiceEffort(effort) {
 // deliveryFor's keys. `st` is the register in semitones; `effort` is how much louder or
 // softer the mood makes them, added to the line's own; `decl` below 0 turns the phrase's
 // fall into a rise (fear, puzzlement); `fshift` scales every formant, as spread lips
-// shorten the tract (a smile). A mood with no row (disgusted, skeptical, ...) is plain.
+// shorten the tract (a smile). Every mood in expressions.js has a row.
 // The intonation keys bend the neutral reading fitted against VCTK (oracle-teacher.md,
 // "Intonation and rhythm"), as factors on TUNING's: glide (how slowly pitch moves to a
 // target), declFront and downstep (how fast a phrase falls, and each accent's step down),
@@ -74,7 +74,30 @@ export const VOICE_MOODS = {
   // dry: a wide, drawn-out reading, the last accent's fall deep after a lift, the key word held
   sarcastic:{ st: 0, effort: 0, mul: { range: 1.4, rate: 0.94, glide: 1.5, preHead: 1.3, nucFall: 1.4, stressLen: 1.4, finalK: 1.2, creak: 1.2 } },
   surprised:{ st: 4, effort: 0.4, mul: { range: 1.6, rate: 1.0, decl: 0.6, preHead: 1.6, declFront: 0.5, nucFall: 0.7 }, add: { oq: -0.03 } },
+  // The moods a show asks for by name (docs/proposals/face-performance.md phase 2). First settings, to be judged by
+  // ear as the ones above were, and kept nearer plain than those.
+  disgusted:{ st: -1, effort: 0, mul: { range: 0.9, rate: 0.93, glide: 1.2, creak: 1.4, nucFall: 1.3 }, add: { oq: -0.03 } },
+  drunk:    { st: -1, effort: 0, mul: { range: 1.2, rate: 0.84, pause: 1.2, hold: 1.25, jitter: 1.6, glide: 1.6, finalK: 1.3 }, add: { oq: 0.04 } },
+  skeptical:{ st: 0, effort: 0, mul: { range: 1.15, rate: 0.94, decl: 0.8, glide: 1.2, preHead: 1.2, nucFall: 0.5 } },
+  smug:     { st: -1, effort: 0, mul: { range: 1.15, rate: 0.9, creak: 1.3, glide: 1.4, stressLen: 1.2, finalK: 1.2 } },
+  flirty:   { st: -1, effort: -0.2, mul: { range: 1.2, rate: 0.9, glide: 1.4, finalK: 1.2 }, add: { oq: 0.05, breath: 0.008 } },
+  stern:    { st: -2, effort: 0.3, mul: { range: 0.7, rate: 0.95, decl: 1.3, bright: 1.08, glide: 0.85, downstep: 1.3, nucFall: 1.3 }, add: { oq: -0.05 } },
+  laughing: { st: 3, effort: 0.3, fshift: 1.04, mul: { range: 1.5, rate: 1.06, jitter: 1.4, creak: 0.5, preHead: 1.4 }, add: { breath: 0.008 } },
+  tender:   { st: -1, effort: -0.35, fshift: 1.02, mul: { range: 0.85, rate: 0.9, bright: 0.88, glide: 1.3 }, add: { oq: 0.06, breath: 0.007 } },
+  crying:   { st: 2, effort: -0.2, mul: { range: 0.9, rate: 0.86, pause: 1.35, jitter: 2.4, glide: 1.3 }, add: { oq: 0.06, breath: 0.012 } },
+  shocked:  { st: 3, effort: 0.2, mul: { range: 1.3, rate: 0.96, decl: 0.7, preHead: 1.4, nucFall: 0.8 }, add: { breath: 0.006 } },
+  thinking: { st: -1, effort: -0.15, mul: { range: 0.75, rate: 0.86, pause: 1.3, hold: 1.15, nucFall: 0.6, finalK: 1.15 } },
+  determined:{ st: -1, effort: 0.35, mul: { range: 0.85, rate: 0.97, bright: 1.1, downstep: 1.2, nucFall: 1.3, stressLen: 1.2 }, add: { oq: -0.05 } },
+  bored:    { st: -2, effort: -0.25, mul: { range: 0.45, rate: 0.88, loud: 0.94, creak: 1.5, glide: 1.5, downstep: 0.6, finalK: 1.3 }, add: { oq: 0.05 } },
+  pouting:  { st: 1, effort: -0.1, fshift: 0.98, mul: { range: 1.1, rate: 0.92, glide: 1.3, nucFall: 1.1, finalK: 1.3 } },
+  grimacing:{ st: 1, effort: 0.3, mul: { range: 0.8, rate: 0.97, pause: 1.15, jitter: 1.5 }, add: { oq: -0.07 } },
 };
+// Two that are a look more than a voice borrow the nearest one's.
+VOICE_MOODS.smirking = VOICE_MOODS.smug;
+VOICE_MOODS.kissing = VOICE_MOODS.tender;
+
+// How strong a mood is on a line that's already sold (`excite` lifts the register and the pace on its own).
+export const MOOD_I = 0.7;
 
 // The voice bundle for a whole delivery: the mood's row at its strength `i` (a factor k
 // becomes k^i, an amount a times i), then effort on top. null when nothing changes.

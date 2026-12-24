@@ -3,7 +3,7 @@
 // that make the draft real. The values are the ones plugins/cosmetic-machine accepts (client/shared/morphex-catalog.js).
 // Nothing here decides anything: the server charges, refuses and sends back the body you end up with.
 
-import { FACE, FACE_TUNE, SKIN_RGB, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../../shared/morphex-catalog.js';
+import { FACE, FACE_TUNE, FACE_PAINT, SKIN_RGB, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../../shared/morphex-catalog.js';
 
 export const HAIR_COLORS = ['black', 'dark brown', 'brown', 'auburn', 'dirty blonde', 'blonde', 'red', 'grey', 'white', 'silver', 'dyed blue', 'dyed green', 'dyed purple', 'dyed red'];
 export const HAIR_LENGTHS = ['shaved', 'short', 'medium', 'long', 'very_long'];
@@ -37,9 +37,11 @@ export const copyLook = (l) => ({ ...l, face: { ...(l.face || {}) }, tattoos: { 
 
 // a choice's key: a column ('hair_color'), a face part ('face.shape'), a tattoo place ('tat.cheek'), 'ink', or a
 // mature-layer slider ('mis.nipple', only on a look that carries `body`, which only an MIS player's does)
-export const draftGet = (draft, k) => (k.startsWith('shape.') ? Number(draft.shape?.[k.slice(6)]) || 0 : k.startsWith('mis.') ? Number(draft.body?.[MIS_TUNE[k.slice(4)]?.key]) || 0 : k.startsWith('face.') ? draft.face[k.slice(5)] : k.startsWith('tat.') ? draft.tattoos[k.slice(4)] || 'none' : draft[k]);
+// ('shape.frame' is a name, the frame's sort, where the rest of `shape` is sliders)
+export const draftGet = (draft, k) => (k === 'shape.frame' ? draft.shape?.frame || 'none' : k.startsWith('shape.') ? Number(draft.shape?.[k.slice(6)]) || 0 : k.startsWith('mis.') ? Number(draft.body?.[MIS_TUNE[k.slice(4)]?.key]) || 0 : k.startsWith('face.') ? draft.face[k.slice(5)] : k.startsWith('tat.') ? draft.tattoos[k.slice(4)] || 'none' : draft[k]);
 export function draftSet(draft, k, v) {
-  if (k.startsWith('shape.')) { draft.shape = draft.shape || {}; if (Number(v)) draft.shape[k.slice(6)] = Number(v); else delete draft.shape[k.slice(6)]; }
+  if (k === 'shape.frame') { draft.shape = draft.shape || {}; if (v && v !== 'none') draft.shape.frame = v; else delete draft.shape.frame; }
+  else if (k.startsWith('shape.')) { draft.shape = draft.shape || {}; if (Number(v)) draft.shape[k.slice(6)] = Number(v); else delete draft.shape[k.slice(6)]; }
   else if (k.startsWith('mis.')) { if (draft.body && MIS_TUNE[k.slice(4)]) draft.body[MIS_TUNE[k.slice(4)].key] = Number(v); }
   else if (k.startsWith('face.')) draft.face[k.slice(5)] = v;
   else if (k.startsWith('tat.')) { if (v === 'none') delete draft.tattoos[k.slice(4)]; else draft.tattoos[k.slice(4)] = v; }
@@ -56,8 +58,9 @@ export function draftOrders(draft, was0) {
   for (const [k, verb] of Object.entries(COL)) if (draft[k] !== was[k]) out.push(`morphex ${verb} ${draft[k]}`);
   for (const k of Object.keys(FACE)) if (draft.face[k] && draft.face[k] !== was.face[k]) out.push(`morphex face ${k} ${draft.face[k]}`);
   for (const p of Object.keys(TATTOO_PLACES)) { const a = draft.tattoos[p] || 'none', b = was.tattoos[p] || 'none'; if (a !== b) out.push(`morphex tattoo ${p} ${a}`); }
-  for (const k of Object.keys(FACE_TUNE)) { const a = Number(draft.face[k]) || 0; if (a !== (Number(was.face[k]) || 0)) out.push(`morphex face ${k} ${a}`); }
+  for (const k of [...Object.keys(FACE_TUNE), ...Object.keys(FACE_PAINT)]) { const a = Number(draft.face[k]) || 0; if (a !== (Number(was.face[k]) || 0)) out.push(`morphex face ${k} ${a}`); }
   for (const k of Object.keys(BODY_TUNE)) { const a = Number(draft.shape?.[k]) || 0; if (a !== (Number(was.shape?.[k]) || 0)) out.push(`morphex shape ${k} ${a}`); }
+  { const a = draft.shape?.frame || 'none'; if (a !== (was.shape?.frame || 'none')) out.push(`morphex shape frame ${a}`); }
   if (draft.ink !== was.ink) out.push(`morphex ink ${draft.ink}`);
   if (draft.body) for (const [k, T] of Object.entries(MIS_TUNE)) {
     if (T.sex && T.sex !== draft.body.sex) continue;

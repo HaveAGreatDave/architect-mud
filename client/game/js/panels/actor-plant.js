@@ -122,7 +122,8 @@ export function planter(K) {
   // feet: { L, R }, each { x, z, turn = 6, heel = 0, ball, lift, air } (turn and heel in degrees; `lift` raises the
   // foot straight up off its foothold, metres, so a foot leaving the floor goes up rather than along it)
   // o: { weight = 0.5 (share on the left), shift = 0.8, dx = 0, dz = 0, sink = 0, give = 0.997, y }, `y` the root's
-  // height when the clip knows it (kneeling: the hips over knees on the floor), instead of what the legs reach
+  // height when the clip knows it (kneeling: the hips over knees on the floor), instead of what the legs reach;
+  // `heels` with it lets a foot the hips leave behind go up on its ball, as it does without
   function plant(P, feet, o = {}) {
     const weight = clamp(o.weight ?? 0.5, 0, 1), shift = o.shift ?? 0.8, give = o.give ?? 0.997;
     const sides = ['L', 'R'].filter((s) => feet[s] && !feet[s].air);
@@ -159,7 +160,7 @@ export function planter(K) {
       // left behind by the hips, a foot stands up on its ball rather than leaving the floor
       const far = (x) => { const T = ankleFor(f, x, h); return Math.hypot(T[0] - F[12], T[1] - F[13], T[2] - F[14]); };
       const most = LEG * 0.999;
-      if (o.y == null && far(e) > most && e < 50) {
+      if ((o.y == null || o.heels) && far(e) > most && e < 50) {
         let a = Math.max(e, 0), b = 50;
         if (far(b) > most) e = b;
         else { for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (far(m) > most) a = m; else b = m; } e = b; }
@@ -188,13 +189,15 @@ export function planter(K) {
   // The feet put back where they were after an edit has moved the hips over them (client/shared/clip-layers.js):
   // `was` the pose before it, `sides` the feet to keep, `moves` metres each is moved from there on purpose. The foot
   // keeps the turn it had, so a heel that was up stays up; the knee bends the way it did, over the foot; and hips too
-  // far off for a leg to reach come down until it does.
-  function replant(P, was, sides, moves = {}) {
+  // far off for a leg to reach come down until it does. `spins` (radians a side, positive to their left) turns a foot
+  // about the upright through the figure's origin, its place and its heading both: a foot stepped round in a turn on
+  // the spot (actor-turn.js), stood where the same foot would be had the whole body been turned that far.
+  function replant(P, was, sides, moves = {}, spins = null) {
     const W0 = fk(was), hipYaw = (F) => Math.atan2(F[8], F[10]), yaw0 = hipYaw(W0[B.pelvis]);
     for (const s of sides) for (const b of ['thigh', 'shin', 'foot']) zeroR(P, b + s);
     const W = fk(P), Q = sides.map((s) => {
-      const f = W0[B['foot' + s]], m = moves[s] || [0, 0, 0];
-      return { s, T: [f[12] + m[0], f[13] + m[1], f[14] + m[2]], R: rot(f), F: Float64Array.from(W[B['thigh' + s]]) };
+      const f = W0[B['foot' + s]], m = moves[s] || [0, 0, 0], sp = (spins && spins[s]) || 0, c = Math.cos(sp), sn = Math.sin(sp);
+      return { s, sp, T: [c * f[12] + sn * f[14] + m[0], f[13] + m[1], -sn * f[12] + c * f[14] + m[2]], R: sp ? mul(ry(sp), rot(f)) : rot(f), F: Float64Array.from(W[B['thigh' + s]]) };
     });
     const reach = LEG * 0.999;
     let dy = 0;
@@ -203,13 +206,19 @@ export function planter(K) {
       dy = Math.min(dy, T[1] + Math.sqrt(Math.max(0.0025, reach * reach - dx * dx - dz * dz)) - F[13]);
     }
     P.root[1] += dy;
-    for (const { s, T, R, F } of Q) {
+    for (const { s, sp, T, R, F } of Q) {
       F[13] += dy;
-      const tw = clamp(was.r[B['thigh' + s] * 3 + 1] + wrap(yaw0 - hipYaw(F)), -60 * DEG, 60 * DEG);
+      const tw = clamp(was.r[B['thigh' + s] * 3 + 1] + wrap(yaw0 - hipYaw(F)) + sp, -60 * DEG, 60 * DEG);
       const S = leg(P, F, s, T, tw), [x, y, z] = euler(mul(tr(S), R));
       setR(P, 'foot' + s, x, y, z);
     }
     return P;
   }
-  return { plant, replant, aimFoot, ankleAt, LEG, BALL };
+  // A foot turned to a heading (radians), a pitch and a roll (degrees) in the world, off its shin's own turn there (`S`,
+  // what `leg` gives back): a captured gait's foot (actor-gait-mocap.js), which rolls as well as pitching in the air.
+  function footTo(P, s, S, h, e, roll) {
+    const [x, y, z] = euler(mul(tr(S), mul(ry(h), mul(rx(e * DEG), rz(roll * DEG)))));
+    setR(P, 'foot' + s, x, y, z);
+  }
+  return { plant, replant, aimFoot, ankleAt, legTo: leg, footTo, LEG, BALL };
 }

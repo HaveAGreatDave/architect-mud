@@ -13,6 +13,8 @@ import { FIGURE_BONE } from '../figure.js';
 import { heldFrame, handPoint, CRATE } from './figure-reach.js';
 import { handScaleOf } from '../figure.js';
 import { PHONE_SIZE } from './figure-grips.js';
+import { noteSheet, noteOf, NOTE_HL, NOTE_HW } from './banknote.js';
+import { BILLS } from '../../../../shared/tip-bills.js';
 import { setVoidWarp, setVoidDome } from './room-void.js';   // the X-90's strikes bend the void's wireframe
 
 const UNLIT = 40;
@@ -25,7 +27,7 @@ const WRAP = C('#5a3a22'), WRAP_DARK = C('#3e2616'), TIP_WHITE = C('#e8e4da'), T
 const PILL = C('#eceef4'), BARREL = C('#dfe8ee'), PLUNGER = C('#2a2c30'), STEEL = C('#c4c8cc'), PIPE = C('#d8eaf0'), RAG = C('#b8a888');
 const CAN = C('#b8342a'), CAN_TOP = C('#c8ccd0'), BREAD = C('#c89a5a'), FILL = C('#7a9a3a'), LIGHTER = C('#d84a2a');
 const BUN = C('#d9a05c'), BUN_TOP = C('#b8743a'), FRANK = C('#9a3c1c'), MUSTARD = C('#e8c020'), PATTY = C('#4a2a18'), CHEESE = C('#f0b830'), LETTUCE = C('#6aa83a');
-const CUTLERY = C('#b8bcc0'), KNIFE_H = C('#2a2420'), NOTE = C('#9ab48a'), NOTE_INK = C('#5a7a52'), CARD_BACK = C('#a0282a'), CARD_FACE = C('#f2f0ea');
+const CUTLERY = C('#b8bcc0'), KNIFE_H = C('#2a2420'), CARD_BACK = C('#a0282a'), CARD_FACE = C('#f2f0ea');
 // a paperback, a TV remote and a game controller (the home acts, actor3d.js sitBookPose and the rest)
 const BOOK_COVER = C('#7a2e2a'), BOOK_PAGES = C('#e8dfc4'), REMOTE = C('#1c1c20'), REMOTE_KEY = C('#8a8f98'), PAD_RED = C('#c0302a'), CONTROLLER = C('#2a2c33');
 const PAD_PAPER = C('#efe9c8'), PAD_BACK = C('#6a5a44'), PEN = C('#20304a'), PEN_TIP = C('#d8d8d8');
@@ -334,11 +336,13 @@ function draw(b, kind, { c, tip, end, F }, seed, wake = 1) {
     lathe(b, P(F, -0.115, 0, 0), P(F, 0.012, 0, 0), [[0, 0.003], [0.04, 0.0046], [1, 0.0046]], PEN, MAT.GLOSS, 8);
     lathe(b, P(F, 0.012, 0, 0), P(F, 0.026, 0, 0), [[0, 0.0046], [0.7, 0.0018], [1, 0.0006]], PEN_TIP, MAT.METAL, 8);
   } else if ((kind === 'note' || kind === 'wad') && F) {
-    // a note folded long, its print showing; a wad is a few, fanned
+    // a note folded in four, a corner of its print showing (gl/banknote.js); a wad is a few, fanned, big ones outside
     const n = kind === 'wad' ? 5 : 1;
     for (let i = 0; i < n; i++) {
-      const y = (i - (n - 1) / 2) * 0.0013, z = (i - (n - 1) / 2) * 0.0025;
-      obox(b, F, [0.02 + i * 0.002, y, z], [0.034, 0.0003, 0.0175], [NOTE, NOTE, NOTE_INK, NOTE_INK, NOTE, NOTE], MAT.MATTE);
+      const y = (i - (n - 1) / 2) * 0.0013, z = (i - (n - 1) / 2) * 0.0025, bill = BILLS[n > 1 ? [1, 2, 3, 2, 0][i] : 2];
+      // the quarter from the middle out to a corner: its own middle is half way out along the note and across it
+      const O = P(F, 0.02 + i * 0.002 - NOTE_HL / 2, y, z + NOTE_HW / 2);
+      noteSheet(b, O, F.X, F.Y, (s, r) => 0.0012 * Math.sin(3 * s + i) * (r + 1), noteOf(bill, seed + i), [0, 1, 0, 1]);
     }
   } else if (kind === 'card' && F) {
     obox(b, F, [0.03, 0, 0], [0.044, 0.0003, 0.032], [CARD_FACE, CARD_FACE, CARD_BACK, CARD_FACE, CARD_FACE, CARD_FACE], MAT.SATIN);

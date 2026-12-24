@@ -14,7 +14,9 @@
 // cares (the lips must shut for an M; an S takes whatever rounding the vowel after it has), after Cohen and Massaro's
 // dominance model. LIP_TUNE.coart 0 puts back the plain ease from one shape to the next.
 
-export const LIP_TUNE = { coart: 1, phones: 1 };
+// `beats` scales what the face does with the voice's stresses (beatTrack); 0 leaves the brows and the head out of it.
+const ease = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+export const LIP_TUNE = { coart: 1, phones: 1, beats: 1 };
 
 const S = (open, wide, round, press, teeth, tongue) => ({ open, wide, round, press, teeth, tongue });
 export const MOUTHS = {
@@ -63,7 +65,65 @@ export function mouthTrack(trace) {
     if (Array.isArray(m)) { out.push({ t: at - LEAD, m: m[0] }, { t: at + (next - at) * 0.55 - LEAD, m: m[1] }); continue; }
     out.push({ t: at - LEAD, m: m || 'rest' });
   }
+  out.beats = beatTrack(trace);
   return out;
+}
+
+// ── THE FACE ON THE WORDS (docs/proposals/face-performance.md phase 1) ─────────────────────────────────────
+// People mark the word they're stressing with the brows and the head. ORACLE says which that is: `nuc` on the vowel
+// of a phrase's main accent, `acc` on a stressed word's (1) or an emphasised one's (2). beatTrack turns those into a
+// list of moves, and beatsAt reads it at a moment. Which marks get a move goes by their order in the line and never
+// by the time between them, so a line has the same ones voiced and read at reading pace.
+//   main     the phrase's main accent: the brows up a little and a small nod
+//   word     a stressed word: a smaller nod on every other one before the main accent, and no brows
+//   emph     a word in capitals: brows, nod and eyes at full size
+//   ask      a question's main accent: the brows go up and stay to the end of it, and the chin lifts
+//   settle   the chin coming down at the end of a sentence
+//   blink    at a pause
+const isPause = (p) => p === 'END' || (p[0] === '_' && PHONE[p] !== 'gap');
+export function beatTrack(trace) {
+  const out = [], endOf = (i) => { for (let j = i + 1; j < trace.length; j++) if (isPause(trace[j].p)) return trace[j].at; return trace[trace.length - 1].at; };
+  let words = 0, spoke = false;
+  for (let i = 0; i < trace.length; i++) {
+    const { p, at, acc, nuc } = trace[i];
+    if (isPause(p)) { words = 0; if (spoke) out.push({ k: 'blink', t: at + 0.05 }); spoke = false; continue; }
+    spoke = true;
+    if (acc === 2) out.push({ k: 'emph', t: at });
+    else if (nuc === 'low') out.push({ k: 'ask', t: at, e: endOf(i) });
+    else if (nuc) out.push({ k: 'main', t: at });
+    else if (acc && words++ % 2 === 0) out.push({ k: 'word', t: at });
+    if (nuc === 'fall') out.push({ k: 'settle', t: at + 0.12, e: endOf(i) });
+  }
+  return out;
+}
+// How far each goes: `brow` and `lid` in the face's own channels (expressions.js), `nod` in radians of the head, below
+// 0 down. A move starts UP seconds before its vowel, so it peaks as the vowel is heard, and is gone DOWN after it.
+const BEAT = { main: { brow: 0.34, nod: -0.045 }, word: { nod: -0.02 }, emph: { brow: 0.7, lid: 0.3, nod: -0.075 }, ask: { brow: 0.45, nod: 0.045 }, settle: { nod: -0.028 } };
+const UP = 0.13, PEAK = 0.05, DOWN = 0.27, BLINK = 0.16;
+export const BEAT_MAX = { brow: 1, lid: 0.4, nod: 0.12 };
+export function beatsAt(beats, t) {
+  const o = { brow: 0, lid: 0, nod: 0, blink: 0 };
+  for (const b of beats || []) {
+    if (b.k === 'blink') { const u = (t - b.t) / BLINK; if (u > 0 && u < 1) o.blink = Math.max(o.blink, Math.sin(u * Math.PI)); continue; }
+    const B = BEAT[b.k], held = b.e != null, e = held ? Math.max(b.t + PEAK, b.e) : b.t + PEAK, rise = held ? 2 * UP : UP;
+    if (t <= b.t + PEAK - rise || t >= e + DOWN) continue;
+    const w = t < b.t + PEAK ? ease((t - b.t - PEAK + rise) / rise) : t > e ? 1 - ease((t - e) / DOWN) : 1;
+    o.brow += (B.brow || 0) * w; o.lid += (B.lid || 0) * w; o.nod += (B.nod || 0) * w;
+  }
+  o.brow = Math.min(BEAT_MAX.brow, o.brow); o.lid = Math.min(BEAT_MAX.lid, o.lid);
+  o.nod = Math.max(-BEAT_MAX.nod, Math.min(BEAT_MAX.nod, o.nod));
+  return o;
+}
+// The beats on somebody's face, over their mood and after its easing, which would smear a move this short. `size` is
+// how much this line is marked. A brow already knitted knits harder instead of lifting, or an angry man's stress
+// would wipe the anger off him. Returns the channels with the beats in, and the head's turn and the blink beside them.
+export function beatFace(X, b, size = 1) {
+  if (!X || !b || !size) return { X, nod: 0, blink: 0 };
+  const k = Math.max(0, Math.min(1.6, size)), knit = Math.max(0, Math.min(1, X.browIn || 0)), up = b.brow * k * (1 - 0.8 * knit);
+  return {
+    X: { ...X, browL: (X.browL || 0) + up, browR: (X.browR || 0) + up, browIn: (X.browIn || 0) + 0.35 * b.brow * k * knit, lid: (X.lid || 0) + b.lid * k * (1 - 0.7 * knit) },
+    nod: Math.max(-BEAT_MAX.nod, Math.min(BEAT_MAX.nod, b.nod * k)), blink: b.blink,
+  };
 }
 
 // How long a line takes to read at `perLetter` seconds a letter: a space is half a letter, a stop three.
@@ -98,7 +158,7 @@ export function textTrack(text, perLetter = 0.072, opt = {}) {
   const end = trace?.length ? trace[trace.length - 1].at : 0;
   if (!(end > 0)) return letterTrack(text, perLetter);
   const k = readingTime(text, perLetter) / end;
-  return mouthTrack(trace.map((x) => ({ p: x.p, at: x.at * k })));
+  return mouthTrack(trace.map((x) => ({ ...x, at: x.at * k })));
 }
 
 // HOW MUCH EACH SOUND CARES about each of the six numbers (MOUTH_KEYS), its dominance. Where two sounds overlap the
@@ -120,7 +180,6 @@ const DOM = {
 const AHEAD = [0.05, 0.09, 0.14, 0.025, 0.06, 0.05], AFTER = [0.04, 0.07, 0.09, 0.02, 0.05, 0.04], REACH = 0.45;
 const SPAN = { mbp: 0.3, fv: 0.5, th: 0.6, ss: 0.6, sh: 0.7, ll: 0.6, kg: 0.6, gap: 0.6 };
 
-const ease = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 function easedAt(track, t) {
   let lo = 0, hi = track.length - 1;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (track[mid].t <= t) lo = mid; else hi = mid - 1; }
@@ -169,6 +228,11 @@ export function mouthAt(track, t) {
   if (t < first - fade || t > end + fade) return null;
   const out = LIP_TUNE.coart ? smoothAt(track, t) : easedAt(track, t);
   out.on = t < first ? ease((t - first + fade) / fade) : t > end ? 1 - ease((t - end) / fade) : 1;
+  // (`on` takes the last of them out with the mouth, so nothing's left standing when the line's over)
+  if (track.beats?.length && LIP_TUNE.beats) {
+    const b = beatsAt(track.beats, t), s = LIP_TUNE.beats * out.on;
+    out.beat = { brow: b.brow * s, lid: b.lid * s, nod: b.nod * s, blink: b.blink };
+  }
   return out;
 }
 

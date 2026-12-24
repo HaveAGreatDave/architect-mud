@@ -26,6 +26,10 @@ export const EDITABLE = {
   weight: { t: UNIT }, bust: { t: UNIT }, butt: { t: UNIT }, muscle: { t: UNIT }, mass: { t: UNIT }, age: { t: UNIT }, grit: { t: UNIT },
   spikes: { t: UNIT }, fan: { t: UNIT }, smile: { t: UNIT },
   brow: { t: 'num', range: [0, 2] }, height: { t: 'num', range: [1.4, 2.2] },
+  // what a player's Legs, Torso and Mouth sliders and Frame set (client/shared/morphex-catalog.js bodyShape, player-figure.js)
+  leg_length: { t: 'num', range: [0.85, 1.25] }, torso_length: { t: 'num', range: [0.85, 1.15] }, mouth: { t: 'num', range: [0.8, 1.2] }, frame: { t: 'name' },
+  // freckles, moles and makeup (client/game/js/panels/face-marks.js)
+  freckles: { t: UNIT }, moles: { t: 'num', range: [0, 3], int: true }, makeup: { t: 'name' },
   cut: { t: 'name' }, facial: { t: 'name' }, build: { t: 'name' },
   fabric_top: { t: 'name' }, fabric_legs: { t: 'name' }, fabric_shoes: { t: 'name' },
   bottoms: { t: 'name', off: true }, hat: { t: 'name', off: true }, scarf: { t: 'name', off: true },

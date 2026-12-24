@@ -108,6 +108,21 @@ A line's timeline is a list of shapes with the time each starts, from the line's
 
 ORACLE doesn't know about the game. `phonemize` is a neutral export ([systems-procedural-audio.md](systems-procedural-audio.md)); lip-sync.js reads it off `globalThis.AudioEngine` or an `opt.phonemize` passed in.
 
+### Brows, nods and blinks on the words
+
+**Built 2026-12-24** ([face-performance.md](proposals/face-performance.md) phase 1), gated by `scripts/shapes/face-beats.mjs`. ORACLE marks the vowel of a stressed word (`acc`) and of a phrase's main accent (`nuc`), in `speak()`'s trace and in `phonemize`. `beatTrack` turns those into moves and `mouthAt` hands them over as `.beat`, so anything that moves a mouth has them:
+
+| Mark | On the face |
+|---|---|
+| a phrase's main accent | the brows up a little, and a small nod |
+| every other stressed word before it | a smaller nod |
+| a word in capitals | brows, nod and eyes at their fullest |
+| a question's main accent | the brows up to the end of it, and the chin lifts |
+| the end of a statement | the chin settles |
+| a pause | a blink |
+
+`beatFace` puts them on after the mood's easing, which would smear them, and the nod goes on the head after its spring, which is too slow for one. Their size is the mood's own `beat` (0.35 for bored, 1.3 for angry), more for a yell and less for a whisper, and 0.6 at the sports desks (`beats` on the player). A knitted brow knits harder and hardly lifts. Which words get one goes by their order in the line and never by time, so a line has the same ones voiced and unvoiced; a voiced line loses a word ORACLE has just said, since the voice plays it down too. `LIP_TUNE.beats` 0 turns it all off.
+
 ### Coarticulation
 
 `mouthAt(track, t)` reads the timeline at a moment, after Cohen and Massaro's dominance model. Each sound pulls each of the six numbers toward its shape by how much it cares about that number (`DOM`), and the pull falls off with distance in time: ahead of the sound (`AHEAD`) and after it (`AFTER`). The mouth is the weighted mean of every pull in reach. So:
@@ -132,6 +147,8 @@ While a line is said to somebody, from 400 ms before the words to a second after
 
 ### In the Figure Lab
 
+**face channels** has a slider for every channel, with `blink` and `beat`. **from mood** sets them to the mood picked above, and **copy as a row** copies them as a row for `EXPRESSIONS`.
+
 Type a line in **say** and press Enter. It's voiced if the sound is on, and read at reading pace if it isn't. In a pane that runs no frames, `__fig.say(text)` starts a line, `__fig.hold` holds the mouth at that many seconds into it, and `__fig.draw(t)` draws one frame with the body's clock at `t` ms, so only the mouth changes between shots.
 
 ### Not built yet
@@ -142,6 +159,7 @@ Type a line in **say** and press Enter. It's voiced if the sound is on, and read
 
 ## Not built
 
+The plan for faces that act, on TV first, is [face-performance.md](proposals/face-performance.md): its phases 0 to 2 are built, and listeners, timing, passing looks, manners and new shapes aren't.
+
 - Moods on the lite figure, the crowd body and the map sprites.
 - Moods from drugs and drink in an NPC (`drunk`, `tired` are in the table for it).
-- A dev panel or Modelshop bench with a slider per channel. Until then, `SET_MOOD` from a script or `smile at` in game.

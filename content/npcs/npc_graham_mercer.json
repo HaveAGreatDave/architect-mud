@@ -44,6 +44,13 @@
       "checks the run of show, finds it unchanged, and checks it again.",
       "\"Nineteen years, and this is the fourth time. I could name the other three.\""
     ],
+    "clothing_layers": [
+      "a charcoal suit jacket",
+      "a pressed white shirt and a dark tie",
+      "a pair of charcoal suit trousers",
+      "a pair of polished black shoes",
+      "a pair of plain boxers"
+    ],
     "studio_npc": true,
     "wrangle_lines": {
       "crash": {

@@ -1064,9 +1064,12 @@ function polePlan(M, out, keyOf, pole = POLE_AT, id = '', own = true, t = null) 
 // spring (ARM_F), and what's shown chases that through a second one: eased out by the one alone, it set off from
 // standing at full pull, a kink in the arm's speed you could see. So the arm on the pole sits on it, a change of hold swings across in a tenth of a second or so with
 // the arm's own speed carried through it, and nothing pops.
-const ARM_F = 4, ARM_GAP = 0.5, ARM_JUMP = [0.004, 0.02, 0.03], armSprings = new Map();
-// the three parts of the state: the wrist [0,3), the hand's turn [3,7), the elbow's way [7,10)
-const ARM_PARTS = [[0, 3], [3, 7], [7, 10]];
+const ARM_F = 4, ARM_GAP = 0.5, ARM_JUMP = [0.004, 0.02, 0.03, 0.02], armSprings = new Map();
+// the three parts of the state: the wrist [0,3), the hand's turn [3,7), the elbow's way [7,10), and how open the
+// elbow is [10], an angle, PI with the arm straight. The wrist's way out from the shoulder is told by that angle and not
+// by the wrist: near straight a centimetre of reach is a hand's width of elbow, so an arm eased by its wrist snapped its
+// elbow onto the line in a frame or two as it ran out of length (4.4 cm a frame, walking round the pole).
+const ARM_PARTS = [[0, 3], [3, 7], [7, 10], [10, 11]], ARM_N = 11;
 function armFollow(M, id, t) {
   const Ch = M[BN.chest], iC = invRigid(Ch);
   for (const [L, s] of [['L', 1], ['R', -1]]) {
@@ -1075,15 +1078,18 @@ function armFollow(M, id, t) {
     const dt = A ? t - A.t : 0, fresh = !A || !(dt > 0) || dt > ARM_GAP;
     // the same turn either sign: the one nearer the last, or the offset goes the long way round
     if (A && !fresh && q[0] * A.x[3] + q[1] * A.x[4] + q[2] * A.x[5] + q[3] * A.x[6] < 0) q = q.map((v) => -v);
-    const x = [...at(Hl, Wj), ...q, ...(ed || (A ? A.x.slice(7, 10) : naturalLocal(s)))];
+    const Uw = M[BN['uarm' + L]], Fw = M[BN['farm' + L]], Je = jointOf(s, 'E'), Sl = at(iC, at(Uw, jointOf(s, 'S'))), wr = at(Hl, Wj);
+    const up = len(sub(at(Uw, Je), at(Uw, jointOf(s, 'S')))), fo = len(sub(at(Fw, Wj), at(Fw, Je))), d2 = len(sub(wr, Sl)) ** 2;
+    const open = Math.acos(Math.max(-1, Math.min(1, (up * up + fo * fo - d2) / (2 * up * fo))));
+    const x = [...wr, ...q, ...(ed || (A ? A.x.slice(7, 10) : naturalLocal(s))), open];
     if (fresh) {
       if (!A) { if (armSprings.size > 256) armSprings.clear(); A = {}; armSprings.set(id + L, A); }
       Object.assign(A, { t, x, xv: x.map(() => 0), o: x.map(() => 0), ov: x.map(() => 0), o2: x.map(() => 0), ov2: x.map(() => 0) });
       continue;
     }
     // what this frame's target jumped past where its own motion was taking it goes into the offset, the rest is motion
-    const xv = new Array(10);
-    for (let pi = 0; pi < 3; pi++) {
+    const xv = new Array(ARM_N);
+    for (let pi = 0; pi < ARM_PARTS.length; pi++) {
       const [a, b] = ARM_PARTS[pi];
       let n = 0;
       for (let i = a; i < b; i++) n += (x[i] - (A.x[i] + A.xv[i] * dt)) ** 2;
@@ -1097,7 +1103,7 @@ function armFollow(M, id, t) {
     }
     // the offset eased out, critically damped (exact for the step, so a slow frame can't ring it)
     const w = 2 * Math.PI * ARM_F, e = Math.exp(-w * dt);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < ARM_N; i++) {
       const o = A.o[i], v = A.ov[i], c = v + w * o;
       A.o[i] = (o + c * dt) * e; A.ov[i] = (v - w * c * dt) * e;
       // the second chases the first (the same step about where the first is now)
@@ -1107,6 +1113,9 @@ function armFollow(M, id, t) {
     A.x = x; A.xv = xv; A.t = t;
     if (!A.o2.some((v) => Math.abs(v) > 1e-4)) continue;
     const y = x.map((v, i) => v + A.o2[i]);
+    // the wrist kept to its way from the shoulder, as far out as the elbow is open
+    const wd = sub(y.slice(0, 3), Sl), far = len(wd) || 1, to = Math.sqrt(Math.max(1e-6, up * up + fo * fo - 2 * up * fo * Math.cos(Math.min(Math.PI, y[10]))));
+    for (let i = 0; i < 3; i++) y[i] = Sl[i] + wd[i] * (to / far);
 
     // the arm put where that has it: the hand's turn and the wrist, the elbow to its way
     const R = rotOf(unit4(y.slice(3, 7))), m = new Float64Array(16);

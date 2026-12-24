@@ -142,18 +142,28 @@
       "a plain bra and briefs"
     ],
     "figure": {
+      "age": 0.5,
       "bottoms": false,
       "cut": "cardigan",
       "fabric_legs": "denim",
       "fabric_top": "knit",
+      "frame": "average",
       "gear": false,
       "hat": false,
+      "height": 1.73,
       "legs": [
         24,
         24,
         28
       ],
+      "mass": 0.45,
+      "muscle": 0.35,
       "scarf": false,
+      "shirt": [
+        30,
+        24,
+        30
+      ],
       "shoes": [
         60,
         44,
@@ -164,84 +174,41 @@
         24,
         30
       ],
+      "weight": 0.55
+    },
+    "figure_work": {
+      "boots": "trainer",
+      "bottoms": false,
+      "cut": "bikini",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "print": "solid",
+      "scarf": false,
       "shirt": [
-        30,
-        24,
-        30
+        196,
+        20,
+        40
+      ],
+      "shoes": [
+        170,
+        22,
+        36
+      ],
+      "top": [
+        196,
+        20,
+        40
+      ],
+      "trim": [
+        20,
+        18,
+        20
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
     "mis_willing": true,
-    "personality": "stripper",
-    "stripper": true,
     "parley": {
-      "topics": {
-        "club": [
-          "club",
-          "this place",
-          "cherry pit",
-          "the pit",
-          "the cherry"
-        ],
-        "age": [
-          "age",
-          "old",
-          "older",
-          "how long"
-        ],
-        "regulars": [
-          "regulars",
-          "names",
-          "afternoon",
-          "talk"
-        ]
-      },
-      "react": {
-        "greet": {
-          "stranger": [
-            "Hello, love. Sit down if you want to talk."
-          ],
-          "familiar": [
-            "{name}! Hey."
-          ],
-          "hostile": [
-            "*turns away.* Not you."
-          ]
-        },
-        "farewell": {
-          "stranger": [
-            "See you, then."
-          ],
-          "familiar": [
-            "Night, {name}. Come back."
-          ]
-        },
-        "thank": [
-          "Course."
-        ],
-        "ask_about:club": [
-          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
-        ],
-        "flirt": [
-          "*smiles.* That's sweet. It still costs.",
-          "Tip first, then flirt."
-        ],
-        "insult": [
-          "Wow. Deacon's right there, you know."
-        ],
-        "ask_feeling": [
-          "Fine, love. My back's complaining but it always does."
-        ],
-        "ask_about:age": [
-          "I'm older than the rest of them. The afternoon crowd likes that."
-        ],
-        "ask_about:regulars": [
-          "Afternoons are mostly men who want someone to listen. I remember their names and their drinks."
-        ]
-      },
-      "deflect": [
-        "*leans in.* Sorry, the music. Say again?"
-      ],
       "circle": [
         "npc_cherry_bartender",
         "npc_cherry_bouncer",
@@ -253,8 +220,82 @@
         "npc_cherry_dancer_nova",
         "npc_cherry_dancer_opal",
         "npc_cherry_dancer_peaches"
-      ]
+      ],
+      "deflect": [
+        "*leans in.* Sorry, the music. Say again?"
+      ],
+      "react": {
+        "ask_about:age": [
+          "I'm older than the rest of them. The afternoon crowd likes that."
+        ],
+        "ask_about:club": [
+          "It's all right. Money's decent, Deacon keeps it safe, Rudi pours a fair drink."
+        ],
+        "ask_about:regulars": [
+          "Afternoons are mostly men who want someone to listen. I remember their names and their drinks."
+        ],
+        "ask_feeling": [
+          "Fine, love. My back's complaining but it always does."
+        ],
+        "farewell": {
+          "familiar": [
+            "Night, {name}. Come back."
+          ],
+          "stranger": [
+            "See you, then."
+          ]
+        },
+        "flirt": [
+          "*smiles.* That's sweet. It still costs.",
+          "Tip first, then flirt."
+        ],
+        "greet": {
+          "familiar": [
+            "{name}! Hey."
+          ],
+          "hostile": [
+            "*turns away.* Not you."
+          ],
+          "stranger": [
+            "Hello, love. Sit down if you want to talk."
+          ]
+        },
+        "insult": [
+          "Wow. Deacon's right there, you know."
+        ],
+        "thank": [
+          "Course."
+        ]
+      },
+      "topics": {
+        "age": [
+          "age",
+          "old",
+          "older",
+          "how long"
+        ],
+        "club": [
+          "club",
+          "this place",
+          "cherry pit",
+          "the pit",
+          "the cherry"
+        ],
+        "regulars": [
+          "regulars",
+          "names",
+          "afternoon",
+          "talk"
+        ]
+      }
     },
+    "personality": "stripper",
+    "stripper": true,
+    "work_layers": [
+      "red trainers with black laces",
+      "a cherry-red satin bikini top with a pair of cherries on the strap",
+      "cherry-red satin bikini bottoms to match"
+    ],
     "work_variant": 7
   },
   "home_activities": [],
@@ -269,31 +310,13 @@
   "vendor_inventory": [],
   "vendor_restock_rate": 1,
   "vendor_schedule": {
-    "mon": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "tue": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "wed": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
-    "thu": [
-      {
-        "from": 14,
-        "to": 19
-      }
-    ],
     "fri": [
+      {
+        "from": 14,
+        "to": 19
+      }
+    ],
+    "mon": [
       {
         "from": 14,
         "to": 19
@@ -306,6 +329,24 @@
       }
     ],
     "sun": [
+      {
+        "from": 14,
+        "to": 19
+      }
+    ],
+    "thu": [
+      {
+        "from": 14,
+        "to": 19
+      }
+    ],
+    "tue": [
+      {
+        "from": 14,
+        "to": 19
+      }
+    ],
+    "wed": [
       {
         "from": 14,
         "to": 19

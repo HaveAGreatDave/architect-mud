@@ -5,22 +5,20 @@
 //          each in turn (0.38, 0.48, 0.58 of the clip), ride in her hand as she rolls up, and go in at her hip
 //   hip    flown into her right hand as she reaches for it, held, and tucked in the side of her g-string
 //   chest  flown to her as she leans in, standing up out of her cleavage, then pressed in by her right hand
-// Tucked notes stay on her, riding her pelvis or chest bone, for TUCK_S, then fade. A picture only: the money is the
+// Tucked notes stay on her, riding her pelvis or chest bone, for TUCK_S, then slip out of sight. The
+// note itself, its paper and its print, is gl/banknote.js. A picture only: the money is the
 // verb's (plugins/strippers); the server's answer (`tip_bills`) starts it (room-stage.js roomTipped).
 //
 // Posed every frame into the room's props layer, after the held things, into the same batch.
 
-import { vtx, lin, MAT } from './ballpark-mesh.js';
+import { noteSheet, noteOf } from './banknote.js';
 import { FIGURE_BONES, FIGURE_BONE } from '../figure.js';
 import { palmOf } from './room-held.js';
 import { billsFor, tipHow, TIP_CLIPS } from '../../../../shared/tip-bills.js';
 
-const HL = 0.078, HW = 0.033;              // a note's half length and half width (a real one is 156 by 66 mm)
-const NX = 7, NY = 3;                      // its grid: cells along and across
-const TUCK_S = 90, FADE_S = 2;             // how long tucked notes stay on her, and their fade
+const TUCK_S = 90, FADE_S = 2;             // how long tucked notes stay on her, and how long they take to slip out of sight
 const MAX_ON_HER = 24;
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -79,10 +77,10 @@ export function tipToss(T, { to, amount, how, from = null, t }) {
     const r = (k) => { const x = Math.sin((i + 1) * 12.9898 * k + amount * 0.13) * 43758.5453; return x - Math.floor(x); };
     T.notes.push({
       to, how, i, t0: t, dur, from,
-      paper: lin(b.paper), ink: lin(b.ink),
+      note: noteOf(b, Math.floor(r(9) * 8)), up: r(10) < 0.5 ? 1 : -1,   // how worn it is, and which side lands up
       // its own tumble: a spin axis and rate, a flutter phase, where on the stage it lands, how it lies
       axis: unit([r(1) - 0.5, r(2) - 0.2, r(3) - 0.5]), spin: 9 + 8 * r(4), ph: r(5) * 6.28,
-      land: [(r(6) - 0.5) * 0.5, (r(7) - 0.5) * 0.35], lie: r(8) * 6.28,
+      land: [(r(6) - 0.5) * 0.62, (r(7) - 0.5) * 0.45], lie: r(8) * 6.28,
       tuck: tuckSpot(how, base + i), // where it ends up on her
     });
   });
@@ -94,36 +92,18 @@ function turn(v, k, a) {
   return [v[0] * c + x[0] * s + k[0] * d * (1 - c), v[1] * c + x[1] * s + k[1] * d * (1 - c), v[2] * c + x[2] * s + k[2] * d * (1 - c)];
 }
 
-// One note as cloth: its middle O, X along it, N its face; `bend(s, r)` how far each point is pushed off the face
-// (s -1..1 along, r -1..1 across); `s0` where it starts showing (a tucked note's hidden end); `fade` 0..1.
-function sheet(b, O, X, N, bend, { paper, ink }, s0 = -1, fade = 1) {
-  const Y = unit(cross(N, X)), Xn = unit(cross(Y, N));
-  const pt = (s, r) => add(add(add(O, mul(Xn, s * HL)), mul(Y, r * HW)), mul(N, bend(s, r)));
-  const col = (i, j) => {
-    // the paper with its print: a darker border, a portrait oval in the middle, the value's corner blocks
-    const edge = i === 0 || i === NX - 1 || j === 0 && (i === 1 || i === NX - 2), mid = i === (NX >> 1) && j === 1;
-    const k = edge ? 0.55 : mid ? 0.4 : 0.08;
-    return [0, 1, 2].map((c) => (paper[c] + (ink[c] - paper[c]) * k) * fade);
-  };
-  const sA = Math.max(-1, s0);
-  for (let i = 0; i < NX; i++) {
-    const a0 = -1 + (2 * i) / NX, a1 = -1 + (2 * (i + 1)) / NX;
-    if (a1 <= sA) continue;
-    const u0 = Math.max(a0, sA), u1 = a1;
-    for (let j = 0; j < NY; j++) {
-      const r0 = -1 + (2 * j) / NY, r1 = -1 + (2 * (j + 1)) / NY;
-      const p00 = pt(u0, r0), p10 = pt(u1, r0), p11 = pt(u1, r1), p01 = pt(u0, r1);
-      const n = unit(cross(sub(p10, p00), sub(p01, p00))), c = col(i, j), back = mul(n, -1);
-      // both faces: a note is seen from either side as it turns over
-      for (const v of [p00, p10, p11, p00, p11, p01]) vtx(b, v, n, [0, 0], c, MAT.MATTE);
-      for (const v of [p00, p11, p10, p00, p01, p11]) vtx(b, v, back, [0, 0], c, MAT.MATTE);
-    }
-  }
+// One note: its middle O, X along it, N its face, `bend(s, r)` how far each point is pushed off the face; `s0` where
+// it starts showing (a tucked note's hidden end). Every note has been folded and handled its own way, so a little of
+// its own creasing goes on top of whatever it's doing.
+function sheet(b, O, X, N, bend, n, s0 = -1) {
+  const own = (s, r) => bend(s, r) + 0.0011 * Math.sin(5.1 * s + n.ph) * Math.cos(2.3 * r + n.ph * 1.7) + 0.0007 * Math.sin(8.3 * s - 3.1 * r + n.ph * 2.3);
+  noteSheet(b, O, X, N, own, n.note, [Math.max(-1, s0), 1, -1, 1]);
 }
 
 // a fluttering bend in flight, a curl lying down, a fold in the hand, a gentle sag tucked
 const flutter = (t, ph, amp) => (s, r) => amp * Math.sin(3.2 * s + 13 * t + ph) * (0.6 + 0.4 * Math.abs(s)) + amp * 0.4 * Math.sin(2.1 * r + 9 * t + ph * 1.7);
-const curl = (s) => 0.005 * s * s;
+// lying down: the ends curl up off the floor, one more than the other, and a crease keeps the middle from lying flat
+const curl = (s) => 0.0025 + 0.006 * s * s + 0.002 * s;
 const fold = (s, r) => 0.012 * (1 - r * r) - 0.004 * s * s;
 const sag = (s) => 0.006 * Math.max(0, s) ** 2;
 
@@ -142,7 +122,8 @@ export function tipProps(b, T, bodies, recs, t, eye) {
     if (!rec) continue;
     const p = age / n.dur, palm = palmOf(rec, 'R');
     const sp = n.tuck, tuckAt = onBone(rec, sp.bone, sp.p), tX = dirOn(rec, sp.bone, sp.x), tN = dirOn(rec, sp.bone, sp.n);
-    const fade = 1 - clamp01((age - n.dur - TUCK_S) / FADE_S);
+    // tucked, how much of it shows; at the end of its time it slips the rest of the way in
+    const s0T = sp.s0 + (1 - sp.s0) * smooth(clamp01((age - n.dur - TUCK_S) / FADE_S));
     // where the throw starts: low and a little to the right of your eye, toward her
     const feet = lerp3(onBone(rec, 'toeL', bindAt('toeL', [0, 0, 0])), onBone(rec, 'toeR', bindAt('toeR', [0, 0, 0])), 0.5);
     const from = n.from || (eye ? (() => { const d = unit([feet[0] - eye[0], 0, feet[2] - eye[2]]), right = [-d[2], 0, d[0]]; return add(add(eye, mul(d, 0.35)), add(mul(right, 0.16), [0, -0.32, 0])); })() : add(feet, [0, 1.2, 1]));
@@ -152,28 +133,34 @@ export function tipProps(b, T, bodies, recs, t, eye) {
     const tumble = (k) => { const a = n.spin * k + n.ph; return { X: turn([1, 0, 0], n.axis, a), N: turn([0, 1, 0], n.axis, a) }; };
 
     if (n.how === 'floor') {
-      const launch = n.i * 0.1, airT = 0.55, u = (age - launch) / airT;
+      const launch = n.i * 0.06, airT = 0.85, u = (age - launch) / airT;
       if (u < 0) continue;
       const pickAt = [0.38, 0.48, 0.58][n.i % 3] + Math.floor(n.i / 3) * 0.05, gotK = clamp01((p - pickAt) / 0.04);
-      // where it lands: on the stage around her feet, at the height her soles stand on
-      const ground = add(feet, [n.land[0], -0.015, n.land[1]]);
+      // where it lands: on the stage around her feet and a little to your side of them, at the height her soles stand on
+      // (each a hair above the one before, so two that overlap don't fight for the same height)
+      const near = mul(unit([from[0] - feet[0], 0, from[2] - feet[2]]), 0.2);
+      const ground = add(add(feet, near), [n.land[0], -0.013 + n.i * 0.0013, n.land[1]]), flat = [0, n.up, 0], X = [Math.cos(n.lie), 0, Math.sin(n.lie)];
+      const lying = (s) => n.up * curl(s);
       if (u < 1) {
-        // up over the rail and down, tumbling and fluttering
-        const at = fly(ground, u, 0.55), o = tumble(u);
-        sheet(b, at, o.X, o.N, flutter(t, n.ph, 0.012), n);
+        // up over the rail tumbling, then down the way paper falls: slower, sliding from side to side and tipping
+        // into each slide, and levelling out as it settles
+        const o = tumble(Math.min(u, 0.55)), k = smooth(clamp01((u - 0.45) / 0.45)), swing = Math.sin(11 * u + n.ph) * (1 - u) * clamp01(u * 3);
+        const side = [Math.cos(n.lie + 1.57), 0, Math.sin(n.lie + 1.57)], at = add(fly(ground, u, 0.5), mul(side, 0.09 * swing));
+        const tip = unit(add(flat, mul(side, 0.8 * Math.cos(11 * u + n.ph) * (1 - k))));
+        const Nk = unit(lerp3(o.N, tip, k)), Xk = unit(lerp3(o.X, X, k)), fl = flutter(t, n.ph, 0.012 * (1 - k)), kl = clamp01((u - 0.8) / 0.2);
+        sheet(b, at, Xk, Nk, (s, r) => fl(s, r) + kl * lying(s), n);
       } else if (p < pickAt) {
         // lying on the stage, curled at the ends
-        const X = [Math.cos(n.lie), 0, Math.sin(n.lie)];
-        sheet(b, add(ground, [0, 0.004, 0]), X, [0, 1, 0], curl, n);
+        sheet(b, ground, X, flat, lying, n);
       } else if (p < 0.88 && palm) {
         // off the floor and into her hand, and in it as she rolls up
-        const X = [Math.cos(n.lie), 0, Math.sin(n.lie)], g = smooth(gotK);
-        const O = lerp3(add(ground, [0, 0.004, 0]), palm.o, g), Xh = unit(lerp3(X, palm.fwd, g)), Nh = unit(lerp3([0, 1, 0], unit(cross(palm.fwd, [0, 1, 0])), g));
-        sheet(b, O, Xh, Nh, g < 1 ? curl : fold, n);
+        const g = smooth(gotK);
+        const O = lerp3(ground, palm.o, g), Xh = unit(lerp3(X, palm.fwd, g)), Nh = unit(lerp3(flat, unit(cross(palm.fwd, [0, 1, 0])), g));
+        sheet(b, O, Xh, Nh, (s, r) => (1 - g) * lying(s) + g * fold(s, r), n);
       } else {
         // from her hand in at her hip, and there after
         const k = smooth(clamp01((p - 0.88) / 0.08)), O = palm ? lerp3(palm.o, tuckAt, k) : tuckAt;
-        sheet(b, O, palm ? unit(lerp3(palm.fwd, tX, k)) : tX, palm ? unit(lerp3(unit(cross(palm.fwd, [0, 1, 0])), tN, k)) : tN, k < 1 ? fold : sag, n, -1 + (sp.s0 + 1) * k, fade);
+        sheet(b, O, palm ? unit(lerp3(palm.fwd, tX, k)) : tX, palm ? unit(lerp3(unit(cross(palm.fwd, [0, 1, 0])), tN, k)) : tN, k < 1 ? fold : sag, n, -1 + (s0T + 1) * k);
       }
     } else if (n.how === 'hip') {
       // into her right hand as it reaches out (0.12..0.26 of the clip), held, then in at her hip (0.32..0.46)
@@ -187,19 +174,19 @@ export function tipProps(b, T, bodies, recs, t, eye) {
         sheet(b, palm.o, palm.fwd, unit(cross(palm.fwd, [0, 1, 0])), fold, n);
       } else {
         const O = palm ? lerp3(palm.o, tuckAt, tuckK) : tuckAt;
-        sheet(b, O, palm ? unit(lerp3(palm.fwd, tX, tuckK)) : tX, palm ? unit(lerp3(unit(cross(palm.fwd, [0, 1, 0])), tN, tuckK)) : tN, tuckK < 1 ? fold : sag, n, -1 + (sp.s0 + 1) * tuckK, fade);
+        sheet(b, O, palm ? unit(lerp3(palm.fwd, tX, tuckK)) : tX, palm ? unit(lerp3(unit(cross(palm.fwd, [0, 1, 0])), tN, tuckK)) : tN, tuckK < 1 ? fold : sag, n, -1 + (s0T + 1) * tuckK);
       }
     } else {
       // straight to her cleavage as she leans in (arriving by 0.3 of the clip), standing up out of it, then pressed
       // in further by her hand (0.56..0.64)
       const launch = 0.08 * n.dur + n.i * 0.08, airT = 0.5, u = (age - launch) / airT;
       if (u < 0) continue;
-      const press = smooth(clamp01((p - 0.56) / 0.08)), s0 = sp.s0 + 0.35 * press;
+      const press = smooth(clamp01((p - 0.56) / 0.08)), s0 = Math.min(1, s0T + 0.35 * press);
       if (u < 1) {
         const o = tumble(u * 0.5);
         sheet(b, fly(tuckAt, u, 0.2), unit(lerp3(o.X, tX, u)), unit(lerp3(o.N, tN, u)), flutter(t, n.ph, 0.01 * (1 - u)), n, -1 + (s0 + 1) * smooth(clamp01((u - 0.8) / 0.2)));
       } else {
-        sheet(b, tuckAt, tX, tN, sag, n, s0, fade);
+        sheet(b, tuckAt, tX, tN, sag, n, s0);
       }
     }
   }

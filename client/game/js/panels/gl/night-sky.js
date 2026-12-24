@@ -131,6 +131,20 @@ export function litFrac(src, n, x, y, H) {
   }
   return f;
 }
+// ── WHAT LIGHTS A CLOUD THAT ISN'T OVER A TOWN ──────────────────────────────────────────────────
+// ⚠ A CLOUD IS NEVER A BLACK SHAPE. The city's light above is all a cloud had after dark, so one out over dark
+// country, or in front of a dusk sky or the aurora, was darker than everything behind it (2026-12-24). It's also lit
+// by the sky over it: the dome, the stars and airglow, the moon, and the aurora. The near deck (gl/cloudvol.js), the
+// card deck (windshield.js) and the far bank (gl/cloudbank.js) all take this one colour, so they can't disagree.
+// Linear display light, 0 by day. `s`: { top, hor (0-255), night, moon 0..1, aurora 0..1 }.
+export const CLOUD_NIGHT = { dome: 1.1, floor: [0.0055, 0.0060, 0.0085], moon: [0.0120, 0.0135, 0.0170], aurora: [0.0040, 0.0170, 0.0100] };
+export function cloudSkyLight(s) {
+  const t = Math.max(0, Math.min(1, ((s.night || 0) - 0.35) / 0.55)), nk = t * t * (3 - 2 * t), N = CLOUD_NIGHT;
+  const top = toLin(s.top), hor = toLin(s.hor), dome = hor.map((v, i) => v + (top[i] - v) * 0.35);
+  const l = 0.2126 * dome[0] + 0.7152 * dome[1] + 0.0722 * dome[2];
+  return dome.map((v, i) => nk * ((v + (l - v) * 0.35) * N.dome + N.floor[i] + N.moon[i] * (s.moon || 0) + N.aurora[i] * (s.aurora || 0)));
+}
+
 const glowK = (F, F0) => 1 - Math.exp(-F / F0);
 
 // The segments the air is summed over, as distance along the ray in tiles. Short near the eye,

@@ -15,10 +15,9 @@
 // a walker going slower than the gait's own pace takes shorter steps; a limp and a run keep theirs). Each scale is held to the
 // same slip limit as the authored walk, on its second-fastest sample (the heel handing the weight to the ball can flick
 // one sample of 200 at some scales, a millimetre: walkProud at 0.9), and to the same skid limit as the walks off ahead.
-import { actorStrideM, actorSkinAt } from '../../client/game/js/panels/actor3d.js';
+import { actorStrideM, actorSkinAt, actorClipInfo, ACTOR_ROOM_CLIPS } from '../../client/game/js/panels/actor3d.js';
 import { GAIT_NAMES, GAITS } from '../../client/game/js/panels/actor-gait.js';
 import { FIGURE_BONES, figureSole } from '../../client/game/js/panels/figure.js';
-import { MOCAP_CLIPS } from '../../client/game/js/panels/mocap-clips.js';
 
 const B = {};
 FIGURE_BONES.forEach((b, i) => { B[b[0]] = i; });
@@ -74,11 +73,56 @@ for (const name of GAIT_NAMES.map((g) => 'walk' + g)) {
     if (r.skid > Math.max(SKID_MIN * r.stride, ahead.skid * SKID_K)) problems.push(`${tag}: the planted foot skids ${(r.skid * 1000).toFixed(0)} mm a cycle, against ${(ahead.skid * 1000).toFixed(0)} mm as authored`);
   }
 }
-// The motion-captured walks (actor-mocap.js, docs/proposals/mocap-clips.md) are held to the same slip limit walking ahead.
-// They have no way but ahead and no stride warping yet, so that's all they're walked.
-for (const name of MOCAP_CLIPS.filter((c) => c.kind === 'walk').map((c) => c.name)) {
-  const ahead = walk(name, 0, name);
-  if (ahead && ahead.slip > MAX) problems.push(`${name}: the planted foot slides at ${ahead.slip.toFixed(2)} of the walk's speed at phase ${ahead.where.toFixed(2)}`);
-  if (process.argv.includes('--report') && ahead) console.log(name, JSON.stringify({ stride: +ahead.stride.toFixed(3), slip: +ahead.slip.toFixed(3), slip2: +ahead.slip2.toFixed(3), skidMm: Math.round(ahead.skid * 1000) }));
+// The motion-captured gaits (actor-gait-mocap.js, docs/proposals/mocap-clips.md) say which feet are down (`feet`), so they
+// are held harder, each on its own feet, ahead, every other way, and at the ends of the stride they may be walked at:
+//   - a foot that's down stays down: its lowest point within DOWN of the floor, and still over it to within HOLD of the
+//     gait's own speed (what's left is the toe bending as the heel comes up);
+//   - a foot in the air never goes through the floor;
+//   - no knee turns quicker than KNEE at the gait's own pace. A runner's shin comes through at about 1000 degrees a second
+//     and a walker's at 400; a leg that locks straight and lets go shows here at three times that;
+//   - a walk's hips rise and fall no more than BOB over a cycle going ahead: a stride too long for the legs sinks them at every step.
+const DOWN = 0.008, HOLD = 0.12, THROUGH = 0.012, KNEE = { walk: 900, run: 1300 }, BOB = 0.095, M = 120;
+for (const c of ACTOR_ROOM_CLIPS.map((x) => actorClipInfo(x.name)).filter((x) => x.mocap && x.walk)) {
+  const K = c.strideK, dur = c.dur;
+  for (const [dir, sk] of [[0, Math.min(1, K[1])], [0, K[0]], [0, K[1]], ...DIRS.map((d) => [d, Math.min(1, K[1])])]) {
+    const tag = `${c.name} at ${Math.round((dir * 180) / Math.PI)}°, stride ×${sk.toFixed(2)}`, stride = actorStrideM(c.name, dir, sk), sx = Math.sin(dir) * stride, sz = Math.cos(dir) * stride;
+    const look = (p) => {
+      let P = null;
+      const S = actorSkinAt(c.name, p, { dir, stride: sk, post: (q) => { P = { hip: q.root[1], knee: [q.r[B.shinL * 3], q.r[B.shinR * 3]], feet: q.feet }; } });
+      const soles = [['L', 0.095], ['R', -0.095]].map(([s, x]) => SOLE.map(([z, y]) => at(z > BALL ? S[B['toe' + s]] : S[B['foot' + s]], [x, y, z])));
+      return { ...P, soles, bad: S.some((m) => m.some((v) => !Number.isFinite(v))) };
+    };
+    let low = 0, high = 0, under = 0, knee = 0, was = null, none = 0, hip = [9, 0];
+    const slides = [];
+    for (let i = 0; i <= M; i++) {
+      const p = (i % M) / M, a = look(p), b = look(p + 1e-3);
+      if (a.bad || !a.feet) { problems.push(`${tag}: ${a.bad ? 'a NaN' : 'no word of which feet are down'} at phase ${p.toFixed(2)}`); break; }
+      for (const f of [0, 1]) {
+        const s = f ? 'R' : 'L', q = a.soles[f], k = q.reduce((m, v, j) => (v[1] < q[m][1] ? j : m), 0);
+        if (a.feet[s] && b.feet[s]) {
+          low = Math.min(low, q[k][1]); high = Math.max(high, q[k][1]);
+          // (the stillest of the points touching: at the moment a rolling foot goes from one to the next, the one it leaves moves)
+          let least = Infinity;
+          q.forEach((v, j) => { if (v[1] < q[k][1] + 0.002) least = Math.min(least, Math.hypot(b.soles[f][j][0] - v[0] + sx * 1e-3, b.soles[f][j][2] - v[2] + sz * 1e-3) / (stride * 1e-3)); });
+          slides.push([least, p]);
+        } else if (!a.feet[s]) under = Math.min(under, q[k][1]);
+        if (was) knee = Math.max(knee, (Math.abs(a.knee[f] - was[f]) * 180 / Math.PI) * M / dur);
+      }
+      hip = [Math.min(hip[0], a.hip), Math.max(hip[1], a.hip)];
+      if (!a.feet.L && !a.feet.R) none++;
+      was = a.knee;
+    }
+    // (the third worst of 240: the ankle steps a millimetre as a heel rolls from one point of the sole to the next)
+    slides.sort((x, y) => y[0] - x[0]);
+    const [slide, where] = slides[2] || [0, 0];
+    if (low < -DOWN || high > DOWN) problems.push(`${tag}: a planted foot is ${(1000 * (high > -low ? high : low)).toFixed(0)} mm off the floor`);
+    if (slide > HOLD) problems.push(`${tag}: a planted foot slides at ${slide.toFixed(2)} of the gait's speed at phase ${where.toFixed(2)}`);
+    if (under < -THROUGH) problems.push(`${tag}: a foot in the air goes ${(-under * 1000).toFixed(0)} mm through the floor`);
+    if (knee > KNEE[c.fly ? 'run' : 'walk']) problems.push(`${tag}: a knee turns at ${knee.toFixed(0)} degrees a second`);
+    if (!dir && !c.fly && hip[1] - hip[0] > BOB) problems.push(`${tag}: the hips bob ${((hip[1] - hip[0]) * 1000).toFixed(0)} mm`);
+    if (!c.fly && none) problems.push(`${tag}: a walk with neither foot down`);
+    if (c.fly && !dir && !none) problems.push(`${tag}: a run that never leaves the ground`);
+    if (process.argv.includes('--report')) console.log(tag.padEnd(48), JSON.stringify({ stride: +stride.toFixed(2), floorMm: [Math.round(low * 1000), Math.round(high * 1000)], slide: +slide.toFixed(3), underMm: Math.round(under * 1000), knee: Math.round(knee), air: +(none / M).toFixed(2) }));
+  }
 }
 if (problems.length) { console.error(`gaits: ${problems.length} problem(s)\n  ` + problems.join('\n  ')); process.exit(1); }

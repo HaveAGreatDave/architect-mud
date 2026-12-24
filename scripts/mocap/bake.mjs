@@ -16,16 +16,17 @@
 // Chest3, the collars) fold into the ones it does, because only world turns are copied. Lengths are scaled by the
 // hip-to-ankle chain: 0.87 m on the figure, 86.8 cm in 100STYLE.
 //
-// A walk is one cycle, two steps, picked where the walker goes straightest, turned so they go along +z, the forward
-// travel taken out (actor3d.js solveRoot puts it back as the surge, so the planted foot stays planted) and the last
-// frame bent onto the first so it loops. An idle is a long stretch of standing, looped with a crossfade, and only the
+// A walk or a run is gait.mjs: several cycles averaged, the feet kept as footholds and paths. An idle is a long stretch of standing, looped with a crossfade, and only the
 // pelvis and the body above it are kept: the legs are planted at runtime (actor-plant.js plant) on footholds measured
 // here, with the weight, the sway and the sink read off the hips frame by frame.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBvh, poseBvh, mul3, tr3, app3, ry3, rz3 } from './bvh.mjs';
+import { bakeGait, mirrored, evenOut, withArms, UPPER, HARMONICS, N_STANCE, N_SWING } from './gait.mjs';
 import { FIGURE_BONES, figureSole } from '../../client/game/js/panels/figure.js';
+import { footPivot } from '../../client/game/js/panels/actor-plant.js';
+import { HARM, N_ST, N_SW, N_COEF, N_FOOT, gaitAnkle, swingToe } from '../../client/game/js/panels/actor-gait-mocap.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const IN = path.join(ROOT, 'tools/mocap/in');
@@ -33,17 +34,42 @@ const OUT = path.join(ROOT, 'client/game/js/panels/mocap-clips.js');
 const REPORT = process.argv.includes('--report');
 
 const CREDIT = '100STYLE, Ian Mason, CC BY 4.0 (https://www.ianxmason.com/100style/)';
-// `file`, `kind` (walk | idle), and for an idle the stretch in seconds it loops, from `at` for `dur`, with a crossfade of
+// `file`, `kind` (gait | idle), and for an idle the stretch in seconds it loops, from `at` for `dur`, with a crossfade of
 // `fade` seconds into it from the frames just before `at`. An idle is ten seconds because gl/room-people.js gives each
 // idle slot ten seconds and plays a clip that long once from its start (a longer one would be played faster to fit).
-// `fps` is what an idle is kept at; a walk keeps N_WALK frames. The file's idle stands still from 7.3 s to 27.2 s, between
+// `fps` is what an idle is kept at. The file's idle stands still from 7.3 s to 27.2 s, between
 // the T-poses that start and end it.
+// A gait (gait.mjs): `way` is where it goes off the way it faces (0 ahead, π back, π/2 to their left), `fast` which of the
+// file's cycles to take, 0 the slowest to 1 the fastest (0.5, its ordinary pace, when it doesn't say), `keep` how
+// many of them are averaged (6). `toes`: walked up on the toes, so a foot that never lies flat isn't a sensor off its zero.
+// `even` is how much of the difference between the two sides goes (0.85; a limp keeps its own).
+// `lean` and `look`: how far the chest may lean and the head look down (gait.mjs posture; 13 and 6 degrees). `arms`: another
+// gait's arms on this one's legs, { of, swing, share } (gait.mjs withArms). The Rushed performer throws his arms open and
+// shut (their elbows go from 27 to 105 degrees), which is a style and not how people run, so a run has the plain runner's.
+const NEUTRAL_WAYS = (name, m) => [
+  { name: name + 'Back', file: `Neutral_B${m}.bvh`, way: Math.PI }, { name: name + 'Left', file: `Neutral_S${m}.bvh`, way: Math.PI / 2, pair: name + 'Right' }, { name: name + 'Right', file: `Neutral_S${m}.bvh`, way: -Math.PI / 2, pair: name + 'Left' },
+];
+// `tall`: metres the hips are carried higher. The performers ran in a small room, low, their knees never straighter than 36
+// degrees; somebody running down a street pushes off a leg that's nearly straight.
+// (somebody low watches the ground, somebody sneaking is bent over, and a drunk can't hold their head up)
+const HELD = {
+  walkDepressedMocap: { lean: 20, look: 34 }, walkDrunkMocap: { look: 18 }, walkCrouchedMocap: { lean: 40, look: 10 }, walkRunAngryMocap: { lean: 18, tall: 0.03 }, walkRunElatedMocap: { tall: 0.02 }, walkJogMocap: { tall: 0.025 }, walkAngryMocap: { lean: 16, look: 12 },
+  walkRushedMocap: { arms: { of: 'walkMocap', swing: 2.6, share: 0.6 } },
+  // (and somebody happy swings theirs, but not up to the shoulder)
+  walkElatedMocap: { arms: { of: 'walkMocap', swing: 2.4, share: 0.5 } },
+};
 const CLIPS = [
-  { name: 'walkMocap', file: 'Neutral_FW.bvh', kind: 'walk', src: CREDIT },
+  { name: 'walkMocap', file: 'Neutral_FW.bvh', kind: 'gait', src: CREDIT },
+  ...NEUTRAL_WAYS('walkMocap', 'W').map((c) => ({ ...c, kind: 'gait', part: true, src: CREDIT })),
+  { name: 'walkRunMocap', file: 'Rushed_FR.bvh', kind: 'gait', fast: 0.9, tall: 0.045, arms: { of: 'walkJogMocap', swing: 3.6 }, src: CREDIT },
+  ...NEUTRAL_WAYS('walkRunMocap', 'R').map((c) => ({ ...c, kind: 'gait', part: true, src: CREDIT })),
+  ...[['walkJogMocap', 'Neutral_FR', 0.8], ['walkRunAngryMocap', 'Angry_FR', 0.9], ['walkRunElatedMocap', 'Elated_FR', 0.9],
+    ['walkRushedMocap', 'Rushed_FW', 0.6], ['walkAngryMocap', 'Angry_FW'], ['walkElatedMocap', 'Elated_FW'], ['walkDepressedMocap', 'Depressed_FW'], ['walkDrunkMocap', 'Drunk_FW', 0.5, 0.4],
+    ['walkHeavysetMocap', 'Heavyset_FW'], ['walkMarchMocap', 'March_FW'], ['walkProudMocap', 'Proud_FW'], ['walkStruttingMocap', 'Strutting_FW'],
+    ['walkLimpMocap', 'LimpRight_FW', 0.5, 0], ['walkCrouchedMocap', 'Crouched_FW']].map(([name, file, fast, even]) => ({ name, even, file: file + '.bvh', kind: 'gait', fast, ...HELD[name], src: CREDIT })),
   { name: 'idleMocap', file: 'Neutral_ID.bvh', kind: 'idle', at: 9.0, dur: 10, fade: 1.5, fps: 15, src: CREDIT },
   { name: 'idleMocapB', file: 'Neutral_ID.bvh', kind: 'idle', at: 17.0, dur: 10, fade: 1.5, fps: 15, src: CREDIT },
 ];
-const N_WALK = 64;
 
 // ── The figure's skeleton ──────────────────────────────────────────────────────────────────────────
 const B = {};
@@ -86,30 +112,10 @@ function calibrate(bvh) {
 // local R = Rz(z)·Rx(x)·Ry(y), row-major, read back to [x, y, z] (actor-plant.js `euler`)
 const euler = (R) => [Math.asin(Math.max(-1, Math.min(1, R[7]))), Math.atan2(-R[6], R[8]), Math.atan2(-R[1], R[4])];
 const rx3 = (a) => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; };
-const local = (x, y, z) => mul3(rz3(z), mul3(rx3(x), ry3(y)));
 
-// The figure posed (r: 3 angles a bone, root: 3), as actor3d.js fk: world turns and joint positions
-function fkT(r, root) {
-  const R = [], p = [];
-  for (let i = 0; i < NB; i++) {
-    const [, par, o] = FIGURE_BONES[i], L = local(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]);
-    if (par < 0) { R[i] = L; p[i] = [o[0] + root[0], o[1] + root[1], o[2] + root[2]]; }
-    else { const q = app3(R[par], o); R[i] = mul3(R[par], L); p[i] = [p[par][0] + q[0], p[par][1] + q[1], p[par][2] + q[2]]; }
-  }
-  return { R, p };
-}
-// the sole's points in bind space, each on its foot or toe bone (as actor3d.js rootOf has them)
+// the sole's points about the ankle, heel to toe (figure.js figureSole)
 const BALL = FIGURE_BONES[B.toeL][2];
 const SOLE = figureSole().map(([z, y]) => [0, y - REST[B.footL][1], z]);
-function soleLow(F) {
-  let lo = Infinity;
-  for (const s of ['L', 'R']) for (const [x, y, z] of SOLE) {
-    const toe = z > BALL[2], b = B[(toe ? 'toe' : 'foot') + s], q = toe ? [x - BALL[0], y - BALL[1], z - BALL[2]] : [x, y, z];
-    const v = app3(F.R[b], q);
-    lo = Math.min(lo, v[1] + F.p[b][1]);
-  }
-  return lo;
-}
 
 // ── Retargeting ────────────────────────────────────────────────────────────────────────────────────
 // Frame f of `bvh`, the world turned by `yaw` about y and moved by `-at` (the source's own units): the figure's
@@ -143,147 +149,30 @@ function srcLeg(bvh) {
   return -j[n.LeftHip].offset[1] - j[n.LeftKnee].offset[1] - j[n.LeftAnkle].offset[1];
 }
 
-// ── A walk: one cycle where the walker goes straightest ──────────────────────────────────────────────
-function bakeWalk(c, bvh) {
-  const k = TGT_LEG / srcLeg(bvh), n = bvh.frames.length, fps = Math.round(1 / bvh.dt);
-  const P = Array.from({ length: n }, (_, f) => poseBvh(bvh, f));
-  const hip = P.map((q) => q.p[bvh.byName.Hips]), ankR = P.map((q) => q.p[bvh.byName.RightAnkle]);
-  // the right heel strikes: the ankle's speed over the floor dropping under a third of a metre a second, low down
-  const sp = (f) => (f > 0 ? Math.hypot(ankR[f][0] - ankR[f - 1][0], ankR[f][2] - ankR[f - 1][2]) * k * fps : 1);
-  const strikes = [];
-  for (let f = 2; f < n; f++) if (sp(f) < 0.3 && sp(f - 1) >= 0.3 && sp(f - 2) >= 0.3) strikes.push(f);
-  // heading of travel through a window of frames
-  const head = (a, b) => Math.atan2(hip[b][0] - hip[a][0], hip[b][2] - hip[a][2]);
-  const wrap = (x) => x - 2 * Math.PI * Math.round(x / (2 * Math.PI));
-  let best = null;
-  const cands = [];
-  for (let i = 0; i + 1 < strikes.length; i++) {
-    const a = strikes[i], b = strikes[i + 1], L = b - a;
-    if (L < 0.8 * fps || L > 1.6 * fps || a < fps || b + fps >= n) continue;
-    const speed = Math.hypot(hip[b][0] - hip[a][0], hip[b][2] - hip[a][2]) * k / (L / fps);
-    if (speed < 0.6) continue;
-    // how much the heading turns through the cycle and the second either side of it, and how unevenly it goes
-    const turn = Math.abs(wrap(head(a, a + (L >> 1)) - head(a + (L >> 1), b))) + Math.abs(wrap(head(a - fps, a) - head(b, b + fps)));
-    const before = Math.hypot(hip[a][0] - hip[a - fps][0], hip[a][2] - hip[a - fps][2]) * k, after = Math.hypot(hip[b + fps][0] - hip[b][0], hip[b + fps][2] - hip[b][2]) * k;
-    const even = Math.abs(before - after) + Math.abs(before - speed) + Math.abs(after - speed);
-    const score = turn + even;
-    cands.push({ t: +(a / fps).toFixed(2), s: +(L / fps).toFixed(2), speed: +speed.toFixed(2), turn: +((turn * 180) / Math.PI).toFixed(1), score: +score.toFixed(3) });
-    if (!best || score < best.score) best = { a, b, L, score, speed, turn };
-  }
-  if (REPORT) console.log(`${c.name}: ${cands.length} cycles; the straightest:`, cands.sort((x, y) => x.score - y.score).slice(0, 6));
-  if (!best) throw new Error(`${c.name}: no straight cycle found`);
-  const { a, b, L } = best, yaw = head(a, b);
-  // the cycle, frame a to frame b inclusive, retargeted and unwrapped; then the travel taken out
-  const raw = [];
-  for (let f = a; f <= b; f++) raw.push(retarget(bvh, f, yaw, hip[a], k));
-  unwrap(raw);
-  const end = raw[L].root, v = [end[0] / L, 0, end[2] / L];
-  raw.forEach((q, i) => { q.root[0] -= v[0] * i; q.root[2] -= v[2] * i; });
-  // bent to loop: what the last frame misses the first by, taken off a share at a time
-  const miss = { r: raw[L].r.map((x, j) => x - raw[0].r[j]), root: raw[L].root.map((x, j) => x - raw[0].root[j]) };
-  raw.forEach((q, i) => { const u = i / L; for (let j = 0; j < q.r.length; j++) q.r[j] -= miss.r[j] * u; for (let j = 0; j < 3; j++) q.root[j] -= miss.root[j] * u; });
-  // N_WALK frames round the cycle, linearly between the source's
-  const out = [];
-  for (let i = 0; i < N_WALK; i++) {
-    const x = (i / N_WALK) * L, i0 = Math.floor(x), u = x - i0, A = raw[i0], Bq = raw[Math.min(L, i0 + 1)];
-    out.push({ r: A.r.map((v0, j) => v0 + (Bq.r[j] - v0) * u), root: A.root.map((v0, j) => v0 + (Bq.root[j] - v0) * u) });
-  }
-  // stood on the floor: the lowest sole point through the cycle at y 0; then each foot held on its line while it's down,
-  // and stood again (the legs moved)
-  const floor = () => { const lo = Math.min(...out.map((q) => soleLow(fkT(q.r, q.root)))); out.forEach((q) => { q.root[1] -= lo; }); };
-  floor();
-  const locked = lockFeet(out);
-  floor();
-  const info = { locked, from: (a / fps).toFixed(2), to: (b / fps).toFixed(2), speed: +best.speed.toFixed(3), turnDeg: +((best.turn * 180) / Math.PI).toFixed(1), loopMissDeg: +((Math.max(...miss.r.map(Math.abs)) * 180) / Math.PI).toFixed(1), seconds: +(L / fps).toFixed(3) };
-  return { name: c.name, kind: 'walk', dur: L / fps, bones: FIGURE_BONES.map((x) => x[0]), frames: out, info };
-}
-
-// ── Feet held on their lines ─────────────────────────────────────────────────────────────────────────
-// Closing the loop bends a little of every joint over the cycle, and a captured foot is never perfectly still, so a
-// planted foot crept sideways (68 mm a cycle on walkMocap). Along the walk solveRoot's surge pins it whatever it does,
-// so only sideways matters. While a foot is down (its lowest sole point within LOCK_UP of the lowest it gets), the point
-// that was lowest a frame before is kept where it was across the walk, heel, then ball, then toe; through the swing the
-// foot is eased back onto its own path by the next landing. The foot is moved by solving the leg to its ankle, moved
-// across, by two-bone IK that keeps the knee's own plane, and keeps its captured turn in the world, so the roll from
-// heel to toe stays.
-const LOCK_UP = 0.012;
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-// the least turn taking direction u onto v (Rodrigues), row-major
-function turnOnto(u, v) {
-  u = nrm(u); v = nrm(v);
-  const ax = crs(u, v), s = Math.hypot(...ax), c = dot(u, v);
-  if (s < 1e-9) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const [x, y, z] = ax.map((q) => q / s), t = 1 - c;
-  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
-}
-function footLow(F, s) {
+// ── A walk or a run: gait.mjs ────────────────────────────────────────────────────────────────────────
+// What it needs of the figure: where the ankle is over a foothold (actor-plant.js), and how far under the ankle the
+// shoe's lowest point is with the foot pitched `e` and rolled `r` degrees, `u` of the way through a swing
+const DEG = Math.PI / 180;
+const ankleAt = gaitAnkle(footPivot({ B, BONES: FIGURE_BONES, REST, DEG }), FIGURE_BONES[B.toeL][2]);
+function swingLow(e, r, u) {
+  const R = mul3(rx3(e * DEG), rz3(r * DEG)), T = rx3(e > 0 ? -e * swingToe(u) * DEG : 0);
   let lo = Infinity;
   for (const [x, y, z] of SOLE) {
-    const toe = z > BALL[2], b = B[(toe ? 'toe' : 'foot') + s], q = toe ? [x - BALL[0], y - BALL[1], z - BALL[2]] : [x, y, z];
-    lo = Math.min(lo, app3(F.R[b], q)[1] + F.p[b][1]);
+    const v = z > BALL[2] ? app3(T, [x - BALL[0], y - BALL[1], z - BALL[2]]).map((q, j) => q + BALL[j]) : [x, y, z];
+    lo = Math.min(lo, app3(R, v)[1]);
   }
   return lo;
 }
-function setLocal(q, bone, L) {
-  const i = B[bone] * 3, e = euler(L);
-  for (let a = 0; a < 3; a++) q.r[i + a] = e[a] - 2 * Math.PI * Math.round((e[a] - q.r[i + a]) / (2 * Math.PI));
-}
-function legTo(q, F, s, T) {
-  const th = B['thigh' + s], sh = B['shin' + s], ft = B['foot' + s];
-  const H = F.p[th], K = F.p[sh], A = F.p[ft], a = Math.hypot(...sub(K, H)), b = Math.hypot(...sub(A, K));
-  let d = Math.hypot(...sub(T, H));
-  d = Math.max(Math.abs(a - b) + 1e-4, Math.min(a + b - 1e-4, d));
-  const e = nrm(sub(T, H)), pole0 = sub(K, H), pole = nrm(sub(pole0, e.map((v) => v * dot(e, pole0))));
-  const ca = (a * a + d * d - b * b) / (2 * a * d), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
-  const K2 = [0, 1, 2].map((j) => H[j] + e[j] * a * ca + pole[j] * a * sa);
-  const R1 = turnOnto(sub(K, H), sub(K2, H)), Gth = mul3(R1, F.R[th]), Gsh0 = mul3(R1, F.R[sh]);
-  const Gsh = mul3(turnOnto(app3(R1, sub(A, K)), sub(T, K2)), Gsh0);
-  setLocal(q, 'thigh' + s, mul3(tr3(F.R[FIGURE_BONES[th][1]]), Gth));
-  setLocal(q, 'shin' + s, mul3(tr3(Gth), Gsh));
-  setLocal(q, 'foot' + s, mul3(tr3(Gsh), F.R[ft]));
-}
-function lockFeet(frames) {
-  const n = frames.length, F = frames.map((q) => fkT(q.r, q.root)), report = {};
-  // the sole points of foot s in frame i, world x and y, and which is lowest
-  const soleXY = (f, s) => SOLE.map(([x, y, z]) => {
-    const toe = z > BALL[2], b = B[(toe ? 'toe' : 'foot') + s], q = toe ? [x - BALL[0], y - BALL[1], z - BALL[2]] : [x, y, z], v = app3(f.R[b], q);
-    return [v[0] + f.p[b][0], v[1] + f.p[b][1]];
-  });
-  for (const s of ['L', 'R']) {
-    const P = F.map((f) => soleXY(f, s)), lowK = P.map((pts) => pts.reduce((k, p, j) => (p[1] < pts[k][1] ? j : k), 0));
-    const low = P.map((pts, i) => pts[lowK[i]][1]), floorS = Math.min(...low), on = low.map((y) => y < floorS + LOCK_UP);
-    const start = on.findIndex((v, i) => v && !on[(i + n - 1) % n]);
-    if (start < 0) continue;
-    // each run of frames down, round the loop from the first that starts one
-    const runs = [];
-    for (let k = 0, run = null; k < n; k++) {
-      const i = (start + k) % n;
-      if (on[i]) (run ||= (runs.push([]), runs[runs.length - 1])).push(i);
-      else run = null;
-    }
-    report[s] = runs.map((r) => r.length);
-    // down, the point that was lowest a frame ago stays where it was: the foot moved across by what it would have moved
-    const shift = new Float64Array(n);
-    for (const run of runs) for (let j = 1; j < run.length; j++) {
-      const i = run[j], h = run[j - 1], k = lowK[h];
-      shift[i] = shift[h] + P[h][k][0] - P[i][k][0];
-    }
-    // in the air, what's built up goes back to nothing by the next landing
-    runs.forEach((run, r) => {
-      const e = run[run.length - 1], next = runs[(r + 1) % runs.length][0], gap = (next - e + n) % n;
-      for (let g = 1; g < gap; g++) { const u = g / gap, w = 1 - u * u * (3 - 2 * u); shift[(e + g) % n] = shift[e] * w; }
-    });
-    for (let i = 0; i < n; i++) if (Math.abs(shift[i]) > 1e-6) { const A = F[i].p[B['foot' + s]]; legTo(frames[i], F[i], s, [A[0] + shift[i], A[1], A[2]]); }
-    report[s + 'mm'] = +(Math.max(...shift.map(Math.abs)) * 1000).toFixed(1);
-  }
-  return report;
+const gaitKit = (bvh) => ({ scale: TGT_LEG / srcLeg(bvh), MAP, ARM_OF, A_ARM, CAL, euler, BONES: FIGURE_BONES, B, REST, ankleAt, soleLow: swingLow });
+// the frames a file means (100STYLE's Frame_Cuts.csv): not the T-poses at its ends
+const CUTS = fs.existsSync(path.join(IN, 'Frame_Cuts.csv')) ? fs.readFileSync(path.join(IN, 'Frame_Cuts.csv'), 'utf8').trim().split(/\r?\n/).map((l) => l.split(',')) : null;
+function cutOf(file, n) {
+  const [style, move] = file.replace('.bvh', '').split('_'), row = CUTS?.find((r) => r[0] === style), i = CUTS ? CUTS[0].indexOf(`${move}_START`) : -1;
+  if (!row || i < 0) throw new Error(`${file}: no row in Frame_Cuts.csv`);
+  return [+row[i], Math.min(n, +row[i + 1])];
 }
 
 // ── An idle: standing, looped, with the legs left to plant ───────────────────────────────────────────
-const UPPER = ['pelvis', 'spine', 'chest', 'neck', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR'];
 function bakeIdle(c, bvh) {
   const k = TGT_LEG / srcLeg(bvh), fps = Math.round(1 / bvh.dt), n = bvh.frames.length;
   const M = Math.round(c.fade * fps), f0 = Math.round(c.at * fps) - M, f1 = Math.min(n - 1, Math.round((c.at + c.dur) * fps) - 1);
@@ -355,21 +244,35 @@ const baked = [], parsed = {};
   const cal = calibrate(parsed[CAL_FROM.file] = readBvh(fs.readFileSync(file, 'utf8')));
   if (REPORT) console.log('calibration (degrees down):', JSON.stringify(cal));
 }
+if (HARM !== HARMONICS || N_ST !== N_STANCE || N_SW !== N_SWING) throw new Error('actor-gait-mocap.js reads another shape than gait.mjs bakes');
+const failed = [], made = new Map();
 for (const c of CLIPS) {
   const file = path.join(IN, c.file);
   if (!fs.existsSync(file)) { console.error(`mocap bake: ${c.file} isn't in tools/mocap/in (see docs/proposals/mocap-clips.md for where it comes from)`); process.exit(1); }
   const bvh = parsed[c.file] ||= readBvh(fs.readFileSync(file, 'utf8'));
-  const C = c.kind === 'walk' ? bakeWalk(c, bvh) : bakeIdle(c, bvh);
-  if (REPORT) console.log(C.name, JSON.stringify(C.info));
-  const width = C.kind === 'walk' ? NB * 3 + 3 : C.bones.length * 3 + 4;
-  const vals = C.frames.flatMap((q) => (C.kind === 'walk' ? [...q.r, ...q.root] : [...q.r, ...q.plant]));
-  baked.push({ name: C.name, kind: C.kind, src: `${c.file}, ${c.src}`, dur: +C.dur.toFixed(4), n: C.frames.length, width, bones: C.bones, ...(C.feet ? { feet: C.feet } : {}), data: pack(vals) });
+  try { made.set(c.name, c.kind === 'gait' ? bakeGait(c, bvh, gaitKit(bvh), cutOf(c.file, bvh.frames.length)) : bakeIdle(c, bvh)); } catch (e) { failed.push(e.message); }
+  if (REPORT && made.has(c.name)) console.log(c.name, JSON.stringify(made.get(c.name).info));
+}
+if (failed.length) { console.error('mocap bake: nothing written\n  ' + failed.join('\n  ')); process.exit(1); }
+for (const c of CLIPS) {
+  const src = `${c.file}, ${c.src}`, A = c.arms ? withArms(made.get(c.name), made.get(c.arms.of), c.arms.swing, c.arms.share) : made.get(c.name), C = A.kind === 'gait' ? evenOut(A, mirrored(c.pair ? made.get(c.pair) : A), c.even ?? 0.85) : A;
+  if (C.kind === 'gait') {
+    // the harmonics, then each foot: when it lands, how long it's down, its foothold and heading, its pitch through the
+    // stance (hundreds of degrees), and its swing, six numbers a sample
+    const vals = [...C.coef, ...['L', 'R'].flatMap((s) => { const f = C.feet[s]; return [f.at, f.d, f.x, f.z, f.h, ...f.stance.map((e) => e / 100), ...f.swing.flatMap((q) => [...q.p, q.e / 100, q.h, q.r / 100])]; })];
+    if (vals.length !== N_COEF + 2 * N_FOOT) throw new Error(`${c.name}: ${vals.length} numbers`);
+    baked.push({ name: C.name, kind: 'gait', src, ...(c.part ? { part: true } : {}), way: +C.way.toFixed(4), dur: +C.dur.toFixed(4), stride: +C.stride.toFixed(4), data: pack(vals) });
+    continue;
+  }
+  const width = C.bones.length * 3 + 4, vals = C.frames.flatMap((q) => [...q.r, ...q.plant]);
+  baked.push({ name: C.name, kind: C.kind, src, dur: +C.dur.toFixed(4), n: C.frames.length, width, bones: C.bones, feet: C.feet, data: pack(vals) });
 }
 
 const body = `// GENERATED by scripts/mocap/bake.mjs from motion capture. Don't edit: re-bake.
-// docs/proposals/mocap-clips.md. Each clip: \`n\` frames of \`width\` int16s (base64, little-endian), angles in 1/10000 rad
-// and lengths in 1/10000 m. A walk's frame is every bone's three angles (local Rz·Rx·Ry, FIGURE_BONES order) then the
-// root; an idle's is the named bones' angles then the plant: weight on the left foot, dx, dz, sink.
+// docs/proposals/mocap-clips.md. Numbers are int16s (base64, little-endian): angles in 1/10000 rad (a foot's pitch and roll
+// in 1/100 degree), lengths in 1/10000 m. An idle is \`n\` frames of \`width\`: the named bones' angles (local Rz·Rx·Ry), then the
+// plant: weight on the left foot, dx, dz, sink. A gait is one cycle from the right foot's strike, as harmonics and
+// footholds (actor-gait-mocap.js readGait); \`way\` is where it goes off the way it faces, and a \`part\` is only there for others to mix.
 //
 // Motion data from the 100STYLE dataset by Ian Mason, licensed CC BY 4.0
 // (https://www.ianxmason.com/100style/, https://creativecommons.org/licenses/by/4.0/). Retargeted and trimmed.

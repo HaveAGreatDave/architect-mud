@@ -11,7 +11,10 @@
 // Walking in and out (`came` and `gone` on `room_people`) is noteMoves: from the doorway to their spot, or their spot
 // to the doorway, at the Stage's pace (room-stage.js noteMoves, MOVE_SPEED) on the street body's walk.
 // Lying down is lyingBodies': the street's body has no lying clip, so roomPeopleRecords leaves them out.
-import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside } from '../../../shared/room-layout.js';
+import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside, facing } from '../../../shared/room-layout.js';
+import { SEAT } from './actor-seat.js';
+import { turnTime } from './actor-turn.js';
+import { FT_M } from '../../../shared/world-scale.js';
 import { token } from '../../../shared/person-token.js';
 import { playerFigure } from '../../../shared/player-figure.js';
 import { figureWorn } from '../../../shared/paper-doll.js';
@@ -220,7 +223,7 @@ export function closeupBodies(L, people, you = null) {
   if (!L) return [];
   return placePeople(L, people, you).filter((q) => (q.p.figure?.closeup || closeupAlso.has(q.p.id)) && q.pose !== 'lie').map((q) => {
     const p = q.p;
-    return { id: p.id, at: q.at, yaw: q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', sculpt: true, sex: p.sex, figure: p.figure, wear: p.wear, feel: p.feel,
+    return { id: p.id, at: q.at, yaw: q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', ...(q.pose === 'sit' ? { attitude: true } : {}), sculpt: true, sex: p.sex, figure: p.figure, wear: p.wear, feel: p.feel,
       manner: p.manner, mood: p.mood, ...(q.seat ? { seat: q.seat } : {}), ...(p.clip ? { clip: p.clip } : {}) };
   });
 }
@@ -261,6 +264,98 @@ function figOf(p) {
   }
   return f;
 }
+// ── SITTING DOWN AND GETTING UP (actor-seat.js, docs/proposals/animation-blending.md step 7) ──
+// The server says somebody's sat, or that they're on their feet again; what's drawn between the two is worked out here,
+// from where they were and the clock since the change:
+//   sitting    the few steps from where they stood to the floor in front of the seat (standBy), the turn to put their
+//              back to it (actor-turn.js, feet and all: `square`), then the sit-down itself, the seated body's `settle`
+//   getting up the stand-up on the seat, then on their feet in front of it; a route the server gave them waits until
+//              they're up and starts from there, and with no route they walk to where they're stood
+// A seat with something in the way of the floor in front of it (a chair pulled up to a table, a stool at a bar) has no
+// room for it and they settle where they are, as before. Kept by layout, like the spots: id -> what they were last
+// asked to be and where they were last drawn, and id -> the sequence they're in.
+const settles = new WeakMap();
+const SEAT_WALK = 1.1, FT = FT_M;   // metres a second for the steps to a seat
+const perMetre = (L) => (L.spec?.unit === 'ft' ? 1 / FT : 1);
+// The floor in front of a seat where somebody stands to sit on it: { at: [u, v], z: metres in front of the seat's spot },
+// or null when there's no room there. They stand with the backs of their legs at the front edge of the piece (STAND_OFF
+// past it), which on a deep sofa is further from the seat's spot than on a chair. Something tall in the way (a dining
+// table, a counter) leaves no room; something low (a coffee table, STEP_OVER and under) doesn't count, since shins in
+// the edge of one for a couple of seconds is less wrong than being on the sofa between one frame and the next.
+const STAND_OFF = 0.13, STEP_OVER = 0.5;
+export function standBy(L, s) {
+  if (!s?.dir || s.lie) return null;
+  const k = perMetre(L), own = (L.placed || []).find((pc) => String(pc.id) === String(s.piece));
+  let z = SEAT.z;
+  if (own) {
+    // how far the piece's own edge is from the seat's spot, the way the seat faces
+    const [fu, fv] = facing(own.turn || 0), su = s.u - own.u, sv = s.v - own.v, lx = -fv * su + fu * sv, lz = fu * su + fv * sv, dx = -fv * s.dir[0] + fu * s.dir[1], dz = fu * s.dir[0] + fv * s.dir[1];
+    const tx = Math.abs(dx) > 1e-6 ? ((dx > 0 ? own.w / 2 : -own.w / 2) - lx) / dx : Infinity, tz = Math.abs(dz) > 1e-6 ? ((dz > 0 ? own.d / 2 : -own.d / 2) - lz) / dz : Infinity, edge = Math.min(tx, tz) / k;
+    if (edge > 0 && Number.isFinite(edge)) z = Math.max(SEAT.z, Math.min(0.7, edge + STAND_OFF));
+  }
+  const at = [s.u + s.dir[0] * z * k, s.v + s.dir[1] * z * k], m = 0.1 * k;
+  if (L.bounds && (at[0] < L.bounds[0] + m || at[0] > L.bounds[1] - m || at[1] < L.bounds[2] + m || at[1] > L.bounds[3] - m)) return null;
+  for (const pc of L.placed || []) {
+    if (pc === own || !(pc.h > STEP_OVER * k) || pc.arche === 'rug') continue;
+    const [fu, fv] = facing(pc.turn || 0), du = at[0] - pc.u, dv = at[1] - pc.v;
+    if (Math.abs(-fv * du + fu * dv) < pc.w / 2 + m && Math.abs(fu * du + fv * dv) < pc.d / 2 + m) return null;
+  }
+  return { at, z };
+}
+// the way from `a` to `b` round the furniture, ending on `b` itself (which may be closer to a piece than a walker's way
+// goes), or straight there when there's no way round
+function seatPath(L, a, b) {
+  const far = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.7 * perMetre(L), p = far ? safePath(L, a, b) : null;
+  if (!p || p.length < 2) return [a, b];
+  const e = p[p.length - 1];
+  return Math.hypot(e[0] - b[0], e[1] - b[1]) > 1e-4 ? [...p, b] : p;
+}
+// `q` is how placePeople (or a walk or a route) has somebody now. Returns what to draw of them instead while they're
+// sitting down or getting up, or null. `routes` is the caller's, whose entry for somebody getting up is held back.
+function settleOf(ST, L, q, now, routes) {
+  const id = q.p.id, prev = ST.last.get(id), sitting = q.pose === 'sit' && !!q.seat, k = perMetre(L);
+  let s = ST.seq.get(id);
+  if (s && ((s.kind === 'sit') !== sitting || (sitting && s.seat !== q.seat))) { ST.seq.delete(id); s = null; }
+  if (!s && prev && SEAT.on) {
+    if (sitting && prev.pose === 'stand' && prev.at) {
+      const sb = standBy(L, q.seat);
+      if (sb) {
+        const by = sb.at, far = Math.hypot(by[0] - prev.at[0], by[1] - prev.at[1]) > 0.06 * k, path = far ? seatPath(L, prev.at, by) : null, len = path ? pathLength(path) : 0;
+        const end = path ? pathAt(path, len) : null, walkYaw = end ? roomYaw(L, end.du, end.dv) : prev.yaw ?? q.yaw;
+        s = { kind: 'sit', seat: q.seat, t0: now, by, z: sb.z, path, len, walk: far ? Math.max(0.3, len / k / SEAT_WALK) : 0, turn: turnTime(q.yaw - walkYaw, { stopped: far, square: true }) + 0.12 };
+      }
+    } else if (!sitting && q.pose === 'stand' && prev.pose === 'sit' && prev.seat) {
+      const sb = standBy(L, prev.seat);
+      if (sb) s = { kind: 'rise', seat: prev.seat, t0: now, by: sb.at, z: sb.z, yaw: prev.seat.yaw || 0, lift: prev.lift || 0 };
+    }
+    if (s) ST.seq.set(id, s);
+  }
+  if (!s) return null;
+  const t = (now - s.t0) / 1000;
+  if (s.kind === 'sit') {
+    if (t < s.walk) { const gone = (t / s.walk) * s.len, a = pathAt(s.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone, seat: undefined, lift: 0 }; }
+    if (t < s.walk + s.turn) return { pose: 'stand', at: s.by, yaw: q.yaw, square: true, seat: undefined, lift: 0 };
+    const p = (t - s.walk - s.turn) / SEAT.sit;
+    if (p < 1) return { settle: { p, up: false, z: s.z } };
+    ST.seq.delete(id);
+    return null;
+  }
+  // getting up: their route waits for them to be on their feet, and starts in front of the seat
+  const r = routes?.get(id), upMs = SEAT.rise * 1000;
+  if (r && !r.rose && r.path?.length) {
+    r.rose = true; r.path = [s.by, ...r.path]; r.len = pathLength(r.path);
+    const end = r.t0 + r.ms; r.t0 = Math.max(r.t0, s.t0 + upMs); r.ms = Math.max(end - r.t0, r.len / k / WALK_MAX * 1000);
+  }
+  if (t < SEAT.rise) return { pose: 'sit', at: [s.seat.u, s.seat.v], yaw: s.yaw, seat: s.seat, lift: s.lift, walk: false, settle: { p: t / SEAT.rise, up: true, z: s.z } };
+  if (!r && !q.walk) {
+    // nowhere they were sent: the steps from in front of the seat to where they're stood
+    if (!s.off) { const far = Math.hypot(q.at[0] - s.by[0], q.at[1] - s.by[1]) > 0.06 * k, path = far ? seatPath(L, s.by, q.at) : null, len = path ? pathLength(path) : 0; s.off = { path, len, walk: far ? Math.max(0.3, len / k / SEAT_WALK) : 0 }; }
+    const u = s.off.walk ? (t - SEAT.rise) / s.off.walk : 1;
+    if (u < 1) { const gone = u * s.off.len, a = pathAt(s.off.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone }; }
+  }
+  ST.seq.delete(id);
+  return null;
+}
 // `walks` and `routes` as roomPeopleRecords takes them; a walker's `walked` is how far they've come, for their step.
 // `face` ({ name, at: [u, v] }): who you're talking to turns to face you where you stand, stood still, as the Stage's
 // room-talk.js faceYou has them
@@ -280,16 +375,28 @@ export function roomBodies(L, people, you = null, walks = null, now = 0, routes 
     moving.set(id, { p: who, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', walk: k < 1, gone: k * r.len });
   }
   const out = [];
-  for (const q of [...placePeople(L, people, you).filter((x) => !moving.has(x.p.id)), ...moving.values()]) {
-    const p = q.p;
-    if (!p || q.pose === 'lie' || p.escort || ((p.figure?.closeup || closeupAlso.has(p.id)) && !q.walk)) continue;
-    const turn = face?.at && !q.walk && q.pose !== 'sit' && String(p.name || '').toLowerCase() === String(face.name || '').toLowerCase();
+  let ST = settles.get(L);
+  if (!ST) settles.set(L, (ST = { last: new Map(), seq: new Map() }));
+  const seen = new Set();
+  for (const q0 of [...placePeople(L, people, you).filter((x) => !moving.has(x.p.id)), ...moving.values()]) {
+    const p = q0.p;
+    if (!p || q0.pose === 'lie' || p.escort || ((p.figure?.closeup || closeupAlso.has(p.id)) && !q0.walk)) continue;
+    // sitting down or getting up, they're drawn where that has them (settleOf)
+    const sq = settleOf(ST, L, q0, now, routes), q = sq ? { ...q0, ...sq } : q0;
+    seen.add(p.id);
+    ST.last.set(p.id, { pose: q0.pose, seat: q0.seat || null, lift: q0.lift || 0, at: q.at, yaw: q.yaw });
+    const turn = face?.at && !sq && !q.walk && q.pose !== 'sit' && String(p.name || '').toLowerCase() === String(face.name || '').toLowerCase();
+    // (on their way to a seat, or getting up off one, what they'll do sat or did sat isn't played stood)
+    const told = sq ? {} : p.clip ? { clip: fridgeHand(L, p, q.at, turn ? null : q.yaw, p.clip) } : {};
     out.push({ id: p.id, name: p.name, at: q.at, yaw: turn ? roomYaw(L, face.at[0] - q.at[0], face.at[1] - q.at[1]) : q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', ...(q.seat ? { seat: q.seat } : {}), ...(q.lift ? { lift: q.lift } : {}),
-      ...(q.walk ? { clip: 'walk', walked: q.gone } : p.clip ? { clip: fridgeHand(L, p, q.at, turn ? null : q.yaw, p.clip) } : {}), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
+      ...(q.settle ? { settle: q.settle } : {}), ...(q.square ? { square: true } : {}), ...(q.pose === 'sit' ? { attitude: true } : {}),
+      ...(q.walk ? { clip: 'walk', walked: q.gone } : told), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
       ...(p.gait ? { gait: p.gait } : {}), rest: p.asleep ? 'sleep' : p.out ? 'out' : undefined, manner: p.manner, mood: p.mood, meal: p.meal, order: p.order, ...(p.bar ? { bar: p.bar } : {}),
       // a dancer's clothes as the tips have them (plugins/roomstage `undress`), and who she's looking at (`watch`, [u, v, h])
       ...(p.undress ? { undress: p.undress } : {}), ...(p.fav ? { fav: p.fav } : {}), ...(p.tipBy ? { tipBy: p.tipBy } : {}), ...(Array.isArray(p.watch) ? { watch: L.world(p.watch[0], p.watch[1], p.watch[2]) } : {}) });
   }
+  // (whoever's gone is forgotten, so coming back sat they aren't sat down again from where they stood an hour ago)
+  for (const id of [...ST.last.keys()]) if (!seen.has(id)) { ST.last.delete(id); ST.seq.delete(id); }
   return out;
 }
 

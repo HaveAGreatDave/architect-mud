@@ -34,7 +34,7 @@
     }
   },
   "chitchat": [],
-  "description": "A heavy man in a brown check jacket that doesn't quite button, with a broken nose and big scarred hands flat on the desk. A paper cup of coffee sits by his elbow next to a scorecard covered in pencil. He has a two-day shadow the makeup hasn't quite hidden.",
+  "description": "A heavy man in a brown suit that doesn't quite button, with a broken nose and big scarred hands flat on the desk. A paper cup of coffee sits by his elbow next to a scorecard covered in pencil. He has a two-day shadow the makeup hasn't quite hidden.",
   "dialogue_tree": {
     "bye": {
       "options": [],
@@ -83,17 +83,26 @@
       "drinks the coffee and looks at the door."
     ],
     "clothing_layers": [
-      "a brown check sport jacket that does not quite button",
+      "a brown suit jacket that does not quite button",
       "a blue shirt with the collar open",
+      "a pair of brown suit trousers",
       "a pair of grey boxers"
     ],
     "figure": {
       "age": 0.7,
       "beard": 0.5,
+      "boots": "dress",
+      "bottoms": "",
       "brow": 1.1,
       "build": "older",
       "cut": "suit",
-      "gear": false,
+      "gear": {
+        "belt": true,
+        "gloves": false,
+        "pads": false,
+        "pouch": false,
+        "strap": false
+      },
       "hair": [
         96,
         90,
@@ -108,9 +117,9 @@
       ],
       "layout": 9,
       "legs": [
-        52,
-        42,
-        32
+        92,
+        66,
+        44
       ],
       "mouth": 1.05,
       "shirt": [
@@ -160,4 +169,3 @@
   "wanders": 0,
   "work_zone_id": "zone_ksab5_stage"
 }
-

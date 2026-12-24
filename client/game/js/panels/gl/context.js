@@ -3194,7 +3194,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     const day = 1 - Math.max(0, Math.min(1, light.night || 0)), sd = light.sun && light.sun.dir;
     const el = (light.sun && light.sun.elev) || 0.5, sun = sd ? [sd[0] * day, sd[1] * day, Math.max(0, el) * day] : [0, 0, day];   // dir is flat [x, y]; elev lifts it
     // `target`: the frame's framebuffer and size, so the portals ask the GL for none of it (interiors.js drawPortals)
-    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, figures: roomFigures, ao: roomAo, detail: light.detail || 0 }, list && list.portals));
+    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, figures: roomFigures, ao: roomAo, detail: light.detail || 0, figShadow: light.figShadow || 0 }, list && list.portals));
   }
   // The city past the glass from the worker's six faces (gl/pano.js), lazy. 'room' the room you're in ({ M, front,
   // right }), 'ground' metres down to the street, 'over' true to draw it over whatever the frame drew, its depth
@@ -3213,6 +3213,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const roomFigures = {
     draw: (VP, R, env) => streetHD().drawRoom(VP, R, env),
     censor: (VP, R, eye) => streetHD().censorRoom(VP, R, eye),
+    depth: (VP, R) => streetHD().depthRoom(VP, R),
     cats: (VP, list, env) => (catl ? catl.draw(VP, list, env) : false),
   };
   // A cat in a room walked in GLASS (gl/cat-layer.js), made the first time one's asked for and loaded then, not with

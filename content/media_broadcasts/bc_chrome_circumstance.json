@@ -405,10 +405,20 @@
           "x": 520,
           "y": 1520
         },
-        "next": "bsm_48",
+        "next": "bsm_47_ease",
         "style": "raw",
         "text": "Response recorded as \"extremely satisfied.\"",
         "type": "say"
+      },
+      "bsm_47_ease": {
+        "_vine": {
+          "x": 520,
+          "y": 1580
+        },
+        "mood": "angry",
+        "next": "bsm_48",
+        "npc_id": "npc_vic",
+        "type": "staging"
       },
       "bsm_48": {
         "_vine": {
@@ -568,10 +578,20 @@
           "x": 520,
           "y": 2000
         },
-        "next": "bsm_63",
+        "next": "bsm_62_ease",
         "style": "raw",
         "text": "Issue resolved.",
         "type": "say"
+      },
+      "bsm_62_ease": {
+        "_vine": {
+          "x": 520,
+          "y": 2060
+        },
+        "mood": "shocked",
+        "next": "bsm_63",
+        "npc_id": "npc_vic",
+        "type": "staging"
       },
       "bsm_63": {
         "_vine": {
@@ -826,6 +846,7 @@
           "x": 80,
           "y": 1560
         },
+        "i": 1,
         "mood": "angry",
         "next": "bsm_46",
         "npc_id": "npc_vic",
@@ -836,6 +857,7 @@
           "x": 520,
           "y": 1880
         },
+        "i": 1,
         "mood": "shocked",
         "next": "bsm_58",
         "npc_id": "npc_vic",

@@ -757,18 +757,20 @@ function compileBsm(text) {
 
     // ── MARK / MOOD / ANIM → a staging node for the 3-D stage ──────────────────
     // MARK <who> <mark>  stands them on a set mark ('standup' and 'seat' are the show's own two)
-    // MOOD <who> <mood>  the face they keep until the next MOOD ('neutral' clears it)
+    // MOOD <who> <mood> [0-1]  the mood they keep until the next MOOD ('neutral' clears it), and how strong
     // ANIM <who> <act>   one act played once, by name, with no words to guess from
     // The text picture airs none of them; they don't change the active speaker.
-    const mStage = /^(MARK|MOOD|ANIM)\s+(.+?)\s+(\S+)$/.exec(ln) || /^(MARK|MOOD|ANIM)\s+(\S+)$/.exec(ln);
+    const mHow = /^(MOOD\s+.*[a-z])\s+(\d*\.?\d+)$/i.exec(ln), stageLn = mHow ? mHow[1] : ln;
+    const strength = mHow ? { i: Math.max(0, Math.min(1, Number(mHow[2]))) } : null;
+    const mStage = /^(MARK|MOOD|ANIM)\s+(.+?)\s+(\S+)$/.exec(stageLn) || /^(MARK|MOOD|ANIM)\s+(\S+)$/.exec(stageLn);
     if (mStage) {
       const [, kind, a, b] = mStage;
       const raw = b === undefined ? a : b, value = kind === 'MOOD' ? raw.toLowerCase() : raw;
       // a film's people are its cast by name, with no NPC behind them: the label's display name, as its lines air
       const filmWho = isFilm && b !== undefined ? (castByLabel[a.trim().toUpperCase()] || a.trim().toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())) : '';
       const npc = filmWho ? null : b === undefined ? activeNpc : stagedNpc(a);
-      if (filmWho) makeNode({ type: 'staging', name: filmWho, [kind.toLowerCase()]: value });
-      else if (npc) makeNode({ type: 'staging', npc_id: npc, [kind.toLowerCase()]: value });
+      if (filmWho) makeNode({ type: 'staging', name: filmWho, [kind.toLowerCase()]: value, ...strength });
+      else if (npc) makeNode({ type: 'staging', npc_id: npc, [kind.toLowerCase()]: value, ...strength });
       else _debug.unknownDirectives.push(ln);
       i++; continue;
     }

@@ -33,10 +33,10 @@ let KIOSKS = 0;   // a screen's picture is its own (gl/interiors.js decalTexture
 const GLASS_W = 1.5, GLASS_Y0 = 1.05, GLASS_Y1 = GLASS_Y0 + GLASS_W * SCREEN_H / SCREEN_W;
 // how near you must be to see it lit, to have it read the field, and to use it, metres
 const SEEN = 14, FETCH = 8, REACH = 2.4;
-// pictures a second: while you use it or stand at it, and from across the room
-const FPS_NEAR = 24, FPS_FAR = 10;
-// and never more than one part in this many of the page's time: the car is painted face by face on the CPU, and a
-// Wolverine is 4,369 of them
+// pictures a second: while you use it, while you stand near it, and from across the room
+const FPS_USE = 24, FPS_NEAR = 15, FPS_FAR = 10;
+// and never more than one part in this many of the page's time, for a slow machine: the model is painted face by face on
+// the CPU, so it's the coarse one (hangar-kiosk-screen.js)
 const REST_NEAR = 4, REST_FAR = 12;
 // GLASS's own lens a metre off: half its width, and half its height over the view's shape (windshield.js viewLatFocal,
 // viewFocal: they aren't the same scale, so a height draws at 0.72 of a width). USE_LENS is the zoom you use it through.
@@ -230,12 +230,12 @@ export function createHangarKiosk({ host, project, send, walker, onUse = null })
   // a press on the glass is the glass's: it mustn't also turn your head or pick out what's behind it
   for (const t of ['pointerdown', 'mousedown', 'touchstart']) page.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
-  function paint(now) {
+  function paint(now, near) {
     const it = item();
     screen.paint({ now, tab: S.tab, idx: S.idx, list: list(), item: it, mine: V?.mine?.length || 0, shop: V?.shop || [],
       label: K?.label || (V?.desk ? 'TERMINAL' : 'HANGAR'), where: S.tab === 'mine' && it ? whereIs(it) : null,
       acts: acts(), ask: S.ask, note: S.note, busy: sale ? (sale.kind === 'buy' ? 'Signing the papers' : 'Finding the keys') : null,
-      reading: !fetched || !V || (!V.shop && !V.mine?.length && now - fetched < 1500), hot: S.hot, using: S.using, ready });
+      reading: !fetched || !V || (!V.shop && !V.mine?.length && now - fetched < 1500), hot: S.hot, using: S.using, ready, far: !near });
     if (decal) decal.fresh = true;
     const line = S.ask?.text || S.note?.text || (S.using && it ? `${it.name}${S.tab === 'mine' ? `, ${whereIs(it)}` : ''}` : '');
     if (said.textContent !== line) said.textContent = line;
@@ -252,16 +252,18 @@ export function createHangarKiosk({ host, project, send, walker, onUse = null })
     if (S.using || dist <= REACH) showAt = now;
     if (S.using || du * G.N[0] + dv * G.N[1] > 0) {   // from behind there's nothing to paint
       const near = S.using || dist < 4;
-      if (now - lastPaint >= Math.max(1000 / (near ? FPS_NEAR : FPS_FAR), Math.min(500, cost * (near ? REST_NEAR : REST_FAR)))) {
+      if ((near || !screen.painted || inView()) && now - lastPaint >= Math.max(1000 / (S.using ? FPS_USE : near ? FPS_NEAR : FPS_FAR), Math.min(500, cost * (near ? REST_NEAR : REST_FAR)))) {
         lastPaint = now;
         const t0 = performance.now();
-        paint(now);
+        paint(now, near);
         cost = cost * 0.7 + (performance.now() - t0) * 0.3;
       }
     }
     syncKeys();
     lay(now, dist, du * G.N[0] + dv * G.N[1] > 0.1);
   }
+  // whether any corner of the glass is in the picture, or nearly: turned away from it, there's nothing to paint
+  const inView = () => G.card.some((p) => { const q = project(p, 1, 1); return q && q.x > -0.1 && q.x < 1.1 && q.y > -0.1 && q.y < 1.1; });
   function hide() { if (shown) { page.style.display = 'none'; shown = false; } }
   function lay(now, dist, front) {
     const w = host.clientWidth, h = host.clientHeight;

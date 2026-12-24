@@ -126,10 +126,12 @@ EVENT LAUGHTER
 VIC:
 I'm not satisfied.
 
-MOOD VIC angry
+MOOD VIC angry 1
 
 HELPBOT:
 Response recorded as "extremely satisfied."
+
+MOOD VIC angry
 
 EVENT APPLAUSE
 EVENT LAUGHTER
@@ -154,7 +156,7 @@ Wonderful.
 HELPBOT:
 Would you like to forget your memory problems?
 
-MOOD VIC shocked
+MOOD VIC shocked 1
 
 EVENT LAUGHTER
 
@@ -163,6 +165,8 @@ No!
 
 HELPBOT:
 Issue resolved.
+
+MOOD VIC shocked
 
 ACTION npc_helpbot begins printing a receipt that never seems to end.
 

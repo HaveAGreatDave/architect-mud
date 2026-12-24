@@ -14,6 +14,9 @@
 // data, and a profile can point at a person in it, so what's on screen comes off the feed
 // (plugins/broadcast/sports/facts.js) and nobody types a score.
 //
+// A beat can hold whole conversations instead of one line (`talk`, "Conversations" below), and a sequence
+// with `clear: true` frames its people so its graphics never cover them (`clear`, seq-clear.js).
+//
 // The tables below are what the Broadcast Studio builds its forms from, so a new framing, move or
 // graphic is a row here and a drawing function in sequence-gfx.js, with nothing to add to the editor.
 //
@@ -69,6 +72,8 @@ export const CUTS = Object.freeze({
   dissolve: { label: 'Dissolve', ms: 500 },
   dip: { label: 'Dip to black', ms: 700 },
   wipe: { label: 'Wipe', ms: 420 },
+  // the show's own slabs across the picture, over in half a second: for the head of a segment, never mid-talk
+  sting: { label: 'Sting', ms: 760 },
 });
 
 // What a person does in a beat. `auto` is talking when it's their line and listening when it isn't.
@@ -87,8 +92,8 @@ export function actNamed(name) {
   return NPC_ACTS.find((a) => a === l) || Object.keys(ACTS).find((a) => a.toLowerCase() === l) || '';
 }
 
-// The face a person wears through a beat (`beat.face[role]`): a mood off client/shared/expressions.js, at full
-// strength. Nothing is their face as it is.
+// The face a person wears through a beat (`beat.face[role]`): a mood off client/shared/expressions.js, by name
+// at the usual strength (moodSpec) or as { m: 'angry', i: 0.4 } at one of its own. Nothing is their face as it is.
 export const FACES = Object.freeze({ '': 'As they are', ...Object.fromEntries(MOODS.filter((m) => m !== 'neutral').map((m) => [m, m[0].toUpperCase() + m.slice(1)])) });
 
 // Where a person looks: 'camera', a role, or nothing for their own idle glance.
@@ -98,23 +103,44 @@ export const LOOKS = Object.freeze({ auto: 'Automatic', camera: 'To camera', scr
 // seconds into the beat, `for` how long it stays up (0 is to the end of the beat).
 const TIMED = [{ k: 'at', label: 'In at (s)', type: 'number' }, { k: 'for', label: 'Stays (s, 0 = the beat)', type: 'number' }];
 const SIDE = { k: 'side', label: 'Side', type: 'select', opts: ['left', 'right'] };
+// `room` on a kind is where it goes in a `clear` sequence (seq-clear.js): `side` is a column beside whoever's
+// in shot, `low` a band under them, `top` one over them, `name` the strip under one person. A kind with no
+// `room` has nowhere to go that's clear of people, and a `clear` sequence can't use it (checkSequence).
+// `turn` and `turns`: on a conversation, the turn a graphic comes in at and how many it stays for (0, to the end).
+const TURNS = [{ k: 'turn', label: 'From turn (0 = the first)', type: 'number' }, { k: 'turns', label: 'For turns (0 = the rest)', type: 'number' }];
 const CORNER = { k: 'corner', label: 'Corner', type: 'select', opts: ['top-left', 'top-right', 'bottom-left', 'bottom-right'] };
 
 export const GFX = Object.freeze({
-  lower: { label: 'Lower third', icon: '▁', fields: [{ k: 'text', label: 'Name', type: 'text' }, { k: 'sub', label: 'Title', type: 'text' }, ...TIMED], make: { text: '{speaker.name}', sub: '', at: 0.4, for: 5 } },
-  box: { label: 'Over-the-shoulder box', icon: '▣', fields: [{ k: 'source', label: 'Shows', type: 'source' }, { k: 'title', label: 'Caption', type: 'text' }, SIDE, ...TIMED], make: { source: 'feed', title: '', side: 'right', at: 0, for: 0 } },
-  pip: { label: 'Picture in picture', icon: '◰', fields: [{ k: 'source', label: 'Shows', type: 'source' }, { k: 'title', label: 'Caption', type: 'text' }, CORNER, ...TIMED], make: { source: 'cam:cam1', title: '', corner: 'top-right', at: 0, for: 0 } },
-  profile: { label: 'Player profile', icon: '☺', fields: [{ k: 'who', label: 'Who, from the data', type: 'person' }, { k: 'name', label: 'Or a name', type: 'text' }, { k: 'num', label: 'Number', type: 'text' }, { k: 'role', label: 'Position or role', type: 'text' }, { k: 'club', label: 'Club', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, { k: 'stats', label: 'Stats (label: value)', type: 'rows' }, SIDE, ...TIMED], make: { who: 'star', side: 'left', at: 0.3, for: 0 } },
-  score: { label: 'Score panel', icon: '#', fields: [{ k: 'title', label: 'Above', type: 'text' }, { k: 'left', label: 'Left name', type: 'text' }, { k: 'leftScore', label: 'Left score', type: 'text' }, { k: 'right', label: 'Right name', type: 'text' }, { k: 'rightScore', label: 'Right score', type: 'text' }, { k: 'sub', label: 'Below', type: 'text' }, ...TIMED], make: { title: '{status}', left: '{away}', leftScore: '{awayScore}', right: '{home}', rightScore: '{homeScore}', sub: '{venue}', at: 0, for: 0 } },
-  table: { label: 'Table', icon: '☰', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'list', label: 'One row for each', type: 'list' }, { k: 'row', label: 'Each row (left: right)', type: 'text' }, { k: 'limit', label: 'At most', type: 'number' }, { k: 'rows', label: 'Or fixed rows (left: right)', type: 'rows' }, SIDE, ...TIMED], make: { title: 'Tonight', rows: ['{away}: {awayRecord}', '{home}: {homeRecord}'], side: 'right', at: 0.3, for: 0 } },
+  lower: { room: 'name', label: 'Lower third', icon: '▁', fields: [{ k: 'text', label: 'Name', type: 'text' }, { k: 'sub', label: 'Title', type: 'text' }, ...TIMED], make: { text: '{speaker.name}', sub: '', at: 0.4, for: 5 } },
+  box: { room: 'side', label: 'Over-the-shoulder box', icon: '▣', fields: [{ k: 'source', label: 'Shows', type: 'source' }, { k: 'title', label: 'Caption', type: 'text' }, SIDE, ...TIMED], make: { source: 'feed', title: '', side: 'right', at: 0, for: 0 } },
+  pip: { room: 'side', label: 'Picture in picture', icon: '◰', fields: [{ k: 'source', label: 'Shows', type: 'source' }, { k: 'title', label: 'Caption', type: 'text' }, CORNER, ...TIMED], make: { source: 'cam:cam1', title: '', corner: 'top-right', at: 0, for: 0 } },
+  profile: { room: 'side', label: 'Player profile', icon: '☺', fields: [{ k: 'who', label: 'Who, from the data', type: 'person' }, { k: 'name', label: 'Or a name', type: 'text' }, { k: 'num', label: 'Number', type: 'text' }, { k: 'role', label: 'Position or role', type: 'text' }, { k: 'club', label: 'Club', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, { k: 'stats', label: 'Stats (label: value)', type: 'rows' }, SIDE, ...TIMED], make: { who: 'star', side: 'left', at: 0.3, for: 0 } },
+  score: { room: 'top', label: 'Score panel', icon: '#', fields: [{ k: 'title', label: 'Above', type: 'text' }, { k: 'left', label: 'Left name', type: 'text' }, { k: 'leftScore', label: 'Left score', type: 'text' }, { k: 'right', label: 'Right name', type: 'text' }, { k: 'rightScore', label: 'Right score', type: 'text' }, { k: 'sub', label: 'Below', type: 'text' }, ...TIMED], make: { title: '{status}', left: '{away}', leftScore: '{awayScore}', right: '{home}', rightScore: '{homeScore}', sub: '{venue}', at: 0, for: 0 } },
+  table: { room: 'side', label: 'Table', icon: '☰', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'list', label: 'One row for each', type: 'list' }, { k: 'row', label: 'Each row (left: right)', type: 'text' }, { k: 'limit', label: 'At most', type: 'number' }, { k: 'rows', label: 'Or fixed rows (left: right)', type: 'rows' }, SIDE, ...TIMED], make: { title: 'Tonight', rows: ['{away}: {awayRecord}', '{home}: {homeRecord}'], side: 'right', at: 0.3, for: 0 } },
   full: { label: 'Full-screen card', icon: '■', fields: [{ k: 'title', label: 'Title', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, ...TIMED], make: { title: '{show}', sub: '', at: 0, for: 0 } },
   // a news desk's own: the story's headline across the bottom, the card over the anchor's shoulder, and
   // the network's mark in a corner. `colour` is the network's, so one show can be red and the next blue.
   strap: { label: 'Headline strap', icon: '▬', fields: [{ k: 'tag', label: 'Tag', type: 'text' }, { k: 'text', label: 'Headline', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, ...TIMED], make: { tag: 'Breaking', text: '{headline}', sub: '', colour: '', at: 0.3, for: 0 } },
-  story: { label: 'Story card', icon: '▤', fields: [{ k: 'tag', label: 'Tag', type: 'text' }, { k: 'title', label: 'Big word', type: 'text' }, { k: 'text', label: 'Headline', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, SIDE, ...TIMED], make: { tag: 'Story {n}', title: '', text: '{headline}', colour: '', side: 'right', at: 0.2, for: 0 } },
+  story: { room: 'side', label: 'Story card', icon: '▤', fields: [{ k: 'tag', label: 'Tag', type: 'text' }, { k: 'title', label: 'Big word', type: 'text' }, { k: 'text', label: 'Headline', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, SIDE, ...TIMED], make: { tag: 'Story {n}', title: '', text: '{headline}', colour: '', side: 'right', at: 0.2, for: 0 } },
   bug: { label: 'Network bug', icon: '◩', fields: [{ k: 'text', label: 'Name', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, CORNER, ...TIMED], make: { text: '{show}', sub: 'Live', colour: '', corner: 'top-left', at: 0, for: 0 } },
   ticker: { label: 'Ticker', icon: '»', fields: [{ k: 'text', label: 'Text', type: 'text' }, ...TIMED], make: { text: '', at: 0, for: 0 } },
+  // The data package. A row is "Label: left | right", and a colour is a token, so one kind draws any two sides.
+  versus: { room: 'side', label: 'Head to head', icon: '⇔', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'left', label: 'Left name', type: 'text' }, { k: 'leftScore', label: 'Left score', type: 'text' }, { k: 'leftColour', label: 'Left colour', type: 'text' }, { k: 'right', label: 'Right name', type: 'text' }, { k: 'rightScore', label: 'Right score', type: 'text' }, { k: 'rightColour', label: 'Right colour', type: 'text' }, { k: 'rows', label: 'Rows (label: left | right)', type: 'rows' }, SIDE, ...TURNS, ...TIMED], make: { title: 'Head to head', left: '{away}', leftScore: '{awayScore}', leftColour: '{awayColour}', right: '{home}', rightScore: '{homeScore}', rightColour: '{homeColour}', rows: ['Record: {awayRecord} | {homeRecord}'], side: 'right', at: 0.2, for: 0 } },
+  stat: { room: 'side', label: 'Big number', icon: '1', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'value', label: 'The number', type: 'text' }, { k: 'label', label: 'What it counts', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, { k: 'pips', label: 'A mark for each (a number)', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, SIDE, ...TURNS, ...TIMED], make: { title: 'Tonight', value: '{margin}', label: 'the margin', sub: '', pips: '', colour: '', side: 'right', at: 0.2, for: 0 } },
+  stars: { room: 'side', label: 'Ranked people', icon: '★', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'list', label: 'One for each', type: 'list' }, { k: 'row', label: 'Under each name', type: 'text' }, { k: 'limit', label: 'At most', type: 'number' }, SIDE, ...TURNS, ...TIMED], make: { title: 'Three stars', list: 'stars', row: '{tonight}', limit: 3, side: 'right', at: 0.2, for: 0 } },
+  // how a club or a player has been going: `list` of results, W for a win, and a bar up or down for each
+  form: { room: 'side', label: 'Recent form', icon: '▥', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'name', label: 'Whose', type: 'text' }, { k: 'value', label: 'The number', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, { k: 'list', label: 'The results', type: 'list' }, { k: 'colour', label: 'Colour', type: 'text' }, SIDE, ...TIMED], make: { title: 'Form', name: '{leader}', value: '', sub: '', list: 'form', colour: '', side: 'right', at: 0, for: 0 } },
+  // a line over time: `list` rows with `x` (0 to 1) and `y`, up for the left side and down for the right
+  flow: { room: 'side', label: 'Who led, and when', icon: '∿', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'list', label: 'The points', type: 'list' }, { k: 'left', label: 'Up is', type: 'text' }, { k: 'leftColour', label: 'Up colour', type: 'text' }, { k: 'right', label: 'Down is', type: 'text' }, { k: 'rightColour', label: 'Down colour', type: 'text' }, { k: 'ticks', label: 'Along the bottom', type: 'list' }, { k: 'sub', label: 'Under it', type: 'text' }, SIDE, ...TURNS, ...TIMED], make: { title: 'Who led', list: 'flow', left: '{away}', leftColour: '{awayColour}', right: '{home}', rightColour: '{homeColour}', ticks: 'flowTicks', sub: '', side: 'right', at: 0.2, for: 0 } },
+  // marks on a plan: the plan (`field`: { w, h, lines: [svg path] }) and the marks (`list`: x, y, colour,
+  // `big`, `path`) both come off the data, so this draws a rink or a ballpark and knows neither
+  plot: { room: 'side', label: 'Marks on a plan', icon: '⌖', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'field', label: 'The plan, from the data', type: 'text' }, { k: 'list', label: 'The marks', type: 'list' }, { k: 'left', label: 'Left key', type: 'text' }, { k: 'leftColour', label: 'Left colour', type: 'text' }, { k: 'right', label: 'Right key', type: 'text' }, { k: 'rightColour', label: 'Right colour', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, SIDE, ...TURNS, ...TIMED], make: { title: 'The map', field: 'field', list: 'marks', left: '', leftColour: '', right: '', rightColour: '', sub: '', side: 'right', at: 0.2, for: 0 } },
+  // a score by period or inning: `cols` rows with `label`, `left` and `right`
+  grid: { room: 'low', label: 'Line score', icon: '▦', fields: [{ k: 'title', label: 'Heading', type: 'text' }, { k: 'cols', label: 'A column for each', type: 'list' }, { k: 'left', label: 'Top name', type: 'text' }, { k: 'leftColour', label: 'Top colour', type: 'text' }, { k: 'right', label: 'Bottom name', type: 'text' }, { k: 'rightColour', label: 'Bottom colour', type: 'text' }, { k: 'totals', label: 'Totals (label: top | bottom)', type: 'rows' }, ...TURNS, ...TIMED], make: { title: '{status}', cols: 'byPeriod', left: '{away}', leftColour: '{awayColour}', right: '{home}', rightColour: '{homeColour}', totals: ['T: {awayScore} | {homeScore}'], at: 0.2, for: 0 } },
+  // the feed, or another camera, on a big framed monitor beside the speaker
+  monitor: { room: 'side', label: 'Monitor', icon: '▶', fields: [{ k: 'source', label: 'Shows', type: 'source' }, { k: 'tag', label: 'Tag', type: 'text' }, { k: 'title', label: 'Caption', type: 'text' }, { k: 'sub', label: 'Under it', type: 'text' }, { k: 'colour', label: 'Colour', type: 'text' }, SIDE, ...TURNS, ...TIMED], make: { source: 'feed', tag: 'Live', title: '', sub: '', colour: '', side: 'right', at: 0.1, for: 0 } },
 });
+export const sideOf = (g) => g?.side || (/left/.test(g?.corner || '') ? 'left' : 'right');
 
 // What a box or a picture-in-picture can show: `feed` is the live programme (the game), `cam:<id>`
 // another of the set's cameras, `wall` what's on the set's screen, `photo:<name>` a person.
@@ -196,6 +222,77 @@ export function pickLine(beat, data, seed = '') {
   return lines[hash(`${seed}|${beat.id}`) % lines.length];
 }
 
+// ── Conversations ──────────────────────────────────────────────────────────────────────────────
+// `beat.talk` is a list of whole conversations, and the beat plays ONE of them, so an answer always fits
+// what was asked. One is { if, turns: [{ role, text, excite, mood, act, face, look, shot }] }: `excite`
+// (0 to 1) and `mood` are how the line's said, voice and face both; `act` and `face` are keyed by role, so
+// the one listening can laugh; `shot` overrides the coverage. A conversation plays only if its conditions
+// pass and every turn of it can be filled, so a missing fact never leaves half of one. One with conditions
+// is about this game, so it counts double in the draw.
+//
+// The shots come off `seq.coverage`, role → the shots that cover them, taken in turn. The beat's own
+// `shot` opens the conversation. Its graphics run the length of it (`turn`, `turns` on a graphic).
+const fmix = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
+export const talkFits = (c, d) => passes(c.if, d) && !!c.turns?.length && c.turns.every((u) => fillable(u.text, d));
+// A line as it's captioned: a token at the head of a sentence takes a capital ("the Red Sox").
+const headed = (s) => s.replace(/(^|(?<!\.\.)[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+
+export function pickTalk(beat, data, seed = '', used = null) {
+  const fit = (beat.talk || []).filter((c) => talkFits(c, data)), fresh = used ? fit.filter((c) => !used.has(c)) : fit;
+  const ok = (fresh.length ? fresh : fit).flatMap((c) => (c.if?.length ? [c, c] : [c]));
+  return ok.length ? ok[fmix(hash(`${seed}|${beat.id}`)) % ok.length] : null;
+}
+// Conversations as text, for the Studio and the build scripts. A blank line starts another one, an `if`
+// line is a condition, `card name` a graphic the show keeps by that name (sports/highlight-show.js), and a turn is `role (tags): words`. The tags, in any order: a number is `excite`; a
+// mood is the voice and the face; an act is done by the speaker; `col=laugh` is somebody else's act or
+// face; `@close`, `@two` and `@cam2` are the framing or camera, and `@col` puts the shot on them. The first
+// line of a conversation goes to the lens and an answer to whoever's being answered; `@lens` is an answer
+// that goes to the viewer.
+const TURN = /^([\w-]+)\s*(?:\(([^)]*)\))?\s*:\s*(.+)$/;
+export function talkFromText(text) {
+  const out = [];
+  let cur = null;
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { cur = null; continue; }
+    if (!cur) out.push(cur = { turns: [] });
+    const cd = /^card\s+([\w-]+)$/.exec(line);
+    if (cd) { cur.card = cd[1]; continue; }
+    const c = /^if\s+([\w.]+)\s+(>=|<=|!=|=|>|<|has|missing)\s*(.*)$/.exec(line);
+    if (c) { (cur.if ||= []).push({ fact: c[1], op: c[2], ...(c[3] ? { value: c[3].trim() } : {}) }); continue; }
+    const m = TURN.exec(line);
+    if (!m) { cur.turns.push({ role: '', text: line }); continue; }
+    const u = { role: m[1], text: m[3].trim() };
+    for (const tag of (m[2] || '').split(/[\s,]+/).filter(Boolean)) {
+      const other = /^([\w-]+)=(\w+)$/.exec(tag);
+      if (tag[0] === '@') {
+        const w = tag.slice(1);
+        if (w === 'lens') { u.look = { [u.role]: 'camera' }; continue; }
+        u.shot = { ...(u.shot || {}), ...(FRAMES[w] ? { frame: w } : /^(cam\d|wide\d|wide)$/.test(w) ? { cam: w } : { on: [w] }) };
+      } else if (other) {
+        if (actNamed(other[2])) (u.act ||= {})[other[1]] = actNamed(other[2]);
+        else if (MOODS.includes(other[2])) (u.face ||= {})[other[1]] = other[2];
+        else (u.unknown ||= []).push(tag);
+      } else if (/^-?[\d.]+$/.test(tag)) u.excite = +tag;
+      else if (MOODS.includes(tag)) u.mood = tag;
+      else if (actNamed(tag)) (u.act ||= {})[u.role] = actNamed(tag);
+      else (u.unknown ||= []).push(tag);
+    }
+    cur.turns.push(u);
+  }
+  return out.filter((c) => c.turns.length);
+}
+export function talkToText(talk) {
+  return (talk || []).map((c) => [
+    ...(c.card ? [`card ${c.card}`] : []),
+    ...(c.if || []).map((x) => `if ${x.fact} ${x.op}${x.value != null && x.value !== '' ? ` ${x.value}` : ''}`),
+    ...c.turns.map((u) => {
+      const tags = [u.excite ? String(u.excite) : '', u.mood || '', ...Object.entries(u.act || {}).map(([r, a]) => (r === u.role ? a : `${r}=${a}`)), ...Object.entries(u.face || {}).map(([r, f]) => `${r}=${f}`),
+        ...(u.look?.[u.role] === 'camera' ? ['@lens'] : []), ...(u.shot ? [u.shot.frame, u.shot.cam, ...[].concat(u.shot.on || [])].filter(Boolean).map((x) => `@${x}`) : [])].filter(Boolean);
+      return `${u.role}${tags.length ? ` (${tags.join(' ')})` : ''}: ${u.text}`;
+    })].join('\n')).join('\n\n');
+}
+
 // The people a sequence's roles name, with `speaker` set per beat. `cast` is role → { id, name, ... }.
 const speakerData = (data, cast, role) => ({ ...data, ...Object.fromEntries(Object.entries(cast || {}).map(([k, v]) => [k, v])), speaker: cast?.[role] || {} });
 
@@ -208,16 +305,50 @@ const speakerData = (data, cast, role) => ({ ...data, ...Object.fromEntries(Obje
 // is always the beat's index. `roll` is a token line naming a clip for the feed to run as the beat
 // airs (`'{reel}'`); what a clip is belongs to whoever draws the feed (the player's `onRoll`).
 export function timeline(seq, data = {}, { cast = {}, seed = '' } = {}) {
-  const out = [];
+  const out = [], cover = { n: {}, last: '' }, used = new Set();   // `used`: a repeated beat doesn't say the same thing twice
   let t = 0;
+  // the shot for a turn nobody gave one: the role's coverage in turn, never the one that's already up
+  const covered = (role) => {
+    const list = seq.coverage?.[role];
+    if (!list?.length) return { frame: 'medium', on: [role], move: 'drift', cut: 'cut' };
+    let sh = null;
+    for (let k = 0; k < list.length; k++) { cover.n[role] = (cover.n[role] || 0) + 1; sh = list[(cover.n[role] - 1) % list.length]; if (`${sh.cam}|${[].concat(sh.on || role)}` !== cover.last) break; }
+    return { move: 'drift', cut: 'cut', on: [role], ...sh };
+  };
+  const talk = (beat, bi, d, i, s) => {
+    const c = pickTalk(beat, d, s, used);
+    if (!c) return;
+    used.add(c);
+    const run = [], sided = (beat.gfx || []).some((g) => GFX[g.kind]?.room === 'side' && passes(g.if, d));
+    c.turns.forEach((u, n) => {
+      const text = headed(fill(u.text, speakerData(d, cast, u.role)).trim());
+      let shot = n === 0 && beat.shot?.frame ? beat.shot : covered(u.role);
+      // the beat's shot opens on somebody else: the one who starts gets their own, cut to the same way
+      if (n === 0 && beat.shot?.frame && !u.shot && ![].concat(beat.shot.on || u.role).includes(u.role)) shot = { ...covered(u.role), cut: beat.shot.cut || 'cut' };
+      if (u.shot) shot = { ...shot, on: [u.role], ...u.shot };
+      // a panel up beside one person: a shot of two has no side to spare
+      if (seq.clear && sided && [].concat(shot.on || []).length > 1) shot = { ...covered(u.role), cut: shot.cut || 'cut' };
+      cover.last = `${shot.cam}|${[].concat(shot.on || [])}`;
+      const { say, talk: _t, gfx, ...rest } = beat;
+      const face = { ...(beat.face || {}), ...(u.mood ? { [u.role]: u.mood } : {}), ...(u.face || {}) };
+      const b = { ...rest, id: `${beat.id}.${n}`, shot, say: { role: u.role, lines: [u.text] }, ...(u.act ? { act: u.act } : {}), look: { ...(beat.look || {}), ...(n && c.turns[n - 1].role !== u.role ? { [u.role]: c.turns[n - 1].role } : {}), ...(u.look || {}) }, ...(Object.keys(face).length ? { face } : {}), gfx: u.gfx || [] };
+      const it = { i: `${i}.${n}`, bi, beat: b, role: u.role, text, spoken: true, t0: t, dur: lineSeconds(text) + (n === c.turns.length - 1 ? beat.pad || 0 : 0), data: speakerData(d, cast, u.role), run, ...(u.excite ? { excite: u.excite } : {}), ...(u.mood ? { mood: u.mood } : {}) };
+      if (n === 0) { it.runGfx = beat.gfx || []; it.runKey = `${beat.id}${/\./.test(String(i)) ? `#${i}` : ''}`; if (beat.roll) { const r = fill(beat.roll, d).trim(); if (r) it.roll = r; } }
+      if (n === 0) it.talk = c;
+      run.push(it); out.push(it);
+      t += it.dur;
+    });
+  };
   const one = (beat, bi, d, i, s) => {
     if (!passes(beat.if, d)) return;
+    if (beat.talk?.length) return talk(beat, bi, d, i, s);
     const raw = beat.say?.lines?.length ? pickLine(beat, d, s) : null;
     if (beat.say?.lines?.length && !raw && !beat.hold) return;
     const text = raw ? fill(raw, d).trim() : '';
     const dur = text ? lineSeconds(text) + (beat.pad || 0) : Math.max(0.4, beat.hold || 3);
     const roll = beat.roll ? fill(beat.roll, d).trim() : '';
-    out.push({ i, bi, beat, role: beat.say?.role || '', text, spoken: !!text, t0: t, dur, data: d, ...(roll ? { roll } : {}) });
+    cover.last = `${beat.shot?.cam}|${[].concat(beat.shot?.on || [])}`;
+    out.push({ i, bi, beat, role: beat.say?.role || '', text, spoken: !!text, t0: t, dur, data: d, ...(roll ? { roll } : {}), ...(text && beat.excite ? { excite: beat.excite } : {}), ...(text && beat.mood ? { mood: beat.mood } : {}) });
     t += dur;
   };
   (seq?.beats || []).forEach((beat, i) => {
@@ -230,20 +361,63 @@ export function timeline(seq, data = {}, { cast = {}, seed = '' } = {}) {
       one(beat, i, { ...d, ...r, row: r, rowN: n + 1, rowCount: list.length, rowLast: n === Math.min(list.length, beat.eachMax || 8) - 1 }, `${i}.${n}`, `${seed}|${n}`);
     });
   });
+  if (seq?.clear) clearing(out);
   return out;
+}
+// The sequence as it airs: only the conversations a timeline of it picked, so a TV isn't sent the ones it
+// didn't. A repeated beat (`each`) picks once a row, so it keeps them all.
+export function asAired(seq, tl) {
+  const said = new Map(tl.filter((it) => it.talk && !it.beat.each).map((it) => [it.bi, it.talk]));
+  return said.size ? { ...seq, beats: seq.beats.map((b, i) => (said.has(i) ? { ...b, talk: [said.get(i)] } : b.talk && !b.each ? { ...b, talk: [] , if: [{ fact: '_unaired', op: 'has' }] } : b)) } : seq;
 }
 export const timelineLength = (tl) => (tl.length ? tl[tl.length - 1].t0 + tl[tl.length - 1].dur : 0);
 export const beatAt = (tl, t) => { let n = 0; for (let i = 0; i < tl.length; i++) if (t >= tl[i].t0) n = i; return n; };
 
-// What's up at `t`: each graphic of every beat, with a stable key, its text filled in that beat's data.
+// Each graphic a timeline puts up: { key, g, data, first, last }, the beats it runs from and to. A
+// conversation's graphics belong to the whole of it. `id` on a graphic names it, so two beats running that
+// both carry it keep the one that's up rather than bringing it in again.
+export function graphicsOf(tl) {
+  const out = [], held = new Map(), at = new Map(tl.map((it, n) => [it, n]));
+  const put = (g, n, key, first, last, data) => {
+    if (!passes(g.if, data)) return;
+    const was = g.id && held.get(g.id);
+    if (was && at.get(was.last) === at.get(first) - 1) { was.last = last; return; }
+    const e = { key: g.id ? `~${g.id}#${at.get(first)}` : `${key}:${n}`, g, data, first, last };
+    if (g.id) held.set(g.id, e);
+    out.push(e);
+  };
+  for (const it of tl) {
+    const end = it.run ? it.run.length - 1 : 0;
+    (it.runGfx || []).forEach((g, n) => {
+      const a = Math.max(0, Math.min(end, g.turn || 0)), z = g.turns ? Math.min(end, a + g.turns - 1) : end;
+      put(g, n, it.runKey, it.run[a], it.run[z], it.data);
+    });
+    (it.beat.gfx || []).forEach((g, n) => put(g, n, `${it.beat.id}${typeof it.i === 'string' ? `#${it.i}` : ''}`, it, it, it.data));
+  }
+  return out;
+}
+// What a beat's picture has to leave room for (seq-clear.js), worked out once from what's up during it:
+// { side: 'left' | 'right' | '', low, top, name }.
+function clearing(tl) {
+  const at = new Map(tl.map((it, n) => [it, n]));
+  for (const it of tl) it.clear = { side: '', low: false, top: false, name: false };
+  for (const e of graphicsOf(tl)) {
+    const room = GFX[e.g.kind]?.room;
+    if (!room) continue;
+    const secs = e.g.for ? (e.g.at || 0) + e.g.for : Infinity;
+    for (let n = at.get(e.first); n <= at.get(e.last); n++) {
+      if (tl[n].t0 - e.first.t0 >= secs) break;
+      if (room === 'side') tl[n].clear.side = sideOf(e.g); else tl[n].clear[room] = true;
+    }
+  }
+}
+
+// What's up at `t`, with a stable key, its text filled in that beat's data.
 export function gfxAt(tl, t) {
   const out = [];
-  for (const it of tl) {
-    (it.beat.gfx || []).forEach((g, n) => {
-      if (!passes(g.if, it.data)) return;
-      const from = it.t0 + (g.at || 0), to = g.for ? from + g.for : it.t0 + it.dur;
-      if (t >= from && t < to) out.push({ key: `${it.beat.id}${typeof it.i === 'string' ? `#${it.i}` : ''}:${n}`, g, data: it.data, left: to - t });
-    });
+  for (const { key, g, data, first, last } of graphicsOf(tl)) {
+    const from = first.t0 + (g.at || 0), to = g.for ? from + g.for : last.t0 + last.dur;
+    if (t >= from && t < to) out.push({ key, g, data, left: to - t, first, last });
   }
   return out;
 }
@@ -318,7 +492,23 @@ const FOV_MIN = 4, FOV_MAX = 62;
 // takes it. `seconds` is the beat's own clock, which the handheld wobble runs on. `aspect` is the
 // picture's width over its height: a two-shot fits both people across the picture it's drawn into,
 // and the TV's screen is nearer square than 16:9, which cropped the callers off a booth's wide shot.
-export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6) {
+//
+// `clear` (a beat's, from timeline) says which parts of the picture its graphics take, and `foot` in it how much of
+// the bottom the caption does: the people in shot are framed whole in what's left (peopleRegion), and a move is
+// halved, so nobody drifts under a panel.
+export const NAME_H = 0.13, LOW_H = 0.33, TOP_H = 0.17;
+export function peopleRegion(clear = {}) {
+  const r = { x0: 0.02, x1: 0.98, y0: 0.03, y1: 1 - (clear.foot || 0) };
+  if (clear.side === 'right') r.x1 = 0.47; else if (clear.side === 'left') r.x0 = 0.53;
+  if (clear.top) r.y0 += TOP_H;
+  if (clear.low) r.y1 -= LOW_H;
+  if (clear.name) r.y1 -= NAME_H;
+  return r;
+}
+// Somebody as the picture has to hold them, in metres about their eyes: to the top of their hair, to the
+// desk (or the waist, standing), and shoulder to shoulder.
+export const BODY = { half: 0.3, up: 0.25, sit: 0.42, stand: 0.7 };
+export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6, clear = null) {
   let c = set?.cameras?.[shot.cam] || Object.values(set?.cameras || {})[0] || { at: [0, 1], h: 1.5 };
   // a shot on one person from a camera that sees them side-on or from behind (often past somebody else
   // and through the desk) takes the camera that faces them best instead
@@ -339,8 +529,17 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6
   let spread = 0;
   for (const p of ons) spread = Math.max(spread, Math.hypot(p[0] - target[0], p[2] - target[2]) * 2);
   let cover = whole ? (set?.room?.h || 3.5) * 1.05 : Math.max(frame.cover, (spread + 0.9) / Math.max(0.5, +aspect || 1.6));
-  // a head goes in the top third of the picture; an insert is a prop, framed on its middle
-  if (!whole && !frame.prop) target = [target[0], target[1] - cover * 0.17, target[2]];
+  // graphics up: the people whole, in the part of the picture the graphics leave
+  const room = clear && !whole && !frame.prop && shot.frame !== 'ots' && (clear.side || clear.low || clear.top || clear.name) ? peopleRegion(clear) : null;
+  if (room) {
+    const a = Math.max(0.5, +aspect || 1.6), w = spread + BODY.half * 2.2, sat = (roleMark(set, seq, [].concat(shot.on)[0])?.pose || 'sit') === 'sit', down = sat ? BODY.sit + 0.1 : BODY.stand;   // (their hands on the desk come lower in the picture than they do)
+    const h = BODY.up + down, rw = room.x1 - room.x0, rh = room.y1 - room.y0;
+    cover = Math.max(ons.length > 1 ? 0 : Math.min(frame.cover, 1.1), h / rh, w / ((clear.side ? rw * 0.94 : rw) * a));
+    const sx = (room.x0 + room.x1) / 2, sy = room.y0 + (rh - h / cover) * 0.4 + BODY.up / cover;
+    const fx = target[0] - eye[0], fz = target[2] - eye[2], fl = Math.hypot(fx, fz) || 1, off = (0.5 - sx) * cover * a;
+    // the picture's right is (-fz, fx): +u is on the left (room-renderer.js)
+    target = [target[0] - (fz / fl) * off, target[1] + (sy - 0.5) * cover, target[2] + (fx / fl) * off];
+  } else if (!whole && !frame.prop) target = [target[0], target[1] - cover * 0.17, target[2]];
   // over the shoulder: from just behind the first person, a little to one side, onto the second
   if (shot.frame === 'ots' && ons.length >= 2) {
     const [sh, to] = ons, dx = sh[0] - to[0], dz = sh[2] - to[2], l = Math.hypot(dx, dz) || 1, side = Math.sign(c.at[0] - sh[0] || 1);
@@ -351,10 +550,10 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6
 
   // `speed` (SPEEDS): a slow move is still going at the cut, a fast one is done early and holds
   const kk = Math.max(0, Math.min(1, k * (SPEEDS[shot.speed] || 1)));
-  const e = ease(kk), amt = shot.amt ?? 1, move = shot.move || 'none';
+  const e = ease(kk), amt = (shot.amt ?? 1) * (room ? 0.5 : 1), move = shot.move || 'none';
   let dyaw = 0;
-  if (move === 'push') cover *= lerp(1.14, 1 - 0.08 * amt, e);
-  else if (move === 'pull') cover *= lerp(1 - 0.08 * amt, 1.14, e);
+  if (move === 'push') cover *= lerp(room ? 1.05 : 1.14, room ? 1 : 1 - 0.08 * amt, e);
+  else if (move === 'pull') cover *= lerp(room ? 1 : 1 - 0.08 * amt, room ? 1.05 : 1.14, e);
   else if (move === 'drift') cover *= lerp(1.03, 0.98, e);
   else if (move === 'pan') dyaw = lerp(-0.09, 0.09, e) * amt;
   else if (move === 'truck' || move === 'orbit') {
@@ -582,7 +781,7 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
     else if (nd.type === 'staging' && nd.screens) screens = { ...(screens || {}), ...nd.screens };
     else if (nd.type === 'staging' && nd.npc_id) {
       const role = roleOf(nd.npc_id);
-      if (nd.mood) { delete after[role]; if (nd.mood === 'neutral') delete moods[role]; else if (FACES[nd.mood]) moods[role] = nd.mood; }
+      if (nd.mood) { delete after[role]; if (nd.mood === 'neutral') delete moods[role]; else if (FACES[nd.mood]) moods[role] = nd.i != null ? { m: nd.mood, i: nd.i } : nd.mood; }
       // a mark only places a role before its first beat; the show's own 'standup'/'seat' are the live stage's
       if (nd.mark && !acted.has(role) && !/^(standup|seat)$/i.test(nd.mark)) roles[role].mark = nd.mark;
       const act = actNamed(nd.anim);
@@ -630,6 +829,7 @@ export function checkSequence(seq, set) {
     ids.add(b.id);
     for (const c of b.dress || []) for (const e of checkDress(set, c)) out.push(`${at}: ${e}`);
     for (const e of checkPose(b.pose, seq.roles || {})) out.push(`${at}: ${e}`);
+    for (const [r, f] of Object.entries(b.face || {})) { const m = typeof f === 'string' ? f : f?.m; if (m && !MOODS.includes(m)) out.push(`${at}: no mood called ${m} for ${r}`); }
     if (b.shot?.cam && !set.cameras?.[b.shot.cam]) out.push(`${at}: there's no camera ${b.shot.cam} on ${set.id}`);
     if (b.shot?.frame && !FRAMES[b.shot.frame]) out.push(`${at}: no framing called ${b.shot.frame}`);
     if (b.shot?.move && !MOVES[b.shot.move]) out.push(`${at}: no move called ${b.shot.move}`);
@@ -637,9 +837,30 @@ export function checkSequence(seq, set) {
     for (const on of [].concat(b.shot?.on || [])) if (!roleMark(set, seq, on) && !set.marks?.[on] && !propIds.has(on)) out.push(`${at}: the shot is on ${on}, who has no mark`);
     if (b.say?.role && !seq.roles?.[b.say.role]) out.push(`${at}: ${b.say.role} speaks and isn't a role`);
     if (b.say && !(b.say.lines || []).length && !b.hold) out.push(`${at}: a spoken beat with no lines`);
-    for (const g of b.gfx || []) if (!GFX[g.kind]) out.push(`${at}: no graphic called ${g.kind}`);
+    for (const g of [...(b.gfx || []), ...(b.talk || []).flatMap((c) => c.turns.flatMap((u) => u.gfx || []))]) {
+      if (!GFX[g.kind]) out.push(`${at}: no graphic called ${g.kind}`);
+      else if (seq.clear && !GFX[g.kind].room) out.push(`${at}: a ${GFX[g.kind].label.toLowerCase()} has no place clear of the people, and this sequence keeps its graphics clear`);
+    }
+    (b.talk || []).forEach((c, n) => {
+      const cat = `${at} conversation ${n + 1}`;
+      if (!c.turns?.length) out.push(`${cat}: nobody says anything`);
+      for (const x of c.if || []) if (!OPS[x.op]) out.push(`${cat}: no condition called ${x.op}`);
+      for (const u of c.turns || []) {
+        const who = `${cat}, "${String(u.text).slice(0, 30)}"`;
+        if (!seq.roles?.[u.role]) out.push(`${who}: ${u.role || 'nobody'} speaks and isn't a role`);
+        if (u.unknown?.length) out.push(`${who}: no mood, act or framing called ${u.unknown.join(', ')}`);
+        if (u.mood && !MOODS.includes(u.mood)) out.push(`${who}: no mood called ${u.mood}`);
+        for (const r of [...Object.keys(u.act || {}), ...Object.keys(u.face || {})]) if (!seq.roles?.[r]) out.push(`${who}: ${r} isn't a role`);
+        if (u.shot?.cam && !set.cameras?.[u.shot.cam]) out.push(`${who}: there's no camera ${u.shot.cam} on ${set.id}`);
+        for (const on of [].concat(u.shot?.on || [])) if (!roleMark(set, seq, on)) out.push(`${who}: the shot is on ${on}, who has no mark`);
+      }
+    });
     for (const c of [...(b.if || []), ...(b.gfx || []).flatMap((g) => g.if || [])]) if (!OPS[c.op]) out.push(`${at}: no condition called ${c.op}`);
   });
+  for (const [r, list] of Object.entries(seq.coverage || {})) {
+    if (!seq.roles?.[r]) out.push(`${seq.id}: coverage for ${r}, who isn't a role`);
+    for (const c of list || []) if (!set.cameras?.[c.cam]) out.push(`${seq.id}: coverage of ${r} on ${c.cam}, which ${set.id} doesn't have`); else if (!FRAMES[c.frame]) out.push(`${seq.id}: coverage of ${r} in a framing called ${c.frame}`);
+  }
   for (const [r, v] of Object.entries(seq.roles || {})) if (!set.marks?.[v.mark || r]) out.push(`${seq.id}: role ${r} stands on ${v.mark || r}, which ${set.id} doesn't have`);
   return out;
 }

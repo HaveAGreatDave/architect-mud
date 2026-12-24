@@ -75,13 +75,15 @@ const plain = (html) => new DOMParser().parseFromString(String(html), 'text/html
 
 // The line along the bottom of the picture: the picture covers the TV's own text, and a viewer still
 // has to be able to read what's said. The desk uses it too.
-export function createCaption(host) {
+export const captionPx = (w) => Math.max(9.5, Math.min(13, w * 0.021));   // the size it's set in on a picture `w` wide, with `fit`
+export function createCaption(host, { fit = false } = {}) {
   const el = document.createElement('div');
   el.className = 'tv-stage-caption';
   el.style.cssText = 'position:absolute;left:4%;right:4%;bottom:3%;z-index:5;padding:0.35em 0.7em;background:rgba(6,9,14,0.78);color:#f2f4f8;font:0.82rem/1.35 var(--font-mono,monospace);border-left:3px solid var(--tv-header-color,#39a0ff);pointer-events:none;opacity:0;transition:opacity 0.2s';
   host.appendChild(el);
   return (who, text) => {
     el.innerHTML = '';
+    if (fit) el.style.fontSize = `${captionPx(host.clientWidth || 640).toFixed(1)}px`;
     if (!text) { el.style.opacity = '0'; return; }
     if (who) { const b = document.createElement('b'); b.textContent = `${who}: `; b.style.color = 'var(--tv-header-color,#39a0ff)'; el.appendChild(b); }
     el.appendChild(document.createTextNode(text));
@@ -95,12 +97,14 @@ export function createCaption(host) {
 // before they came on, and the TV asks again rather than drawing them as a stranger.
 // `onAir` false is the stage laid over a studio you're standing in (room-studio.js): the room as it is, not
 // as the camera takes it, so a set shot in black and white stays in colour.
-export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null } = {}) {
+export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null, crest = null } = {}) {
   let host = null, player = null, loading = null, key = '', setKey = '', caption = null, facts = {};
   // A title card (a script's TITLE: a test card, a logo) fills the picture when it airs, and the line
   // straight after it is read over it if nobody on the set says it. The next line takes it down, and
   // from then on it's what the set's own screen shows.
   let cardEl = null, cardRead = false;
+  // how much of the picture the caption can take, for a graphic to keep off it: a long line, at any width
+  const capFoot = (w, h) => { const px = 0.82 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16); return 0.03 + (Math.ceil((130 * px * 0.6) / Math.max(1, w * 0.92 - px * 1.8)) * px * 1.35 + px * 0.7) / Math.max(1, h); };
   const dropCard = () => { cardEl?.remove(); cardEl = null; cardRead = false; };
   function showCard(text, style) {
     dropCard();
@@ -204,7 +208,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       host.className = 'tv-stage';
       host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:47;background:#000;overflow:hidden;display:none`;   // show() uncovers it
       parent.appendChild(host);
-      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, onFrame: onFrame && (() => onFrame(host)), gl });
+      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, crest, foot: capFoot, onFrame: onFrame && (() => onFrame(host)), gl });
       if (!player) { host.remove(); host = null; } else caption = createCaption(host);
       return player;
     }).catch((err) => { console.error('[tv] the stage failed to load:', err); loading = null; return null; });
@@ -215,7 +219,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     // the picture on GLASS's context while it's on screen (sequence-player.js texture()), for the wall TV's composite
     // ⚠ NOT WHILE COVERED: the wall TV composites this texture straight off the GPU, past the page, so the snow
     // or slate laid over the host would never reach it and the set would show half built. Null paints the page.
-    texture: () => (host && host.style.display !== 'none' && !snowTimer ? player?.texture?.() || null : null),
+    texture: () => (host && host.style.display !== 'none' && !snowTimer && !host.classList.contains('tv-stage-box') ? player?.texture?.() || null : null),
     get open() { return !!key; },
     // the slate's up while the set loads: tv.js holds the show's sound until it comes down
     get holding() { return !!slateEl; },
@@ -242,14 +246,15 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     live() { return !!(key && player); },
     // a line as the TV shows it: somebody saying something, or a direction. Returns true for a direction,
     // which the picture performs and tv.js neither shows nor reads.
-    line(text, style) {
+    // `dl` is how the line's said (its mood), as the voice has it.
+    line(text, style, dl) {
       if (!key || !player) return false;
       if (style && style !== 'raw' && style !== 'narrate' && style !== 'emote') return false;
       const t = plain(text), m = SAYS.exec(t);
       if (m) {
         dropCard();
         if (onStranger && !player.liveKnows(m[1].trim())) onStranger(m[1].trim());
-        player.liveLine(m[1].trim(), m[2].trim()); caption?.(m[1].trim(), m[2].trim()); return false;
+        player.liveLine(m[1].trim(), m[2].trim(), dl); caption?.(m[1].trim(), m[2].trim()); return false;
       }
       if (!t) return true;
       // "Neil slams his fist on the table." is Neil doing it, not the announcer saying it
@@ -268,6 +273,20 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     // a graphic holding the right of the screen (a weather card): the picture slides left so whoever is
     // presenting stands beside it, not behind it
     split(on) { host?.classList.toggle('tv-stage-split', !!on); },
+    // The show's own graphics (panels/tv-showcard.js showPanels) on the set, beside whoever's talking: true when the
+    // picture's up to draw them, and tv.js draws no card over it.
+    graphic(o) {
+      if (!key || !player || !o?.gfx) return false;
+      this.box(false);
+      player.liveGraphic(o);
+      return true;
+    },
+    // A replay fills the screen, and the set goes on in a box over its corner so the hosts are never off.
+    box(on) {
+      if (!host || host.classList.contains('tv-stage-box') === !!on) return;
+      if (on) player?.liveDown();
+      host.classList.toggle('tv-stage-box', !!on);
+    },
     // a CAM line from the script (the server's `direction` overlay): the next shot is that camera's
     direction(label) { if (key) player?.liveDirection(label); },
     // the show moving somebody: the talk show's host to the star for the monologue, and back (the `blocking` overlay)
@@ -277,7 +296,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     // facts the picture shows as they change (the score bug's score, on an arena's wall); kept for a stage
     // turned on mid-show
     data(patch) { Object.assign(facts, patch); if (key) player?.liveData(patch); },
-    voice(name, trace, res) { if (key) player?.voice(name, trace, res?.delay || 0); },
+    voice(name, trace, res, effort = 0) { if (key) player?.voice(name, trace, res?.delay || 0, effort); },
     // fetch the player's code before the set arrives, so the first picture doesn't wait on the import
     // On GLASS's context (the wall TV) the room's programs start compiling there too, on the driver's threads.
     warm() {
@@ -286,7 +305,7 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       }
       ensurePlayer();
     },
-    close() { showGen++; uncoverSnow(); key = ''; setKey = ''; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
+    close() { showGen++; uncoverSnow(); this.box(false); key = ''; setKey = ''; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
     dispose() { this.close(); player?.dispose(); host?.remove(); player = null; host = null; loading = null; },
   };
   globalThis.__tvStage = api;   // for the console

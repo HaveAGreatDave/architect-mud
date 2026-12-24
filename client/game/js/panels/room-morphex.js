@@ -14,7 +14,7 @@
 import { createBatch, grid, ellipsoid, vtx, lin, MAT } from './gl/ballpark-mesh.js';
 import { facing, roomYaw } from '../../../shared/room-layout.js';
 import { playerFigure } from '../../../shared/player-figure.js';
-import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_SHAPE_EYES, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../../shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_PAINT, FACE_SHAPE_EYES, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE, framesFor } from '../../../shared/morphex-catalog.js';
 import { HAIR_COLORS, HAIR_LENGTHS, EYE_COLORS, SWATCH, label, copyLook, draftGet, draftSet, draftOrders } from './morphex-draft.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 
@@ -81,10 +81,10 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
       hair: () => row('hair_color', 'Hair colour', chips('hair_color', HAIR_COLORS, ':')) + row('hair_style', `Hair style <small>${HAIR_STYLE_NAMES.length} cuts</small>`, chips('hair_style', HAIR_STYLE_NAMES)) + row('hair_length', 'Hair length <small>for cuts that grow</small>', chips('hair_length', HAIR_LENGTHS)),
       face: () => {
         const sliders = (keys) => keys.map((k) => {
-          const T = FACE_TUNE[k], v = Number(draft.face[k]) || 0;
+          const T = FACE_TUNE[k] || FACE_PAINT[k], v = Number(draft.face[k]) || 0;
           return `<label class="rmx-sl" title="${esc(T.lo)} to ${esc(T.hi)}"><span>${esc(T.label)}</span><input type="range" min="${TUNE_MIN}" max="${TUNE_MAX}" step="1" data-k="face.${k}" value="${v}" aria-label="${esc(T.label)}, ${esc(T.lo)} to ${esc(T.hi)}"><output>${v > 0 ? '+' + v : v}</output></label>`;
         }).join('');
-        const eyeKeys = Object.keys(FACE_TUNE).filter((k) => k.startsWith('eye')), restKeys = Object.keys(FACE_TUNE).filter((k) => !k.startsWith('eye'));
+        const eyeKeys = Object.keys(FACE_TUNE).filter((k) => k.startsWith('eye')), restKeys = [...Object.keys(FACE_TUNE).filter((k) => !k.startsWith('eye')), ...Object.keys(FACE_PAINT)];
         // the eye shape is a sub-row of the face shape: 'natural' is whatever that face comes with
         const own = FACE_SHAPE_EYES[draft.face.shape];
         const title = (k, F) => k === 'shape' ? `${F.label} <small>${F.values.length} heads</small>` : k === 'eyeshape' ? `↳ ${F.label} <small>natural for this face: ${esc(label(own || 'natural'))}</small>` : F.label;
@@ -94,6 +94,8 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
           + `<section class="rmx-row"><header><b>Fine tuning <small>each slider moved is one change</small></b><button class="rmx-reset" data-act="untune">Reset</button></header><div class="rmx-opts">${sliders(restKeys)}</div></section>`;
       },
       body: () => row('height_cm', 'Height', slider('height_cm', 150, 205, 'cm', 'Height in centimetres')) + row('weight_kg', 'Build', slider('weight_kg', 45, 130, 'kg', 'Weight in kilograms'))
+        // the frame (client/shared/frame.js): a sort for your sex, or none for the build as it is
+        + row('shape.frame', 'Frame <small>how the weight is carried</small>', chips('shape.frame', ['none', ...framesFor(draft.sex || me.sex)]))
         // the body's sliders (BODY_TUNE), for everybody
         + `<section class="rmx-row"><header><b>Shape <small>each slider moved is one change</small></b></header><div class="rmx-opts">${Object.entries(BODY_TUNE).map(([k, T]) => {
           const v = get('shape.' + k);
@@ -134,7 +136,7 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
     if (b.dataset.tab) { S.tab = b.dataset.tab; S.tabbed = true; paint(); return; }
     if (b.dataset.tier) { S.tier = +b.dataset.tier; paint(); return; }
     if (b.dataset.act === 'cancel') { leave(); return; }
-    if (b.dataset.act === 'untune') { for (const k of Object.keys(FACE_TUNE)) delete draft.face[k]; S.pulse = performance.now(); paint(); return; }
+    if (b.dataset.act === 'untune') { for (const k of [...Object.keys(FACE_TUNE), ...Object.keys(FACE_PAINT)]) delete draft.face[k]; S.pulse = performance.now(); paint(); return; }
     if (b.dataset.act === 'buy') {
       for (const c of orders()) send(c);
       S.bought = true; ui.classList.remove('up'); go('steam');
@@ -298,14 +300,18 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
     return glows;
   }
   // the camera: a three-quarter view from the front, closing in for the scan, drifting slowly round while you shop
+  // (the body's drawn at the draft's height now, so the heights the camera aims at go with it: `bk` is the height being
+  // shown over the base figure's, eased so the height slider moves the camera with the head)
   function cam(now) {
     const t = at(now);
+    S.bk = (S.bk || S.bkWant || 1) + ((S.bkWant || 1) - (S.bk || S.bkWant || 1)) * 0.12;
+    const bk = S.bk;
     if (S.phase === 'scan' || S.phase === 'menu') {
       // inside the shut maiden, where its visor is: a hand in front of your face, looking at you
       const head = S.phase === 'menu' && S.tab === 'face' ? 1 : 0;
       S.headK = (S.headK || 0) + (head - (S.headK || 0)) * 0.08;
       const hk = S.headK, sway = S.phase === 'menu' ? Math.sin(now * 0.0004) * 0.08 : 0;
-      const eye = W(sway, 1.35 + 0.3 * hk, piece.d / 2 + 0.9 - 1.0 * hk), look = W(-0.5 * (1 - hk), 1.05 + 0.6 * hk, 0);
+      const eye = W(sway, (1.35 + 0.3 * hk) * bk, piece.d / 2 + 0.9 - 1.0 * hk), look = W(-0.5 * (1 - hk), (1.05 + 0.6 * hk) * bk, 0);
       const d = [look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]], l = Math.hypot(...d) || 1;
       return { eye, yaw: Math.atan2(d[0] / l, d[2] / l), pitch: Math.asin(Math.max(-1, Math.min(1, d[1] / l))), fov: 58 - 22 * hk, mode: 'free' };
     }
@@ -316,7 +322,7 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
     // the face's tab brings the camera in to the head
     const head = S.phase === 'menu' && S.tab === 'face' ? 1 : 0;
     S.headK = (S.headK || 0) + (head - (S.headK || 0)) * 0.08;
-    const hk = S.headK, eye = W(x * (1 - 0.7 * hk), y + (1.72 - y) * hk, z - (z - piece.d / 2 - 0.4) * hk), look = W((S.phase === 'menu' ? -0.55 : 0) * (1 - 0.6 * hk), 1.15 + 0.5 * hk, 0);
+    const hk = S.headK, eye = W(x * (1 - 0.7 * hk), y + (1.72 * bk - y) * hk, z - (z - piece.d / 2 - 0.4) * hk), look = W((S.phase === 'menu' ? -0.55 : 0) * (1 - 0.6 * hk), (1.15 + 0.5 * hk) * bk, 0);
     const d = [look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]], l = Math.hypot(...d) || 1;
     return { eye, yaw: Math.atan2(d[0] / l, d[2] / l), pitch: Math.asin(Math.max(-1, Math.min(1, d[1] / l))), fov: 52 - 6 * close, mode: 'free' };
   }
@@ -332,6 +338,7 @@ export function createMorphex({ L, piece, mount, me, send, done }) {
     const key = JSON.stringify(look);
     if (figDraft?.key !== key) figDraft = { key, fig: playerFigure(look) };
     figWas = figDraft.fig;
+    S.bkWant = (figWas?.height || 1.776) / 1.776;
     const body = { id: me.id, sculpt: true, sex: me.sex, figure: figWas, pose: 'stand' };
     if (S.phase === 'in') {
       // up to the front of it facing it, round, and back in: the turn's a quarter second each way of the middle

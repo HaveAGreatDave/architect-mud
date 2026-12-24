@@ -9,7 +9,7 @@
 //
 // Pure, with the cache and the NPC lookup passed in, so regress runs it with object literals.
 
-import { parseDoc, timeline, slotFor, fill, castToken, resolveSet } from '../../client/shared/sequence.js';
+import { parseDoc, timeline, asAired, slotFor, fill, castToken, resolveSet } from '../../client/shared/sequence.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 
 const parsed = new WeakMap();   // a row, as its document: rows are replaced whole when the cache reloads
@@ -128,10 +128,16 @@ export function deskSegment(graphics, { broadcast, when, data = {}, seed = '', n
     cast[role] = { id: npc.id, name: npc.name, sex: npc.sex, figure: npcFigure(npc) };
   }
   const full = { show: show.name, ...data };
-  const lines = timeline(seq, full, { cast, seed }).filter((it) => it.spoken).map((it) => ({ i: it.i, npc: cast[it.role]?.id || '', name: cast[it.role]?.name || '', text: it.text }));
+  const tl = timeline(seq, full, { cast, seed });
+  // `excite` and `mood` are how the line's said (sequence.js, Conversations)
+  const lines = tl.filter((it) => it.spoken).map((it) => ({ i: it.i, npc: cast[it.role]?.id || '', name: cast[it.role]?.name || '', text: it.text, ...(it.excite ? { excite: it.excite } : {}), ...(it.mood ? { mood: it.mood } : {}) }));
   if (!lines.length) return null;
-  return { show: show.id, stage: set.zone || '', castIds: Object.values(cast).map((c) => c.id).filter(Boolean), lines, pack: { seq, set, cast, data: full, seed } };
+  return { show: show.id, stage: set.zone || '', castIds: Object.values(cast).map((c) => c.id).filter(Boolean), lines, pack: { seq: asAired(seq, tl), set, cast, data: full, seed } };
 }
+
+// How long a segment's line is on, in ms: its own words read aloud and a breath, so an answer follows its
+// question. A line a slow voice overruns holds the next one in the TV's own queue.
+export const talkHold = (text, tickMs = 1000) => Math.max(2 * tickMs, Math.ceil((String(text || '').length * 66 + 300) / tickMs) * tickMs);
 
 // The overlay a segment's line carries. The first takes the documents with it, and the last says so.
 export const deskOverlay = (seg, line, n) => ({

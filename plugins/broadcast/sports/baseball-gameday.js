@@ -193,6 +193,12 @@ function stealClock(game, b) {
 
 // Every payload for one game. `abbr` and `ordinal` are the broadcast's own formatters
 // (the score bug's team tags and "3rd"), passed in so the payloads match its lines.
+// A game's plays for the facts (facts.js `ctx.plays`): called, the payloads and the park's fence, worked out once.
+export function playsOf(game, seed, venue = null) {
+  let out = null;
+  return () => (out ??= { atbat: gamedayPayloads(game, seed, { abbr: String, ordinal: String, venue }).atbat, fence: venueField(venue).fence });
+}
+
 // With `ledger` (the season so far), every play also carries the batter's and the
 // pitcher's lines as they stood before it (nightLines); without one it carries none,
 // since a line counted from tonight alone isn't a season. `venue` is the park

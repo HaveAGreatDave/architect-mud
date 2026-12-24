@@ -758,6 +758,19 @@ export default async function regress({ check, run, getPlayer }) {
       check("shows: every line is somebody's and nothing is left unfilled", lines.length > 10 && lines.every((nd) => nd.speaker && nd.text.startsWith(`${nd.speaker} says, "`) && !/\{\w+\}/.test(nd.text)), lines.find((nd) => /\{\w+\}/.test(nd.text))?.text || '');
       check('shows: the loop is the sum of its lines', hs._loopMs === lines.reduce((t, nd) => t + nd.holdMs, 0));
       check('shows: the programme name follows the show on air', _test.highlightShowAt(hs, 1) === hs._shows[0].name && _test.highlightShowAt(hs, (hs._shows[1].from + 1000) / 1000) === hs._shows[1].name);
+      // with a game the booth knew something about: the hosts talk over graphics of it, and say it as they feel it
+      {
+        const { sampleGame } = await import('./sports/sample-game.js');
+        const rows = { baseball: script, hockey: hk }, played = {};
+        const real = (sc, s) => (played[`${sc.sport}|${s}`] ||= sampleGame(rows[sc.sport === 'hockey' ? 'hockey' : 'baseball'], s % 50 + 1).game);
+        const full = _test.assembleHighlightShows(both, [games[0]], games[0], real, defOf);
+        const said = Object.values(full?.nodes || {}).filter((nd) => nd.type === 'say').map((nd) => nd.data);
+        const panels = said.filter((nd) => nd.graphic?.page === 'panel').map((nd) => nd.graphic);
+        check('shows: a finished game is talked over with its own graphic', panels.length > 0 && panels.every((g) => g.gfx?.length && g.data && Object.keys(g.data).length), said.map((nd) => nd.graphic?.page || '-').join(' '));
+        check('shows: nothing is left unfilled with the facts in', said.every((nd) => !/\{[\w.]+\}|undefined|NaN/.test(nd.text)), said.find((nd) => /\{[\w.]+\}|undefined|NaN/.test(nd.text))?.text || '');
+        check('shows: the lines carry how they are said', said.filter((nd) => nd.excite > 0).length > said.length * 0.8, `${said.filter((nd) => nd.excite > 0).length} of ${said.length}`);
+        check('shows: each show knows its own hosts, and its guests by name', full._shows.every((s) => s.hosts.length === 2 && s.guests.every((g) => g.name)), JSON.stringify(full._shows.map((s) => [s.hosts, s.guests])));
+      }
       check('shows: a sport with no show falls back to the plain desk', _test.assembleHighlightShows(both, [games[0]], games[0], fake, () => null) === null);
       const { seasonStorylines, storylineFor, tidy } = await import('./sports/highlight-show.js');
       const T = ['A', 'B', 'C', 'D'], res = [];
@@ -5886,7 +5899,12 @@ export default async function regress({ check, run, getPlayer }) {
       const tl = timeline(seqDoc, data, { cast: { pbp: { name: 'P' }, col: { name: 'C' } }, seed: 'r' });
       const rolls = tl.filter((x) => x.roll).map((x) => x.roll), want = data.periodGoals.map((x) => x.reel).concat(data.periodInjuries.slice(0, 4).filter((x) => x.player).map((x) => x.reel));
       check('booth recap: a line and a replay for every goal of the period', data.periodGoalCount > 0 && want.every((k) => rolls.includes(k)), `${rolls.length} rolls, ${data.periodGoalCount} goals`);
-      check('booth recap: the rink is up in a box all the way through', tl.every((x) => (x.beat.gfx || []).some((g) => g.source === 'feed')));
+      // the rink's in the window behind them the whole time, and a clip that's rolled is on a monitor to be seen
+      check('booth recap: the rink is up behind them all the way through', seqDoc.wall === 'feed', String(seqDoc.wall));
+      check('booth recap: whatever is rolled is on a screen', tl.filter((x) => x.roll).every((x) => (x.runGfx || x.beat.gfx || []).some((g) => g.source === 'feed')));
+      const hurt = [{ player: 'Gus Hale', team: 'A', reel: '1st|4:00' }, { player: 'Bo Ames', team: 'B', reel: '1st|2:00' }];
+      const th = timeline(seqDoc, { ...data, periodInjuries: hurt }, { cast: { pbp: { name: 'P' }, col: { name: 'C' } }, seed: 'r' });
+      check('booth recap: a man who went off hurt is named, with the hit', hurt.every((h) => th.some((x) => x.roll === h.reel) && th.some((x) => x.text.includes(h.player))), th.map((x) => x.roll || '-').join(' '));
     }
 
     // The stage for a text show: its entry's set, then the room's, then one for its kind, then the default.
@@ -5974,6 +5992,40 @@ export default async function regress({ check, run, getPlayer }) {
       try {
         const vey = _test.stageFor(CH).people?.find((p) => p.id === 'npc_leland_vey');
         check('stage: a billed actor reaches the picture with his billing', !!vey && vey.billed === 'THE CONTROL VOICE', JSON.stringify(vey));
+      } finally { _test.channelRuntime.delete(CH); }
+    }
+
+    // A script's MOOD is on the lines that follow it, at its strength, for the voice as well as the face; a shout is
+    // angry whatever they were; a stage direction's feeling is on the next line and no further; and a viewer tuning
+    // in late is told the moods still standing.
+    {
+      const CH = 'reg-ch-mood', BC = 'bc_reg_mood', who = 'npc_leland_vey';
+      const list = [['npc_anchor', { npc_id: who }], ['staging', { npc_id: who, mood: 'angry', i: 0.4 }], ['say', { text: 'Sit down.' }], ['say', { text: 'WHO LET YOU IN HERE!' }],
+        ['say', { text: 'He scores from the point.', excite: 0.5 }], ['staging', { npc_id: who, mood: 'neutral' }], ['npc_action', { message: 'sighs.' }], ['say', { text: 'Never mind.' }], ['say', { text: 'It is late.' }],
+        ['staging', { npc_id: who, mood: 'smug' }], ['say', { text: 'I told them so.' }]];
+      const nodes = { s: { type: 'start' } }, edges = [{ fromNode: 's', fromPort: 'next', toNode: 'n0' }];
+      list.forEach(([type, data], i) => { nodes[`n${i}`] = { type, data }; if (i < list.length - 1) edges.push({ fromNode: `n${i}`, fromPort: 'next', toNode: `n${i + 1}` }); });
+      const run = (bid) => {
+        const graph = { _start: 's', _broadcastId: bid, nodes, edges };
+        const state = { channelId: CH, channelType: 'scheduled', scheduleMode: 'daily', studioZoneId: null, playlist: [{ broadcastId: bid, playback_mode: 'scripted', broadcastGraph: graph }],
+          graphBlackboard: { currentNode: null, waitUntil: null, npcAnchor: null, npcAnchorId: null, activeBroadcastId: null } };
+        _test.channelRuntime.set(CH, state);
+        const said = {};
+        for (let i = 0, now = Date.now(); i < 60 && !said['I told them so.']; i++, now += 20000) {
+          const r = _test.tickBroadcastGraph(CH, graph, state, now), key = r?.text && list.find(([t, d]) => t === 'say' && r.text.includes(d.text))?.[1].text;
+          if (key && !said[key]) said[key] = r.mood ? `${r.mood} ${r.moodI}` : 'none';
+          if (key === 'Sit down.' && !said.late) said.late = JSON.stringify(_test.stageFor(CH).people?.find((p) => p.id === who)?.mood || null);
+        }
+        return said;
+      };
+      try {
+        const s = run(BC);
+        check("mood: a script's MOOD goes out with the line, at its strength", s['Sit down.'] === 'angry 0.4' && s['I told them so.'] === 'smug 0.7', JSON.stringify(s));
+        check('mood: a shout is angry at the usual strength', s['WHO LET YOU IN HERE!'] === 'angry 0.7', JSON.stringify(s));
+        check('mood: a line the booth sells keeps its own delivery', s['He scores from the point.'] === 'none', JSON.stringify(s));
+        check('mood: a stage direction is on the next line only', s['Never mind.'] === 'tired 0.7' && s['It is late.'] === 'none', JSON.stringify(s));
+        check('mood: a late viewer is told the mood standing', s.late === '{"m":"angry","i":0.4}', String(s.late));
+        check("mood: an assembled show's capitals aren't anger", run(`${BC}:news:1`)['WHO LET YOU IN HERE!'] === 'angry 0.4');
       } finally { _test.channelRuntime.delete(CH); }
     }
 

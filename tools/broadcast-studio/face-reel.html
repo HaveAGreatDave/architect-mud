@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Face reel</title>
+<!--
+  THE FACE REEL (npm run broadcast-studio, /face-reel.html). A short scene on the talk set that asks a face for
+  each thing it has to do: a plain line, a question, a shout, a joke somebody listens to, a mood at two strengths
+  and one that changes. Played after any change to the faces, before and after
+  (docs/proposals/face-performance.md phase 0). It ships nowhere and writes nothing.
+
+  "as it was" plays it with no beats on the stressed words, every mood at full strength, and no mood or effort in
+  the voice. ?sheet=1.2,1.4 draws stills at those seconds instead, on a clock of its own, for a page that runs no
+  animation frames; __reel.sheet([...]) does the same from the console.
+-->
+<style>
+  body { margin: 0; background: #0b0d14; color: #d8d4c8; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; }
+  #monitor { position: relative; width: min(100vw, 1120px); aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+  #line { min-height: 1.4em; padding: 8px 12px; color: #e8c070; }
+  #sheet { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px; }
+</style>
+<script type="importmap">{ "imports": { "/shared/": "/client/shared/" } }</script>
+<script src="/client/shared/audio-engine.js"></script>
+</head>
+<body>
+<header>
+  <button id="play">play</button>
+  <label><input type="checkbox" id="was"> as it was</label>
+  <label><input type="checkbox" id="voice" checked> voice</label>
+  <label>beats <input type="range" id="beats" min="0" max="2" step="0.1" value="1"></label>
+  <label>cast <select id="castA"></select> <select id="castB"></select></label>
+</header>
+<div id="monitor"></div>
+<div id="line"></div>
+<div id="sheet"></div>
+<script type="module">
+import { createSequencePlayer } from '/client/game/js/panels/sequence-player.js';
+import { resolveSet } from '/client/shared/sequence.js';
+import { LIP_TUNE } from '/client/shared/lip-sync.js';
+import { moodSpec } from '/client/shared/expressions.js';
+import { voiceDelivery, effortFromLine } from '/client/shared/delivery.js';
+
+globalThis.__houseComic = true;
+const $ = (id) => document.getElementById(id), get = (u) => fetch(u).then((r) => r.json());
+const [{ docs }, { npcs }] = await Promise.all([get('/api/docs'), get('/api/npcs')]);
+const byId = new Map(docs.map((d) => [d.id, d])), set = resolveSet(byId.get('set_ksab_talk'), (id) => byId.get(id));
+const people = npcs.filter((n) => n.figure);
+for (const [id, want] of [['castA', 'npc_john_akerson'], ['castB', 'npc_captain_nguyen']]) {
+  for (const n of people) $(id).add(new Option(n.name, n.id));
+  $(id).value = want;
+}
+const on = (frame, ...who) => ({ cam: who[0] === 'a' ? 'cam2' : 'cam3', frame, on: who, move: 'none', cut: 'cut' });
+const two = { cam: 'cam1', frame: 'wide', on: ['a', 'b'], move: 'none', cut: 'cut' };
+const BEATS = [
+  ['two-shot, plain', two, 'a', 'The ferry leaves at nine tomorrow, and it does not wait for anybody.'],
+  ['plain', on('close', 'a'), 'a', 'I left the keys with your sister, on the hook behind the counter.'],
+  ['question', on('close', 'b'), 'b', 'Did you see who signed for the crates?'],
+  ['emphasis', on('close', 'a'), 'a', 'I told you NOT to sign for anything.'],
+  ['shout', on('close', 'b'), 'b', 'THEN WHY DID YOU GIVE ME THE PEN!'],
+  ['joke, listener', two, 'a', 'Because the man had a very large dog, and the dog had already read the contract.', { a: 'amused', b: 'laughing' }],
+  ['angry, a little', on('close', 'b'), 'b', 'That was my whole month, gone on a boat I have never seen.', { b: { m: 'angry', i: 0.35 } }],
+  ['angry, all of it', on('close', 'b'), 'b', 'That was my whole month, gone on a boat I have never seen.', { b: { m: 'angry', i: 1 } }],
+  ['the mood changes', on('close', 'a'), 'a', 'We could sell the crates and split it down the middle.', { a: 'happy' }],
+  ['', on('close', 'a'), 'a', 'Oh. You already opened them.', { a: 'sad' }],
+  ['bored', on('close', 'b'), 'b', 'It is four hundred tins of the same soup.', { b: 'bored' }],
+];
+// the scene as it plays now, or as it did before the beats and the strengths
+const seqOf = (was) => ({ kind: 'sequence', id: 'face_reel', set: set.id, ...(was ? {} : { airs: 'face_reel' }), roles: { a: { mark: 'a', label: 'a' }, b: { mark: 'c', label: 'b' } },
+  beats: BEATS.map(([note, shot, role, line, face], i) => ({ id: `b${i}`, note, shot, gfx: [], say: { role, lines: [line] }, ...(face ? { face: was ? Object.fromEntries(Object.entries(face).map(([r, f]) => [r, { m: f.m || f, i: 1 }])) : face } : {}) })) });
+const cast = () => Object.fromEntries([['a', 'castA'], ['b', 'castB']].map(([r, id]) => { const n = npcs.find((x) => x.id === $(id).value); return [r, { id: n.id, name: n.name, sex: n.sex, figure: n.figure }]; }));
+const speak = (it, trace) => {
+  if (!$('voice').checked || sheeting) return null;
+  const was = $('was').checked, m = was ? null : moodSpec(it.beat.face?.[it.role]), effort = was ? 0 : effortFromLine(it.text), d = m || effort ? voiceDelivery({ mood: m?.m, i: m?.i, effort }) : null;
+  return window.AudioEngine?.speak(it.text, { channel: 'npc', seed: cast()[it.role].name, trace, ...(d ? { delivery: d } : {}) });
+};
+let sheeting = false;
+const player = createSequencePlayer($('monitor'), { mode: 'clock', speak, onBeat: (it) => { $('line').textContent = `${it.beat.note ? it.beat.note + ': ' : ''}${it.text}`; }, onEnd: () => { $('play').textContent = 'play'; } });
+function load() {
+  LIP_TUNE.beats = $('was').checked ? 0 : +$('beats').value;
+  player.load({ seq: seqOf($('was').checked), set, cast: cast(), data: {}, seed: 'reel' });
+  player.start();
+}
+load();
+for (const id of ['was', 'castA', 'castB']) $(id).addEventListener('change', load);
+$('beats').addEventListener('input', () => { LIP_TUNE.beats = +$('beats').value; });
+$('play').addEventListener('click', () => { if (player.playing) { player.pause(); $('play').textContent = 'play'; } else { player.play(); $('play').textContent = 'pause'; } });
+
+// STILLS AT GIVEN SECONDS. The scene is run from its start on a clock and a frame queue held here, thirty frames a
+// second, so what's drawn at a moment is the same whoever's looking at the page. A frame waits for the people to be built.
+async function sheet(times, { w = 480, label = '', crop = null } = {}) {
+  const realNow = performance.now, realRaf = window.requestAnimationFrame, want = [...times].sort((a, b) => a - b), shots = [];
+  player.stop();
+  sheeting = true;
+  const t0 = realNow.call(performance);
+  let clock = t0, queue = [];
+  try {
+    load();
+    for (let i = 0; i < 400 && !player.liveReady(); i++) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; setTimeout(() => c.port2.postMessage(0), 50); });
+    player.stop();
+    performance.now = () => clock;
+    window.requestAnimationFrame = (f) => queue.push(f);
+    load();
+    player.play();
+    const from = clock;
+    for (let n = 0; want.length && n < 6000; n++) {
+      clock += 1000 / 30;
+      const q = queue; queue = [];
+      for (const f of q) f(clock);
+      if ((clock - from) / 1000 >= want[0]) {
+        const c = document.createElement('canvas'), s = player.canvas, [cx, cy, cw, ch] = crop || [0, 0, 1, 1];
+        c.width = w; c.height = Math.round(w * (s.height * ch) / (s.width * cw));
+        const g = c.getContext('2d');
+        g.drawImage(s, cx * s.width, cy * s.height, cw * s.width, ch * s.height, 0, 0, c.width, c.height);
+        g.fillStyle = '#fff'; g.font = '13px monospace'; g.fillText(`${label}${want[0].toFixed(2)}`, 6, 16);
+        shots.push(c); want.shift();
+      }
+    }
+  } finally { performance.now = realNow; window.requestAnimationFrame = realRaf; player.stop(); sheeting = false; }
+  $('sheet').append(...shots);
+  return shots.length;
+}
+window.__reel = { player, sheet, load, BEATS };
+const q = new URLSearchParams(location.search);
+if (q.get('was')) { $('was').checked = true; load(); }
+if (q.get('sheet')) sheet(q.get('sheet').split(',').map(Number));
+</script>
+</body>
+</html>

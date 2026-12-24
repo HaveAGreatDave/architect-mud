@@ -108,8 +108,10 @@ export function holdFor(text, graphic) {
 // Map(node → ms), dropped: Set(node) } and writes `cues` onto every gameday payload among
 // the kept lines.
 export function paceCalls(lines, fullMs, tickMs, { minScale = 1, maxScale = 1.5, spareMs = 0 } = {}) {
-  const nat = new Map(lines.map((n) => [n, holdFor(n.text, n.graphic)]));
+  // a line of a conversation (`_talk`, ms: sequences.js talkHold) keeps its own time, and is never stretched
+  const nat = new Map(lines.map((n) => [n, n._talk || holdFor(n.text, n.graphic)]));
   const sum = (list) => list.reduce((a, n) => a + nat.get(n), 0);
+  const talkMs = sum(lines.filter((n) => n._talk));
   const dropped = new Set();
   // the silence the breaks will need, taken off what the lines may fill
   const runs = breaksIn(lines);
@@ -128,9 +130,9 @@ export function paceCalls(lines, fullMs, tickMs, { minScale = 1, maxScale = 1.5,
   // three-to-one), the holds compress further rather than run the game off the end of its
   // slot, down to a floor where the voice starts to fall behind.
   const floor = sum(live) * minScale > fillMs ? 0.6 : minScale;
-  const scale = Math.min(maxScale, Math.max(floor, fillMs / Math.max(1, sum(live))));
+  const scale = Math.min(maxScale, Math.max(floor, (fillMs - talkMs) / Math.max(1, sum(live) - talkMs)));
   const q = (ms) => Math.max(tickMs, Math.round(ms / tickMs) * tickMs);
-  const holds = new Map(live.map((n) => [n, q(nat.get(n) * scale)]));
+  const holds = new Map(live.map((n) => [n, n._talk || q(nat.get(n) * scale)]));
   const gaps = new Map();
   for (const run of breaksIn(live)) {
     // a desk segment (sequences.js) plays straight through, and the silence is left to the booth's

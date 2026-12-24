@@ -662,6 +662,7 @@
           "x": 740,
           "y": 2000
         },
+        "i": 1,
         "mood": "shocked",
         "next": "bsm_64",
         "npc_id": "npc_emg_jolene",
@@ -937,6 +938,7 @@
           "x": 960,
           "y": 2800
         },
+        "i": 1,
         "mood": "afraid",
         "next": "bsm_90",
         "npc_id": "npc_emg_vance",

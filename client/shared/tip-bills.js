@@ -2,13 +2,15 @@
 // (plugins/strippers says it, plugins/roomstage plays her clip) and the client (gl/room-tips.js throws the notes,
 // room-acts.js offers the sizes). Pure.
 
-// The notes in a wallet, largest first. The colour is the paper's, the ink the print on it.
+// The notes in a wallet, largest first. The paper's the same rag stock for all of them and only the ink changes, as
+// real money does it. The client's print (gl/interiors.js banknote()) knows a note by its place in this list, so add a
+// denomination there too.
 export const BILLS = [
-  { v: 100, paper: '#c9a64a', ink: '#4a3410' },
-  { v: 50,  paper: '#b86a8c', ink: '#3e1426' },
-  { v: 20,  paper: '#6f9a5a', ink: '#1d3412' },
-  { v: 10,  paper: '#5d8fb0', ink: '#13304a' },
-  { v: 5,   paper: '#a8a08a', ink: '#34301f' },
+  { v: 100, ink: '#5a3c10' },
+  { v: 50,  ink: '#5c1c34' },
+  { v: 20,  ink: '#21461c' },
+  { v: 10,  ink: '#17395a' },
+  { v: 5,   ink: '#403a2c' },
 ];
 
 // The tips on a dancer's card: a couple of small notes, a fifty, a hundred, and a fan of hundreds.

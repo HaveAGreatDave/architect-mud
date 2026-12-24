@@ -142,17 +142,22 @@
       "a plain bra and briefs"
     ],
     "figure": {
+      "age": 0.3,
       "bottoms": false,
       "cut": "bomber",
       "fabric_legs": "denim",
       "fabric_top": "knit",
+      "frame": "broad",
       "gear": false,
       "hat": false,
+      "height": 1.68,
       "legs": [
         30,
         30,
         36
       ],
+      "mass": 0.8,
+      "muscle": 0.9,
       "scarf": false,
       "shirt": [
         40,
@@ -168,6 +173,37 @@
         120,
         120,
         126
+      ],
+      "weight": 0.5
+    },
+    "figure_work": {
+      "boots": "trainer",
+      "bottoms": false,
+      "cut": "bikini",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "print": "solid",
+      "scarf": false,
+      "shirt": [
+        196,
+        20,
+        40
+      ],
+      "shoes": [
+        170,
+        22,
+        36
+      ],
+      "top": [
+        196,
+        20,
+        40
+      ],
+      "trim": [
+        20,
+        18,
+        20
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
@@ -249,6 +285,11 @@
     },
     "personality": "stripper",
     "stripper": true,
+    "work_layers": [
+      "red trainers with black laces",
+      "a cherry-red satin bikini top with a pair of cherries on the strap",
+      "cherry-red satin bikini bottoms to match"
+    ],
     "work_variant": 17
   },
   "home_activities": [],

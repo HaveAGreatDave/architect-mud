@@ -129,6 +129,14 @@
       <label>strength <input id="moodI" type="range" min="0" max="1" step="0.05" value="1"></label>
       <label>say <input id="say" placeholder="a line, then Enter" style="width:12em"></label>
       <label>mouth <select id="shape"><option value="">by what they say</option></select></label>
+      <label class="tick" title="The brows, nods and blinks on the words they stress (lip-sync.js beatTrack)"><input type="checkbox" id="beats" checked> brows and nods on stresses</label>
+      <details id="chans"><summary>face channels</summary>
+        <label class="tick" title="Everybody wears the face these sliders make, in place of the mood"><input type="checkbox" id="chOn"> use these</label>
+        <div id="chRows"></div>
+        <button type="button" id="chLoad" title="Set the sliders to the mood picked above, at its strength">from mood</button>
+        <button type="button" id="chZero">clear</button>
+        <button type="button" id="chCopy" title="Copy them as a row for EXPRESSIONS (client/shared/expressions.js)">copy as a row</button>
+      </details>
     </fieldset>
     <fieldset><legend>Clothes</legend>
       <label>dress <select id="dress"><option value="">the city's</option><option value="wildblood">Wildblood</option></select></label>
@@ -141,11 +149,14 @@
     </fieldset>
     <fieldset><legend>Doing</legend>
       <label>pose <select id="pose"><option>stand</option><option>sit</option><option value="lie">lie</option></select></label>
+      <label title="the way they're asked to face, degrees to their left. Change it and they turn: the chest first, and past 35 degrees the feet step round (actor-turn.js)">facing <input type="number" id="facing" value="0" step="15" style="width:4.2em"></label>
+      <label title="with pose sit: how each is sat (actor-seat.js ATTITUDES). 'by person' is each person's own, off their id and the clock; 'square' is the clip alone">sat <select id="sitas"><option value="">by person</option><option value="square">square</option><option>settled L</option><option>settled R</option><option>crossed L</option><option>crossed R</option><option>four L</option><option>four R</option><option>slump L</option><option>slump R</option><option>forward L</option><option>forward R</option><option>along L</option><option>along R</option><option>tucked L</option><option>tucked R</option><option>ankles L</option><option>ankles R</option></select></label>
+      <label class="tick" title="with pose sit: they stand in front of the seat, sit down, stay sat a while and get up again, round and round (actor-seat.js)"><input type="checkbox" id="sitloop"> sit down, get up</label>
       <label>state <select id="rest"><option value="">awake</option><option value="sleep">asleep</option><option value="out">out cold</option></select></label>
       <label>work <select id="manner"><option value="">none</option><option>bar</option><option>shop</option><option>guard</option><option>rough</option></select></label>
       <label>doing <select id="doing"><option value="">idling</option></select></label>
       <label title="every other person plays this instead, to compare two clips side by side (a hand-written one and its motion capture)">vs <select id="vs"><option value="">-</option></select></label>
-      <label title="the motion-captured idles and walk in place of the plain idle and the ordinary walk (actor-mocap.js)"><input type="checkbox" id="mocap"> mocap</label>
+      <label title="the motion-captured idles, walks and runs in place of the hand-written ones that have them (actor-mocap.js), as the game has it"><input type="checkbox" id="mocap" checked> mocap</label>
     </fieldset>
     <fieldset><legend>View</legend>
       <label>level <select id="level"><option>hd</option><option>lite</option></select></label>
@@ -246,9 +257,10 @@ import { figurePeople, peopleBatch, preparePeople } from '/client/game/js/panels
 import { heldProps } from '/client/game/js/panels/gl/room-held.js';
 import { mealProps } from '/client/game/js/panels/gl/room-meals.js';
 import { createBatch, vtx, MAT } from '/client/game/js/panels/gl/ballpark-mesh.js';
-import { MOUTHS, mouthTrack, textTrack, mouthAt } from '/client/shared/lip-sync.js';
+import { MOUTHS, LIP_TUNE, mouthTrack, textTrack, mouthAt } from '/client/shared/lip-sync.js';
 import { ACTOR_CLIPS, ACTOR_ROOM_CLIPS, actorMocap } from '/client/game/js/panels/actor3d.js';
-import { MOODS } from '/client/shared/expressions.js';
+import { SEAT } from '/client/game/js/panels/actor-seat.js';
+import { MOODS, EXPRESSIONS, EXPRESSION_CHANNELS, expressionOf } from '/client/shared/expressions.js';
 import { FIGURE_CUT_NAMES, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, FIGURE_CROWN, SCULPT_BUILDS, bustApex, fittedBody } from '/client/game/js/panels/figure.js';
 import { setClubs } from '/client/game/js/panels/club-crest.js';
 // the leagues' clubs, which the game gets from the server, so a cap's club badge draws its crest here too
@@ -346,7 +358,7 @@ for (const k of Object.keys(MOUTHS)) $('shape').add(new Option(k));
 for (const c of [...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS]) { $('doing').add(new Option(c.name)); $('vs').add(new Option(c.name)); }
 // the mocap switch (actor-mocap.js): the plain idle and the ordinary walk swapped for the captured ones
 $('mocap').addEventListener('change', () => actorMocap($('mocap').checked));
-if ($('mocap').checked) actorMocap(true);
+actorMocap($('mocap').checked);
 // a mood for everybody, as the server sends one (docs/systems-expressions.md)
 for (const m of MOODS) if (m !== 'neutral') $('mood').add(new Option(m));
 // every cut past the street's six and every facial hair the figure knows, off figure.js itself
@@ -355,7 +367,29 @@ for (const m of MOODS) if (m !== 'neutral') $('mood').add(new Option(m));
   for (const [k, c] of Object.entries(HAIR_CUTS)) $('hair').add(new Option(c.name, k));
   const have = new Set([...$('facial').options].map((o) => o.value || o.text));
   for (const k of Object.keys(FIGURE_FACIAL)) if (!have.has(k)) $('facial').add(new Option(k)); }
-const moodNow = () => ($('mood').value ? { mood: { m: $('mood').value, i: +$('moodI').value } } : {});
+// THE FACE CHANNELS, a slider each. They make a mood of their own on this page only, 'lab', so what's drawn goes the way
+// any mood does. `blink` and `beat` are how often they blink and how much they mark a stress, 1 as usual.
+const CHANS = [...EXPRESSION_CHANNELS, 'blink', 'beat'], chRest = (c) => (c === 'blink' || c === 'beat' ? 1 : 0), chans = {};
+for (const c of CHANS) {
+  const row = document.createElement('label'), val = document.createElement('span'), inp = document.createElement('input');
+  Object.assign(inp, { type: 'range', min: c === 'blink' || c === 'beat' ? 0 : -1, max: c === 'blink' || c === 'beat' ? 2 : 1.2, step: 0.05, value: chRest(c), id: 'ch-' + c });
+  val.style.cssText = 'width:2.6em;text-align:right';
+  inp.addEventListener('input', () => { $('chOn').checked = true; chShow(); });
+  row.append(c, inp, val); $('chRows').append(row);
+  chans[c] = { inp, val };
+}
+function chRow() { const o = {}; for (const c of CHANS) { const v = +chans[c].inp.value; if (v !== chRest(c)) o[c] = v; } return o; }
+function chShow() { for (const c of CHANS) chans[c].val.textContent = (+chans[c].inp.value).toFixed(2); EXPRESSIONS.lab = chRow(); }
+function chSet(row = {}) { for (const c of CHANS) chans[c].inp.value = row[c] ?? chRest(c); chShow(); }
+chShow();
+$('chLoad').addEventListener('click', () => { chSet(expressionOf($('mood').value || 'neutral', +$('moodI').value)); $('chOn').checked = true; });
+$('chZero').addEventListener('click', () => chSet());
+$('chCopy').addEventListener('click', async () => {
+  const text = `  ${$('mood').value || 'newmood'}: { ${Object.entries(chRow()).map(([k, v]) => `${k}: ${v}`).join(', ')} },`;
+  try { await navigator.clipboard.writeText(text); $('chCopy').textContent = 'copied'; setTimeout(() => { $('chCopy').textContent = 'copy as a row'; }, 1200); } catch { prompt('The row:', text); }
+});
+$('beats').addEventListener('change', () => { LIP_TUNE.beats = $('beats').checked ? 1 : 0; });
+const moodNow = () => ($('chOn').checked ? { mood: { m: 'lab', i: 1 } } : $('mood').value ? { mood: { m: $('mood').value, i: +$('moodI').value } } : {});
 const onceOf = (name) => ACTOR_ROOM_CLIPS.find((c) => c.name === name && c.once)?.dur || 0;
 // (unvoiced, with the sound off, the phonemes ORACLE would have said at reading pace: lip-sync.js textTrack)
 function say(text) {
@@ -378,7 +412,16 @@ function bodies() {
   // lying, a row of them on the floor, heads to the right
   const lie = $('pose').value === 'lie', doing = $('doing').value, once = onceOf(doing), m = who ? 1 : n;
   const act = { ...(doing ? { clip: doing } : {}), ...(doing && once ? { phase: Math.min(0.999, ((performance.now() / 1000) % (once + 1.5)) / once) } : {}), ...($('rest').value ? { rest: $('rest').value } : {}), ...($('manner').value ? { manner: $('manner').value } : {}) };
-  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: 0, pose: $('pose').value, dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...($('useLL').checked ? { legLen: +$('legLen').value } : {}), ...($('useTL').checked ? { torsoLen: +$('torsoLen').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  for (let i = 0; i < m; i++) out.push({ id: who || `lab-${seed}-${i}`, ...act, ...(lie ? { at: [0.8, (i - (m - 1) / 2) * 0.9], head: [1, 0], top: 0 } : { at: [(i - (m - 1) / 2) * 0.85, 0] }), yaw: (+$('facing').value || 0) * Math.PI / 180, pose: $('pose').value, ...($('pose').value === 'sit' && $('sitas').value !== 'square' ? { attitude: $('sitas').value ? { name: $('sitas').value.split(' ')[0], side: $('sitas').value.split(' ')[1] || 'L' } : true } : {}), dress: $('dress').value, sculpt: mode !== 'current', build: $('build').value, mouth: mouthNow(), facial: $('facial').value, ...moodNow(), ...(who ? settled : {}), ...($('useW').checked ? { weight: +$('weight').value } : {}), ...($('sex').value ? { sex: $('sex').value } : {}), ...($('grit').value !== '' ? { grit: +$('grit').value } : {}), ...(window.__fig?.extra || {}), ...handsOf(settled), ...($('useB').checked ? { bust: +$('bust').value } : {}), ...($('useM').checked ? { muscle: +$('muscle').value } : {}), ...($('useK').checked ? { mass: +$('mass').value } : {}), ...($('useT').checked ? { butt: +$('butt').value } : {}), ...($('useLL').checked ? { legLen: +$('legLen').value } : {}), ...($('useTL').checked ? { torsoLen: +$('torsoLen').value } : {}), ...Object.fromEntries(['bottoms', 'hat', 'scarf'].filter((k) => $(k).value).map((k) => [k, $(k).value === 'none' ? '' : $(k).value])) });
+  // sit down, get up: stood in front of the seat, sitting down, sat for a while, standing up, each a little after the last
+  if ($('sitloop').checked && $('pose').value === 'sit') out.forEach((b, i) => {
+    const stood = 1.6, sat = 5, T = stood + SEAT.sit + sat + SEAT.rise, tau = ((window.__fig?.clock ?? performance.now() / 1000) + i * 0.7) % T, yaw = b.yaw || 0;
+    const by = [b.at[0] + Math.sin(yaw) * SEAT.z, b.at[1] + Math.cos(yaw) * SEAT.z];
+    if (tau < stood) Object.assign(b, { pose: 'stand', at: by, clip: undefined, square: true });
+    else if (tau < stood + SEAT.sit) Object.assign(b, { clip: undefined, phase: undefined, settle: { p: (tau - stood) / SEAT.sit, up: false } });
+    else if (tau >= stood + SEAT.sit + sat) Object.assign(b, { clip: undefined, phase: undefined, settle: { p: (tau - stood - SEAT.sit - sat) / SEAT.rise, up: true } });
+    else b.clip = undefined;
+  });
   // vs: every other person is the one before them again, playing the other clip (`fade` keeps their eases apart)
   const vs = $('vs').value, vsOnce = onceOf(vs);
   if (vs) for (let i = 1; i < out.length; i += 2) out[i] = { ...out[i - 1], at: out[i].at, clip: vs, fade: out[i - 1].id + ':vs', ...(vsOnce ? { phase: Math.min(0.999, ((performance.now() / 1000) % (vsOnce + 1.5)) / vsOnce) } : { phase: undefined }) };
@@ -395,8 +438,10 @@ let crowdReady = false;
 function draw(now) {
   globalThis.__houseComic = $('comic').checked;
   const t = now / 1000;
+  if (window.__fig) window.__fig.clock = t;   // (the clock the frame was drawn at, for a console that steps frames by hand)
   if ($('spin').checked) spin += 0.006;
-  const B = bodies(), level = $('level').value, cut = $('cut').value, hair = $('hair').value, wear = WEAR[$('wear').value];
+  // (window.__fig.each = (body, i) => ({ ... }): a console's own picks for each body, laid over the Lab's, as a height each)
+  const B = bodies().map((b, i) => (typeof window.__fig?.each === 'function' ? { ...b, ...window.__fig.each(b, i) } : b)), level = $('level').value, cut = $('cut').value, hair = $('hair').value, wear = WEAR[$('wear').value];
   let recs = figurePeople(L, B, t, { level });
   const EACH = FIGURE_CUT_NAMES;
   recs = recs.map((r, i) => {

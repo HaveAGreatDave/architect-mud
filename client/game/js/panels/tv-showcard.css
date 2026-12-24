@@ -182,6 +182,9 @@
 .sc-ld .bar { position: absolute; inset: auto auto 0 0; height: 4px; width: 0; background: var(--brand); animation: sc-bar 0.9s 0.9s cubic-bezier(0.3, 0.8, 0.3, 1) forwards; }
 @keyframes sc-bar { to { width: var(--w); } }
 
+/* a chart, in the middle of the card */
+.sc-panel { position: absolute; inset: 2.4rem 0 0; }
+
 /* a storyline */
 .sc-story { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .sc-story .sc-final { width: 100%; }
@@ -200,6 +203,9 @@
 @keyframes sc-l3 { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .fx-show .sc-card .tv-pg-caption { position: static; flex: none; }
+/* (the play's name plate stands on the caption, and the show's own bar says whose show it is) */
+.page-replay:has(.tv-pg-caption) .is-live .sc-play { bottom: 2.4rem; }
+.fx-show .tv-fx-net { display: none; }
 .page-replay:has(.is-live) .tv-pg-caption { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; }
 
 /* reduced motion: every card on its last frame */

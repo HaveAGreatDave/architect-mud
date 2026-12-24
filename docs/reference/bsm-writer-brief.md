@@ -154,13 +154,13 @@ Every camera instruction is one line starting `CAM` and a number, 1 to 4: `CAM <
 
 ```
 MARK <who> <mark>     walk them to a mark on the stage
-MOOD <who> <mood>     the face they keep until their next MOOD
+MOOD <who> <mood>     the face and voice they keep until their next MOOD
 ANIM <who> <act>      play one gesture, once
 ```
 
 `<who>` is the speaker label (`JULES`, `Captain Nguyen`). In a show you can leave it out (`ANIM shrug`) to mean whoever spoke last; in a film always give it.
 
-**MOOD** must be one of: `happy` `amused` `sad` `angry` `afraid` `disgusted` `surprised` `tired` `drunk` `confused` `annoyed` `skeptical` `smug` `flirty` `stern` `laughing` `crying` `shocked` `thinking` `determined` `bored` `pouting` `grimacing` `kissing` `smirking` `sarcastic`, or `neutral` to clear it. Words that aren't here (nervous, embarrassed, sheepish, smiling) do nothing: pick the nearest (afraid, grimacing, happy). Give each main character a mood when they first appear, and change it at the real turns.
+**MOOD** must be one of: `happy` `amused` `sad` `angry` `afraid` `disgusted` `surprised` `tired` `drunk` `confused` `annoyed` `skeptical` `smug` `flirty` `stern` `laughing` `crying` `shocked` `thinking` `determined` `bored` `pouting` `grimacing` `kissing` `smirking` `sarcastic`, or `neutral` to clear it. Words that aren't here (nervous, embarrassed, sheepish, smiling) do nothing: pick the nearest (afraid, grimacing, happy). Give each main character a mood when they first appear, and change it at the real turns. A number after it says how strong, 0 to 1: `MOOD DONNA angry 0.4` is trying to hide it and `MOOD DONNA angry 1` is all of it. Leave it off for the usual 0.7, and keep 1 for the biggest moments. A mood holds until that person's next one, so once the moment has passed, write it again with no number (`MOOD DONNA angry`) or change it.
 
 **ANIM** must be one of these, and it has to suit whether they're standing or sitting:
 

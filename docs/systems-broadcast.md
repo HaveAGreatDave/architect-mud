@@ -926,14 +926,30 @@ Curtain Call at 13:00 and the Coldwater Cup at 20:00. The next season starts at 
     season series, a result between the top two) and a plug for the show. Lines are the show's
     `booth.*` pools; a co-host turn is the analyst's. A Cup or Curtain Call night skips the end
     lines, since the celebration has the air.
-  - **Every line is content.** The row's `pools` are threads of `[role, text]` turns (`h` host,
-    `c` co-host, `g` guest), picked off a stream seeded by the day and the finished set, so two
-    nights differ. A missing pool drops its segment. Edit the lines in
-    [build-highlight-shows.mjs](../scripts/content/build-highlight-shows.mjs) and run it, then
-    `content:import`. `tidy` makes one of anything singular and capitalises each sentence.
+  - **Every line is content.** The row's `pools` are whole conversations: turns for `h` host, `c`
+    co-host and `g` guest, each with how excited it's said (`excite`, 0 to 1) and a `mood`, and for
+    the conversation an `if` on the game's facts and a `card`. They're picked off a stream seeded by
+    the day and the finished set, so two nights differ, and one whose tokens the game can't fill is
+    never picked. A missing pool drops its segment. After each game's replays the hosts talk about
+    why it went that way (`why`), over a graphic of it: a chart of the shots or hits, who led, the
+    player of the game, the starters. Edit the lines in
+    [booth/dead-reckoning.mjs](../scripts/content/booth/dead-reckoning.mjs) and
+    [booth/sin-bin.mjs](../scripts/content/booth/sin-bin.mjs), run
+    [build-highlight-shows.mjs](../scripts/content/build-highlight-shows.mjs) (`--check` writes
+    nothing), then `content:import`. `tidy` makes one of anything singular and capitalises each sentence.
   - **The cards** are `sportsfx` of kind `show`, a `page` each (open, final, replay, table,
-    leaders, story, guest, matchup, close), drawn by [tv-showcard.js](../client/game/js/panels/tv-showcard.js)
-    in the show's colour and the clubs' own colours and crests, with the line along the bottom.
+    leaders, story, guest, matchup, close, and `panel`, a conversation's own graphic), drawn by
+    [tv-showcard.js](../client/game/js/panels/tv-showcard.js) in the show's colour and the clubs' own
+    colours and crests, with the line along the bottom. That's the flat picture's.
+  - **On the 3-D set the hosts are never covered.** `showPanels` turns a page into the sequences' own
+    graphics (`panels/seq-panels.js`), and `liveGraphic` in sequence-player.js puts them beside
+    whoever's talking: `planUp` gives everybody one shot that leaves the same side of the picture
+    free, measured by `client/shared/seq-clear.js`, and holds those shots while the graphic's up. A
+    speaker with no such shot takes it down. A replay is still full frame, with the hosts in a box
+    in the corner where the scorebug was (`box` in tv-stage.js).
+  - **Who's on the set.** Each show brings its own two hosts. Its guest is sent ahead dressed and
+    marked `later`, so they take the chair when they first speak; somebody on the phone is `heard`
+    and never seen.
     A replay carries the play's own gameday payload (`replay.gd`: `hockeyPlayPayload` and
     `baseballPlayPayload` in highlight-show.js), and the TV stages it full frame in the real rink
     or park (tv.js `_mountReplay`), the clubs in their kits, with a lower third over it. That view
@@ -1876,14 +1892,14 @@ A segment is performed: its lines go out only while everybody cast is standing i
 
 ### The booth on camera (as built)
 
-Each sport's two callers are on camera too, in their ground's press box: Chip Vega and Dusty Merriman in the Coliseum's (`set_hughson_booth`), Tug Brennan and Rennie Gault on the Gardens' gantry (`set_slush_booth`). Each set is a desk with two microphones in front of the glass, and the glass is a video wall showing the game's own picture (the sequences' `wall: 'feed'`). They're the same show entries as the desk's, with four more moments, and the narrators call them through the same `ctx.desk`.
+Each sport's two callers are on camera too, in their ground's press box: Chip Vega and Dusty Merriman in the Coliseum's (`set_hughson_booth`), Tug Brennan and Rennie Gault on the Gardens' gantry (`set_slush_booth`). Each set is a desk with two microphones in front of the glass, and the glass is a video wall showing the game's own picture (the sequences' `wall: 'feed'`). The words are in [booth/deadball.mjs](../scripts/content/booth/deadball.mjs) and [booth/clusterpuck.mjs](../scripts/content/booth/clusterpuck.mjs), and [build-booth-shows.mjs](../scripts/content/build-booth-shows.mjs) writes the eight sequences from them. A beat can hold a whole conversation (`say.talk`), one picked from several, and the sequences are `clear`: every graphic goes in the part of the picture nobody's in, and the shot is moved to make room for it. The gate fails a graphic over a person. They're the same show entries as the desk's, with four more moments, and the narrators call them through the same `ctx.desk`.
 
 The two booths look nothing alike. The Coliseum's is walnut panelling, brass and a gold DEADBALL sign over the glass, with an old set in the corner; the Gardens' is steel, bare bulbs on the joists, a curved desk, a bank of screens and a blue CLUSTER PUCK sign. Each set names its own graphics with `graphics` (`deco` for the Coliseum: cream cards and gold double rules; `ice` for the Gardens: slanted bars with a white edge), and the brand's colour is the accent. `lookGfx` in sequence-player.js tags the graphics layer, and the looks are in sequence-gfx.css; a set with no `graphics` keeps the house look. Between the fact beats the two callers talk to each other: beats named `t_*` are the back-and-forth, carry the same `if` as the facts they talk about, and the sign-off is always last.
 
 The moments:
 
 - **`booth_open`**: after the desk's open, which throws to them. Who they are, the records, a man to watch, the starter or the goalies.
-- **`booth_break`**: before the desk's break at the same moment, the stretch or each intermission. In Cluster Puck it's the period in review, the whole of it on camera: the score, every goal of the period with its replay, the shots, the penalties, the fights, who got hurt with the hit that did it, and over to the desk. The rink is up in a picture in picture (`source: 'feed'`) all the way through, so the Zamboni is at work beside the callers, and a goal's or a hit's beat puts the replay in a box. When it airs, the narrator's plain read-back (`intermission.summary`, `.goal`, `.stats`, `.casualties` and the colour after them) is left out, since the segment said it; the pacer leaves its silence after the segment (`paceCalls`), so the recap goes on camera at the horn and the break stays `BREAK_MS`. Deadball's has the park in a picture in picture and no replays.
+- **`booth_break`**: before the desk's break at the same moment, the stretch or each intermission. In Cluster Puck it's the period in review, the whole of it on camera: the score, every goal of the period with its replay, the shots, the penalties, the fights, who got hurt with the hit that did it, and over to the desk. The rink is in the window behind them all the way through (the sequence's `wall`), so the Zamboni is at work over their shoulders, and a goal's or an injury's beat puts its replay on a monitor beside whoever's talking. When it airs, the narrator's plain read-back (`intermission.summary`, `.goal`, `.stats`, `.casualties` and the colour after them) is left out, since the segment said it; the pacer leaves its silence after the segment (`paceCalls`), so the recap goes on camera at the horn and the break stays `BREAK_MS`. Deadball's has the park in the window and no replays.
 - **`booth_cut`**: now and then, straight after a big play, in place of the booth's after-talk. `boothCuts` in [sports/facts.js](../plugins/broadcast/sports/facts.js) lists every moment in a game worth it (a hat trick, a man killed, a fight, a goal in the third that ties it or puts a side ahead; a grand slam, or a play from the 7th to the 9th that ties it or puts a side ahead), never the play that ends the game. `pickBoothCut` takes one at most, each kind on its sport's odds (`BOOTH_CUT_ODDS`), off a stream of its own (`0xb0c7`), so about one hockey game in four has a cut and one ballgame in seven. The cut's facts (`cutFacts`) are `cut` (the kind), `cutMan`, `cutLoser` (a fight), `cutTied` and `cutPlay`, and its sequence's beats are conditioned on `cut`.
 - **`booth_end`**: straight after the final call, before the desk's close: how it was decided. The end facts are `decider` (the goal or play that put the winner ahead for good, with `periodSaid` or `inning` and `play`), `endedIn` (`regulation`, `overtime` or `a shootout`; `nine` or `12 innings`), `soWinner` and `soScore`, `walkoff`, and `comebackFrom` and `comebackSaid` when the winner had been behind. In hockey it stands in for the colour man's last word (`colour.final`), which still airs if no segment does. A final has the champions' celebration instead, where the booth already says how they won it. Cluster Puck's is the game in review: every goal of the night with its replay, the shots and the game's counts in a table, the three stars, then how it was decided and the sign-off.
 

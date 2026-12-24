@@ -8,11 +8,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildSet, SET_PIECES } from '../../client/game/js/panels/gl/set-mesh.js';
-import { autoShot, roleMark as markOfRole, GFX, FRAMES, MOVES, checkSequence, checkShow, shotCamera, timeline, parseCamLabel, sequenceFromBsm, fill, passes, slotFor, tableRows, profileOf, castToken, resolveSet, checkSkin, actNamed } from '../../client/shared/sequence.js';
+import { autoShot, roleMark as markOfRole, GFX, FRAMES, MOVES, checkSequence, checkShow, shotCamera, timeline, parseCamLabel, sequenceFromBsm, fill, passes, slotFor, tableRows, profileOf, castToken, resolveSet, checkSkin, actNamed, graphicsOf } from '../../client/shared/sequence.js';
+import { placeOf, peopleIn } from '../../client/shared/seq-clear.js';
 import { sampleGame } from '../../plugins/broadcast/sports/sample-game.js';
 import { momentFacts, boothCuts } from '../../plugins/broadcast/sports/facts.js';
 import { ENVIRONMENTS, applyDress, dressSet, dressAt, propPoint } from '../../client/shared/stage-dress.js';
 import { moodOfLine, moodOfSpeech } from '../../client/shared/npc-acts.js';
+import { MOODS } from '../../client/shared/expressions.js';
 import { trackFor } from '../../plugins/broadcast/sequences.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -68,6 +70,24 @@ for (const seq of of('sequence')) {
   }
 }
 
+// A sequence marked `clear` promises no graphic is ever over anybody (seq-clear.js): every panel's place,
+// over every beat and move it's up through, against everybody the camera has, at the shapes a TV comes in.
+const ROOM = { side: [0.2, 0.4], low: [0.6, 0.13], top: [0.5, 0.08], name: [0.3, 0.06] };
+const tight = new Map();
+function clearOfPeople(show, seq, tl, label) {
+  if (!seq.clear) return;
+  const set = docs[seq.set];
+  for (const [aspect, foot] of [[1.2, 0.2], [1.5, 0.14], [1.78, 0.12], [2.1, 0.16]]) for (const e of graphicsOf(tl)) {
+    const p = placeOf(set, seq, tl, e, { aspect, foot }), need = ROOM[GFX[e.g.kind].room], at = `${seq.id} ${e.first.beat.id} ${e.g.kind} at ${aspect}`;
+    if (!p) { bad.push(`${at}: nowhere to go`); continue; }
+    if (p.w < need[0] || p.h < need[1]) { if (!tight.has(at)) tight.set(at, `${at}: only ${p.w.toFixed(2)} by ${p.h.toFixed(2)} of the picture is clear (${label})`); continue; }
+    for (let n = tl.indexOf(e.first), z = tl.indexOf(e.last); n <= z; n++) {
+      if (e.g.for && tl[n].t0 - e.first.t0 >= (e.g.at || 0) + e.g.for) break;
+      for (const [role, b] of Object.entries(peopleIn(set, seq, tl[n], { aspect, foot }))) if (p.x < b.x1 && p.x + p.w > b.x0 && p.y < b.y1 && p.y + p.h > b.y0) bad.push(`${at}: over ${role} (${label})`);
+    }
+  }
+}
+
 // A show against what it'll really get: a sports entry against simulated games at each of its
 // moments, anything else against its own samples. No raw token reaches a line or a graphic, every
 // moment has something to say, and every slot plays in some game.
@@ -85,9 +105,10 @@ for (const show of of('show')) {
     const named = Object.fromEntries(Object.entries(cast).map(([r, c]) => [r, castToken(c.id) ? { id: '', name: fill(c.id, data) } : c]));
     const tl = timeline(seq, data, { cast: named, seed: label });
     if (!tl.some((it) => it.spoken)) bad.push(`${show.id} ${label}: no line survives`);
+    clearOfPeople(show, seq, tl, label);
     for (const it of tl) {
       if (/[{}]/.test(it.text)) bad.push(`${show.id} ${label} ${it.beat.id}: a raw token on air: ${it.text}`);
-      for (const g of it.beat.gfx || []) {
+      for (const g of [...(it.beat.gfx || []), ...(it.runGfx || [])]) {
         if (g.kind === 'table' && passes(g.if, it.data)) { const rows = tableRows(g, it.data); if (!rows.length && g.list && !g.if) bad.push(`${show.id} ${label} ${it.beat.id}: an empty table of ${g.list}`); if (rows.some((r) => /[{}]/.test(r))) bad.push(`${show.id} ${label}: a raw token in a table`); }
         if (g.kind === 'profile' && g.who && !profileOf(g, it.data).name) bad.push(`${show.id} ${label} ${it.beat.id}: a profile of nobody, ${g.who}`);
       }
@@ -105,6 +126,8 @@ for (const show of of('show')) {
     for (const s of show.slots || []) if (s.sequence && !played.has(s.id)) bad.push(`${show.id}: slot ${s.id} never plays in ${SEEDS.length} games`);
   } else for (const s of show.slots || []) tryData(s.when, { show: show.name, ...Object.values(show.samples || {})[0] }, s.id);
 }
+
+bad.push(...tight.values());
 
 // live coverage: every shot it makes is on a camera the set has, the speaker is in it, nobody gets the
 // same camera twice running when there's another, and the announcer gets the whole set
@@ -152,6 +175,18 @@ if (staged._debug.unknownDirectives.length || JSON.stringify(stg) !== JSON.strin
 const stSeq = sequenceFromBsm(staged, { id: 'seq_s', set: 's' });
 const [s1, s2, s3, s4] = stSeq.beats;
 if (stSeq.roles.a?.mark !== 'desk' || s1?.face?.b !== 'angry' || s2?.act?.a !== 'sitBack' || s3?.face?.a !== 'smug' || s4?.face?.b || s4?.face?.a !== 'smug') bad.push(`sequenceFromBsm staging: ${JSON.stringify({ roles: stSeq.roles, beats: stSeq.beats.map((b) => ({ say: b.say?.role, act: b.act, face: b.face })) })}`);
+// a MOOD's strength, with and without a name in front of it, kept on the face it makes; and every script's MOOD is one there is
+const strong = compileBsm('::actors\n@actor npc_neil_m\n@alias npc_neil_m NEIL\n::endactors\nNEIL:\nHello.\nMOOD NEIL angry 0.4\nNEIL:\nNo.\nMOOD sad .9\nNEIL:\nOh.\nEND');
+const sg = Object.values(strong.broadcastGraph.nodes).filter((n) => n.type === 'staging').map((n) => `${n.npc_id} ${n.mood} ${n.i}`).join(', ');
+const sf = sequenceFromBsm(strong, { id: 'seq_i', set: 's' }).beats.map((b) => JSON.stringify(b.face?.a || null)).join(' ');
+if (strong._debug.unknownDirectives.length || sg !== 'npc_neil_m angry 0.4, npc_neil_m sad 0.9' || sf !== 'null {"m":"angry","i":0.4} {"m":"sad","i":0.9}') bad.push(`a MOOD's strength: ${sg} | ${sf} | ${strong._debug.unknownDirectives}`);
+for (const f of readdirSync(new URL('../../data/scripts/', import.meta.url)).filter((x) => x.endsWith('.bsm'))) {
+  const src = readFileSync(new URL(`../../data/scripts/${f}`, import.meta.url), 'utf8'), lines = src.split(/\r?\n/).filter((l) => /^\s*MOOD\s/.test(l));
+  if (!lines.length) continue;
+  const nodes = Object.values(compileBsm(src).broadcastGraph.nodes).filter((n) => n.type === 'staging' && n.mood);
+  if (nodes.length !== lines.length) bad.push(`${f}: ${lines.length} MOOD lines, ${nodes.length} read`);
+  for (const n of nodes) if (!MOODS.includes(n.mood)) bad.push(`${f}: no mood called ${n.mood}`);
+}
 // The volume stage (docs/proposals/ksab-volume-stage.md): every environment builds on the volume set with a
 // prop on it, every piece it lays is a real one, and the dressing lines and camera words come through
 const volRow = of('set').find((d) => d.volume);

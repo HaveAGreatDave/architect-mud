@@ -72,6 +72,38 @@ function diamondSvg(r) {
     (deep ? `<circle class="sc-pulse" cx="${land[0].toFixed(0)}" cy="${land[1].toFixed(0)}" r="9"/>` : '') + run + `</svg>`;
 }
 
+// THE SAME CARD ON THE SET. With the 3-D stage up, a page is drawn as panels beside whoever's talking
+// (sequence.js GFX, seq-panels.js) instead of a card over them. Returns { gfx, data, secs, sting }, or null for a
+// page that has none (a replay, which takes the screen). A `panel` page brings its own.
+export function showPanels(fx, { colour = () => '' } = {}) {
+  const c = (n) => colour(n, fx.sport) || '', secs = (fx.span || fx.duration || 12) + 1.5, wins = (f) => (f || []).filter((r) => r === 'W').length;
+  const out = (gfx, data = fx, more = {}) => ({ gfx, data, secs, ...more });
+  const place = (n) => (n ? ordinal(n) : '-');
+  const pair = (title, l, r, rows, more = {}) => ({ kind: 'versus', title, left: l?.name || '', right: r?.name || '', leftColour: c(l?.name), rightColour: c(r?.name), rows, ...more });
+  switch (fx.page) {
+    case 'open': return out([{ kind: 'lower', text: '{show}', sub: '{tagline}' }], fx, { sting: fx.show });
+    case 'close': return out([{ kind: 'lower', text: '{show}', sub: '{tagline}' }]);
+    case 'final': return fx.cols?.length
+      ? out([{ kind: 'grid', title: 'Final', cols: 'cols', left: '{away}', right: '{home}', leftColour: fx.paint?.[0] || c(fx.away?.name), rightColour: fx.paint?.[1] || c(fx.home?.name), totals: fx.totals || [] }], { ...fx, away: fx.away.name, home: fx.home.name, ...(fx.nicks ? { awayNick: fx.nicks[0], homeNick: fx.nicks[1] } : {}) }, { sting: fx.sting || '' })
+      : out([pair('Final', fx.away, fx.home, [`Record: ${fx.away?.record || '-'} | ${fx.home?.record || '-'}`], { leftScore: String(fx.awayScore), rightScore: String(fx.homeScore) })]);
+    case 'table': return out([{ kind: 'table', title: 'The table', list: 'rows', row: '{rank}. {team}: {record}', limit: 8 }]);
+    case 'leaders': return out([{ kind: 'table', title: fx.title || 'Leaders', list: 'leaders', row: '{name}: {big}', limit: 5 }]);
+    case 'story': {
+      if (fx.club) return out([{ kind: 'form', title: fx.head, name: fx.club, value: fx.record || '', sub: fx.rank ? `${place(fx.rank)} in the league` : '', list: 'form', colour: c(fx.club) }]);
+      const [a, b] = (fx.clubs || []).map((name) => ({ name })), s = fx.series;
+      return out([pair(fx.head, a, b, [...(fx.records ? [`Record: ${fx.records[0]} | ${fx.records[1]}`] : []), ...(s ? [`Wins: ${s[0]} | ${s[1]}`] : [])], fx.gap != null && !s ? { sub: '' } : {})]);
+    }
+    case 'matchup': {
+      const s = fx.series || [0, 0];
+      return out([pair(fx.final ? 'The final' : fx.when || 'Coming up', fx.away, fx.home, [`Record: ${fx.away?.record || '-'} | ${fx.home?.record || '-'}`, `In the table: ${place(fx.away?.rank)} | ${place(fx.home?.rank)}`, `Last five: ${wins(fx.away?.form)} | ${wins(fx.home?.form)}`, ...(s[0] + s[1] ? [`Against each other: ${s[0]} | ${s[1]}`] : [])])]);
+    }
+    // on the phone they've no chair, so it's a card beside the host; in the studio it's their name, under them
+    case 'guest': return fx.phone ? out([{ kind: 'story', tag: 'On the phone', title: '{guest}', text: '{role}' }]) : out([{ kind: 'lower', text: '{guest}', sub: '{role}' }], fx, { on: fx.guest });
+    case 'panel': return out(fx.gfx || [], fx.data || {});
+    default: return null;
+  }
+}
+
 const REPLAY_TITLE = { hattrick: 'HAT TRICK', late: 'LATE DRAMA', fight: 'FIGHT', death: 'BODY COUNT', grandslam: 'GRAND SLAM', decider: 'THE WINNER' };
 
 // `h` the TV's helpers: esc, crest(name, size, cls), colour(name, sport), net (the network tag).
@@ -134,6 +166,8 @@ export function showCardHtml(fx, h, text = false) {
         (fx.games?.length ? `<div class="sc-games">${fx.games.map((g) => `<span>${esc(g.away)} ${g.awayScore} · ${esc(g.home)} ${g.homeScore}${g.ot ? ' OT' : ''}</span>`).join('')}</div>` : '');
       break;
     }
+    // a chart with no set to stand it on: the panel fills the card (tv.js puts it in .sc-panel)
+    case 'panel': body = '<div class="sc-panel"></div>'; break;
     default: body = '';
   }
   const mark = fx.page === 'final' ? (fx.awayScore > fx.homeScore ? fx.away?.name : fx.home?.name)
@@ -161,6 +195,7 @@ export function showCardText(fx) {
     case 'leaders': out.push(fx.title || '', ...(fx.leaders || []).map((m, i) => `${i + 1}. ${pad(m.name, 24)} ${m.stat}`)); break;
     case 'story': out.push(fx.head || '', fx.club ? `${fx.club} ${fx.record || ''} ${(fx.form || []).join('')}` : (fx.clubs || []).join(' vs '), ...(fx.series ? [`Series ${fx.series[0]}-${fx.series[1]}`] : [])); break;
     case 'guest': out.push(`${fx.label}: ${fx.guest}, ${fx.role}`); break;
+    case 'panel': out.push(...(fx.text || [])); break;
     case 'matchup': out.push(fx.when || '', side(fx.away), side(fx.home), `Series ${(fx.series || [0, 0]).join('-')}`); break;
   }
   return out;

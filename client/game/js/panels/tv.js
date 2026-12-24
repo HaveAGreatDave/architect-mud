@@ -21,6 +21,7 @@ import { state } from '../state.js';
 import { makeCornerResizable } from './corner-resize.js';
 import { createTvDesk } from './tv-desk.js';
 import { createTvStage, stageWanted, rememberStage, noteStageChannel } from './tv-stage.js';
+import { voiceDelivery, effortFromLine, MOOD_I } from '../../../shared/delivery.js';
 import { isCameraLine } from '../../../shared/sequence.js';
 import { FIELD } from '../../../shared/field-recordings.js';
 
@@ -415,6 +416,11 @@ export function createTvView(root, opts = {}) {
     if (_pumpTimer) { clearTimeout(_pumpTimer); _pumpTimer = null; }
   }
 
+  // a line's mood (`dl.mood` at `dl.moodI`, off a sequence or a show) in the voice as well as on the face, and how
+  // hard it's said (`effort`, delivery.js effortFromLine). A line the booth sells itself (`excite`, its own voice or
+  // names) and anything at the sports desk keep what they had.
+  const effortOf = (item) => (item.dl?.excite || item.dl?.voice || item.dl?.lex || _desk?.open || _gamedayOpen ? 0 : effortFromLine(item.speech));
+  const moodOf = (dl, effort = 0) => { const d = dl?.mood || effort ? voiceDelivery({ mood: dl?.mood, i: dl?.moodI ?? MOOD_I, effort }) : null; return d ? { delivery: d } : null; };
   function _pump() {
     if (_pumpTimer) { clearTimeout(_pumpTimer); _pumpTimer = null; }
     if (!_speechQ.length) { _pumpDeliver(); return; }
@@ -429,9 +435,9 @@ export function createTvView(root, opts = {}) {
     // booth is selling it, a goal call or a death), `lex` (how to say the names in it) and
     // `voice` (the booth's own voice). See AudioEngine.speak(). `vary`: on air, a voice
     // performs, so its pitch, range and pace move from line to line.
-    const trace = _desk?.open || _stage?.open ? [] : null;
-    const res = window.AudioEngine?.speak(item.speech, { seed: item.seed, budget: item.budget, vary: 1, ...(item.dl || null), ...(trace ? { trace } : {}) });
-    if (trace && res) { _desk?.voice(item.seed, trace, res); _stage?.voice(item.seed, trace, res); }
+    const trace = _desk?.open || _stage?.open ? [] : null, effort = effortOf(item);
+    const res = window.AudioEngine?.speak(item.speech, { seed: item.seed, budget: item.budget, vary: 1, ...(item.dl || null), ...moodOf(item.dl, effort), ...(trace ? { trace } : {}) });
+    if (trace && res) { _desk?.voice(item.seed, trace, res); _stage?.voice(item.seed, trace, res, effort); }
     const spoke = !!(res && res.duration > 0);
     // The authority on whether there is a voice to wait for. If the engine produced
     // nothing, every queued caption is released at once and display goes back to the
@@ -893,6 +899,8 @@ export function createTvView(root, opts = {}) {
     const c = clubOf(name, 'hockey') || clubOf(name, 'baseball');
     return c ? `<span class="tv-crest ${cls}">${crestSvg(c, size, { title: name })}</span>` : '';
   }
+  const _crestSvg = (name, size) => { const c = clubOf(name, 'hockey') || clubOf(name, 'baseball'); return c ? crestSvg(c, size, { title: name }) : ''; };
+  stageOpts.crest = _crestSvg;
   let _lastScorebug = null;
   onClubs(() => { if (_lastScorebug) _applyScorebug(_lastScorebug); });
 
@@ -2152,6 +2160,13 @@ export function createTvView(root, opts = {}) {
       if (!host) return;
       const rung = state.player?.displayRung;
       const text = rung === 'textgames' || rung === 'log';
+      // on the 3-D set a page is a panel beside whoever's talking, and only a replay takes the screen, with the
+      // hosts in a box over it
+      const onSet = !text && !!_stage?.live?.();
+      if (onSet && fx.page !== 'replay') {
+        _clearSportsFx();
+        if (_stage.graphic(m.showPanels(fx, { colour: _teamColour }))) return;
+      }
       const inner = m.showCardHtml(fx, { esc: _esc, crest: _crest, colour: _teamColour }, text);
       const tag = text ? '' : _networkTag();
       host.innerHTML = (tag ? `<div class="tv-fx-net">${tag}</div>` : '') + inner;
@@ -2160,7 +2175,21 @@ export function createTvView(root, opts = {}) {
       if (!text && fx.page === 'replay' && fx.replay?.gd) _mountReplay(fx.replay.gd); else _restReplay();
       if (_lastSpoken && performance.now() - _lastSpoken.at < 4000) _pregameCaption(_lastSpoken.text);
       if (_fxTimer) clearTimeout(_fxTimer);
-      _fxTimer = setTimeout(_clearSportsFx, (fx.duration || 12) * 1000);
+      _fxTimer = setTimeout(_clearSportsFx, (fx.span || fx.duration || 12) * 1000);
+      _stage?.box(onSet);
+      if (!text && fx.page === 'panel') _mountPanels(m.showPanels(fx, { colour: _teamColour }));
+    }).catch(() => {});
+  }
+  // the charts with no set to stand them on: the same panels, on the card
+  let _cardGfx = null;
+  function _mountPanels(p) {
+    const slot = el('fx')?.querySelector('.sc-panel');
+    if (!slot || !p) return;
+    import('./sequence-gfx.js').then(({ createGfxLayer }) => {
+      if (!slot.isConnected) return;
+      _cardGfx?.dispose();
+      _cardGfx = createGfxLayer(slot, { crest: _crestSvg });
+      _cardGfx.sync(p.gfx.map((g, n) => ({ key: `c${n}`, g, data: p.data, rect: g.kind === 'grid' ? { x: 0.08, y: 0.3, w: 0.84, h: 0.4 } : { x: 0.27, y: 0.02, w: 0.46, h: 0.86 } })));
     }).catch(() => {});
   }
   // A replay card's play, staged in the real rink or park (the gameday views) in the clubs' own
@@ -2433,7 +2462,7 @@ export function createTvView(root, opts = {}) {
     if (_fxTimer) { clearTimeout(_fxTimer); _fxTimer = null; }
     const host = el('fx');
     if (host) { host.innerHTML = ''; host.className = 'tv-fx-host'; }
-    _stage?.split(false);
+    _stage?.split(false); _stage?.box(false);
   }
 
   // ── tuning ────────────────────────────────────────────────────────────────
@@ -2649,7 +2678,7 @@ export function createTvView(root, opts = {}) {
     if (dl?.cue) return;
     // The pregame open shows the booth's line along its bottom edge.
     // in 3-D, a line with no speaker (an emote, somebody walking on) is direction: performed, never shown or read
-    if (spoken && style !== 'system' && _stage?.line(text, style) === true) return;
+    if (spoken && style !== 'system' && _stage?.line(text, style, dl) === true) return;
     if (spoken) {
       _lastSpoken = { text: new DOMParser().parseFromString(String(text), 'text/html').body.textContent, at: performance.now() };
       _pregameCaption(_lastSpoken.text);

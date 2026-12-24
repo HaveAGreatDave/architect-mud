@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><title>cloud bank lab</title>
+<style>body{background:#222;color:#ccc;font:12px sans-serif;margin:8px}canvas{display:block}td{padding:2px;vertical-align:top}</style>
+<!-- The far cloud bank (gl/cloudbank.js) with no game: one sky per panel, each with its own BANK_TUNE, so
+     two settings can be read side by side. Serve the repo root. ?zoom=3 looks closer; ?el=20 lifts the sun. -->
+<table id="t"></table><pre id="log"></pre>
+<script type="module">
+import { compileShader } from '/client/game/js/panels/gl/programs.js';
+import { stepCloudBank, bankLook, bankPlace, BANK_TUNE, BANK_GLSL } from '/client/game/js/panels/gl/cloudbank.js';
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+window.onerror = (m) => log('ERR ' + m);
+const Q = new URLSearchParams(location.search);
+const W = +(Q.get('w') || 560), H = +(Q.get('h') || 300), ZOOM = +(Q.get('zoom') || 1), SUN_EL = +(Q.get('el') || 32);
+const BASE = { ...BANK_TUNE, soft: BANK_TUNE.soft.slice(), cut: BANK_TUNE.cut.slice() };
+// Columns: the tune each one draws with, over BANK_TUNE as it stands. `?cols=[{},{"ext":30}]` sets them.
+const tunes = (Q.get('cols') ? JSON.parse(Q.get('cols')) : [{}, { soft: [0.11, 0.11, 0.5, 1] }]).map((c) => ({ label: JSON.stringify(c), tune: c }));
+// Rows: where the camera looks against the sun (which is in the east here), degrees.
+const views = [['sun behind you', 180], ['sun to the side', 90], ['into the sun', 12]];
+const wx = Q.get('wx') || 'clear';
+const VS = `#version 300 es
+void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uShow; uniform vec3 uCam; uniform vec3 uTop; uniform vec3 uHor;
+out vec4 o;
+${BANK_GLSL}
+void main() {
+  vec2 n = (gl_FragCoord.xy / uRes * 2.0 - 1.0) * vec2(uRes.x / uRes.y, 1.0) * uCam.z;
+  float ca = cos(uCam.x), sa = sin(uCam.x), ce = cos(uCam.y), se = sin(uCam.y);
+  vec3 f = vec3(ca * ce, sa * ce, se), r = vec3(-sa, ca, 0.0), u = cross(r, f);
+  vec3 d = normalize(f + r * n.x - u * n.y);
+  vec3 col = mix(uHor, uTop, pow(clamp(d.z, 0.0, 1.0), 0.45));
+  float hid; vec4 bk = bkRead(d, hid);
+  vec4 ice = bkCirrus(d);
+  col = mix(col, clamp(ice.rgb, 0.0, 1.0), ice.a * 0.0);
+  col = col * (1.0 - bk.a) + bk.rgb;
+  if (d.z < 0.0) col = vec3(0.16, 0.18, 0.2);
+  if (uShow > 1.5) col = vec3(hid); else if (uShow > 0.5) col = vec3(bk.a);
+  o = vec4(col, 1.0);
+}`;
+const rad = Math.PI / 180;
+const top = [58, 110, 190], hor = [150, 185, 222];
+const sunDir = [Math.cos(SUN_EL * rad), 0, Math.sin(SUN_EL * rad)];
+const look = bankLook({ wx, top, hor, sunCol: [255, 244, 224], sunEl: SUN_EL, sunDir, moonDir: null, night: 0, city: 0, aurora: 0 });
+const at = bankPlace(900, 900, 0.1, 5000);
+const panels = [];
+const t = document.getElementById('t');
+for (const [vn, az] of views) {
+  const tr = t.insertRow();
+  for (const tn of tunes) {
+    const td = tr.insertCell(), c = document.createElement('canvas'); c.width = W; c.height = H;
+    td.append(vn + ' · ' + tn.label, c);
+    const gl = c.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+    const p = gl.createProgram(); gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, VS, 'lab vs')); gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, FS, 'lab fs')); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) log(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a] = gl.getUniformLocation(p, a); }
+    panels.push({ gl, p, u, c, az, tune: tn.tune, bank: null, now: 1000, done: false });
+  }
+}
+const lin = (c) => c.map((v) => v / 255);
+function tick() {
+  let left = 0;
+  for (const P of panels) {
+    if (P.done) continue;
+    left++;
+    Object.assign(BANK_TUNE, BASE, { soft: BASE.soft.slice() }, P.tune);
+    const gl = P.gl;
+    P.now += 16;
+    const s = { look, at, sec: 5000, now: P.now, cityAt: [0, 0], slices: 8, rate: 8, w: 4096, h: 512 };
+    const b = stepCloudBank(gl, s);
+    if (!b || b.runs < 1) continue;
+    s.now = P.now += 5000;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+    gl.useProgram(P.p); gl.bindVertexArray(P.vao || (P.vao = gl.createVertexArray()));
+    b.read(P.u, 0, s);
+    gl.uniform2f(P.u.uRes, W, H);
+    gl.uniform1f(P.u.uShow, Q.get('show') === 'op' ? 2 : Q.get('show') === 'a' ? 1 : 0);   // ?show=a the alpha, ?show=op the opacity before haze
+    gl.uniform3f(P.u.uCam, P.az * rad, (Q.get('pitch') ? +Q.get('pitch') : 9) * rad, Math.tan(17 * rad) / ZOOM);
+    gl.uniform3fv(P.u.uTop, lin(top)); gl.uniform3fv(P.u.uHor, lin(hor));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    b.unread(0);
+    P.done = true;
+  }
+  Object.assign(BANK_TUNE, BASE);
+  if (left) setTimeout(tick, 30); else { window.__done = true; log('done'); }
+}
+tick();
+</script>

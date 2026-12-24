@@ -1,4 +1,5 @@
 import { TAT_ART, TAT_ART_NAMES, tatArtCell } from './tattoo-art.js';
+import { FRAMES } from './frame.js';
 // What the MORPHEX sells: one list for the server (plugins/cosmetic-machine checks every value against it), the
 // pod's menu (panels/room-morphex.js) and the figure (client/shared/player-figure.js). Pure data.
 
@@ -29,7 +30,14 @@ export const FACE = {
   facial: { label: 'Facial hair', values: ['clean', 'stubble', 'shadow', 'moustache', 'goatee', 'vandyke', 'soulpatch', 'chinstrap', 'sideburns', 'trimmed', 'full', 'long', 'handlebar', 'mutton', 'friendly_mutton', 'horseshoe', 'anchor', 'chin_curtain', 'walrus', 'fumanchu', 'bushy', 'forked', 'braided'] },
   age: { label: 'Age lines', values: ['none', 'some', 'lived-in', 'old'] },
   wear: { label: 'Skin', values: ['clean', 'weathered', 'rough'] },
+  // freckles, moles and makeup: a small picture laid over the face (client/game/js/panels/face-marks.js). A makeup
+  // sets the lips too; left unchosen, the lips are as your face came.
+  freckles: { label: 'Freckles', values: ['none', 'light', 'some', 'heavy'] },
+  moles: { label: 'Moles', values: ['none', 'one', 'two', 'three'] },
+  makeup: { label: 'Makeup', values: ['none', 'natural', 'smoky', 'bold', 'glam', 'goth'] },
 };
+// what the freckles' and the moles' names are as the figure's numbers (face-marks.js FRECKLES holds the first)
+export const FRECKLE_AMOUNT = { none: 0, light: 0.35, some: 0.65, heavy: 1 }, MOLE_COUNT = { none: 0, one: 1, two: 2, three: 3 };
 export const FACE_SHAPE_HEAD = { standard: 0, broad: 1, lean: 2, soft: 3, 'strong jaw': 4, heart: 5, oval: 6, round: 7, angular: 8, elfin: 9, square: 10, gaunt: 11, boxer: 12, boyish: 13, craggy: 14 };
 // The face's fine sliders, kept in appearance_data.face as whole numbers from -5 to 5 (0, or missing, is the shape's
 // own). Each pushes a head's numbers one way (actor-head.js tunedFace); `lo` and `hi` say which way.
@@ -40,6 +48,7 @@ export const FACE_TUNE = {
   hollows: { label: 'Cheek hollows', lo: 'full', hi: 'sunken' },
   nose: { label: 'Nose size', lo: 'small', hi: 'large' },
   bridge: { label: 'Nose bridge', lo: 'flat', hi: 'high' },
+  nosewidth: { label: 'Nose width', lo: 'narrow', hi: 'broad' },
   lips: { label: 'Lips', lo: 'thin', hi: 'full' },
   browridge: { label: 'Brow ridge', lo: 'smooth', hi: 'heavy' },
   eyes: { label: 'Eye depth', lo: 'shallow', hi: 'deep-set' },
@@ -47,6 +56,10 @@ export const FACE_TUNE = {
   eyeopen: { label: 'Eye opening', lo: 'narrow', hi: 'open' },
   eyetilt: { label: 'Eye tilt', lo: 'down', hi: 'up' },
   eyeset: { label: 'Eye spacing', lo: 'close', hi: 'wide' },
+  // a face that isn't the same both sides: the jaw and chin set off to one side, the nose's line bent
+  // (actor-head.js skullPoint). Left and right are the person's own.
+  skew: { label: 'Jaw set', lo: 'to their right', hi: 'to their left' },
+  bend: { label: 'Nose line', lo: 'to their right', hi: 'to their left' },
 };
 // An eye shape is a set of the eye sliders' settings, added under the player's own (actor-head.js tunedFace reads them).
 export const EYE_SHAPES = {
@@ -64,6 +77,13 @@ export const FACE_SHAPE_EYES = {
   standard: 'natural', broad: 'natural', lean: 'narrow', 'strong jaw': 'natural', gaunt: 'hooded', boxer: 'narrow', boyish: 'wide', craggy: 'hooded',
   soft: 'almond', heart: 'almond', oval: 'almond', round: 'round', angular: 'upturned', elfin: 'wide', square: 'natural',
 };
+// A face slider that's paint, not the head's shape: kept beside the others in appearance_data.face, but it never goes
+// in the `tune` string (that's the mesh's key). `mouth` is the figure's own `mouth` key, the width an NPC rolls.
+export const FACE_PAINT = {
+  mouth: { label: 'Mouth width', lo: 'narrow', hi: 'wide' },
+};
+// the middle of an NPC's mouth roll (gl/room-people.js lookOf: 0.88 to 1.10) and what a step of the slider adds
+export const MOUTH_MID = 0.99, MOUTH_STEP = 0.022;
 export const TUNE_MIN = -5, TUNE_MAX = 5;
 // the figure's compact form of a face's slider settings: 'jaw:2,nose:-3', or '' when they're all at 0
 // (the eye shape's settings added in, kept within the sliders' range)
@@ -172,7 +192,19 @@ export const BODY_TUNE = {
   arms: { label: 'Arms', lo: 'thin', hi: 'thick' },
   thighs: { label: 'Thighs', lo: 'thin', hi: 'thick' },
   muscle: { label: 'Muscle tone', lo: 'soft', hi: 'cut' },
+  // how much muscle, apart from how sharply it's drawn: left at 0 it follows the tone, as it did when there was one slider
+  mass: { label: 'Muscle size', lo: 'slight', hi: 'big' },
+  // the legs' and the torso's length (figure-proportion.js): the height stays what the height says
+  legs: { label: 'Legs', lo: 'short', hi: 'long' },
+  torso: { label: 'Torso', lo: 'short', hi: 'long' },
 };
+// The middle of everybody's leg and torso length and what a step of a slider adds: figure-proportion.js PROPORTION's
+// `legs` and `torso` (scripts/shapes/variety.mjs holds the two together). The sliders reach a little past an NPC's roll.
+export const LEG_MID = 1.1, LEG_STEP = 0.012, TORSO_MID = 0.97, TORSO_STEP = 0.008;
+// The frame (client/shared/frame.js): a sort by name, kept in appearance_data.shape.frame, or none for the build as it
+// is. The sorts are a woman's or a man's.
+export const BODY_FRAMES = FRAMES;
+export const framesFor = (sex) => BODY_FRAMES[sex === 'female' ? 'female' : 'male'];
 // the shape string's letter for each slider that goes in it
 export const BODY_SHAPE_CODE = { shoulders: 's', bust: 'c', waist: 'w', belly: 'b', hips: 'h', arms: 'a', thighs: 'l' };
 const tuneOf = (v) => { const n = Math.round(Number(v) || 0); return n >= TUNE_MIN && n <= TUNE_MAX ? n : 0; };
@@ -189,7 +221,13 @@ export function bodyShape(shape = {}, sex = 'male') {
   // muscle is tone and amount together: `muscle` is the figure's definition (its key's def), `mass` how much there is.
   // Untouched is the middle of both, said outright: left out, it was full tone on a man, so one step up made him softer.
   out.muscle = out.mass = r(0.5 + 0.1 * muscle);
+  const mass = tuneOf(shape.mass);
+  if (mass) out.mass = r(0.5 + 0.1 * mass);
   if (out.bust === null) delete out.bust;
+  // the legs and the torso: untouched is the middle, said outright, so a step up is always longer than it was
+  out.leg_length = Math.round((LEG_MID + LEG_STEP * tuneOf(shape.legs)) * 1000) / 1000;
+  out.torso_length = Math.round((TORSO_MID + TORSO_STEP * tuneOf(shape.torso)) * 1000) / 1000;
+  if (framesFor(sex).includes(shape.frame)) out.frame = shape.frame;
   return out;
 }
 // the shape string back into numbers, -5 to 5 a key

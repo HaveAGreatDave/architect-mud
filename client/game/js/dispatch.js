@@ -930,8 +930,8 @@ const handlers = {
         const crowd = msg.crowd && !msg.catchUp;
         // `cue`: stage direction (a crowd beat, a fade), never read out
         const cue = msg.cue || msg.crowd;
-        const dl = (msg.excite || msg.lex || msg.voice || msg.speaker || crowd || cue)
-          ? { ...(crowd ? { crowd: true } : {}), ...(cue ? { cue: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}) }
+        const dl = (msg.excite || msg.mood || msg.lex || msg.voice || msg.speaker || crowd || cue)
+          ? { ...(crowd ? { crowd: true } : {}), ...(cue ? { cue: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.mood ? { mood: msg.mood, ...(msg.moodI != null ? { moodI: msg.moodI } : {}) } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}) }
           : undefined;
         v.appendMessage(msg.message, msg.style, msg.duration, msg.hasGameday, msg.catchUp, dl);
         if (!msg.catchUp) v.speak(msg.message, msg.style, msg.duration, dl);

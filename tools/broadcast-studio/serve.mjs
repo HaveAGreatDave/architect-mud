@@ -74,11 +74,20 @@ function broadcasts() {
   return out.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
+// Each sport's clubs, for their crests on a graphic.
+function clubs() {
+  const dir = join(ROOT, 'content', 'media_broadcasts'), out = {};
+  for (const f of readdirSync(dir)) {
+    try { const p = JSON.parse(readFileSync(join(dir, f), 'utf8')).sports_pools; if (p?.clubs) out[p.sport || 'baseball'] = Object.fromEntries(Object.entries(p.clubs).map(([name, c]) => [name, { name, ...c }])); } catch { /* skip it */ }
+  }
+  return out;
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost'), path = url.pathname;
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, await readFile(join(HERE, 'index.html')), MIME['.html']);
-    if (req.method === 'GET' && /^\/(studio\.js|studio\.css|scene\.js|scene\.css|scene-pose\.js)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
+    if (req.method === 'GET' && /^\/(studio\.js|studio\.css|scene\.js|scene\.css|scene-pose\.js|face-reel\.html)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
     if (req.method === 'GET' && path === '/bsm-studio.html') return send(res, 200, await readFile(join(ROOT, 'client', 'game', 'bsm-studio.html')), MIME['.html']);
     if (req.method === 'GET' && path === '/bsm-compiler.js') return send(res, 200, await readFile(join(ROOT, 'client', 'devpanel', 'js', 'bsm-compiler.js')), MIME['.js']);
 
@@ -86,6 +95,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/npcs') return json(res, 200, { npcs: npcs() });
     if (req.method === 'GET' && path === '/api/broadcasts') return json(res, 200, { broadcasts: broadcasts() });
     // A real simulated game's facts at a moment, for the preview and the token list.
+    if (req.method === 'GET' && path === '/api/clubs') return json(res, 200, clubs());
     if (req.method === 'GET' && path === '/api/sample') {
       const id = url.searchParams.get('broadcast') || '';
       if (!/^[\w-]+$/.test(id)) return json(res, 400, { error: 'bad id' });

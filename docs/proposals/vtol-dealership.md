@@ -134,7 +134,9 @@ the desk opens the dealer's counter.
 the room it goes through every car the dealer sells or hires, turning, one at a time. Press F at it and you lean in until
 the glass fills the view, as at the In Between's podium: A and D look through them, BUY and HIRE ask first and then send
 `buy <type>` or `rent <type>`, YOURS lists your own cars here with SERVICE, and Esc steps you back. The desk's own key
-goes to it too. The page is painted on a canvas (hangar-kiosk-screen.js) and drawn on the glass as part of the room, so
+goes to it too. Only the turntable is drawn for each picture, from a mesh thinned for the screen (vehicle-lite.js) and with no
+surface detail on it; the rest of the page is kept until it changes. The full models took up to 135 ms a picture, which is
+what slowed the showrooms until 2026-12-24. The page is painted on a canvas (hangar-kiosk-screen.js) and drawn on the glass as part of the room, so
 whatever is in front of it covers it; until 2026-12-22 it was a web page bent over the picture, which showed through. It's the hangar's display (room-hangar-kiosk.js) on the flight
 plugin's `aircraft_desk` stand kind, the same as the airport terminal's: a room with a display and no `stand` is a desk,
 so nothing is brought down onto the showroom floor and `callup` sends you up the lift to the pad.

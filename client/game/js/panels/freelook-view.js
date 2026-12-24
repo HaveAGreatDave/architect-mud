@@ -202,6 +202,7 @@ import { cinePose, CINE_SHOTS, HELD_SHOTS, TAKE_SHOTS, HELD_UNTIL, OFFER_SHOTS, 
 import { filmPose, filmAim, filmGaze, filmWalked, filmWalking, filmPath, filmPreload, FILM_FLY_AT, FILM_SONG, FILM_LEN } from './first-out.js';   // the film the first time you walk out of a room that names one (owFilmTick)
 import { SURGE, SURGE_SHOTS, surgeBody, surgeShake, surgeStep, surgeBanner } from './lattice-surge.js';   // the holosign's touch, shown before the X-90's offered
 import { fightGuard, fightAttack, STANCES as FIGHT_STANCES } from './fight-clips.js';
+import { MOCAP } from './actor-mocap.js';
 import { ACTOR_ROOM_CLIPS, ACTOR_CLIPS,actorStrideM, actorBakeReady, actorBakeStep } from './actor3d.js';
 import { REACT } from './actor-layers.js';   // how long a blow's reaction lasts (selfHitDir, owHits)
 import { closeUpWarm, streetSelf } from './gl/street-hd.js';   // your body's close-up figure, loaded before the In Between opens on it (loadPackMods)   // a shot's clip's length, for its phase (fpSelf); a run's stride (selfClip)
@@ -2152,8 +2153,10 @@ function packViewNow(s, now) {
   const W = cr.width, H = cr.height, half = PACK_FOV * Math.PI / 360;
   const lens = (H / 2) / (Math.tan(half) * viewFocal(W, H));
   const tanH = (W / 2) / (viewLatFocal(W, null) * lens);
-  const d0 = m2tf(2.05) / (2 * (r.height / H) * Math.tan(half)) * pc.zoom;
-  const cx = pc.x, cy = pc.y, cz = pc.ground + m2tf(0.95), Y = pc.yaw * Math.PI / 180, cp = Math.cos(pc.pitch);
+  // (framed on your own height, `tall` over the base figure's: at one size for everybody a 2.05 m body's head was out of the box)
+  const tall = s.packLook?.k || 1;
+  const d0 = m2tf(2.05 * tall) / (2 * (r.height / H) * Math.tan(half)) * pc.zoom;
+  const cx = pc.x, cy = pc.y, cz = pc.ground + m2tf(0.95 * tall), Y = pc.yaw * Math.PI / 180, cp = Math.cos(pc.pitch);
   // ⚠ NEVER OUT OF THE ROOM. The ray from you back to the camera (reachFrom, as extViewNow's): a wall on it brings the
   // camera in front of it at once, a tighter shot of you, and it eases back out when the way is clear again
   const ux = -Math.sin(Y) * cp, uy = Math.cos(Y) * cp, uz = -Math.sin(pc.pitch);
@@ -2362,10 +2365,10 @@ function extSelf(s, now) {
   // clip is the whole body's
   const hands = sprayClipNow(s, now) || heldClipNow(s, now);
   if (hands) return { x: s.gx + E.lx, y: s.gy + E.ly, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k,
-    clip: walking ? 'walk' : 'idle', gd: selfGd(E), dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), arms: handsOver(hands), ...owTakeHolds(s, now), ...owAimOf(s) };
+    clip: walking ? 'walk' : 'idle', gd: selfGd(E), wd: E.wd || 0, dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), arms: handsOver(hands), ...owTakeHolds(s, now), ...owAimOf(s) };
   if (fc) { const lg = fightLunge(s, now), sk = selfStrikeOf(s, fc), tn = selfTurn(s, fc.clip); return selfHitDir(s, now, { x: s.gx + E.lx + lg.x, y: s.gy + E.ly + lg.y, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k, ...fc, gd: selfGd(E), ...owTakeHolds(s, now), ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}) }); }
   return selfHitDir(s, now, { x: s.gx + E.lx, y: s.gy + E.ly, z: E.ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o, k: s.packLook.k,
-    clip: walking ? 'walk' : 'idle', gd: selfGd(E), dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), ...owTakeHolds(s, now), ...owAimOf(s) });
+    clip: walking ? 'walk' : 'idle', gd: selfGd(E), wd: E.wd || 0, dir: walking ? E.dir || 0 : 0, twist: -wrapDeg(E.yaw - legs) * Math.PI / 180, ...selfClip(s, E, walking, s.packLook.k), ...(!walking ? selfTurnStep(E) || {} : {}), ...owTakeHolds(s, now), ...owAimOf(s) });
 }
 // RUNNING AND CROUCHING. Shift held, your body runs (actor-gait.js Run); crouched (C), it creeps (Sneak) and stands
 // crouched when you stop. These are the close-up figure's own clips (`hdClip`, gl/street-hd.js), since you're always
@@ -2380,6 +2383,7 @@ function selfClip(s, P, walking, k = 1) {
     const c = crouch ? 'walkSneak' : 'walkRun';
     return { hdClip: c, hdPh: (((P.gw || 0) * TILE_M) / (actorStrideM(c, 0) * (k || 1))) % 1 };
   }
+  if (!walking && !crouch && !SELF_SCAVENGE.on && MOCAP.on) return { hdClip: 'idleMocap', hdPh: (performance.now() / 1000 / CLIP_DUR_S.idleMocap) % 1 };   // stood still, the captured idle
   if (!walking && crouch) return { hdClip: 'crouch', hdPh: (performance.now() / 4000) % 1 };
   // scavenging (plugins/scavenging, scavenge_state): on one knee going through it by hand, or digging with a shovel
   if (!walking && SELF_SCAVENGE.on) { const c = SELF_SCAVENGE.tool ? 'dig' : 'scavenge'; return { hdClip: c, hdPh: (performance.now() / 1000 / (c === 'dig' ? 2.8 : 6)) % 1 }; }   // (actor3d.js CLIPS' durs)
@@ -2397,6 +2401,7 @@ function selfGait(P, dx, dy, d, dt, yaw) {
   let dd = want - was; dd -= Math.round(dd / (2 * Math.PI)) * 2 * Math.PI;
   P.dir = was + dd * (1 - Math.exp(-dt * SELF_DIR_RATE));
   P.gw = (P.gw || 0) + d / dirShare('walk', P.dir);
+  P.wd = (P.wd || 0) + d;   // the plain distance, for the close-up figure, whose gait works its own steps out (gl/room-people.js strideOf)
 }
 // ⚠ THE PHASE IS KEPT IN WHOLE STEPS, NOT IN DISTANCE. A walk's phase is distance over stride, and a side-step's stride
 // is about 40% of a step ahead, so with the whole distance you'd ever walked over it, easing `dir` round to sideways
@@ -2421,7 +2426,7 @@ function selfLegs(E, walking, spin = false) {
     E.legs += off * (1 - Math.exp(-dt * (walking || spin ? SELF_TWIST.rate * 2 : SELF_TWIST.rate)));
     // stood still, the feet step round rather than slide: the arc they turn through, walked as small side-steps
     // (selfTurnStep). Your left is +dir, and a turn to the right (yaw up) steps that way.
-    if (!walking) { const d = wrapDeg(E.legs - was); E.tgw = (E.tgw || 0) + Math.abs(d) * Math.PI / 180 * m2tf(TURN_STEP_R); E.tside = d > 0 ? -1 : 1; E.tAt = now; }
+    if (!walking) { const d = wrapDeg(E.legs - was); const arc = Math.abs(d) * Math.PI / 180 * m2tf(TURN_STEP_R); E.tgw = (E.tgw || 0) + arc; E.wd = (E.wd || 0) + arc; E.tside = d > 0 ? -1 : 1; E.tAt = now; }
     if (!walking && Math.abs(wrapDeg(E.yaw - E.legs)) < SELF_TWIST.back) E.legTurn = false;
   }
   return E.legs;
@@ -2454,6 +2459,15 @@ function fpBodyDefault() {
   try { if (document.documentElement.dataset.density === 'compact') return false; } catch { /* on */ }
   return true;
 }
+// (a look's figure with no height, and the `k` a first-person record goes with: see fpSelf)
+const eyeSizedFigs = new WeakMap();
+function eyeSized(fg) {
+  if (!fg || !(fg.height > 0)) return fg;
+  let out = eyeSizedFigs.get(fg);
+  if (!out) { const { height, ...rest } = fg; eyeSizedFigs.set(fg, (out = rest)); }
+  return out;
+}
+const fpK = (look, o) => (o?.hd?.noHead ? 1 : look.k);
 function fpSelf(s, now) {
   const P = s.fp || (s.fp = { gd: 0, lx: null, ly: null, mv: 0, t: 0, drawn: false });
   P.drawn = false;
@@ -2478,7 +2492,11 @@ function fpSelf(s, now) {
   const ck = Math.max(0, Math.min(1, (1 - (s.foot.eyeK ?? 1)) / (1 - FOOT_CROUCH)));
   const Y = v.yaw * Math.PI / 180, b = m2tf(FP_BODY.back + 0.3 * ck), ground = Math.max(0, v.z - FPS_EYE * (s.foot.eyeK ?? 1)) - m2tf(0.45 * ck);
   P.drawn = true;
-  look.fpO ??= { ...look.o, hd: { ...look.o.hd, noHead: FP_BODY.cut } };   // one object per outfit: street-hd keys its builds on it
+  // YOUR HEIGHT IN FIRST PERSON: the eye stands at one height for everybody (FPS_EYE), so the body drawn under it is the
+  // eye's own size whatever height you are: its figure carries no height (eyeSized) and its record's `k` is 1 (fpK).
+  // At your own height a short body's cut neck is seen from above and a tall one's hands aim over the view. Everybody
+  // else, the Pack and the view from behind you draw you as tall as you are.
+  look.fpO ??= { ...look.o, hd: { ...look.o.hd, figure: eyeSized(look.o.hd.figure), noHead: FP_BODY.cut } };   // one object per outfit: street-hd keys its builds on it
   // a room's own look for you (flags.room.self_look): 'outline' is a figure of light (gl/figure-hd.js uOutline), its own
   // object per outfit too
   const sl = selfLookIn(s);
@@ -2502,33 +2520,33 @@ function fpSelf(s, now) {
     const oS = sb ? look.fpSurge : o;
     // (facing where you faced when it started: the camera's own yaw is the shot's)
     const dur = C.clip ? CLIP_DUR_S[C.clip] || 4 : 0, F = s.cine.yaw0 * Math.PI / 180;
-    return { x: s.gx + v.x - Math.sin(F) * b, y: s.gy + v.y + Math.cos(F) * b, z: ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o: oS, k: look.k,
+    return { x: s.gx + v.x - Math.sin(F) * b, y: s.gy + v.y + Math.cos(F) * b, z: ground, hd: Math.atan2(-Math.cos(F), Math.sin(F)), o: oS, k: fpK(look, oS),
       clip: C.clip || 'idle', ph: C.clip ? Math.min(0.999, C.clipAt / dur) : undefined, gd: P.gd, fp: !third, skin: selfLookFor(s.inside?.zone), ...(C.fingers > 0.01 ? { fingers: C.fingers } : {}), ...owTakeHolds(s, now), ...owAimOf(s) };
   }
   for (const o of [look.fpLine, look.wholeLine]) if (o) o.hd.outlineForm = 1;
   // climbing into the pipe (owPipeTick): your body as the climb has it, not stood under the eye with your legs out the bottom
   const pb = s.owPipe?.body;
-  if (pb) return { ...pb, o: fpo, k: look.k, gd: P.gd, fp: true, skin: selfLookFor(s.inside?.zone) };
+  if (pb) return { ...pb, o: fpo, k: fpK(look, fpo), gd: P.gd, fp: true, skin: selfLookFor(s.inside?.zone) };
   // sat down (owSit): on the seat on the sit clip, not stood under the seat's eye with your legs through the chair
   // (lying down you aren't drawn: the sit clip is all there is here, and its chest is round an eye down on the pillow)
   if (s.inside?.sat?.lie) { P.drawn = false; return null; }
   const sat = s.inside?.sat?.body;
-  if (sat) return { ...sat, o: fpo, k: look.k, clip: sat.clip || 'sit', snap: true, gd: P.gd, fp: true, skin: selfLookFor(s.inside?.zone) };
+  if (sat) return { ...sat, o: fpo, k: fpK(look, fpo), clip: sat.clip || 'sit', snap: true, gd: P.gd, fp: true, skin: selfLookFor(s.inside?.zone) };
   // at a wall with the can, in first person (the spray session's shot): your own arm shaking it and then out at the wall
   // what your hands are doing rides on your arms (handsOver) and the legs keep walking under it; a fight clip is the
   // whole body's
   // photo mode's pose (photo-mode.js window.__photoPose): you hold a canned pose while its camera is up
   const pp = s.photoCam && typeof window !== 'undefined' && window.__photoPose;
   if (pp && CLIP_DUR_S[pp]) return { x: s.gx + v.x - Math.sin(Y) * b, y: s.gy + v.y + Math.cos(Y) * b, z: ground,
-    hd: Math.atan2(-Math.cos(Y), Math.sin(Y)), o: fpo, k: look.k, clip: pp, gd: P.gw || 0, fp: true, skin: selfLookFor(s.inside?.zone) };
+    hd: Math.atan2(-Math.cos(Y), Math.sin(Y)), o: fpo, k: fpK(look, fpo), clip: pp, gd: P.gw || 0, fp: true, skin: selfLookFor(s.inside?.zone) };
   const hands = sprayClipNow(s, now) || heldClipNow(s, now), sp = hands ? null : selfFightClip(s, now, P.mv > 0.02);
   // a swing: your body steps in with your eyes (fightLunge) and its arm is solved onto the enemy (selfStrikeOf)
   const lg = sp ? fightLunge(s, now) : { x: 0, y: 0 }, sk = selfStrikeOf(s, sp), tn = selfTurn(s, sp?.clip);
   return selfHitDir(s, now, { x: s.gx + v.x - Math.sin(Y) * b + lg.x, y: s.gy + v.y + Math.cos(Y) * b + lg.y, z: ground, ...(sk ? { strike: sk } : {}), ...(tn ? { turn: tn } : {}),
-    hd: Math.atan2(-Math.cos(Y), Math.sin(Y)), o: fpo, k: look.k,
-    clip: sp ? sp.clip : P.mv > 0.02 ? 'walk' : 'idle', ...(sp ? { ph: sp.ph } : {}), ...(sp?.hdClip ? { hdClip: sp.hdClip, hdPh: sp.hdPh } : {}), gd: P.dir ? selfGd(P) : (P.gw || 0), fp: true, skin: selfLookFor(s.inside?.zone),   // 0.02 tiles a second is about 0.35 m/s
+    hd: Math.atan2(-Math.cos(Y), Math.sin(Y)), o: fpo, k: fpK(look, fpo),
+    clip: sp ? sp.clip : P.mv > 0.02 ? 'walk' : 'idle', ...(sp ? { ph: sp.ph } : {}), ...(sp?.hdClip ? { hdClip: sp.hdClip, hdPh: sp.hdPh } : {}), gd: P.dir ? selfGd(P) : (P.gw || 0), wd: P.wd || 0, fp: true, skin: selfLookFor(s.inside?.zone),   // 0.02 tiles a second is about 0.35 m/s
     // backwards or sideways, your legs walk that way under you (selfGait)
-    ...(!sp && P.mv > 0.02 && P.dir ? { dir: P.dir } : {}), ...(sp ? {} : selfClip(s, P, P.mv > 0.02, look.k)),
+    ...(!sp && P.mv > 0.02 && P.dir ? { dir: P.dir } : {}), ...(sp ? {} : selfClip(s, P, P.mv > 0.02, fpK(look, fpo))),
     ...(hands ? { arms: handsOver(hands) } : {}), ...owTakeHolds(s, now), ...owAimOf(s) });
 }
 // The look the room you're in gives you (flags.room.self_look, or a zone's set by client/shared/self-look.js), or null
@@ -4332,7 +4350,7 @@ function owSeatEyeTick(s) {
   if (!S.eye || S.lie || S.scope || s.sceneNow || s.cineNow || s.owPipe || I.talkCur || SEAT_HELD.some((c) => I[c])) return;
   const v = s.freeCam.view();
   if (!v) return;
-  const d = s.extView || !FP_BODY.on ? [0, 0, 0] : seatEyeOff(S.body.hd, v.yaw, selfLookNow(s)?.k || 1);
+  const d = s.extView || !FP_BODY.on ? [0, 0, 0] : seatEyeOff(S.body.hd, v.yaw, 1);   // (k 1: in first person your body is the eye's size, fpSelf)
   s.freeCam.rebase(S.eye[0] + m2tf(d[0]) - (s.gx + v.x), S.eye[1] + m2tf(d[1]) - (s.gy + v.y));
   S.z = S.eye[2] + m2tf(d[2]);
 }
@@ -4849,6 +4867,18 @@ function talkTanV(v) {
   return (h / 2) / viewLatFocal(w, { fovMul: v?.fov || 1 });
 }
 const TALK_EYE_M = 1.62, TALK_SIT_EYE_M = 1.18, TALK_SIDE_M = 0.16, TALK_NEAR_M = 1.0, TALK_FAR_M = 1.35;
+// How high their eyes are, metres over where they stand: their own, from the height they're drawn at (gl/room-people.js
+// statureOf: a height told, or their build's and their legs'), once the close-up figures' module is in. Until then, and
+// for anybody it can't size, the old one height for everybody. Stood idle a body is a couple of centimetres under its
+// straight height; sat down the eyes are as far over the seat (TALK_SEAT_M) as their size puts them.
+const TALK_SEAT_M = 0.36, TALK_BASE_EYE_M = 1.65;
+function talkEyeM(q, who) {
+  const sit = q.clip === 'sit', rp = figMods && !(figMods instanceof Promise) ? figMods.rp : null;
+  let eye = 0;
+  try { eye = rp?.statureOf && who ? rp.statureOf(who.id, who.sex, q.g || who.figure || null).eye : 0; } catch { eye = 0; }
+  if (!(eye > 0.8)) return sit ? TALK_SIT_EYE_M : TALK_EYE_M;
+  return sit ? TALK_SEAT_M + (TALK_SIT_EYE_M - TALK_SEAT_M) * (eye / TALK_BASE_EYE_M) : eye - 0.02;
+}
 if (typeof window !== 'undefined') window.addEventListener('npc:talk', (e) => { if (st?.inside) st.inside.talkWho = e.detail?.name || null; });
 function owTalkTick(s, now) {
   const I = s.inside;
@@ -4867,7 +4897,7 @@ function owTalkTick(s, now) {
     const from = I.talkFrom, tanV = talkTanV(v);
     // a person: head and shoulders, the face in the upper part of the picture; anyone else: all of them, top to toe
     const whole = q.wholeM ? q.wholeM * m : 0;
-    const H = whole ? [q.x, q.y, q.z + whole * 0.5] : [q.x, q.y, q.z + (q.eyeM ?? (q.clip === 'sit' ? TALK_SIT_EYE_M : TALK_EYE_M)) * m];
+    const H = whole ? [q.x, q.y, q.z + whole * 0.5] : [q.x, q.y, q.z + (q.eyeM ?? talkEyeM(q, who)) * m];
     const dx = H[0] - from.x, dy = H[1] - from.y, D = Math.hypot(dx, dy) || 1, fx = dx / D, fy = dy / D;
     const d = whole ? (whole * 0.5) / (TALK_BODY_FILL * tanV) : Math.max(TALK_NEAR_M * m, Math.min(TALK_FAR_M * m, D * 0.7));
     const side = (whole ? 0.08 * d : TALK_SIDE_M * m);
@@ -5457,7 +5487,7 @@ function owHeldSelfRec(s, r, now, rp) {
   const mv = third ? E.mv : s.fp?.mv || 0, sc = arms ? selfClip(s, third ? E : s.fp || {}, mv > 0.02, look.k) : {};
   const legs = sc.hdClip ? { clip: sc.hdClip, phase: sc.hdPh || 0 } : { clip: mv > 0.02 && arms ? 'walk' : 'idle', phase: 0 };
   const lift = !third && !C?.clip ? -0.45 * ck : 0;   // fpSelf's own drop under a crouched eye
-  const body = { id: L.id, fade: L.id + ':x90hand', sex: L.sex, figure: L.figure, wear: L.wear || null, sculpt: true, pose: 'stand', at, ...(lift ? { lift } : {}), yaw: roomYaw(r.L, fa[0] - at[0], fa[1] - at[1]), clip: arms ? legs.clip : clip, phase: arms ? legs.phase : ph, ...(arms ? { arms } : {}), ...owTakeHolds(s, now), ...owAimOf(s) };
+  const body = { id: L.id, fade: L.id + ':x90hand', turn: false, sex: L.sex, figure: L.figure, wear: L.wear || null, sculpt: true, pose: 'stand', at, ...(lift ? { lift } : {}), yaw: roomYaw(r.L, fa[0] - at[0], fa[1] - at[1]), clip: arms ? legs.clip : clip, phase: arms ? legs.phase : ph, ...(arms ? { arms } : {}), ...owTakeHolds(s, now), ...owAimOf(s) };
   const place = roomPlace(r.L, body);
   H.place = place;   // (where you stand in the room, for the take's reach: owReachOf)
   // THE HAND THAT'S DRAWN: your body as the street's close-up layer last posed it (gl/street-hd.js streetSelf), its
@@ -6972,7 +7002,8 @@ function owVatTick(s, now) {
       if (b.id !== I.you) return b;
       if (shot) return inHead ? { ...b, noHead: FP_BODY.cut } : b;   // from outside, stood where the cycle has you
       const f = cam.front, E = cam.eye, p = r.L.local([E[0] - f[0] * FP_BODY.back, E[1], E[2] - f[2] * FP_BODY.back]);
-      return { ...b, at: [p[0], p[1]], lift: p[2] - 1.58, tagLift: p[2] - 1.58, noHead: FP_BODY.cut };
+      // (the eye's size, not your own height: fpSelf. A body's own `height` beats its figure's.)
+      return { ...b, at: [p[0], p[1]], lift: p[2] - 1.58, tagLift: p[2] - 1.58, noHead: FP_BODY.cut, height: 1.776 };
     });
   }
   I.vatHide = coming.length ? new Set(coming.map((b) => personToken(b.id))) : null;
@@ -7154,7 +7185,8 @@ function owFigTick(s, now) {
   if (s.owFigRoom && s.owFigRoom !== r) { s.owFigRoom.figLive = null; s.owFigRoom.figSend = null; s.owFigRoom.heldExtra = null; }
   s.owFigRoom = r;
   const lying = lyingBodies(r.L, I.people, I.you), vat = s.owVat?.room === r ? s.owVat : null;
-  const me = s.owMorph?.room === r && s.owMorph.ui?.on ? s.owMorph.ui.self(now, { whole: !!s.extView }) : null;
+  // (`turn` false: the podium turns you as a turntable does, so your feet don't step round: actor-turn.js)
+  const me0 = s.owMorph?.room === r && s.owMorph.ui?.on ? s.owMorph.ui.self(now, { whole: !!s.extView }) : null, me = me0 ? { ...me0, turn: false } : null;
   // and whoever's drawn close up standing (the In Between's attendant), watching you: your eye in the room's frame
   { const pm = (r.L.placed || []).find((p) => p.form === 'pipe_mouth'); pipeMouthTick(pm ? r.L.world(pm.u, pm.v, 0) : null, owEyeInRoom(s, r)); } pipeGooTick(r, now);
   // and the Collapse's pipe from the Broadcast next door, so the goo is already dripping when its door opens

@@ -3,7 +3,13 @@
 //
 // The colour is the light line of the make on show (client/shared/hover-cars.js `acc`), with that maker's own emblem in
 // the corner, so a one-maker showroom is in that maker's colour throughout. Anything with no maker is the hangars' cyan.
-import { drawHangarFloorBay, aircraftFaces } from './aircraft3d-lazy.js';
+//
+// ⚠ ONLY THE TURNTABLE MOVES, so only it is drawn each time. The rest of the page is painted on two sheets, one under
+// the model and one over it, and again only when what they say changes. The model is a thinned mesh (vehicle-lite.js)
+// without the grain and sheen that's laid on each face: the full ones are 3,400 to 6,000 faces, each a clipped fill, and
+// until 2026-12-24 one picture of a Regent held the page up for about 135 ms, two thirds of it after paint() had returned.
+import { drawHangarFloorBay, standFaces } from './aircraft3d-lazy.js';
+import { liteFaces } from './vehicle-lite.js';
 import { hoverCraft } from '../../../shared/hover-bikes.js';
 import { HOVER_EMBLEMS } from '../../../shared/hover-car-emblems.js';
 
@@ -11,30 +17,41 @@ export const SCREEN_W = 1072, SCREEN_H = 700;
 const CYAN = '#29e6ff', INK = '#05080b', WHITE = '#f2f6fa', AMBER = '#ffb030', RED = '#ff6a5a';
 // the model's own canvas, and the most pixels it's rastered at: it turns, so nobody sees what's saved
 const MODEL_W = 600, MODEL_H = 390, MODEL_BUDGET = 110_000;
+// the page's scale from across the room, where the glass is a couple of hundred pixels wide
+const FAR_SCALE = 0.5;
+// where the turntable stands across the page
+const CX = 336;
 // how far each craft is zoomed so that, turning, its widest still fits the stage: a one-seater and a freighter are
 // drawn about as large as each other. 3.5 and 1.75 are paintTurntable's own distance and lens.
-const ZOOMS = new Map(), REACH_PX = 272, MAX_ZOOM = 1.95;
-function zoomOf(look) {
+const REACH_PX = 272, MAX_ZOOM = 1.95;
+// how much each craft is thinned, as a part of its reach: leant in to, with the glass filling the view, and from where you stand
+const CELL_NEAR = 1 / 30, CELL_FAR = 1 / 18;
+const MODELS = new Map();
+function modelOf(look, far) {
   const k = look.cls + (look.armed ? '!' : '') + (look.variant || '');
-  if (!ZOOMS.has(k)) {
+  let m = MODELS.get(k);
+  if (!m) {
+    // (at rest already, so its moving parts aren't to be posed again)
+    const faces = standFaces(look.cls, !!look.armed, look.variant || '').map((f) => (f.anim ? { ...f, anim: undefined } : f));
     let r = 0;
-    for (const f of aircraftFaces(look.cls, 1, !!look.armed, look.variant || '')) if (f.role !== 'rotor') for (const v of f.p) r = Math.max(r, Math.hypot(v[0], v[1]));
+    for (const f of faces) for (const v of f.p) r = Math.max(r, Math.hypot(v[0], v[1]));
     r = Math.min(Math.max(r, 0.1), 3);
-    ZOOMS.set(k, Math.min(MAX_ZOOM, REACH_PX * Math.sqrt(3.5 * 3.5 - r * r) / (r * MODEL_H * 1.75)));
+    MODELS.set(k, (m = { faces, r, zoom: Math.min(MAX_ZOOM, REACH_PX * Math.sqrt(3.5 * 3.5 - r * r) / (r * MODEL_H * 1.75)) }));
   }
-  return ZOOMS.get(k);
+  const mesh = far ? (m.far ||= liteFaces(m.faces, m.r * CELL_FAR)) : (m.near ||= liteFaces(m.faces, m.r * CELL_NEAR));
+  return { mesh, zoom: m.zoom };
 }
 // the bars, in the order they're drawn
 const BARS = [['speed', 'SPEED'], ['handling', 'HANDLING'], ['range', 'RANGE'], ['hull', 'HULL'], ['cargo', 'CARGO']];
 
 // the faces: Chakra Petch for the words, Black Ops One for a name (docs/reference/fonts.md)
 const TEXT = '"HK Chakra", "Segoe UI", sans-serif', NAME = '"HK Ops", "Arial Black", Impact, sans-serif';
-let asked = false;
+let asked = false, faces = 0;   // `faces`: how many have arrived, since a page painted before then is in the wrong one
 function askFonts() {
   if (asked || typeof document === 'undefined' || typeof FontFace === 'undefined') return;
   asked = true;
   for (const [fam, file] of [['HK Chakra', 'chakra-petch.woff2'], ['HK Ops', 'black-ops-one.woff2']]) {
-    try { const f = new FontFace(fam, `url(${new URL('../../../shared/fonts/' + file, import.meta.url)})`); document.fonts.add(f); f.load().catch(() => {}); } catch { /* the fallback face */ }
+    try { const f = new FontFace(fam, `url(${new URL('../../../shared/fonts/' + file, import.meta.url)})`); document.fonts.add(f); f.load().then(() => { faces++; }).catch(() => {}); } catch { /* the fallback face */ }
   }
 }
 const alpha = (hex, a) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
@@ -43,7 +60,10 @@ const makerKey = (it) => { const k = hoverCraft(it?.look?.cls)?.maker || String(
 export function createKioskScreen() {
   askFonts();
   const canvas = document.createElement('canvas'); canvas.width = SCREEN_W; canvas.height = SCREEN_H;
-  const g = canvas.getContext('2d');
+  const out = canvas.getContext('2d');
+  const sheet = () => { const c = document.createElement('canvas'); c.width = SCREEN_W; c.height = SCREEN_H; return c.getContext('2d'); };
+  const under = sheet(), over = sheet();
+  let g = under, sig = null;   // `g` is the sheet being painted
   const model = document.createElement('canvas'); model.width = MODEL_W; model.height = MODEL_H;
   const mg = model.getContext('2d');
   const W = SCREEN_W, H = SCREEN_H;
@@ -91,16 +111,43 @@ export function createKioskScreen() {
     hit(a.id, x, y, w, h, a.price ? `${a.label} ${a.price}` : a.label, a.off);
   }
 
-  /** The page as it stands: `S` is room-hangar-kiosk.js paint's. */
+  /** The page as it stands: `S` is room-hangar-kiosk.js paint's. `S.far` paints it at half the size. */
   P.paint = (S) => {
-    const it = S.item, T = S.now / 1000, key = makerKey(it || S.shop[0]);
+    const it = S.item, T = S.now / 1000, dots = S.busy ? 1 + Math.floor(T * 2) % 3 : 0, k = S.far ? FAR_SCALE : 1;
+    // everything the two sheets say, which is all of it but the clock
+    const says = JSON.stringify([{ ...S, now: 0, far: 0 }, dots, faces]);
+    if (says !== sig) { sig = says; page(S, dots); }
+    if (canvas.width !== W * k) { canvas.width = W * k; canvas.height = H * k; model.width = MODEL_W * k; model.height = MODEL_H * k; }
+    out.setTransform(k, 0, 0, k, 0, 0);
+    out.drawImage(under.canvas, 0, 0);
+    // the ring's ticks go round with the turntable
+    out.save(); out.beginPath(); out.rect(0, 84, 664, 450); out.clip();
+    out.translate(CX, 446); out.scale(1, 0.27);
+    out.strokeStyle = alpha(acc, 0.8); out.lineWidth = 6; out.beginPath();
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2 + T * 0.6; out.moveTo(Math.cos(a) * 268, Math.sin(a) * 268); out.lineTo(Math.cos(a) * 284, Math.sin(a) * 284); }
+    out.stroke(); out.restore();
+    if (it?.look && S.ready) {
+      try {
+        mg.clearRect(0, 0, model.width, model.height);
+        drawHangarFloorBay(mg, { cls: it.look.cls, armed: !!it.look.armed, variant: it.look.variant || '', livery: it.look.livery || {},
+          w: model.width, h: model.height, flat: true, yaw: T * 0.6, elev: 0.26, budget: MODEL_BUDGET, skin: false, ...modelOf(it.look, !S.using) });
+        out.drawImage(model, CX - MODEL_W / 2, 140, MODEL_W, MODEL_H);
+      } catch { /* an empty turntable is still a display */ }
+    }
+    out.drawImage(over.canvas, 0, 0);
+    P.painted = true;
+  };
+
+  // the two sheets: what's behind the model, then everything in front of it and beside it
+  function page(S, dots) {
+    const it = S.item, key = makerKey(it || S.shop[0]);
     acc = hoverCraft((it || S.shop[0])?.look?.cls)?.acc || CYAN;
-    P.hits = []; P.painted = true;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    P.hits = [];
+    g = under;
     g.fillStyle = INK; g.fillRect(0, 0, W, H);
 
     // ── the stage: a floor of light under the one on show, and its name very large behind it ──
-    const cx = 336, cy = 330;
+    const cx = CX, cy = 330;
     let r = g.createRadialGradient(cx, cy, 20, cx, cy, 430);
     r.addColorStop(0, alpha(acc, 0.24)); r.addColorStop(1, alpha(acc, 0));
     g.fillStyle = r; g.fillRect(0, 84, 680, H - 84);
@@ -108,18 +155,9 @@ export function createKioskScreen() {
     if (it) { font(fitPx(it.name.toUpperCase(), 210, 640, NAME, 400), NAME, 400); text(it.name.toUpperCase(), cx, 268, alpha(acc, 0.09), 'center'); }
     g.translate(cx, 446); g.scale(1, 0.27);
     for (const [rad, a, lw] of [[290, 0.55, 5], [262, 0.2, 2], [205, 0.14, 2]]) { g.beginPath(); g.arc(0, 0, rad, 0, 7); g.strokeStyle = alpha(acc, a); g.lineWidth = lw; g.stroke(); }
-    // the ring's ticks go round with the turntable
-    g.strokeStyle = alpha(acc, 0.8); g.lineWidth = 6;
-    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2 + T * 0.6; g.beginPath(); g.moveTo(Math.cos(a) * 268, Math.sin(a) * 268); g.lineTo(Math.cos(a) * 284, Math.sin(a) * 284); g.stroke(); }
     g.restore();
-    if (it?.look && S.ready) {
-      try {
-        mg.clearRect(0, 0, MODEL_W, MODEL_H);
-        drawHangarFloorBay(mg, { cls: it.look.cls, armed: !!it.look.armed, variant: it.look.variant || '', livery: it.look.livery || {},
-          w: MODEL_W, h: MODEL_H, flat: true, yaw: T * 0.6, elev: 0.26, zoom: zoomOf(it.look), budget: MODEL_BUDGET });
-        g.drawImage(model, cx - MODEL_W / 2, 140);
-      } catch { /* an empty turntable is still a display */ }
-    }
+    g = over;
+    g.clearRect(0, 0, W, H);
 
     // ── the head: whose screen it is, and the two lists ──
     g.fillStyle = '#0c1116'; g.fillRect(0, 0, W, 84);
@@ -185,7 +223,7 @@ export function createKioskScreen() {
     const by = 560, bh = 78;
     g.fillStyle = 'rgba(12,17,22,0.92)'; g.fillRect(0, 542, W, H - 542);
     g.fillStyle = alpha(acc, 0.45); g.fillRect(0, 542, W, 2);
-    const line = S.busy ? S.busy + '.'.repeat(1 + Math.floor(T * 2) % 3) : S.ask?.text || S.note?.text || '';
+    const line = S.busy ? S.busy + '.'.repeat(dots) : S.ask?.text || S.note?.text || '';
     const A = S.acts;
     let bx = W - 32;
     const widths = A.map((a) => (a.main ? (S.ask || !a.price ? 300 : 330) : a.id === 'no' ? 150 : a.price ? 280 : 220));
@@ -211,6 +249,6 @@ export function createKioskScreen() {
     r.addColorStop(0, 'rgba(255,255,255,0.05)'); r.addColorStop(0.35, 'rgba(255,255,255,0)');
     g.fillStyle = r; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(0,0,0,0.1)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);
-  };
+  }
   return P;
 }

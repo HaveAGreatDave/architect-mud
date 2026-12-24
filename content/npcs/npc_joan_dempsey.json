@@ -34,7 +34,7 @@
     }
   },
   "chitchat": [],
-  "description": "A tall woman in a navy blazer with a KSAB5 pin on the lapel and a stack of run sheets under one hand. She has a pencil behind her ear and reading glasses on a cord. Her earpiece wire runs down the back of her collar. She checks the clock over the cameras every few seconds.",
+  "description": "A tall woman in a navy trouser suit with a KSAB5 pin on the lapel and a stack of run sheets under one hand. She has a pencil behind her ear and reading glasses on a cord. Her earpiece wire runs down the back of her collar. She checks the clock over the cameras every few seconds.",
   "dialogue_tree": {
     "bye": {
       "options": [],
@@ -83,17 +83,26 @@
       "looks at the empty chair, then at the clock."
     ],
     "clothing_layers": [
-      "a navy blazer with a KSAB5 pin on the lapel",
+      "a navy suit jacket with a KSAB5 pin on the lapel",
       "a pressed white blouse",
+      "a pair of navy suit trousers",
       "a plain cotton bra and panties"
     ],
     "figure": {
       "age": 0.45,
       "beard": 0,
+      "boots": "dress",
+      "bottoms": "",
       "brow": 0.95,
       "build": "woman",
       "cut": "suit",
-      "gear": false,
+      "gear": {
+        "belt": true,
+        "gloves": false,
+        "pads": false,
+        "pouch": false,
+        "strap": false
+      },
       "hair": [
         58,
         38,
@@ -108,9 +117,9 @@
       ],
       "layout": 7,
       "legs": [
-        20,
         24,
-        40
+        34,
+        64
       ],
       "mouth": 1,
       "shirt": [
@@ -160,4 +169,3 @@
   "wanders": 0,
   "work_zone_id": "zone_ksab5_stage"
 }
-

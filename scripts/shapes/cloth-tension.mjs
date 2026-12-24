@@ -6,7 +6,7 @@
 // Poses people through gl/room-people.js figurePeople, as a room does, and checks the numbers the shader is sent:
 // nothing pulls standing at rest; reaching pulls the back, arms up the sleeves, hands behind the back the buttons and
 // not the back, sitting and squatting the seat (and more than the thighs, so the seat's strokes are the ones drawn),
-// a walk's long step the thighs about half, a run's and a kick fully; a loose cut pulls less than a fitted one; every number is finite and in
+// a walk's long step and a run's the thighs about half, and a kick fully; a loose cut pulls less than a fitted one; every number is finite and in
 // 0 to 1; and the switch off sends zeros.
 import { figurePeople } from '../../client/game/js/panels/gl/room-people.js';
 import { clothTensionOf, clothFit, CLOTH_TENSION } from '../../client/game/js/panels/gl/cloth-tension.js';
@@ -45,20 +45,22 @@ want('hands behind (jacket)', posed({ clip: 'idleBehind', cut: 'jacket' }), (v) 
 want('hands behind (tee)', posed({ clip: 'idleBehind' }), (v) => v[7] === 0, "a tee has no buttons to pull at");
 want('sitting', posed({ pose: 'sit' }), (v) => v[6] > 0.6 && v[6] > Math.max(v[4], v[5]), 'a sitter should pull at the seat, more than at the thighs');
 want('squatting', posed({ clip: 'squatStir' }), (v) => v[6] > 0.6, 'a squat should pull at the seat');
-// over a cycle: a walk pulls each thigh about half at its long step and never the seat, a run pulls it fully, and a
-// kick pulls the kicking thigh
-const cycle = (clip) => {
+// over a cycle: a walk and a run pull each thigh about half at the long step and never the seat (a captured run opens the
+// thighs about as far as a brisk walk: what's longer about its step is the flight), and a kick pulls the kicking thigh
+// (a walk and a run at the paces a player goes, since a gait's step grows with its speed: two seconds of it, drawn on end)
+const cycle = (clip, speed = 0) => {
   const st = [0, 0];
   let seat = 0;
-  for (let i = 0; i < 40; i++) { const v = posed({ clip, t: 4 + i * 0.05, phase: i / 40 }); st[0] = Math.max(st[0], v[4]); st[1] = Math.max(st[1], v[5]); seat = Math.max(seat, v[6]); }
+  const strides = (i) => { let r = null; const body = { id: 'tension-gate', at: [0, 0], yaw: 0, pose: 'stand', sculpt: true, sex: 'female', clip }; for (const j of i ? [i] : Array.from({ length: 61 }, (_, q) => q - 60)) r = figurePeople(L, [{ ...body, walked: 50 + (speed * j) / 30 }], 20 + j / 30, { level: 'hd' })[0]; return clothTensionOf({ ...r, key: { ...r.key, cut: 'tee' } }); };
+  for (let i = 0; i < 60; i++) { const v = speed ? strides(i) : posed({ clip, t: 4 + i * 0.05, phase: i / 60 }); st[0] = Math.max(st[0], v[4]); st[1] = Math.max(st[1], v[5]); seat = Math.max(seat, v[6]); }
   if (REPORT) console.log(clip.padEnd(22), `thighL max ${st[0].toFixed(2)}  thighR max ${st[1].toFixed(2)}  seat max ${seat.toFixed(2)}`);
   return { st, seat };
 };
 {
-  const w = cycle('walk'), r = cycle('run'), k = cycle('poleKick');
+  const w = cycle('walk', 1.68), r = cycle('run', 3.7), k = cycle('poleKick');
   if (Math.min(...w.st) < 0.2 || Math.max(...w.st) > 0.75) problems.push(`walking: each thigh should pull about half at its long step (max L ${w.st[0].toFixed(2)}, R ${w.st[1].toFixed(2)})`);
   if (w.seat > 0.1) problems.push(`walking: the seat pulled ${w.seat.toFixed(2)}; only sitting and squatting should`);
-  if (Math.min(...r.st) < 0.8) problems.push(`running: each thigh should pull fully at its long step (max L ${r.st[0].toFixed(2)}, R ${r.st[1].toFixed(2)})`);
+  if (Math.min(...r.st) < 0.25) problems.push(`running: each thigh should pull at its long step (max L ${r.st[0].toFixed(2)}, R ${r.st[1].toFixed(2)})`);
   if (Math.max(...k.st) < 0.8) problems.push(`kicking: the kicking thigh should pull (max L ${k.st[0].toFixed(2)}, R ${k.st[1].toFixed(2)})`);
 }
 // a loose cut takes up the slack: a hoodie and a coat pull less than a tee in the same pose

@@ -131,7 +131,7 @@
     }
   },
   "chitchat": [],
-  "description": "Stands on the bottom step of the VIP stair in a grey suit a size too small, a velvet rope clipped to the rail beside him. Doesn't look at the stages. Looks at your hands, then your face, then the list on his phone.",
+  "description": "Stands on the bottom step of the VIP stair in the club's black bomber jacket, a size too small, a velvet rope clipped to the rail beside him. Doesn't look at the stages. Looks at your hands, then your face, then the list on his phone.",
   "dialogue_tree": {},
   "faction": null,
   "flags": {
@@ -141,6 +141,46 @@
       "a black shirt buttoned to the collar",
       "grey suit trousers and polished black shoes"
     ],
+    "figure": {
+      "frame": "barrel",
+      "height": 1.78,
+      "text": 1,
+      "weight": 0.75
+    },
+    "figure_work": {
+      "cut": "bomber",
+      "fabric_legs": "plain",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "legs": [
+        20,
+        18,
+        20
+      ],
+      "print": "plain",
+      "scarf": false,
+      "shirt": [
+        176,
+        18,
+        34
+      ],
+      "shoes": [
+        16,
+        15,
+        16
+      ],
+      "top": [
+        24,
+        22,
+        24
+      ],
+      "trim": [
+        176,
+        18,
+        34
+      ]
+    },
     "mis_willing": false,
     "parley": {
       "circle": [
@@ -245,7 +285,14 @@
         0.25
       ]
     },
-    "trade": "security"
+    "trade": "security",
+    "work_layers": [
+      "a black bomber jacket with a pair of red cherries on the chest, a size too small",
+      "a cherry-red crew-neck T-shirt",
+      "a coiled earpiece with a curl of wire down the collar",
+      "black work trousers and polished black boots",
+      "black boxer briefs"
+    ]
   },
   "home_activities": [],
   "home_zone": "zone_hf_chainfree_u1",

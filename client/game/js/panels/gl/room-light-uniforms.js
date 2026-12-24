@@ -11,6 +11,9 @@ const LP = new Float32Array(LAMPS * 3), LK = new Float32Array(LAMPS), TINT = new
 
 // `P.u(name)` a program's uniform; `env.eye` in the room's frame, `env.lamps` [{ p, k, c }] there too (a lamp's
 // strength about 1 at a couple of metres), `env.amb` the room's all-round light; cssW, cssH the picture.
+// For the people in a room (gl/interiors.js peopleEnv) the room's day and en-suite as well: `env.wins` its panes
+// ({ n, P, N, A, B, K, c }: flat arrays as gl/room-light.js's uWin* take them, `c` their light) and `env.annex`
+// ({ box }: the en-suite's lamp is then the last of `env.lamps` and lights only inside the box, uAnnex).
 export function setRoomLight(gl, P, env, cssW, cssH) {
   gl.uniform3fv(P.u('uEye'), env.eye);
   const lp = LP.fill(0), lk = LK.fill(0), tint = TINT.fill(1);
@@ -31,9 +34,15 @@ export function setRoomLight(gl, P, env, cssW, cssH) {
   gl.uniform3f(P.u('uLampC'), 1, 1, 1);
   gl.uniform3fv(P.u('uLampTint'), tint);
   gl.uniform1i(P.u('uLampTinted'), 1);
-  gl.uniform1i(P.u('uWinCount'), 0);
-  gl.uniform3f(P.u('uWinC'), 0.8, 0.85, 0.95);
-  gl.uniform4f(P.u('uAnnex'), 0, 0, 0, 0);
+  const W = env.wins && env.wins.n > 0 ? env.wins : null;
+  gl.uniform1i(P.u('uWinCount'), W ? W.n : 0);
+  if (W) {
+    gl.uniform3fv(P.u('uWinP'), W.P); gl.uniform3fv(P.u('uWinN'), W.N); gl.uniform3fv(P.u('uWinA'), W.A); gl.uniform3fv(P.u('uWinB'), W.B);
+    gl.uniform1fv(P.u('uWinK'), W.K);
+    gl.uniform3f(P.u('uWinC'), W.c[0], W.c[1], W.c[2]);
+  } else gl.uniform3f(P.u('uWinC'), 0.8, 0.85, 0.95);
+  const X = env.annex && env.annex.box && n > 0 ? env.annex.box : null;
+  gl.uniform4f(P.u('uAnnex'), X ? X[0] : 0, X ? X[1] : 0, X ? X[2] : 0, X ? X[3] : 0);
   gl.uniform1f(P.u('uOutZ'), 1e9);
   gl.uniform3f(P.u('uOutRing'), -1e9, 1e9, -1e9);
   const a = env.amb || [0.12, 0.12, 0.13];

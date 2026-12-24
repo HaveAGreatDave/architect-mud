@@ -71,7 +71,7 @@ import { BAND_Z, wildlandsAt, bayDist, wildlandsColour, landformHeight, landform
 import { cellSampler } from '../../../shared/relief-rules.js';
 import { buildCone, buildRange, buildFlows, buildCamp } from './gl/volcano.js';
 import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
-import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
+import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt, cloudSkyLight, toSrgb } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
 import { bankLook, bankPlace, KM_PER_TILE } from './gl/cloudbank.js';
 import { shoreKitBuild, KIT_R } from './gl/shore-kit.js';   // coping, reeds and boulders at the water's edge (shoreKitFrame)
 import { SHORE_D0, SHORE_DQ, SHORE_W, shorePhaseAt } from './gl/shore-glsl.js';   // how the shore's distance is packed (seabedDepthBytes)
@@ -1718,6 +1718,8 @@ export const RENDER_TUNE = {
   cloudVolTemporal: 0.85,   // how much of last frame each pixel keeps (gl/cloudvol.js); 0 is the raw jittered march
   cloudVolPhase: 0.6,  // forward-scatter eccentricity: how hard a cloud brightens toward the sun (the silver lining); 0 is the old view-blind light
   cloudVolMs: 3,       // scattering octaves: 1 is single scattering (dark cores), 3 keeps a thick body bright inside
+  cloudVolEdge: 0.5,   // how firm a heaped cloud's outline is: the share of full density it reaches just inside it (gl/cloudvol.js firm). 0 = the thin rim of before 2026-12-24
+  cloudVolPowder: 0.6, // how far a thin sample's sunlight is dimmed (Schneider's powder). 1 = as before, when a rim went grey as well as thin
   cloudVolGlow: 0,     // city underglow on the volume's base at night (cityGlowPts); off: the deck sits too high for street light to reach it
   cloudFloor: 1,      // 1: from under the deck, the part of a cloud card below the base never covers a bird (gl/clouds.js uFloorZ); 0 is the deck as it shipped
   // What FLIES lays its silhouette into the depth buffer, so the deck above can sort against it.
@@ -2025,6 +2027,9 @@ export const RENDER_TUNE = {
   glTaau: 0.667,
   // The resolve's output sharpened (gl/taa.js RCAS_FRAG, AMD's FSR 1 RCAS) before the late layers; 0 none, 1 the most.
   glTaaSharpen: 1,
+  // A moving vehicle's pixels taken back with the vehicle in the temporal resolve (gl/taa.js carMotion), so a hover car
+  // flying past builds up its picture as the city does. 0 reprojects it as if it were part of the city.
+  glTaaCars: 1,
   // Blue noise (gl/core/bluenoise.js, docs/proposals/glass-modern.md item 7): 1 jitters SSAO's kernel, the fog in the
   // air, the cloud march and its slices from one 64x64 void-and-cluster texture in place of their hashes, and dithers
   // the composite's eight-bit write. Post passes only: the facade shader is at its 16 samplers. 0 is today's picture,
@@ -5756,6 +5761,7 @@ function paintWindshieldFrame(id, view) {
   pMark('m:c1_skyprep');
   // The night over a lit city (gl/night-sky.js): the sky below, and the fog and floor in the world pass, read it.
   nightSkyFrame(v, sky, wx, overcast, _moonLit, glMoonUp, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC);
+  NIGHT_CLOUD = nightCloudLight(sky, wx, overcast, glMoonUp ? _moonLit : 0, auroraOn ? 1 : 0, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC);
   pBegin('glsky');
   const bank = glSkyOn && RENDER_TUNE.cloudBank > 0 && SKY_ROT ? cloudBankFrame(v, sky, wx, overcast, 90 + _sunTRaw * 180, Math.sin(_sunTRaw * Math.PI) * 62,
     glMoonUp ? skyDir(mArc.az, mArc.elDeg) : null, _moonLit, auroraOn, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC, now) : null;
@@ -6110,8 +6116,10 @@ function paintWindshieldFrame(id, view) {
   if (sky.night > 0.01) {
     const nightDeck = sky.night * (0.9 - 0.22 * _moonLit);
     // Near-neutral: a cloud at night is grey on a dark sky, not blue.
-    baseTint = mix(baseTint, [10, 11, 13], nightDeck);
-    litTint = mix(litTint, [28, 30, 34], nightDeck);
+    // And never under what the sky puts on it (NIGHT_CLOUD), or a cloud in front of a dusk sky or the aurora is a black hole.
+    const lift = (c, k) => toSrgb(NIGHT_CLOUD.map((v) => v * k)).map((v, i) => Math.max(c[i], v));
+    baseTint = mix(baseTint, lift([10, 11, 13], 0.75), nightDeck);
+    litTint = mix(litTint, lift([28, 30, 34], 1.5), nightDeck);
   }
   // Overcast CEILING — a thin, cheap full-sky layer for grey weather: one gradient wash (thicker
   // toward the horizon, where the line of sight cuts through more of the deck) veils the stars/sun,
@@ -6839,12 +6847,12 @@ function paintWindshieldFrame(id, view) {
             // Sun shafts on the sky (gl/cloudvol.js uShOn): the haze is a floor of clear air plus the fog.
             CLOUD_VOL.shaft = (TUNE.glSunShafts || 0) * ss3(-0.05, 0.08, ce);
             CLOUD_VOL.air = 0.015 + fogGround() * 0.5;
-            CLOUD_VOL.billow = TUNE.cloudBillow;
+            CLOUD_VOL.billow = TUNE.cloudBillow; CLOUD_VOL.edge = TUNE.cloudVolEdge;
             const out = GL_CLOUD_VOL_HOOK(cam, CLOUD_VOL, {
               id: GL_ID, cssH: _frameH, base: CS.base, lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
               res: CLOUD_VOL_CHEAP ? 0.125 : TUNE.cloudVolRes, steps: CLOUD_VOL_CHEAP ? 16 : TUNE.cloudVolSteps,
               temporal: TUNE.cloudVolTemporal, now, fade: volMix, blue: TUNE.glBlueNoise > 0 ? 1 : 0, coverFast: RENDER_TUNE.cloudCoverFast,
-              phase: TUNE.cloudVolPhase, ms: CLOUD_VOL_CHEAP ? 1 : TUNE.cloudVolMs,
+              phase: TUNE.cloudVolPhase, ms: CLOUD_VOL_CHEAP ? 1 : TUNE.cloudVolMs, powder: TUNE.cloudVolPowder >= 1 ? null : [TUNE.cloudVolPowder, 5],
               shadow: TUNE.glCloudShadow > 0 || TUNE.glSunShafts > 0, sunCol: sunCol.map((c) => c / 255),
               hdr: TUNE.glHdr, linear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure,
               // a held world (RENDER_TUNE.overGL): the layers held over it drawn first, the deck over them, one canvas
@@ -11854,6 +11862,14 @@ let CITY_GLOW_MEMO = null;
 // so the ground meets the sky at the value the sky has there. NIGHT_SKY_K 0 is the night as it was.
 // `nightSky` 0 turns it off; it comes in from sky.night 0.55, after the lamps (NIGHT_LAMPS 0.4).
 let NIGHT_SKY_P = null, NIGHT_SKY_K = 0, NIGHT_SRC_MEMO = null;
+// The sky's light on a cloud after dark (gl/night-sky.js cloudSkyLight), linear, for the near deck. Under a solid
+// overcast none of it reaches the base, so a deck over dark country stays dark; up in the deck or over it, all of it does.
+let NIGHT_CLOUD = [0, 0, 0];
+function nightCloudLight(sky, wx, overcast, moon, aurora, eyeZ) {
+  if (!((sky.night || 0) > 0)) return [0, 0, 0];
+  const open = 1 - clamp(overcast, 0, 1) * clamp((cloudBaseZ(wx) - (eyeZ || 0)) / 1.5, 0, 1);
+  return cloudSkyLight({ top: sky.top, hor: sky.hor, night: sky.night, moon, aurora: aurora * clamp((sky.night - 0.4) / 0.4, 0, 1) }).map((c) => c * open);
+}
 function nightSkyFrame(v, sky, wx, overcast, moonLit, moonUp, eyeZ) {
   NIGHT_SKY_K = (RENDER_TUNE.nightSky || 0) * clamp((sky.night - 0.55) / 0.35, 0, 1);
   NIGHT_SKY_P = null;
@@ -12104,7 +12120,7 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
     CLOUD_VOL.glowStr = gk;
     CLOUD_VOL.glowOff = [Math.round(ax) - ax, Math.round(ay) - ay];
     // The night deck's light (gl/night-sky.js), built beside the GPU sky this frame about the same eye.
-    CLOUD_VOL.night = NIGHT_SKY_P; CLOUD_VOL.nightK = NIGHT_SKY_K;
+    CLOUD_VOL.night = NIGHT_SKY_P; CLOUD_VOL.nightK = NIGHT_SKY_K; CLOUD_VOL.skyLit = NIGHT_CLOUD;
   }
   // Frustum cull: only puffs inside the forward view cone are worth projecting. cam.sinh/cosh split
   // a world offset into forward (fwd) + lateral (lat); |lat| under fwd·halfExt means it lands within
@@ -28729,6 +28745,9 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     ...(pose.strike ? { strike: pose.strike } : {}), ...(pose.impact ? { impact: pose.impact } : {}),
     // the close-up level's (gl/street-hd.js): a clip of its own, and a regard of the viewer
     hdClip: pose.hdClip || null, hdPh: pose.hdPh || 0, rg: pose.rg || null,
+    // how far they've walked, metres at their height: it strides at its own gait's step, not the crowd's walk's (`wd`: you,
+    // whose `gd` is counted in steps ahead whichever way you go)
+    walked: (pose.wd ?? pose.gd ?? 0) / s,
   });
   return true;
 }
@@ -29597,7 +29616,7 @@ function selfStrikeAt(me, wcx, wcy) {
 // how you're standing, for the street's mesh
 function selfPose(me, now) {
   // `clip` and `gd` from the view from behind you (freelook-view.js extSelf): walking, the gait runs on distance walked
-  return { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
+  return { o: me.o, k: me.k || 1, hd: me.hd || 0, clip: me.clip || 'idle', gd: me.gd || 0, ...(me.wd != null ? { wd: me.wd } : {}), ph: me.ph ?? (now / 4000) % 1, from: null, mix: 0, self: 1, dir: me.dir || 0, twist: me.twist || 0, snap: !!me.snap,
     ...(me.hdClip ? { hdClip: me.hdClip, hdPh: me.hdPh || 0 } : {}),
     ...(me.arms ? { arms: me.arms } : {}), ...(me.holds ? { holds: me.holds } : {}), ...(me.aim ? { aim: me.aim } : {}), ...(me.reach ? { reach: me.reach } : {}), ...(me.fingers ? { fingers: me.fingers } : {}),
     // climbing into the pipe: the swing of your hanging body, and your head held to the camera (gl/street-hd.js pinRows)
@@ -37919,9 +37938,23 @@ const CAR_ROUND = 12;   // tiles
 // ⚠ THE CARS COME IN ONE A FRAME JUST AFTER YOU STEP OUT onto a balcony (off the painted faces, panoOnly, where there are
 // none). Each new one's faces are 20 to 40 ms to make, and four or five flying past were a third of what that step still cost.
 let CAR_EASE = 0;
+// Where each kept vehicle stands this frame, for the temporal resolve (gl/taa.js carMotion): { id, A, p, box }. Filled by
+// the collect in a frame that builds, and by liveCarsOf's `carAt` in a redraw.
+const CAR_POSES = [];
+const carPose = (id, c, x, y, z, box) => { if (box && !CAR_POSES.some((q) => q.id === id)) CAR_POSES.push({ id, A: contactFrame(c, c.hdg || 0, c.pitch || 0, c.bank || 0), p: [x, y, z], box }); };
+// A kept vehicle's bounds in its model's own frame, off the faces it was built with, a hair over
+function carBox(K) {
+  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], I = K.inv;
+  for (const L of [K.recs, K.film]) for (const r of L) for (const v of r.p) {
+    const x = v[0] - K.x, y = v[1] - K.y, z = v[2] - K.z;
+    for (let k = 0; k < 3; k++) { const q = I[k] * x + I[3 + k] * y + I[6 + k] * z; if (q < b[k]) b[k] = q; if (q > b[3 + k]) b[3 + k] = q; }
+  }
+  return b[0] <= b[3] ? b.map((q, k) => q + (k < 3 ? -0.01 : 0.01)) : null;
+}
 const CAR_EASE_FRAMES = 40;
 function collectSolidContacts(cam, v, sun, now) {
   let made = 0;
+  CAR_POSES.length = 0;
   const cs = v && v.contacts;
   if (!cs || !cs.length) return;
   // forget the vehicles not seen for a while. ⚠ PAST 8 KEPT, NOT 64 (2026-12-18): about eight are in view at a time, and
@@ -37963,6 +37996,7 @@ function collectSolidContacts(cam, v, sun, now) {
         for (const r of got) { if (r.film) film.push(r); else { recs.push(r); if (r.m) metal.push(r); } }
         if (metal.length) smoothMetalSet(metal);
         K = { key, steps, recs, film, x: ox, y: oy, z: baseWz, xf: null, inv: inv3(contactFrame(c, h0, p0, b0)), pose: null, env: metal.length ? metal[0].env : null, at: now };
+        K.box = carBox(K);
         CONTACT_RECS.set(c.id, K);
         CONTACT_RECS_STATS.miss++;
       } else if (K) CONTACT_RECS_STATS.hit++;
@@ -37974,8 +38008,9 @@ function collectSolidContacts(cam, v, sun, now) {
           K.pose = [ox, oy, baseWz, c.hdg, c.pitch, c.bank];
           K.xf = contactXf(K, c, ox, oy, baseWz);
           // whose it is and how it was built, for the thread that moves it on between hands (remoteRedraw)
-          if (rides) K.xf.car = { id: c.id, inv: K.inv, x: K.x, y: K.y, z: K.z };
+          if (rides) K.xf.car = { id: c.id, inv: K.inv, x: K.x, y: K.y, z: K.z, box: K.box };
         }
+        carPose(c.id, c, ox, oy, baseWz, K.box);
         // ⚠ ITS LAMPS EVERY FRAME, NOT WITH ITS FACES. They went in only when the hull was built, so a kept car had its
         // lights on for that one frame and off until it next turned a couple of degrees.
         if (!rides) contactLamps(cam, c, baseWz, sun, now, fade);
@@ -59118,7 +59153,14 @@ function liveCarsOf(cam, v, shadows, sun, now) {
     const z = contactBaseWz(cam, c), pc = cam.proj(c.dx, c.dy, z);
     if (pc.f > 0.12 && pc.sx > -80 && pc.sx < _frameW + 80 && pc.sy > -80 && pc.sy < _frameH + 80) contactLamps(cam, c, z, sun, now, contactFade(pc.f));
   }
-  const carAt = (B) => { const c = cars.get(B.id); return c ? contactXf(B, c, c.dx + (cam.ox || 0), c.dy + (cam.oy || 0), contactBaseWz(cam, c)) : null; };
+  CAR_POSES.length = 0;
+  const carAt = (B) => {
+    const c = cars.get(B.id);
+    if (!c) return null;
+    const x = c.dx + (cam.ox || 0), y = c.dy + (cam.oy || 0), z = contactBaseWz(cam, c);
+    carPose(B.id, c, x, y, z, B.box);
+    return contactXf(B, c, x, y, z);
+  };
   return { carAt, lamps: SPRITE_SINK.splice(n), shadows };
 }
 function remoteRedraw(ctx, cam, v, now, sun) {
@@ -59249,7 +59291,7 @@ function splitRedraw(ctx, cam, v, now, sun) {
 function glWorldOpts(cam, v, night, B, sun, now, split) {
   const { FAR, MASS_FAR, HAZE_BAND, SKY_BAND, SNOW_COL, LITE_ANY, LITE_R, LITE_CX, LITE_CY } = B;
   const WORLD_BLEND = v.worldBlend == null ? 1 : clamp(v.worldBlend, 0, 1);
-  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glSurfBevel: TUNE.glSurfBevel, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+  return { splitFrame: split, splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glTaaCars: RENDER_TUNE.glTaaCars, cars: CAR_POSES, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glSurfBevel: TUNE.glSurfBevel, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.

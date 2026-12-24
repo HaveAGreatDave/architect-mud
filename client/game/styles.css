@@ -13343,6 +13343,11 @@ html[data-density="compact"] .corner-grip, html.tv-popped .corner-grip { display
 .tv-stage-split > canvas { transform: translateX(-24%); transition: transform 0.45s cubic-bezier(.16, .9, .3, 1); }
 .tv-stage > canvas { transition: transform 0.45s cubic-bezier(.16, .9, .3, 1); }
 .tv-stage-split > .tv-stage-caption { right: 57% !important; }
+/* the set in a box over a full-screen replay (tv-stage.js box): above the replay's card, clear of its lower third */
+.tv-stage.tv-stage-box { inset: auto 4% calc(var(--tv-foot-h, 72px) + 18%) auto !important; width: 26%; height: 26%; z-index: 56 !important; border: 2px solid #f4f4f4; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6); }
+.tv-stage-box > .tv-stage-caption { display: none; }
+/* the box takes the scorebug's corner for as long as the replay's up */
+:has(> .tv-stage-box) > [data-tv="scorebug"] { visibility: hidden; }
 .tv-wx-dw { font: 600 clamp(7px, 2cqh, 11px)/1.1 sans-serif; text-transform: uppercase; color: #b9c9d6; text-align: center; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 .tv-wx-warn { background: #1a0606; border: 2px solid #ff4136; box-shadow: 0 0 30px rgba(255, 65, 54, 0.4); overflow: hidden; }

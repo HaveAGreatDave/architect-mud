@@ -136,3 +136,31 @@ Both voices through the game's own `speak()`, 18 characters with six lines each,
 | 8 British | 13.9%, said by North Americans | 10.8% |
 
 The first voice is kept outside the repo, as `run1-final.pt` and `voice-run1-game.bin`; copying the second of those over `client/shared/sibyl/voice.bin` goes back to it.
+
+## The third run: LibriTTS (2026-12-24, not in the game yet)
+
+`run3` starts from `run2-final.pt` and adds 21.5 hours from 105 LibriTTS readers (all planned in GA) to VCTK's 62 speakers: 33.8 hours to train on, half of each batch from each set. It ran 30 minutes of the acoustic stage and 5 hours of the joint one, under the 50% cap, with no crashes. The capped processes averaged 7 to 8% of the CPU. The joint stage made 76,049 steps at 4.2 a second.
+
+Held-out error. `Old lines` is the same VCTK set as the second run's table; `Books` is LibriTTS lines, whose readers the second voice never heard:
+
+| Voice | Old lines: acoustic | Vocoder | Both | Books: both |
+|---|---|---|---|---|
+| Second (run2) | 0.679 | 0.168 | 0.673 | 1.079 |
+| Third (run3) | 0.664 | 0.167 | 0.662 | 0.662 |
+
+The old lines' score was at 0.662 about two hours into the joint stage and stayed there, so more hours of the same training won't help.
+
+Both voices through the game's own `speak()`, 18 characters, words Whisper base.en got wrong:
+
+| Lines | Characters | Second voice | Third voice |
+|---|---|---|---|
+| 12 short game lines each | 10 American | 12.4% | 10.5% |
+| | 8 British | 12.5% | 12.2% |
+| 6 long sentences each | 10 American | 3.2% | 2.5% |
+| | 8 British | 2.5% | 1.6% |
+
+On the short lines that's 1.2 points better a character, with a 95% range from 2.7 better to 0.3 worse, so it may be chance.
+
+Blind test against the second voice, one listener (David), 24 pairs from two American speakers (`run3/say/blind`, `say.py --against`): 19 the same, 3 for the third voice, 2 for the second. He can't hear the difference on game lines. A British set of 12 pairs (`run3/say-uk/blind`) hasn't been heard.
+
+The game still has the second voice. The third's file for the game is `voice-run3-game.bin`, outside the repo, made with `cast.mjs <pack dir> <out file>`; copying it over `client/shared/sibyl/voice.bin` puts it in.

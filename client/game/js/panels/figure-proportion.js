@@ -158,3 +158,33 @@ export function proportionBones(S, kl = 1, kt = 1, how = 'stand') {
   });
   return M;
 }
+
+// The posed legs with each foot moved up the body's Y (`dyL`, `dyR`, metres as posed; down if negative) and its knee
+// solved again between the hip and the ankle, bent the way the pose bent it. For somebody sat down and scaled to
+// their height about the seat (room-people.js figurePeople): a tall body's feet would go through the floor and a short
+// one's hang over it, so each foot is put where the scale brings it back to the floor. A leg that can't reach goes as
+// near as it can. Returns a new array, `raise` carried over.
+export function feetBy(S, dyL = 0, dyR = 0) {
+  const M = Array.from(S);
+  M.raise = S.raise || 0;
+  SIDES.forEach((s, i) => {
+    const dy = i ? dyR : dyL;
+    if (!(Math.abs(dy) > 1e-4) || !M[s.thigh] || !M[s.shin] || !M[s.foot]) return;
+    const H = pt(M[s.thigh], JNT[s.thigh]), K0 = pt(M[s.shin], JNT[s.shin]), A0 = pt(M[s.foot], JNT[s.foot]);
+    const a = len(sub(K0, H)), b = len(sub(A0, K0));
+    let A = [A0[0], A0[1] + dy, A0[2]], v = sub(A, H), d = len(v);
+    const dHi = (a + b) * 0.9995, dLo = Math.abs(a - b) + 1e-4;
+    if (d > dHi || d < dLo) { const dd = d > dHi ? dHi : dLo; A = add(H, mul(v, dd / (d || 1))); v = sub(A, H); d = dd; }
+    const u = mul(v, 1 / d), u0 = unit(sub(A0, H)), kh = sub(K0, H);
+    let w = sub(kh, mul(u0, dot(kh, u0)));
+    if (len(w) < 1e-4) w = [M[s.thigh][8], M[s.thigh][9], M[s.thigh][10]];
+    w = sub(w, mul(u, dot(w, u)));
+    w = len(w) < 1e-6 ? [0, 0, 1] : unit(w);
+    const x = (a * a - b * b + d * d) / (2 * d), K = add(H, add(mul(u, x), mul(w, Math.sqrt(Math.max(0, a * a - x * x)))));
+    M[s.thigh] = turnAbout(cp(M[s.thigh]), turnOnto(unit(kh), unit(sub(K, H))), H);
+    M[s.shin] = turnAbout(move(cp(M[s.shin]), sub(K, K0)), turnOnto(unit(sub(A0, K0)), unit(sub(A, K))), K);
+    const sh = sub(A, A0);
+    for (const f of [s.foot, s.toe]) if (M[f]) M[f] = move(cp(M[f]), sh);
+  });
+  return M;
+}

@@ -338,8 +338,9 @@ ws.RENDER_TUNE.actorFarPx = farWas;
 // 'nod', plugins/streetcred): a clip name and the viewer's own standing, nothing that names who they are. `nl` is
 // the night's light alone (lum without a parasol's shade), which gl/street-hd.js reads its night from: a number.
 // `dir` and `twist` are two angles, the way a walk goes off the way they face and the shoulders off the hips (you,
-// walking backwards or sideways, freelook-view.js extSelf): numbers.
-const ALLOWED = new Set(['dir', 'twist', 'actor', 'lod', 'hl', 'px', 's0', 'close', 'x', 'y', 'z', 's', 'hd', 'o', 'clip', 'ph', 'clip2', 'ph2', 'mix', 'lum', 'nl', 'a', 'lx', 'ly', 'tumble', 'rag', 'limb', 'limbZ', 'hdClip', 'hdPh', 'rg', 'self']);
+// walking backwards or sideways, freelook-view.js extSelf): numbers. `walked` is how far they've walked, metres, for the
+// close-up figure's own stride (gl/room-people.js strideOf): a number.
+const ALLOWED = new Set(['dir', 'twist', 'actor', 'lod', 'hl', 'px', 's0', 'close', 'x', 'y', 'z', 's', 'hd', 'o', 'clip', 'ph', 'clip2', 'ph2', 'mix', 'lum', 'nl', 'a', 'lx', 'ly', 'tumble', 'rag', 'limb', 'limbZ', 'hdClip', 'hdPh', 'rg', 'self', 'walked']);
 for (const r of recs) {
   // The close-up body's head: a level, and a face off the outfit.
   if (!r.lod && !(Number.isInteger(r.hl) && r.hl >= 0 && r.hl <= 2)) problems.push(`a close-up record's head level is ${r.hl}`);

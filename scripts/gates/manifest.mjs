@@ -177,15 +177,20 @@ export const GROUPS = [
       'scripts/shapes/fan-vat.mjs',  // the stands' fans: both levels baked sound, on the ground, the face on the head, the mouth opening, no claws
       { run: 'scripts/shapes/figure.mjs', budget: 90, why: 'The close-up figure: every cut and hair style sound, the crowd\'s coat its coat. 57 s wall locally and 60.9 s of CPU alone on CI (2026-11-25), over by a hair since the figure gained cuts and hair styles. Make it cheaper by building each body once and sharing it across the hair and cut checks' },
       'scripts/shapes/visemes.mjs',  // the mouth's timeline for a line: ORACLE's phonemes, shut on M B P, coarticulated, never snaps, the mood under it
+      'scripts/shapes/face-beats.mjs',  // the brows, nods and blinks on a line's stresses, the same voiced or not, and one mood for the voice and the face
       'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
       'scripts/shapes/figure-proportion.mjs', // each person's leg and torso length: every row a turn, a scale and a stretch, the joints met, the feet where the clip put them
       'scripts/shapes/physique.mjs', // each person's own muscle: most low to middling, moved by their words and work, one body on every screen, a player's slider only goes up
       'scripts/shapes/variety.mjs', // clothes that go together: no two patterns, no shorts or knee pads under a jacket, gear by trade, and what's named left alone
       'scripts/shapes/cloth-tension.mjs', // cloth pulled tight by a pose (gl/cloth-tension.js): standing pulls nowhere, each pose pulls its own place, a loose cut less, off is zeros
+      'scripts/shapes/room-figlight.mjs', // a person's key light and shadow in a room (gl/room-figlight.js): the key under one lamp, between two and by a pane, never a jump; the shadow's angle and the floor's matrix; who casts
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
+      'scripts/shapes/actor-turn.mjs', // a turn on the spot (actor-turn.js): past 35 degrees the feet step round and plant, the chest leads, and the plan is the clock's alone
+      'scripts/shapes/actor-seat.mjs', // sitting down and standing up (actor-seat.js) as one path with planted feet, through a room too, and the ways of sitting: three a person, hips level, nobody alike
       'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says
       'scripts/shapes/clip-lab.mjs',    // the Clip Lab's edits over people's clips: baked fresh, feet planted, blows on their marks, a smear on one drawing
+      'scripts/shapes/foot-lock.mjs', // a planted foot held through a change of clip (actor-footlock.js), and a stop taken a foot at a time
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
       'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour

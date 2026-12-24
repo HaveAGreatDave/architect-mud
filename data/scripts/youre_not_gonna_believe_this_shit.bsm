@@ -160,10 +160,12 @@ SHOT_END
 Neil Mcmanistan:
 Im sorry, I'm sorry where was I. I'll tell you where I was, I was at the grocery store and they had a coupon, Tim Horton's iced coffee syrup, save 2 dollars. And you know how I feel about Singh Hortons...
 
-MOOD PRODUCER angry
+MOOD PRODUCER angry 1
 
 PRODUCER:
 CUT!
+
+MOOD PRODUCER angry
 
 SHOT
 A beep sounds. Neil nods at the camera. The show resumes.
@@ -188,7 +190,7 @@ SHOT_END
 Neil Mcmanistan:
 Anyways I went back into the place for some vittles a week later, no 2 dollar off coupons, but the same bottle of syrup was now 2 dollars cheaper now that there were no coupons. Those greedy pricks they must think that we are SAPS!
 
-MOOD Neil Mcmanistan angry
+MOOD Neil Mcmanistan angry 1
 
 ACTION npc_neil_mcmanistan slams his fist on the table. The ashtray goes airborne. The camera jerks up and snaps directly into Neil's face.
 
@@ -201,6 +203,8 @@ Don't even get me started on that shithole hortons, its harder than Chinese calc
 
 PRODUCER:
 Jesus christ man you can't keep saying that shit.
+
+MOOD Neil Mcmanistan angry
 
 Neil Mcmanistan:
 Pause, no diddy, respectfully.
@@ -330,10 +334,12 @@ Maybe we should move on.
 Neil Mcmanistan:
 MAYBE YOU SHOULD MOVE ON!
 
-MOOD Neil Mcmanistan angry
+MOOD Neil Mcmanistan angry 1
 
 PRODUCER:
 You know that's not what I meant. Let's get to the top 10.
+
+MOOD Neil Mcmanistan angry
 
 Neil Mcmanistan:
 OK here's my top ten conspiracy theories of the week, as always I will be fielding calls but only at the end of the programme please, I know our phone lines are already lighting up, our operators are standing by...
@@ -371,7 +377,7 @@ WHAT THE FUCK WAS THAT MAN?! WAS THAT THE SUICIDE HOTLINE NUMBER?!
 
 ANIM NEIL point
 
-MOOD Neil Mcmanistan shocked
+MOOD Neil Mcmanistan shocked 1
 
 Neil Mcmanistan:
 And why was Hulk Hogan involved?
@@ -390,7 +396,7 @@ I got a voicemail at 3 am. It sounded like you were drunk but you were quite ins
 Neil Mcmanistan:
 Since when did that mean get the Hulkster to tell my fans not to kill themselves after the divorce?! I was watching the Netflix documentary!
 
-MOOD Neil Mcmanistan angry
+MOOD Neil Mcmanistan angry 1
 
 PRODUCER:
 That's on me. I thought you'd appreciate the levity.
@@ -401,6 +407,8 @@ He says this without any levity whatsoever, and makes a small mark on the clipbo
 ANIM PRODUCER write
 MOOD PRODUCER stern
 SHOT_END
+
+MOOD Neil Mcmanistan angry
 
 Neil Mcmanistan:
 The Hulkster wouldn't stand for this. It was all a smear anyways, and we all know why...
@@ -449,10 +457,12 @@ CAM 1 BACK to Neil McManistan
 PRODUCER:
 You can't have a Jew button are you insane!
 
-MOOD PRODUCER shocked
+MOOD PRODUCER shocked 1
 
 Neil Mcmanistan:
 THEN WHY DO THESE JEWS KEEP PUSHING MY BUTTONS?!
+
+MOOD PRODUCER shocked
 
 PRODUCER:
 I'm cutting to break.
@@ -487,12 +497,14 @@ ANIM Nguyen holdup
 Captain Nguyen:
 THAT'S ENOUGH! I'VE HAD ENOUGH! I'M PULLING THE PLUG...
 
-MOOD Captain Nguyen angry
+MOOD Captain Nguyen angry 1
 
 PRODUCER:
 You can't pull the plug, Nguyen. You're not on the paperwork.
 
 MOOD PRODUCER stern
+
+MOOD Captain Nguyen angry
 
 SHOT
 The basement gets noticeably quieter. Somewhere upstairs a dryer finishes its cycle and buzzes.
@@ -610,7 +622,7 @@ SHOT_END
 Neil Mcmanistan:
 WTF IS THAT ME?!
 
-MOOD Neil Mcmanistan shocked
+MOOD Neil Mcmanistan shocked 1
 
 SHOT
 The ad continues, undeterred.
@@ -626,7 +638,7 @@ Let's bris this schmuck. Now cheaper, with our ten percent off circumcision disc
 Neil Mcmanistan:
 YOU LET THEM RUN AN AD FOR MY EX WIFE'S JEW LAWYER?!
 
-MOOD Neil Mcmanistan angry
+MOOD Neil Mcmanistan angry 1
 
 PRODUCER:
 He pays good money...
@@ -641,6 +653,8 @@ He's a friend of the show.
 
 Neil Mcmanistan:
 HE IS NOT A FRIEND OF THE SHOW THIS GUY RUINED MY LIFE...
+
+MOOD Neil Mcmanistan angry
 
 PRODUCER:
 I'm muting your microphone.
@@ -718,13 +732,15 @@ END_CREDITS
 PRODUCER:
 DIVORCE WINNER?!
 
-MOOD PRODUCER angry
+MOOD PRODUCER angry 1
 
 Neil Mcmanistan:
 Oh fuck off!
 
 PRODUCER:
 You've credited him. He left in the second act and you've credited him as producer, and me as a WORD.
+
+MOOD PRODUCER angry
 
 Neil Mcmanistan:
 You said you wanted it clean.

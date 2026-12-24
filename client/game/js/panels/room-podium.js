@@ -18,7 +18,7 @@ import { createBatch, grid, ellipsoid, vtx, lin, MAT } from './gl/ballpark-mesh.
 import { roomYaw } from '../../../shared/room-layout.js';
 import { playerFigure } from '../../../shared/player-figure.js';
 import { figureWorn } from '../../../shared/paper-doll.js';
-import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, BODY_TUNE } from '../../../shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_PAINT, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, BODY_TUNE } from '../../../shared/morphex-catalog.js';
 import { HAIR_COLORS, HAIR_LENGTHS, EYE_COLORS, SWATCH, label, copyLook, draftGet, draftSet, draftOrders, applySexDefault } from './morphex-draft.js';
 import { quadMatrix } from './room-lock.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
@@ -412,7 +412,7 @@ function rowsOf(tab) {
     { key: 'eye_color', label: 'Eye colour', values: EYE_COLORS, sw: ':', hint: 'The colour of your eyes.' },
     ...hair,
     ...Object.entries(FACE).map(([k, F]) => ({ key: 'face.' + k, label: F.label, values: F.values, sw: k === 'skin' ? 'skin:' : '' })),
-    ...Object.entries(FACE_TUNE).map(([k, T]) => ({ key: 'face.' + k, label: T.label, range: [TUNE_MIN, TUNE_MAX, 1], tune: true, hint: `${T.lo} to ${T.hi}` })),
+    ...Object.entries({ ...FACE_TUNE, ...FACE_PAINT }).map(([k, T]) => ({ key: 'face.' + k, label: T.label, range: [TUNE_MIN, TUNE_MAX, 1], tune: true, hint: `${T.lo} to ${T.hi}` })),
   ];
   if (tab === 'body') return [
     { key: 'sex', label: 'Sex', values: ['male', 'female'], hint: 'Changing it starts you from a default face and hair; change those after.' },

@@ -1,6 +1,6 @@
 // cast.mjs: pack.py's small voice made into the one the game loads.
 //
-//   node tools/voice-fit/neural/web/cast.mjs <pack dir>     writes client/shared/sibyl/voice.bin
+//   node tools/voice-fit/neural/web/cast.mjs <pack dir> [out file]     writes client/shared/sibyl/voice.bin, or the file named, to try a voice first
 //
 // Adds to the file's header what audio-engine.js needs to use it:
 //   plan   the two voices ORACLE plans in for SIBYL: the settings behind the tracks it was trained
@@ -45,7 +45,7 @@ const hl = b.readUInt32LE(0), meta = JSON.parse(b.subarray(4, 4 + hl).toString()
 let head = Buffer.from(JSON.stringify({ ...meta, plan, cast }));
 head = Buffer.concat([head, Buffer.alloc((4 - head.length % 4) % 4, ' ')]);
 const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
-const out = join(ROOT, 'client/shared/sibyl/voice.bin');
+const out = process.argv[3] || join(ROOT, 'client/shared/sibyl/voice.bin');
 writeFileSync(out, Buffer.concat([len, head, b.subarray(4 + hl)]));
 console.log(`${out}\nregisters ${plan.male.register} and ${plan.female.register} Hz; ${cast.map((c, i) => `${v.speakers[i]} ${c.sex[0]} ${c.level}`).join(', ')}`);
 process.exit(0);

@@ -118,7 +118,7 @@ ACTION npc_arrears_prosser reads his clipboard.
 Mr Prosser:
 It says here your mother's dead.
 
-MOOD Gil Haddow shocked
+MOOD Gil Haddow shocked 1
 
 Dot Haddow:
 She got better.
@@ -131,7 +131,7 @@ EVENT LAUGHTER
 Mr Prosser:
 Then she's a new adult in the unit. That's forty a week on the rent.
 
-MOOD Gil Haddow angry
+MOOD Gil Haddow angry 1
 
 CAM 2 CLOSEUP on Gil
 
@@ -142,6 +142,8 @@ She's family. Family's free.
 
 Mr Prosser:
 Family's forty.
+
+MOOD Gil Haddow angry
 
 EVENT LAUGHTER
 

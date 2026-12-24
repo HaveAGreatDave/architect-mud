@@ -193,5 +193,83 @@ for (const sex of ['female', 'male']) {
   console.log(`  built ${built} bodies at the far ends`);
 }
 
+// ── one list of options for players and NPCs (docs/proposals/hd-figure.md "One list of options") ───────────────────
+{
+  const { faceRoll, ageRoll, greyAt, FACE_ROLL } = await import('../../client/shared/face-roll.js');
+  const { FACE_TUNE, FACE_PAINT, BODY_TUNE, LEG_MID, TORSO_MID, MOUTH_MID, MOUTH_STEP, bodyShape, framesFor, SKIN_RGB, faceTune } = await import('../../client/shared/morphex-catalog.js');
+  const { PROPORTION } = await import('../../client/game/js/panels/figure-proportion.js');
+  // the face roll: small and centred, every slider used, and nobody past three
+  const tunes = NPCS.map((n) => person(n.id, sexOf(n), npcFigure(n)).key.tune || ''), steps = tunes.flatMap((t) => (t ? t.split(',').map((p) => +p.split(':')[1]) : []));
+  const rolled = NPCS.filter((n) => { const g = npcFigure(n); return !g || g.text; }), share = (k) => steps.filter((v) => Math.abs(v) === k).length / (rolled.length * Object.keys(FACE_TUNE).length);
+  check(steps.every((v) => Number.isInteger(v) && Math.abs(v) <= 3), 'a rolled face slider goes past three steps');
+  check(share(1) > 0.35 && share(1) < 0.6 && share(2) > 0.08 && share(2) < 0.28 && share(3) < 0.01, `the face roll's spread is off: ${[1, 2, 3].map((k) => (share(k) * 100).toFixed(1) + '% at ' + k).join(', ')}`);
+  for (const k of Object.keys(FACE_TUNE)) check(tunes.some((t) => t.includes(k + ':')), `no NPC rolled the ${k} slider`);
+  check(new Set(tunes).size > rolled.length * 0.9, 'rolled faces repeat');
+  console.log(`  faces: ${new Set(tunes.filter(Boolean)).size} different rolls on ${rolled.length} rolled looks; ${[1, 2, 3].map((k) => (share(k) * 100).toFixed(1) + '% at ' + k).join(', ')}`);
+  // who doesn't roll, and what wins
+  for (const n of NPCS) { const g = npcFigure(n); if (g && !g.text) check((person(n.id, sexOf(n), g).key.tune || '') === (g.tune ? String(g.tune) : ''), `${n.id}: a settled look's face was rolled`); }
+  check(person('v2', 'male', { text: true, tune: 'jaw:4' }).key.tune === 'jaw:4', 'flags.figure.tune beats the roll');
+  check(!person('v2', 'male', playerFigure({ sex: 'male' })).key.tune, 'a player with no sliders set has no tune');
+  FACE_ROLL.on = 0; check(!person('v3', 'male').key.tune && faceRoll(() => 0.9) === '', 'FACE_ROLL.on 0 is the faces as they were'); FACE_ROLL.on = 1;
+  // age: the old as old as they were, everybody else by degrees, and the hair keeps its colour until 0.35
+  check(ageRoll(true, 0) === 0.6 && ageRoll(true, 1) === 1 && ageRoll(false, 0) === 0 && ageRoll(false, 1) === 0.45, 'the age roll\'s ends moved');
+  const ages = NPCS.filter((n) => npcFigure(n)?.age == null).map((n) => person(n.id, sexOf(n), npcFigure(n)).age);
+  check(ages.filter((a) => a > 0 && a < 0.6).length > ages.length * 0.3 && ages.filter((a) => a < 0.15).length > ages.length * 0.35, 'age doesn\'t come on by degrees');
+  check(greyAt(0.3) === 0 && greyAt(0.6) === 1 && greyAt(0.45) > 0.1 && greyAt(0.45) < 0.9, 'the hair\'s grey doesn\'t come on by degrees');
+  // a player's keys are an NPC's keys: the same figure given to either draws the same person
+  const look = { sex: 'female', height_cm: 181, weight_kg: 70, face: { shape: 'heart', skin: 'olive', jaw: 2, mouth: 3, age: 'some' }, shape: { legs: 4, torso: -2, mass: 3, muscle: -1, hips: 2, frame: 'pear' } }, pf = playerFigure(look);
+  check(pf.leg_length === +(LEG_MID + 4 * 0.012).toFixed(3) && pf.torso_length === +(TORSO_MID - 2 * 0.008).toFixed(3) && pf.frame === 'pear' && pf.mass === 0.8 && pf.muscle === 0.4 && pf.mouth === +(MOUTH_MID + 3 * MOUTH_STEP).toFixed(3) && pf.height === 1.81, `a player's sliders don't reach the figure: ${JSON.stringify(pf)}`);
+  const asPlayer = person('p-1', 'female', pf), asNpc = person('p-1', 'female', JSON.parse(JSON.stringify(pf)));
+  check(figureKey(asPlayer.key) === figureKey(asNpc.key) && asPlayer.key.legLen === asNpc.key.legLen && asPlayer.key.frame && asPlayer.faceV[1] === asNpc.faceV[1], 'an NPC given a player\'s keys isn\'t the same figure');
+  check(Math.abs(asPlayer.key.legLen - pf.leg_length) < 0.006 && Math.abs(asPlayer.faceV[1] - pf.mouth) < 1e-6, 'the legs or the mouth set don\'t reach the look');
+  // untouched is the middle, said outright, and the middle is the NPCs' own
+  const un = playerFigure({ sex: 'male' });
+  check(un.leg_length === PROPORTION.legs && un.torso_length === PROPORTION.torso && LEG_MID === PROPORTION.legs && TORSO_MID === PROPORTION.torso, 'an untouched Legs or Torso slider isn\'t the middle of the NPCs\' roll');
+  check(un.mouth === MOUTH_MID && un.frame === undefined && un.mass === un.muscle, 'an untouched Mouth, Frame or Muscle size isn\'t as it was');
+  check(bodyShape({ frame: 'pear' }, 'male').frame === undefined && framesFor('male').includes('barrel'), 'a frame that isn\'t their sex\'s is taken');
+  check(!faceTune({ mouth: 3 }).includes('mouth') && !('mouth' in FACE_TUNE) && 'mouth' in FACE_PAINT && 'legs' in BODY_TUNE, 'the mouth\'s width went into the head\'s key');
+  // a settled skin by the MORPHEX's name is that tone
+  const byName = person('v4', 'male', { cut: 'tee', skin: 'olive' }), byRgb = person('v4', 'male', { cut: 'tee', skin: SKIN_RGB.olive });
+  check([0, 1, 2].every((j) => Math.abs(byName.col[FIG_SLOT.skin * 3 + j] - byRgb.col[FIG_SLOT.skin * 3 + j]) < 1e-6), 'a skin named by its MORPHEX tone isn\'t that tone');
+}
+
+// ── freckles, moles, makeup and a face that isn't the same both sides (hd-figure.md "Face marks") ───────────────────
+{
+  const { marksOf, paintMarks, MARKS, FRECKLES, MAKEUP, MAKEUP_NAMES } = await import('../../client/game/js/panels/face-marks.js');
+  const { FACE, FRECKLE_AMOUNT, SKIN_RGB } = await import('../../client/shared/morphex-catalog.js');
+  const { MARKS_ROLL } = await import('../../client/shared/face-roll.js');
+  const { skullPoint, facePoint, tunedFace, headMesh } = await import('../../client/game/js/panels/actor-head.js');
+  check(JSON.stringify(FACE.makeup.values) === JSON.stringify(MAKEUP_NAMES) && JSON.stringify(FRECKLES) === JSON.stringify(FRECKLE_AMOUNT), 'the MORPHEX sells a makeup or a freckle face-marks.js doesn\'t draw');
+  // the picture: nothing for nobody, bytes the size it says, clear of the eyes, and the same for the same person
+  check(marksOf({}) === null && marksOf({ makeup: 'none' }) === null, 'a bare face has a picture');
+  const m = marksOf({ freckles: 1, moles: 2, makeup: 'glam', skin: SKIN_RGB.fair, seed: 5 }), px = paintMarks(m);
+  check(px.length === MARKS.w * MARKS.h * 4 && paintMarks(m).every((v, j) => v === px[j]), 'the picture isn\'t the same twice');
+  const at = (x, y) => px[(Math.floor((y - 1.445) / (0.33 / MARKS.h)) * MARKS.w + Math.floor((x + 0.11) / (0.22 / MARKS.w))) * 4 + 3];
+  check(at(0.031, 1.6395) === 0 && at(-0.031, 1.6395) === 0, 'something is painted over the eye\'s opening');
+  check(at(0.049, 1.601) > 40 && at(-0.049, 1.601) > 40 && at(0.033, 1.651) > 60, 'the blush or the eyeshadow isn\'t where the cheek and the lid are');
+  check(at(0.1, 1.5) === 0 && at(0, 1.76) === 0, 'the picture has paint off the face');
+  // the roll: freckles go with fair skin, a few moles, makeup only where the face wore lipstick, and never on a settled look
+  const looks = NPCS.map((n) => ({ n, g: npcFigure(n), r: person(n.id, sexOf(n), npcFigure(n)) })), rolledL = looks.filter((l) => !l.g || l.g.text);
+  const fr = rolledL.filter((l) => l.r.marks?.freckles).length / rolledL.length, mo = rolledL.filter((l) => l.r.marks?.moles).length / rolledL.length;
+  check(fr > 0.03 && fr < 0.2 && mo > 0.05 && mo < 0.2, `the marks' roll is off: ${(fr * 100).toFixed(1)}% freckled, ${(mo * 100).toFixed(1)}% with a mole`);
+  check(rolledL.every((l) => !l.r.marks?.makeup || (sexOf(l.n) === 'female' && l.r.face[1] > 0.5)), 'somebody rolled makeup whose face wore none');
+  check(looks.filter((l) => l.g && !l.g.text).every((l) => !l.r.marks || l.g.freckles != null || l.g.moles != null || l.g.makeup != null), 'a settled look rolled freckles or makeup');
+  console.log(`  marks: ${(fr * 100).toFixed(1)}% freckled, ${(mo * 100).toFixed(1)}% with a mole, ${rolledL.filter((l) => l.r.marks?.makeup).length} made up, ${new Set(looks.map((l) => l.r.marks?.key).filter(Boolean)).size} pictures`);
+  MARKS_ROLL.on = 0; check(!person('v5', 'female').marks, 'MARKS_ROLL.on 0 is the faces as they were'); MARKS_ROLL.on = 1;
+  // a player's choices reach the look, a makeup sets the lips, and none unchosen leaves them
+  const made = person('p-2', 'female', playerFigure({ sex: 'female', face: { freckles: 'some', moles: 'two', makeup: 'goth' } }));
+  check(made.marks?.freckles === 0.65 && made.marks.moles === 2 && made.marks.makeup === 'goth' && made.face[1] === MAKEUP.goth.lips, 'a player\'s freckles, moles or makeup don\'t reach the look');
+  check(person('p-2', 'female', playerFigure({ sex: 'female', face: { makeup: 'none' } })).face[1] === 0 && playerFigure({ sex: 'female' }).makeup === undefined, 'a makeup of none isn\'t a bare face, or an unchosen one is');
+  // not the same both sides: the chin and the nose off the middle by what the sliders say, the back of the head where it was
+  const st = tunedFace('sculpt', 'skew:5,bend:-4'), chin = skullPoint(1.535, Math.PI / 2, st), nose = skullPoint(1.6, Math.PI / 2, st), back = skullPoint(1.6, -Math.PI / 2, st), cheek = skullPoint(1.62, 0.2, st);
+  const mid = (y) => skullPoint(y, Math.PI / 2, 'sculpt')[0];   // (the middle column is a millimetre off 0 by its own sums)
+  check(Math.abs(chin[0] - mid(1.535) - 0.0025) < 1e-4 && Math.abs(nose[0] - mid(1.6) + 0.0016) < 1e-4 && Math.abs(back[0] - skullPoint(1.6, -Math.PI / 2, 'sculpt')[0]) < 1e-9, `the jaw or the nose isn't off the middle as set: chin ${chin[0]}, nose ${nose[0]}`);
+  check(Math.abs(cheek[0] - skullPoint(1.62, 0.2, 'sculpt')[0]) < 4e-4, 'the cheekbone moved with the jaw');
+  for (const x of [-0.03, 0.03]) { const p = facePoint(x, 1.55, st); check(Math.abs(p[0] - x) < 1e-4, `facePoint misses the side asked for on a face that isn't the same both sides (${p[0]} for ${x})`); }
+  const H = headMesh(0, st, true);
+  check(H.P.every(Number.isFinite), 'a head that isn\'t the same both sides has a point that isn\'t a number');
+  check(JSON.stringify(facePoint(0.03, 1.55, 'sculpt')) === JSON.stringify(facePoint(0.03, 1.55, tunedFace('sculpt', 'jaw:1').replace('~jaw:1', ''))), 'facePoint changed on a face that is the same both sides');
+}
+
 console.log(`variety: ${checks - fails}/${checks} passed`);
 process.exit(fails ? 1 : 0);

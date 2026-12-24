@@ -9,7 +9,7 @@
 // the id's roll (or the description, with "Clothes from their words" on) dresses that part.
 
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
-import { FACE, FACE_TUNE, FACE_SHAPE_HEAD, SKIN_RGB, BODY_TUNE, BODY_SHAPE_CODE, TUNE_MIN, TUNE_MAX, HAIR_STYLES } from '../../../shared/morphex-catalog.js';
+import { FACE, FACE_TUNE, FACE_SHAPE_HEAD, SKIN_RGB, BODY_TUNE, BODY_SHAPE_CODE, TUNE_MIN, TUNE_MAX, HAIR_STYLES, LEG_MID, TORSO_MID, MOUTH_MID, BODY_FRAMES } from '../../../shared/morphex-catalog.js';
 import { HAIR_COLORS, EYE_COLORS, SWATCH } from './morphex-draft.js';
 import { FIGURE_CUTS, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, FIG_FABRIC, HAIR_CUTS } from './figure.js';
 
@@ -81,6 +81,9 @@ function rowsOf(tab) {
     slider('butt', 'Butt', [0, 1, 0.1], 0.5, pct, 'Flat to big.'),
     slider('muscle', 'Muscle tone', [0, 1, 0.1], 0.5, pct, 'Soft to cut. Rolled leans on their words and their work.'),
     slider('mass', 'Muscle size', [0, 1, 0.1], 0.5, pct, 'Slight to bulky. Half is what their weight gives them.'),
+    slider('leg_length', 'Legs', [1.0, 1.2, 0.01], LEG_MID, (v) => v.toFixed(2), 'Their length over the base figure\'s. Rolled is about ' + LEG_MID + '.'),
+    slider('torso_length', 'Torso', [0.9, 1.04, 0.01], TORSO_MID, (v) => v.toFixed(2), 'Its length over the base figure\'s. Rolled is about ' + TORSO_MID + '.'),
+    { ...list('frame', 'Frame', [...new Set([...BODY_FRAMES.male, ...BODY_FRAMES.female])], null, 'How the weight is carried. A man\'s and a woman\'s sorts differ; one that isn\'t theirs does nothing.') },
     ...tunes('shape', BODY_TUNE, BODY_SHAPE_CODE),
   ];
   if (tab === 'face') return [
@@ -92,6 +95,10 @@ function rowsOf(tab) {
     level('age', 'Age lines', AGE),
     level('grit', 'Skin', GRIT, 'How hard a life shows.'),
     slider('smile', 'Smile', [0, 1, 0.1], 0, pct),
+    slider('freckles', 'Freckles', [0, 1, 0.05], 0, pct, 'None to heavy. Rolled gives the fair about one in five.'),
+    slider('moles', 'Moles', [0, 3, 1], 0, (v) => String(v)),
+    list('makeup', 'Makeup', FACE.makeup.values, null, 'Eyeshadow, blush and the lips. Rolled goes with a face that wears lipstick.'),
+    slider('mouth', 'Mouth width', [0.88, 1.1, 0.01], MOUTH_MID, (v) => v.toFixed(2), 'Narrow to wide.'),
     ...tunes('tune', FACE_TUNE),
   ];
   if (tab === 'hair') return [

@@ -156,6 +156,9 @@ const TUNE = {
   hollows: (K, v) => { K.hollow += v * 0.3; },
   nose: (K, v) => { K.nose += v * 0.09; K.tip += v * 0.06; K.wings += v * 0.07; },
   bridge: (K, v) => { K.bridge += v * 0.15; K.noseNarrow = (K.noseNarrow || 0) + v * 0.05; },
+  // the nose's width alone, the wings and the pinch above them: within what the heads themselves span (wings 0.7 on
+  // the soft head to 1.7 on the boxer's), so the paint that sits on it already holds
+  nosewidth: (K, v) => { K.wings += v * 0.1; K.noseNarrow = (K.noseNarrow || 0) - v * 0.04; },
   lips: (K, v) => { K.lips += v * 0.16; },
   browridge: (K, v) => { K.brow += v * 0.3; },
   eyes: (K, v) => { K.socket += v * 0.18; },
@@ -164,6 +167,9 @@ const TUNE = {
   eyesize: (K, v) => { const A = eyeAdj(K); A[1] *= 1 + 0.04 * v; A[2] *= 1 + 0.04 * v; },
   eyeopen: (K, v) => { eyeAdj(K)[2] *= 1 + 0.07 * v; },
   eyetilt: (K, v) => { eyeAdj(K)[3] += 0.012 * v; },
+  // not the same both sides (skullPoint): metres the chin sits off the middle, and the nose's tip
+  skew: (K, v) => { K.skew = (K.skew || 0) + v * 0.0005; },
+  bend: (K, v) => { K.bend = (K.bend || 0) + v * 0.0004; },
   eyeset: (K, v) => { eyeAdj(K)[0] += 0.0006 * v; K.eyeX = (K.eyeX || 0.031) + 0.0006 * v; },
 };
 const eyeAdj = (K) => (K.eyeAdj ||= [0, 1, 1, 0]);
@@ -350,13 +356,25 @@ export function skullPoint(y, phi, style = 'real') {
   // the lowest rings curve up at the sides, so the chin turns under in a U from the front and its underside climbs to
   // the jaw's corner: level rings ended every head on a straight shelf
   const cup = 0.009 * sstep(1.55, 1.5235, y) * Math.abs(c) ** 1.4;
-  return [x, y + cup + (K.chinUp || 0) * sstep(1.556, 1.522, y) -(K.fat || 0) * 0.012 * sstep(1.542, 1.524, y), z];
+  // A FACE THAT ISN'T THE SAME BOTH SIDES (`skew`, `bend`, metres: the MORPHEX's Jaw set and Nose line, and an NPC's
+  // roll). The front of the jaw slides sideways, most at the chin and not at all by the cheekbones; the nose's line
+  // leans from the bridge down to its tip. Only the front moves, so the ears, the hair and the neck fit as they did.
+  // The paint is laid out about the middle and stays there, so the mouth keeps its place and the chin sits off it.
+  const off = K.skew || K.bend ? sstep(-0.1, 0.45, s) * ((K.skew || 0) * sstep(1.6, 1.538, y) + (K.bend || 0) * sstep(1.648, 1.6, y) * sstep(1.578, 1.592, y) * Math.exp(-((c / 0.3) ** 2))) : 0;
+  return [x + off, y + cup + (K.chinUp || 0) * sstep(1.556, 1.522, y) -(K.fat || 0) * 0.012 * sstep(1.542, 1.524, y), z];
 }
 // The sculpted eye's opening, by face: its centre's half-width, half its length, how far the lids stand above
 // and below the middle, and how much it tilts up to the outer corner. gl/figure-hd.js draws the same curve.
 export const EYE = { y: 1.6398, man: { x: 0.0328, w: 0.0195, t: 0.0056, b: 0.0034, tilt: 0.035 }, soft: { x: 0.0312, w: 0.0182, t: 0.0066, b: 0.0042, tilt: 0.12 } };
 // The point on the face at half-width `x` and height `y`, for what's fitted to the skin.
 export function facePoint(x, y, style) {
+  // (a face that isn't the same both sides is searched on the side asked for: its two halves differ)
+  const K0 = FACE_STYLES[style];
+  if (K0 && (K0.skew || K0.bend)) {
+    let a = 0.02, b = Math.PI - 0.02;
+    for (let i = 0; i < 27; i++) { const m = (a + b) / 2; if (skullPoint(y, m, style)[0] > x) a = m; else b = m; }
+    return skullPoint(y, (a + b) / 2, style);
+  }
   let lo = 0.02, hi = Math.PI / 2;
   for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (skullPoint(y, m, style)[0] > Math.abs(x)) lo = m; else hi = m; }
   const p = skullPoint(y, (lo + hi) / 2, style);
@@ -490,13 +508,25 @@ function stitch(M, rings, flip = false) {
 
 // The skull as a grid, kept so the hair can grow off it.
 const _grid = {};
+// A tuned head (tunedFace: a name with '~' in it) is one person's own, and since 2026-12-24 every rolled NPC has one
+// (client/shared/face-roll.js), so the grids and meshes kept for them are capped: past TUNED_KEPT of them the oldest
+// go. The figure built from one keeps its own copy (figure.js), so dropping a head here only means building it again
+// the next time that person is built. The plain heads, a few dozen, are kept for good.
+const TUNED_KEPT = 64;
+function keepTuned(cache, key) {
+  if (!key.includes('~')) return;
+  let n = 0;
+  for (const k in cache) if (k.includes('~')) n++;
+  if (n <= TUNED_KEPT) return;
+  for (const k in cache) { if (n <= TUNED_KEPT * 0.75) break; if (k.includes('~') && k !== key) { delete cache[k]; n--; } }
+}
 function grid(lv, style = 'real') {
   const gk = lv + style;
   if (_grid[gk]) return _grid[gk];
   const L = levelOf(lv), ys = L.rings;
   const pts = ys.map((y) => ringPhis(L, y).map((phi) => skullPoint(y, phi, style)));
   const n = pts[0].length;
-  const top = [0, FACE.top, ZC], bot = [0, FACE.chin + (FACE_STYLES[style]?.chinUp || 0) - (FACE_STYLES[style]?.fat || 0) * 0.012, 0.05 - 0.018 * (FACE_STYLES[style]?.square || 0)];
+  const top = [0, FACE.top, ZC], bot = [FACE_STYLES[style]?.skew || 0, FACE.chin + (FACE_STYLES[style]?.chinUp || 0) - (FACE_STYLES[style]?.fat || 0) * 0.012, 0.05 - 0.018 * (FACE_STYLES[style]?.square || 0)];
   // Normals off a throwaway mesh of the whole closed skull.
   const M = builder();
   const ti = M.v(top, 7), rings = pts.map((r) => r.map((p) => M.v(p, 7))), bi = M.v(bot, 7);
@@ -507,6 +537,7 @@ function grid(lv, style = 'real') {
   const N = normals(new Float32Array(M.P), M.I);
   const nAt = (i) => [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
   _grid[gk] = { ys, pts, n, top, bot, nrm: rings.map((r) => r.map(nAt)), topN: nAt(ti) };
+  keepTuned(_grid, gk);
   return _grid[gk];
 }
 
@@ -684,6 +715,7 @@ export function headMesh(lv = 0, style = 'real', fineNeck = false) {
   if (L === HEAD_HD && sculpt) { addEarFine(M, 1); addEarFine(M, -1); } else { addEar(M, 1, ...L.ear, sculpt); addEar(M, -1, ...L.ear, sculpt); }
   addNeck(M, ...L.neck, sculpt ? NECK_SCULPT : 1, fineNeck, sculpt && !FACE_STYLES[style]?.soft);
   _head[hk] = done(M);
+  keepTuned(_head, hk);
   return _head[hk];
 }
 

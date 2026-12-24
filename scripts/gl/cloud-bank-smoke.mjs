@@ -10,6 +10,8 @@
 //     from the sun to the moon, so this is where a pop would come from)
 //   - the light keeps the wrong order: noon under midnight, a sunset no redder than noon, a storm brighter
 //     than a clear day, or no light on the clouds just after the sun is down (the afterglow)
+//   - a cloud is a black shape after dark: its deepest shade, through the march's tone curve, well under the sky
+//     behind it at any hour of a clear or part-cloudy night, or darker than cloudSkyLight says a night cloud is
 //   - a weather the sky knows has no row, or a clear sky's row stops showing the bank
 //   - the place a walker stands isn't continuous over the wrap, or a noise frequency stops tiling over it
 //   - easeLook doesn't end where it's going, or lookGap says two different looks are the same
@@ -17,6 +19,7 @@
 //     cloudBillow change a cloud's shape and not how much cloud there is
 import { readFileSync } from 'node:fs';
 import { bankLook, easeLook, lookGap, bankPlace, BANK_WX, BANK_GLSL, KM_PER_TILE } from '../../client/game/js/panels/gl/cloudbank.js';
+import { cloudSkyLight } from '../../client/game/js/panels/gl/night-sky.js';
 import { skyAt } from '../../client/shared/sky-keys.js';
 
 let fails = 0;
@@ -32,7 +35,7 @@ const at = (wx, hour) => {
     moonDir: m <= 1 ? dir(90 + m * 180, Math.sin(m * Math.PI) * 55) : null, moonLit: 1, night: sky.night, city: 0.7, aurora: 0 });
 };
 
-const nums = (l) => [l.cover, l.amount, l.tall, l.storm, l.haze, l.cirrus, l.rain, l.rays, ...l.light, ...l.ambTop, ...l.ambLow, ...l.city, ...l.ice];
+const nums = (l) => [l.cover, l.amount, l.tall, l.storm, l.haze, l.cirrus, l.rain, l.rays, ...l.light, ...l.ambTop, ...l.ambLow, ...l.fill, ...l.city, ...l.ice];
 for (const wx of [...Object.keys(BANK_WX), 'a weather nobody has written']) {
   for (let h = 0; h < 24; h += 0.25) {
     const l = at(wx, h), bad = nums(l).find((v) => !Number.isFinite(v) || v < 0);
@@ -55,6 +58,18 @@ if (!(lum(storm.light) < lum(noon.light) * 0.5)) fail('a storm at noon is as bri
 if (!(storm.storm > noon.storm * 3)) fail('a storm has no more thunderheads than a clear day');
 if (!(BANK_WX.clear.amount === 1)) fail('a clear sky does not show the whole bank');
 for (const wx of ['clear', 'cloudy', 'overcast', 'rain', 'storm', 'snow', 'dust', 'ash', 'fog', 'acid_rain', 'ion_storm']) if (!BANK_WX[wx]) fail('no row for ' + wx);
+
+// No black clouds. The deepest shade a lobe can be in (the march's 0.30 of ambLow, no sun, no city) as it lands on
+// screen, beside the sky it stands in front of. No moon: that's the night they went black.
+const lin = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+const aces = (x) => { x *= 0.72; return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); };
+for (const wx of ['clear', 'cloudy']) for (const h of [19.1, 19.5, 20, 23, 0, 3, 4.4, 4.7, 5]) {
+  const sky = skyAt(h), l = bankLook({ wx, top: sky.top, hor: sky.hor, sunCol: null, sunEl: -40, sunDir: dir(270, -40), moonDir: null, moonLit: 0, night: sky.night, city: 0, aurora: 0 });
+  const shade = lum(l.ambLow.map((v, i) => aces(v * 0.3 + l.fill[i]))), behind = lum(lin(sky.hor.map((v, i) => (v + sky.top[i]) / 2)));
+  if (!(shade > behind * 0.8)) fail(wx + ' at ' + h + ': the shaded side of a cloud is ' + shade.toFixed(4) + ' against a sky of ' + behind.toFixed(4) + ', a black shape');
+  if (wx === 'clear' && !(shade > 0.98 * lum(cloudSkyLight({ top: sky.top, hor: sky.hor, night: sky.night })))) fail('at ' + h + ' the tone curve ate the light a night cloud should have');
+}
+if (lum(cloudSkyLight({ top: skyAt(12).top, hor: skyAt(12).hor, night: 0, moon: 1 })) !== 0) fail('the night light is on a cloud at noon');
 
 // The eye over the clouds: one tile east is one tile, wherever the wrap falls.
 const near = (d) => d - 9216 * Math.round(d / 9216);

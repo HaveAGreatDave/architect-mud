@@ -14,6 +14,9 @@
 // Pure: regress builds a show from made-up seasons.
 
 import { gamedayPayloads } from './baseball-gameday.js';
+import { passes, fillable, fill as fillFrom, tokensIn } from '../../../client/shared/sequence.js';
+import { talkHold } from '../sequences.js';
+import { nickOf } from './facts.js';
 
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const word = (n) => (n >= 0 && n < NUM.length ? NUM[n] : String(n));
@@ -209,45 +212,79 @@ export function baseballPlayPayload(b, game) {
 }
 const playPayload = (sport, b, game) => (sport === 'hockey' ? hockeyPlayPayload(b, game) : baseballPlayPayload(b, game));
 
+// A pool's entry as turns: { if, card, turns: [{ role, text, excite, mood }] }. A row may write one as a plain
+// string (the lead says it), a list of [role, text], or in full, which is what talkFromText (client/shared/
+// sequence.js) gives. `if` is asked of what's known where the pool's used, and `card` names one of the row's `cards`.
+export const asTalk = (t, lead = 'h') => (typeof t === 'string' ? { turns: [{ role: lead, text: t }] } : Array.isArray(t) ? { turns: t.map(([role, text]) => ({ role, text })) } : t);
+
+const CLUB_KEYS = new Set(['winner', 'loser', 'away', 'home', 'club', 'other', 'leader', 'last', 'pick', 'team']);
+
+// A card with something to say: its number's known, and at least one of its rows (two starters with no figures
+// yet, on the season's first night, would go up as two names and an empty panel).
+const cardStands = (gfx, data) => (gfx || []).every((g) => (typeof g.value !== 'string' || fillable(g.value, data)) && (!Array.isArray(g.rows) || !g.rows.length || g.rows.some((r) => fillable(r, data))));
+
+// The part of the facts a card's graphics read: whatever their tokens and lists name.
+export function cardData(gfx, facts) {
+  const out = {};
+  const take = (path) => { const k = String(path).split('.')[0]; if (k in facts) out[k] = facts[k]; };
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (typeof v === 'string') { const ts = tokensIn(v); if (ts.length) ts.forEach(take); else take(v); } };
+  for (const g of gfx) for (const [k, v] of Object.entries(g)) if (k !== 'kind') walk(v);
+  for (const k of ['away', 'home', 'awayNick', 'homeNick']) take(k);
+  return out;
+}
+
 // ── the show ──────────────────────────────────────────────────────────────────
 // `def` the magazine row's content; `cast` { host, cohost } names (the row's '{announcer}' and
 // '{analyst}' filled from the script); `day` { results: [{ game, venue }], label } the games to
 // recap; `rows` the table; `results` the season; `extras` the sport's fold (leaders);
-// `upcoming` [{ away, home, when, final }]; `cutsOf(game)` the booth cuts; `key` seeds it.
-// Returns { lines: [{ speaker, text, graphic, scorebug, hold }], hosts }.
-export function buildHighlightShow({ def, sport, cast, day, rows = [], results = [], extras = {}, upcoming = [], cutsOf = () => [], key = '' }) {
+// `upcoming` [{ away, home, when, final }]; `cutsOf(game)` the booth cuts; `factsOf(game)` everything the booth
+// knows at the end of one (sports/facts.js factsAt), which a conversation can ask about and say; `key` seeds it.
+// Returns { lines: [{ speaker, text, excite, mood, graphic, scorebug, hold }], hosts, guests }.
+export function buildHighlightShow({ def, sport, cast, day, rows = [], results = [], extras = {}, upcoming = [], cutsOf = () => [], factsOf = () => null, clubs = {}, key = '' }) {
   const pools = def.pools || {}, rand = showRand(`${def.id}|${key}`);
   const lines = [], brand = { show: def.name, colour: def.colour || '#e8c040', accent: def.accent || '#ffffff', sport };
   const host = cast.host, cohost = cast.cohost;
   const unitPl = sport === 'hockey' ? 'goals' : 'runs';
   const used = new Set();
-  const fill = (t, tok) => tidy(String(t).replace(/\{(\w+)\}/g, (m, k) => (tok[k] != null ? String(tok[k]) : m)));
-  // one turn of a thread: [role, text]; role h/c/g (the guest) or a name
+  // a club in the tokens can be said three ways: {club} the full name, {clubThe} "the Goons", {clubNick} "Goons"
+  const teams = new Set([...rows.map((r) => r.team), ...Object.keys(clubs)]);
+  const spoken = (tok) => {
+    const out = { ...tok };
+    for (const [k, v] of Object.entries(tok)) if (typeof v === 'string' && (teams.has(v) || CLUB_KEYS.has(k))) { const n = nickOf({ clubs }, v); out[`${k}Nick`] ??= n; out[`${k}The`] ??= n ? `the ${n}` : ''; }
+    return out;
+  };
+  // whose turn it is: h/c/g (the guest) or a name
   const who = (role, guest) => (role === 'h' ? host : role === 'c' ? cohost : role === 'g' ? guest?.name : role);
   const card = (page, data, dur) => ({ overlayType: 'sportsfx', kind: 'show', page, ...brand, ...data, duration: dur });
   let lastGraphic = null;
-  const say = (speaker, text, graphic = null, scorebug = null) => {
+  const say = (speaker, text, graphic = null, scorebug = null, { excite = 0, mood = '' } = {}) => {
     if (!speaker || !text) return;
-    const words = String(text).split(/\s+/).length;
     if (graphic) lastGraphic = graphic;
-    lines.push({ speaker, text, graphic, scorebug, hold: Math.max(6500, Math.min(16000, 2600 + words * 360)) });
+    lines.push({ speaker, text, graphic, scorebug, ...(excite ? { excite } : {}), ...(mood ? { mood } : {}), hold: talkHold(text) });
   };
-  // a thread from a pool: an array of turns, or a plain string for the lead
+  // A thread from a pool: one conversation that fits what's known, and not one already had. Its graphic is up for
+  // as long as they talk about it.
   const thread = (poolKey, tok, graphic = null, scorebug = null, { lead = 'h', guest = null } = {}) => {
-    const pool = (pools[poolKey] || []).filter((_, i) => !used.has(`${poolKey}#${i}`));
-    const all = pools[poolKey] || [];
-    const src = pool.length ? pool : all;
+    const data = spoken({ host, cohost, hostFirst: first(host), cohostFirst: first(cohost), guest: guest?.name || '', guestFirst: first(guest?.name), guestRole: guest?.role || '', ...tok });
+    const all = (pools[poolKey] || []).map((t, i) => ({ id: `${poolKey}#${i}`, t: asTalk(t, lead) }))
+      .filter(({ t }) => passes(t.if, data) && t.turns.every((u) => fillable(u.text, data)) && (!t.card || cardStands(def.cards?.[t.card]?.gfx, data)));
+    const rest = all.filter((x) => !used.has(x.id)), src = rest.length ? rest : all;
     if (!src.length) return false;
-    const t = pickOf(rand, src);
-    used.add(`${poolKey}#${all.indexOf(t)}`);
-    const turns = Array.isArray(t) ? t : [[lead, t]];
-    turns.forEach(([role, text], i) => say(who(role, guest), fill(text, { host, cohost, guest: guest?.name || '', guestRole: guest?.role || '', ...tok }), i === 0 ? graphic : null, scorebug));
+    // one written for what happened is twice as likely as one that would do for any game
+    const { id, t } = pickOf(rand, src.flatMap((x) => (x.t.if?.length ? [x, x] : [x])));
+    used.add(id);
+    const said = t.turns.map((u) => ({ ...u, text: tidy(fillFrom(u.text, data)) }));
+    const span = Math.min(45, said.reduce((s, u) => s + talkHold(u.text), 0) / 1000);
+    const own = t.card && def.cards?.[t.card] ? card('panel', { label: def.cards[t.card].label || '', gfx: def.cards[t.card].gfx, data: cardData(def.cards[t.card].gfx, data), text: [def.cards[t.card].label || ''] }, 12) : graphic;
+    said.forEach((u, i) => say(who(u.role, guest), u.text, i === 0 && own ? { ...own, span } : null, scorebug, u));
     return true;
   };
+  const whenIn = (w) => (w === 'overtime' ? 'in overtime' : `in the ${String(w).replace(/^(1st|2nd|3rd)\b/, (m) => ({ '1st': 'first', '2nd': 'second', '3rd': 'third' }[m]))}`);
   const rowOf = (team) => rows.find((r) => r.team === team) || null;
   const rankOf = (team) => rows.findIndex((r) => r.team === team) + 1;
   const tale = (team) => ({ name: team, record: recOf(sport, rowOf(team)), rank: rankOf(team) || null, form: formOf(results, team).slice(-5) });
 
+  const first = (n) => String(n || '').split(' ')[0];
   // ── the open
   thread('open', { show: def.name, day: day.label || 'today', games: word(day.results.length) }, card('open', { tagline: def.tagline || '', hosts: [host, cohost] }, 9));
 
@@ -260,18 +297,22 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
     const winner = as > hs ? away.name : home.name, loser = winner === away.name ? home.name : away.name;
     const margin = Math.abs(as - hs), w = Math.max(as, hs), l = Math.min(as, hs);
     const bug = { sport, away: away.name, home: home.name, awayAbbr: abbr(away.name), homeAbbr: abbr(home.name), awayScore: as, homeScore: hs, status: 'FINAL' };
-    const tok = { winner, loser, w, l, score: `${w} to ${l}`, venue: venue || '', margin: word(margin), unit: unitPl, away: away.name, home: home.name };
+    const facts = factsOf(game) || {};
+    const tok = { ...facts, winner, loser, w, l, score: `${w} to ${l}`, venue: venue || '', margin, marginSaid: word(margin), unit: unitPl, away: away.name, home: home.name, awayScore: as, homeScore: hs };
     const kind = margin >= (sport === 'hockey' ? 4 : 6) ? 'final.blowout' : margin === 1 ? 'final.close' : 'final';
-    const fin = card('final', { away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs, winner, venue: venue || '' }, 12);
+    const fin = card('final', { away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs, winner, venue: venue || '',
+      ...(facts.byPeriod?.length ? { cols: facts.byPeriod, nicks: [facts.awayNick, facts.homeNick], paint: [facts.awayPaint, facts.homePaint], sting: def.name, totals: sport === 'hockey' ? [`T: ${as} | ${hs}`, `S: ${facts.shotsAway} | ${facts.shotsHome}`] : [`R: ${as} | ${hs}`, `H: ${facts.hitsAway} | ${facts.hitsHome}`] } : {}) }, 12);
     if (!thread(kind, tok, fin, bug)) thread('final', tok, fin, bug);
     const reps = replaysOf(sport, game, cutsOf(game));
     reps.forEach((r, i) => {
       allCuts.push({ ...r, beat: undefined, game });
-      const rtok = { ...tok, player: r.player, team: r.team, other: r.team === away.name ? home.name : away.name, when: r.when, loserName: r.loser || '' };
+      const rtok = { ...tok, player: r.player, team: r.team, other: r.team === away.name ? home.name : away.name, when: r.when, whenIn: whenIn(r.when), tied: !!r.tied, loserName: r.loser || '' };
       const g = card('replay', { replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, ot: !!r.ot, walkoff: !!r.walkoff, gd: playPayload(sport, r.beat, game) }, away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs }, 14);
       const k = r.kind === 'decider' ? (r.walkoff ? 'replay.walkoff' : r.ot ? 'replay.ot' : 'replay.decider') : `replay.${r.kind}`;
       if (!thread(k, rtok, g, bug)) thread('replay', rtok, g, bug);
     });
+    // how it was won: a chart of the game, and the two of them over it
+    thread('why', tok, null, bug);
   }
 
   // the middle, in an order of the day's own
@@ -301,6 +342,7 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
     }
   });
   // ── the guest
+  const came = [];   // whoever's on, for the set to have ready ({ name, role, look, phone })
   const guests = def.guests || [];
   const formers = def.formers || [];
   const star = allCuts.find((c) => c.kind !== 'fight' && c.kind !== 'death');
@@ -309,14 +351,17 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
     const kind = guestKinds[0];
     const s0 = stories[0] || null;
     if (kind === 'player') {
-      const g = { name: star.player, role: `${star.team}` };
-      thread('guest.player', { player: star.player, team: star.team, when: star.when }, card('guest', { guest: g.name, role: g.role, label: 'ON THE LINE' }, 10), null, { guest: g });
+      const g = { name: star.player, role: `${star.team}`, phone: true };
+      came.push(g);
+      thread('guest.player', { player: star.player, team: star.team, when: star.when, whenIn: whenIn(star.when) }, card('guest', { guest: g.name, role: g.role, label: 'ON THE LINE', phone: true }, 10), null, { guest: g });
     } else if (kind === 'former') {
       const g = pickOf(rand, formers);
+      came.push(g);
       const tok = s0 ? { ...s0.tok, story: s0.key } : {};
       thread(s0 && (pools[`guest.former.${s0.key}`] || []).length ? `guest.former.${s0.key}` : 'guest.former', { ...tok, club: tok.club || rows[0]?.team || '', formerClub: g.club || '' }, card('guest', { guest: g.name, role: g.role || `Former ${g.club || 'player'}`, label: 'IN STUDIO' }, 10), null, { guest: g });
     } else {
       const g = pickOf(rand, guests);
+      came.push(g);
       const s = stories[1] || s0;
       const tok = s ? s.tok : {};
       thread(s && (pools[`guest.reporter.${s.key}`] || []).length ? `guest.reporter.${s.key}` : 'guest.reporter', { ...tok, club: tok.club || rows[0]?.team || '' }, card('guest', { guest: g.name, role: g.role || 'Reporter', label: 'THE NOTEBOOK' }, 10), null, { guest: g });
@@ -327,21 +372,24 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
   // ── coming up
   if (upcoming.length) {
     thread('ahead.intro', { games: word(upcoming.length) });
+    const said = new Set();   // a story's told about one of the games, not all of them
     for (const u of upcoming.slice(0, 3)) {
       const s = seriesOf(results, u.away, u.home);
-      const st = stories.find((t) => t.clubs.includes(u.away) || t.clubs.includes(u.home));
+      const plays = (t) => t === u.away || t === u.home;
+      const st = stories.find((t) => !said.has(t.key) && (pools[`ahead.story.${t.key}`] || []).length && (t.key === 'rivalry' ? t.clubs.every(plays) : plays(t.clubs[0])));
       const tok = { away: u.away, home: u.home, when: u.when, awayRecord: recSaid(sport, rowOf(u.away)), homeRecord: recSaid(sport, rowOf(u.home)), aw: score(s.aw), hw: score(s.bw), met: word(s.games.length) };
       const g = card('matchup', { away: tale(u.away), home: tale(u.home), when: u.when, final: !!u.final, series: [s.aw, s.bw], games: s.games.slice(-3) }, 14);
       const k = u.final ? 'ahead.final' : s.games.length ? 'ahead.rematch' : 'ahead.first';
       if (!thread(k, tok, g)) thread('ahead', tok, g);
-      if (st && (pools[`ahead.story.${st.key}`] || []).length) thread(`ahead.story.${st.key}`, { ...tok, ...st.tok }, null, null, { lead: 'c' });
+      if (st) said.add(st.key);
+      if (st) thread(`ahead.story.${st.key}`, { ...tok, ...st.tok }, null, null, { lead: 'c' });
       else thread('ahead.pick', { ...tok, pick: rand() < 0.5 ? u.away : u.home }, null, null, { lead: 'c' });
     }
   }
   // ── the close
   thread('close', { show: def.name }, card('close', { tagline: def.tagline || '', hosts: [host, cohost] }, 9));
   void lastGraphic;
-  return { lines, hosts: [...new Set(lines.map((l) => l.speaker).filter(Boolean))] };
+  return { lines, guests: came, hosts: [...new Set(lines.map((l) => l.speaker).filter(Boolean))] };
 }
 
 // The league's leaders from the sport's fold: hockey by points, Deadball by home runs then
@@ -351,13 +399,13 @@ export function leadersOf(sport, ex = {}) {
     return Object.entries(ex.players || {}).filter(([, p]) => p.gp)
       .map(([name, p]) => ({ name, pts: p.g + p.a, g: p.g, a: p.a }))
       .sort((x, y) => y.pts - x.pts || y.g - x.g || x.name.localeCompare(y.name)).slice(0, 5)
-      .map((m) => ({ name: m.name, stat: `${m.g} G · ${m.a} A · ${m.pts} PTS`, said: `${word(m.g)} goals and ${word(m.pts)} points` }));
+      .map((m) => ({ name: m.name, stat: `${m.g} G · ${m.a} A · ${m.pts} PTS`, big: `${m.pts} pts`, said: `${word(m.g)} goals and ${word(m.pts)} points` }));
   }
   const bats = ex.ledger?.bats instanceof Map ? [...ex.ledger.bats.values()] : [];
   const most = bats.reduce((m, r) => Math.max(m, r.ab || 0), 0);
   return bats.filter((r) => r.ab >= Math.max(4, most * 0.4))
     .sort((x, y) => y.hr - x.hr || y.rbi - x.rbi || (y.hits / y.ab) - (x.hits / x.ab)).slice(0, 5)
-    .map((r) => { const avg = (r.hits / r.ab).toFixed(3).replace(/^0/, ''); return { name: r.name, stat: `${avg} · ${r.hr} HR · ${r.rbi} RBI`, said: `${word(r.hr)} home runs, hitting ${avg}` }; });
+    .map((r) => { const avg = (r.hits / r.ab).toFixed(3).replace(/^0/, ''); return { name: r.name, stat: `${avg} · ${r.hr} HR · ${r.rbi} RBI`, big: `${r.hr} HR`, said: `${word(r.hr)} home runs, hitting ${avg}` }; });
 }
 
 function abbr(name) {

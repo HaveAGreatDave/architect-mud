@@ -101,7 +101,7 @@ What do you mean live in thought we couldn't do live anymore
 PRODUCER:
 Father Jerome gave me the WiFi password; We had to move to YouTube. They didnt want us on tv after the unregulated drugs and the anti semitism allegations
 
-MOOD NEIL angry
+MOOD NEIL angry 1
 
 CAM 2 SNAP_TIGHT on Neil McManistan
 
@@ -110,6 +110,8 @@ A GOOD MAN GOT DEPORTED THATS YOUR FAULT! THE ROOT WAS GOOD HOW WAS I TO KNOW IT
 
 PRODUCER:
 You cant be saying that Father Jerome is going to be upset
+
+MOOD NEIL angry
 
 NEIL:
 Look what they did to Jesus, pal. I think father Jerome would have my back. They try to do that shit and I was around i would have crucified buddy in the audience selling the "I love Jesus" buttons and the "I hate Jesus" buttons in the same stall at the trial. Uncle tom bullshit...
@@ -176,10 +178,12 @@ What the hell was that?! You're a fuckin snitch man, where did you get that foot
 
 ANIM NEIL point
 
-MOOD NEIL angry
+MOOD NEIL angry 1
 
 PRODUCER:
 Ive got several cameras hidden everywhere man youre a loose cannon i cant believe they're letting us film here
+
+MOOD NEIL angry
 
 NEIL:
 They probably wont be when youre showing me wheezing the Jesus j-ew-uice and eating the manna out of the house of the lord...
@@ -251,13 +255,15 @@ today we're going to be making hamburger helper. Ive chosen the cheeseburger var
 PRODUCER:
 This is your big cooking show? Making hamburger helper? If you want to do a cooking show you're going to need original recipes. This is just instructions with Neil
 
-MOOD NEIL angry
+MOOD NEIL angry 1
 ANIM NEIL point
 
 NEIL:
 Who the fuck are you, Colonel Sanders?! Don't you judge me I'm gonna add shit, im gonna drive the seasonings to it. Don't forget about the secret ingredient. Didn't think about that did you
 
 ::scene THE_COOK
+
+MOOD NEIL angry
 
 ACTION npc_neil_mcmanistan begins tossing ingredients into the pan without once looking at the box.
 
@@ -285,7 +291,7 @@ SHOT_END
 FATHER JEROME:
 I HEARD THAT! THE LORD HEARS THAT AND HE ISN'T HAPPY
 
-MOOD FATHER JEROME angry
+MOOD FATHER JEROME angry 1
 
 NEIL:
 WELL I MUST TRULY BE MADE IN THE LORDS IMAGE FATHER, BECAUSE IM NOT TOO HAPPY HERE EITHER! IM MAKING FUCKIN HAMBURGER HELPER IN SOME FUCKIN KITCHENETTE IN SOME LEAKY ALCOVE OF THIS FUCKIN HOUSE OF THE LORD AND YOU KNOW WHAT?!?! THE LORD SHOULD BE PISSED! WE SHOULD ALL BE PISSED! THEY NAILED HIS BOY TO SOME FUCKIN 6X6'S! YOU KNOW THEY DID FATHER
@@ -294,6 +300,8 @@ ANIM NEIL slam
 
 FATHER JEROME:
 We've talked about this Neil, you have to stop all this talk about the Jews, you know christ was a jew?
+
+MOOD FATHER JEROME angry
 
 NEIL:
 If thats how they treat their own imagine what they do to their enemies, father
@@ -329,7 +337,7 @@ BAN FATHER JEROME FROM THE STREAM
 
 ANIM NEIL point
 
-MOOD NEIL angry
+MOOD NEIL angry 1
 
 PRODUCER:
 I'm not too sure that will do much he's just in other ro-
@@ -338,6 +346,8 @@ NEIL:
 I WANT HIM BANNED, IM LOCKING THE DOOR HE'S BANNED
 
 ::scene THE_DOOR
+
+MOOD NEIL angry
 
 MARK NEIL d
 
@@ -360,7 +370,7 @@ Maybe you should listen to him
 NEIL:
 You wanna talk about a path father ive been sliding down so fast im gonna find my ass in China! I've been thrown out of more basements than one of your altar boys when youre finished you don't scare me
 
-MOOD PRODUCER shocked
+MOOD PRODUCER shocked 1
 
 PRODUCER:
 JESUS CHRIST!
@@ -368,7 +378,9 @@ JESUS CHRIST!
 FATHER JEROME:
 I won't allow you to broadcast this blasphemy on our wifi any longer Neil you need to open this door at once!
 
-MOOD NEIL crying
+MOOD PRODUCER shocked
+
+MOOD NEIL crying 1
 
 ACTION npc_neil_mcmanistan lights a fresh cigarette off the one he is already smoking and takes a long, furious drag.
 

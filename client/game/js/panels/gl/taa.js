@@ -18,10 +18,11 @@
 // last frame's view-projection. So the shader knows nothing about frames, and the CPU half is pure
 // arithmetic the gate (scripts/shapes/gltaa.mjs) checks against projecting the point directly.
 //
-// ⚠ NO MOTION VECTORS. A thing moving on its own (a person, a car, your own vehicle) reprojects as if
+// ⚠ NO MOTION VECTORS, BUT FOR THE CARS. A thing moving on its own (a person, your own vehicle) reprojects as if
 // it were part of the city, and the neighbourhood clamp is what keeps it from trailing: last frame's
 // colour is held inside the range this frame's 3x3 neighbourhood spans. Motion also raises the blend
-// weight, so a fast pan leans on the current frame.
+// weight, so a fast pan leans on the current frame. A vehicle is rigid and we know its pose in both
+// frames, so its pixels are taken back with it (carMotion, RENDER_TUNE.glTaaCars).
 import { takeWarm, compileShader, declareProgram } from './programs.js';
 import { multiply } from './camera.js';
 import { invert as invert4 } from './core/mat4.js';
@@ -73,6 +74,95 @@ export function reprojMatrix(prevVP, curVP, shift = [0, 0]) {
   return multiply(prevVP, multiply(T, inv));
 }
 
+// ── THE CARS' OWN MOTION (RENDER_TUNE.glTaaCars) ──
+// A flying car crosses several pixels a frame and the city's matrix takes its pixels to where the sky was, so none of
+// its history was ever used: at two-thirds scale it was one jittered low-res frame, and its edges crawled. A car is
+// rigid, so its pose this frame and last (`cars`, `prev`: { id, A: model axes into the window, 9 by column; p: where it
+// stands; box: its model's own bounds }) say where each point on it was. The shader finds a pixel's car by its depth:
+// the point it lies at, in each car's own frame, against that car's box. A car standing still is left out, so it and
+// everything round it resolve as they always did.
+export const CARS_MAX = 8;
+const inv3 = ([a, b, c, d, e, f, g, h, i]) => {
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!det) return null;
+  return [A / det, (c * h - b * i) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, (c * d - a * f) / det, C / det, (b * g - a * h) / det, (a * e - b * d) / det];
+};
+const affine = (M, x, y, z) => [M[0], M[1], M[2], 0, M[3], M[4], M[5], 0, M[6], M[7], M[8], 0, x, y, z, 1];
+const CAR_PAD = 3;   // px round a car's box on screen, for the edge pixels that take its motion from a neighbour
+
+// The cars to give the resolve, biggest on screen first, or null. Each is { rect: x0, y0, x1, y1 in uv; to: this frame's
+// NDC into its model's frame; prev: this frame's NDC to where that point of it was in last frame's clip; lo, hi }.
+// `prev` is a Map of id to { A, p } in last frame's window, `w` x `h` the output's size, `shift` how far the window
+// recentred since (reprojMatrix's), which only says whether a car stood still.
+export function carMotion(cars, prev, prevVP, curVP, w, h, shift = [0, 0]) {
+  const inv = cars && cars.length && prev && prev.size ? invert4(curVP) : null;
+  if (!inv) return null;
+  const out = [], seen = new Set();
+  for (const c of cars) {
+    const q = c.box && !seen.has(c.id) ? prev.get(c.id) : null;
+    seen.add(c.id);
+    if (!q) continue;
+    const I = inv3(c.A);
+    if (!I) continue;
+    const back = multiply(affine(I, 0, 0, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -c.p[0], -c.p[1], -c.p[2], 1]);
+    const was = affine(q.A, q.p[0], q.p[1], q.p[2]), is = affine(c.A, c.p[0], c.p[1], c.p[2]);
+    const [x0, y0, z0, x1, y1, z1] = c.box, now = multiply(curVP, is);
+    let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9, near = false, moved = 0;
+    for (let k = 0; k < 8; k++) {
+      const p = [k & 1 ? x1 : x0, k & 2 ? y1 : y0, k & 4 ? z1 : z0], cw = now[3] * p[0] + now[7] * p[1] + now[11] * p[2] + now[15];
+      moved = Math.max(moved, ...[0, 1, 2].map((r) => Math.abs((is[r] - was[r]) * p[0] + (is[4 + r] - was[4 + r]) * p[1] + (is[8 + r] - was[8 + r]) * p[2] + is[12 + r] - was[12 + r] + (shift[r] || 0))));
+      if (cw < 1e-3) { near = true; continue; }
+      const u = 0.5 + 0.5 * (now[0] * p[0] + now[4] * p[1] + now[8] * p[2] + now[12]) / cw, v = 0.5 + 0.5 * (now[1] * p[0] + now[5] * p[1] + now[9] * p[2] + now[13]) / cw;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    if (moved < 1e-6) continue;
+    if (near) { if (u1 < 0) continue; u0 = v0 = 0; u1 = v1 = 1; }   // half of it behind the eye: the whole screen
+    if (u1 < 0 || v1 < 0 || u0 > 1 || v0 > 1) continue;
+    const to = multiply(back, inv);
+    out.push({ id: c.id, area: (u1 - u0) * (v1 - v0), rect: [u0 - CAR_PAD / w, v0 - CAR_PAD / h, u1 + CAR_PAD / w, v1 + CAR_PAD / h], to, prev: multiply(prevVP, multiply(was, to)), lo: [x0, y0, z0], hi: [x1, y1, z1] });
+  }
+  if (!out.length) return null;
+  return out.sort((a, b) => b.area - a.area).slice(0, CARS_MAX);
+}
+
+// Both resolves': a pixel's motion with the car it's on, as uv to add to its own. The nearest of the 5x5 depths round it
+// says which car, so a car's edge pixels, half of them sky by their own depth, go with it whole. ⚠ `at` is the texel the
+// colour's own 3x3 is about, and the depths go one further, because MSAA lays a car's colour on a texel whose depth is
+// still the sky's. A pixel whose neighbourhood holds the car and whose motion didn't kept last frame's car in the sky
+// behind it, since the clamp let it through: dark specks along the outline (2026-12-23).
+const CAR_GLSL = `uniform int   uCarN;
+uniform vec4  uCarRect[${CARS_MAX}];
+uniform mat4  uCarTo[${CARS_MAX}];
+uniform mat4  uCarPrev[${CARS_MAX}];
+uniform vec3  uCarLo[${CARS_MAX}];
+uniform vec3  uCarHi[${CARS_MAX}];
+bool carBack(vec2 uv, ivec2 at, ivec2 size, out vec2 d) {
+  d = vec2(0.0);
+  bool near = false;
+  for (int i = 0; i < uCarN; i++) near = near || (uv.x > uCarRect[i].x && uv.y > uCarRect[i].y && uv.x < uCarRect[i].z && uv.y < uCarRect[i].w);
+  if (!near) return false;
+  ivec2 best = at;
+  float z = 2.0;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    ivec2 t = clamp(at + ivec2(x, y), ivec2(0), size - 1);
+    float s = texelFetch(uDepth, t, 0).r;
+    if (s < z) { z = s; best = t; }
+  }
+  // a sample's centre saw the scene at its centre less the jitter
+  vec2 n = (vec2(best) + 0.5) / vec2(size) * 2.0 - 1.0 - uJit;
+  vec4 p = vec4(n, z * 2.0 - 1.0, 1.0);
+  for (int i = 0; i < uCarN; i++) {
+    vec4 q = uCarTo[i] * p;
+    q.xyz /= q.w;
+    if (any(lessThan(q.xyz, uCarLo[i])) || any(greaterThan(q.xyz, uCarHi[i]))) continue;
+    vec4 c = uCarPrev[i] * p;
+    if (c.w <= 0.0) return false;
+    d = (c.xy / c.w - n) * 0.5;
+    return true;
+  }
+  return false;
+}`;
+
 const FULL_VERT = `#version 300 es
 out vec2 vUV;
 void main() {
@@ -97,6 +187,7 @@ uniform float uClip;
 uniform float uClipBoost;
 uniform float uReset;
 uniform float uDebug;
+${CAR_GLSL}
 out vec4 outColor;
 vec3 toYCoCg(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
 vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
@@ -144,10 +235,11 @@ void main() {
   // and only the current sample carries the jitter, which is the point of it. Subtracting the jitter
   // here sampled the history half a pixel off in a different direction every frame, so a still
   // camera's picture wandered with the Halton sequence: 9.4% of a still frame changed each frame
-  // with the history at 98% (2026-10-18). uJit is still uploaded for a velocity term that would want it.
+  // with the history at 98% (2026-10-18). Only the cars' motion reads uJit here (carBack).
   vec4 pc = uReproj * vec4(vUV * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   if (pc.w <= 0.0) { outColor = uDebug > 0.5 ? vec4(1.0, 0.0, 1.0, 1.0) : curRaw; return; }
-  vec2 puv = (pc.xy / pc.w) * 0.5 + 0.5;
+  vec2 puv = (pc.xy / pc.w) * 0.5 + 0.5, carD;
+  if (carBack(vUV, ivec2(gl_FragCoord.xy), textureSize(uDepth, 0), carD)) puv = vUV + carD;
   if (puv.x < 0.0 || puv.y < 0.0 || puv.x > 1.0 || puv.y > 1.0) { outColor = uDebug > 0.5 ? vec4(0.0, 0.0, 1.0, 1.0) : curRaw; return; }
   vec4 h = tmIn(history(puv));
   vec4 hy = vec4(toYCoCg(h.rgb), h.a);
@@ -190,6 +282,7 @@ uniform float uClip;
 uniform float uClipBoost;
 uniform float uSigma;
 uniform float uReset;
+${CAR_GLSL}
 out vec4 outColor;
 vec3 toYCoCg(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
 vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
@@ -237,7 +330,8 @@ void main() {
   float z = texelFetch(uDepth, clamp(ivec2(vUV * uIn), ivec2(0), hi), 0).r;
   vec4 pc = uReproj * vec4(vUV * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   if (pc.w <= 0.0) { outColor = tmOut(cur); return; }
-  vec2 puv = (pc.xy / pc.w) * 0.5 + 0.5;
+  vec2 puv = (pc.xy / pc.w) * 0.5 + 0.5, carD;
+  if (carBack(vUV, base, ivec2(uIn), carD)) puv = vUV + carD;
   if (puv.x < 0.0 || puv.y < 0.0 || puv.x > 1.0 || puv.y > 1.0) { outColor = tmOut(cur); return; }
   vec4 h = tmIn(history(puv));
   vec4 hy = vec4(toYCoCg(h.rgb), h.a);
@@ -304,6 +398,17 @@ function link(gl) {
   } catch { return null; }
 }
 
+// The cars' uniforms, for either resolve: where they are, and this frame's in them.
+const carUniforms = (gl, prog) => { const U = (n) => gl.getUniformLocation(prog, n); return { n: U('uCarN'), rect: U('uCarRect'), to: U('uCarTo'), prev: U('uCarPrev'), lo: U('uCarLo'), hi: U('uCarHi') }; };
+const CB = { rect: new Float32Array(4 * CARS_MAX), to: new Float32Array(16 * CARS_MAX), prev: new Float32Array(16 * CARS_MAX), lo: new Float32Array(3 * CARS_MAX), hi: new Float32Array(3 * CARS_MAX) };
+function setCars(gl, L, cars) {
+  const n = cars ? Math.min(cars.length, CARS_MAX) : 0;
+  gl.uniform1i(L.n, n);
+  if (!n) return;
+  for (let i = 0; i < n; i++) { const c = cars[i]; CB.rect.set(c.rect, i * 4); CB.to.set(c.to, i * 16); CB.prev.set(c.prev, i * 16); CB.lo.set(c.lo, i * 3); CB.hi.set(c.hi, i * 3); }
+  gl.uniform4fv(L.rect, CB.rect); gl.uniformMatrix4fv(L.to, false, CB.to); gl.uniformMatrix4fv(L.prev, false, CB.prev); gl.uniform3fv(L.lo, CB.lo); gl.uniform3fv(L.hi, CB.hi);
+}
+
 // The resolve and its two history buffers, for one context. `makeTarget(w, h)` is hdr.js's own
 // RGBA16F target maker, so the history is the same format as the scene. null if it won't link.
 export function createTAA(gl, makeTarget) {
@@ -313,6 +418,7 @@ export function createTAA(gl, makeTarget) {
   const u = {
     cur: U('uCur'), hist: U('uHist'), depth: U('uDepth'), reproj: U('uReproj'), jit: U('uJit'), texel: U('uTexel'),
     alpha: U('uAlpha'), motionAlpha: U('uMotionAlpha'), motionPx: U('uMotionPx'), clip: U('uClip'), clipBoost: U('uClipBoost'), reset: U('uReset'), debug: U('uDebug'),
+    cars: carUniforms(gl, prog),
   };
   const vao = gl.createVertexArray();
   // the upscaling resolve and the sharpen, linked the first time a frame asks for them
@@ -320,7 +426,7 @@ export function createTAA(gl, makeTarget) {
   function upProg() {
     if (!up && !upTried) {
       upTried = true; up = linkPair(gl, TAAU_FRAG, 'taa upscale');
-      if (up) { const V = (n) => gl.getUniformLocation(up, n); upU = { cur: V('uCur'), hist: V('uHist'), depth: V('uDepth'), reproj: V('uReproj'), jit: V('uJit'), texel: V('uTexel'), inSize: V('uIn'), alpha: V('uAlpha'), motionAlpha: V('uMotionAlpha'), motionPx: V('uMotionPx'), clip: V('uClip'), clipBoost: V('uClipBoost'), sigma: V('uSigma'), reset: V('uReset') }; }
+      if (up) { const V = (n) => gl.getUniformLocation(up, n); upU = { cur: V('uCur'), hist: V('uHist'), depth: V('uDepth'), reproj: V('uReproj'), jit: V('uJit'), texel: V('uTexel'), inSize: V('uIn'), alpha: V('uAlpha'), motionAlpha: V('uMotionAlpha'), motionPx: V('uMotionPx'), clip: V('uClip'), clipBoost: V('uClipBoost'), sigma: V('uSigma'), reset: V('uReset'), cars: carUniforms(gl, up) }; }
     }
     return up;
   }
@@ -331,7 +437,7 @@ export function createTAA(gl, makeTarget) {
     hist = [null, null]; W = H = 0; primed = false;
   }
   // Resolves `curTex` against the history into the other history buffer and returns it.
-  // `o` is { reproj (16 numbers, or null), jit: { x, y }, reset }.
+  // `o` is { reproj (16 numbers, or null), jit: { x, y }, reset, cars (carMotion's, or null) }.
   function run(curTex, depthTex, w, h, o) {
     if (w !== W || h !== H || !hist[0]) {
       free();
@@ -363,6 +469,7 @@ export function createTAA(gl, makeTarget) {
       gl.uniform1f(upU.clipBoost, TAA_TUNE.clipBoost);
       gl.uniform1f(upU.sigma, TAA_TUNE.upSigma);
       gl.uniform1f(upU.reset, reset ? 1 : 0);
+      setCars(gl, upU.cars, reset ? null : o.cars);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       for (const k of [2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.bindVertexArray(null);
@@ -383,6 +490,7 @@ export function createTAA(gl, makeTarget) {
     gl.uniform1f(u.clip, TAA_TUNE.clip);
     gl.uniform1f(u.clipBoost, TAA_TUNE.clipBoost);
     gl.uniform1f(u.reset, reset ? 1 : 0);
+    setCars(gl, u.cars, reset ? null : o.cars);
     gl.uniform1f(u.debug, TAA_TUNE.debug > 0 ? TAA_TUNE.debug : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Debug 3: read the probe points (TAA_TUNE.probe, device px from the bottom left) back as floats.

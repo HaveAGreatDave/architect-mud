@@ -6,8 +6,18 @@
 // The picture loads on the first segment, so a viewer who never sees one downloads nothing.
 
 import { lineSeconds, dig } from '../../../shared/sequence.js';
-import { createCaption } from './tv-stage.js';
+import { createCaption, captionPx } from './tv-stage.js';
+import { clubOf, crestSvg } from './club-crest.js';
 
+
+// How much of the bottom of the picture the caption takes, for a segment whose graphics keep clear of it: as
+// many lines as its longest line needs, so it's the same all through. The sums are createCaption's own.
+export function captionFoot(w, h, tl) {
+  const px = captionPx(w), longest = Math.max(0, ...(tl || []).map((it) => (it.text ? it.text.length + (it.data?.speaker?.name || '').length + 2 : 0)));
+  const rows = Math.max(1, Math.ceil((longest * px * 0.6) / Math.max(1, w * 0.92 - px * 1.8)));
+  return 0.03 + (rows * px * 1.35 + px * 0.9) / Math.max(1, h);
+}
+export const crestOf = (name, size) => { const c = clubOf(name, 'hockey') || clubOf(name, 'baseball'); return c ? crestSvg(c, size, { title: name }) : ''; };
 
 const LINGER_S = 1.4;   // the last line's picture holds this long after its words
 
@@ -20,10 +30,10 @@ export function createTvDesk(parent, { phone = false, feed = null, roll = null, 
       host = document.createElement('div');
       host.className = 'tv-desk';
       // the screen between the set's header and footer, over the sub-screen (#tv-gameday is 48)
-      host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:49;background:#000;overflow:hidden`;
+      host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:49;background:transparent;overflow:hidden`;
       parent.appendChild(host);
-      player = createSequencePlayer(host, { mode: 'cued', phone, feed, photo: starPhoto, onRoll: roll, onFrame: onFrame && (() => onFrame(host)), gl });
-      if (!player) { host.remove(); host = null; } else caption = createCaption(host);
+      player = createSequencePlayer(host, { mode: 'cued', beats: 0.6, phone, feed, photo: starPhoto, crest: crestOf, foot: captionFoot, onRoll: roll, onFrame: onFrame && (() => onFrame(host)), gl });
+      if (!player) { host.remove(); host = null; } else caption = createCaption(host, { fit: true });
       return player;
     }).catch((err) => { console.error('[tv] the desk failed to load:', err); loading = null; return null; });
     return loading;

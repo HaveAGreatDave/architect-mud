@@ -242,3 +242,11 @@ That's the Room Stage's old neighbour-room rule applied to the room's ambient, n
 4. **MIS.** The VIP is `mis_ok`. The stage and runway carry `dance` stations, not anything more;
    whatever the mature layer adds goes through its own gate in [systems-mis.md](../systems-mis.md),
    not through this layout.
+
+## Uniforms, money and the crowd's moves (built 2026-12-24)
+
+- **Uniform.** The staff match. What each wears is in [npc-clothing.md](../npc-clothing.md).
+- **Money.** A note is one bent sheet, `noteSheet` in `gl/banknote.js`, and its print is drawn by the room's shader (`BANKNOTE_GLSL`, material 53): one design for all five values, told apart by the ink and the numerals. The notes thrown (`gl/room-tips.js`) and the notes in a hand (`gl/room-held.js`) are the same sheet. A thrown note flutters down, lies curled where it lands and keeps its own wear. The face's `u` runs backward because a room's matrix in GLASS has a reflection in it.
+- **Moves.** `stepTouch`, `clapAlong`, `crowdWave` and `nodAlong` (and `sitNodAlong`) in `actor3d.js`, on the club's beat, are in the idle lists of the dancers and the punters.
+- **Captured dances.** The dancers also have six clips off motion capture, two of them at the pole, and a share of captured movement in the hand-written moves: [mocap-clips.md](mocap-clips.md#dancing).
+- **Graffiti.** None, inside or out: the tag is off the building's model, and `derived-kit.js` paints nothing on a `strip` building's walls.

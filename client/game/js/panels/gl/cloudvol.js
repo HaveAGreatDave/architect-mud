@@ -85,6 +85,16 @@ uniform float uAltoSheet;
 // moves the shape and not how much cloud there is. 0 is the deck as it was.
 uniform float uBillow;
 float lump(vec2 n, float k) { return mix(n.x, n.y, k * uBillow); }
+// ── THE EDGE OF A WATER CLOUD (RENDER_TUNE.cloudVolEdge, 2026-12-24) ─────────────────────────────
+// The body below climbs in a straight line from nothing at a cloud's outline to full only at the noise's
+// peak, so most of a cumulus was thin and its rim let the sky through for a long way in. A real one doesn't
+// thin toward its edge: dry air mixed in evaporates some droplets whole and leaves the rest as they were
+// (Beals et al. 2015), so the water is all there a few metres inside, and at 20 to 30 m a free path
+// (0.3 g/m3 in 10 um droplets) that is opaque within a pixel. So the density comes up to this share of full
+// just inside the outline and follows the old body from there: the middle, and how much light it stops, are
+// as they were. Liquid heaps only; a sheet, rain and ice do fade at their edges. 0 is the deck as it was.
+uniform float uEdge;
+float firm(float b, float k) { return max(b, uEdge * k * smoothstep(0.0, 0.16, b)); }
 
 // ── DETAIL LOD (the moire fix, 2026-11-22) ───────────────────────────────────────────────────
 // The detail octaves repeat every 3 to 5 tiles. Far off, or on a shallow ray, the march steps and the
@@ -176,7 +186,7 @@ float density(vec3 p, vec4 cs, out float ice) {
     float m = det(texture(uNoise, w * vec3(0.11, 0.11, 0.0)).r);
     float pouch = smoothstep(0.55, 0.8, m) * smoothstep(0.66, 0.74, hf) * (1.0 - smoothstep(0.76, 0.79, hf))
       * smoothstep(0.1, 0.4, cov * cb) * (1.0 - core);
-    dCb = max(max(body * tower * 3.4, an * 1.5), pouch * 1.8) * cb;
+    dCb = max(max(firm(body * tower, 1.0) * 3.4, an * 1.5), pouch * 1.8) * cb;
     iCb = an * 1.5 * cb + body * tower * 3.4 * cb * smoothstep(0.6, 0.85, hf);
   }
 
@@ -216,7 +226,7 @@ float density(vec3 p, vec4 cs, out float ice) {
       body = clamp(body - (1.0 - d) * bite * (1.0 - body), 0.0, 1.0);
       // Towers: in a cumulus a dense core climbs higher than a thin edge.
       shape *= mix(1.0, smoothstep(lf * 0.85, lf * 0.85 + 0.25, body + 0.15), heap);
-      dL = body * shape * (2.6 + rain * 1.2);
+      dL = firm(body * shape, mix(0.35, 1.0, heap) * (1.0 - rain)) * (2.6 + rain * 1.2);
     } else if (L == 1.0) {
       // Altocumulus: small regular heaps on a finer grid. Altostratus: a grey sheet, thinner in
       // patches. Cells raise both, so the mid deck thickens ahead of the weather.
@@ -307,6 +317,7 @@ uniform vec3 uSun;
 uniform float uSunStr;
 uniform vec3 uBaseCol;
 uniform vec3 uLitCol;
+uniform vec3 uSkyLit;       // the night sky's own light on a cloud, linear
 // The sun's own colour on the deck, apart from the sky-lit tint: the same by day, and red going on
 // for the half hour after sunset while the sun is under the deck and lights it from below.
 uniform vec3 uSunCol;
@@ -332,6 +343,7 @@ uniform float uHistW;
 
 uniform float uPhaseG;          // forward lobe eccentricity (RENDER_TUNE.cloudVolPhase); 0 is the old view-blind light
 uniform int uMs;                // scattering octaves, 1..3 (1 on the cheap path)
+uniform vec2 uPowder;           // how far a thin sample is dimmed, and how fast that goes with density (cloudVolPowder)
 // Lightning inside the deck: up to four strikes, xy camera-relative tiles, z brightness. A strike
 // lights the cloud it comes out of from within, brightest low in the cell where the channel is.
 uniform vec3 uFlash[4];
@@ -388,7 +400,12 @@ void main() {
   // The night deck (gl/night-sky.js): the base lit from below by the city under where this ray meets
   // it, the same colour the GPU sky gives the deck there. Once a ray: the city's light is spread over
   // the base's own height, far wider than a cloud's detail.
-  vec3 nightDeck = uNightK > 0.0 ? nsSrgb(nsDeckAt((ro + rd * t0).xy)) : vec3(0.0);
+  // On top of the city's light, the sky's over it (uSkyLit, gl/night-sky.js cloudSkyLight): less of it on the base.
+  vec3 nightDeck = vec3(0.0), nightTop = vec3(0.0);
+  if (uNightK > 0.0) {
+    vec3 nd = nsDeckAt((ro + rd * t0).xy);
+    nightDeck = nsSrgb(nd + uSkyLit * 0.75); nightTop = nsSrgb(nd + uSkyLit * 1.5);
+  }
   // ── THE GRAZING FADE (2026-11-28) ──────────────────────────────────────────────────────────
   // From under the deck, a ray a few degrees over level meets the base 50 to 76 tiles off, and that
   // far edge sat on the third storey of the block across the street: it read as a cloud base at the
@@ -478,7 +495,7 @@ void main() {
       // scatter toward the eye yet, so it is dimmer than the body. Looking into the sun it is the
       // opposite (the silver lining), so the term fades out there.
       // Ice has no powder darkening worth the name: the crystals are sparse and the veil is thin.
-      float powder = mix(mix(1.0 - exp(-dn * 2.0), 1.0, fwd), 1.0, ice);
+      float powder = mix(mix(1.0 - uPowder.x * exp(-dn * uPowder.y), 1.0, fwd), 1.0, ice);
       float hf = clamp((p.z - uBase) / (uTop - uBase), 0.0, 1.0);
       // The storm tint follows how much of this sample is the cumulonimbus or the nimbus, low down:
       // its upper tower and anvil stand in sunlight and are white, the base under them is slate.
@@ -494,7 +511,7 @@ void main() {
       bc = mix(bc, lc, ice * 0.5);
       // After dark the light on the base is the city's, not the sky's (gl/night-sky.js). A storm's
       // base is still a little darker, as the darkening above already says.
-      if (uNightK > 0.0) { bc = mix(bc, nightDeck * (1.0 - 0.25 * grim), uNightK); lc = mix(lc, nightDeck, uNightK); }
+      if (uNightK > 0.0) { bc = mix(bc, nightDeck * (1.0 - 0.25 * grim), uNightK); lc = mix(lc, nightTop, uNightK); }
       // Sky light from above, apart from the sun: the base is the shade tint, the top half way to
       // the lit tint. The sun then takes the colour toward its own tint (so a sunset reddens only
       // the side it reaches), and past full strength (the forward lobe) adds over it, clamped:
@@ -704,13 +721,13 @@ export function createCloudVolume(gl) {
   const march = link(gl, MARCH_FS, 'march');
   const comp = link(gl, COMP_FS, 'composite');
   const U = (p, n) => gl.getUniformLocation(p, n);
-  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet'), billow: U(p, 'uBillow') });
+  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet'), billow: U(p, 'uBillow'), edge: U(p, 'uEdge') });
   // The upper decks' genera (vol.upper, from CLOUD_UPPER in windshield.js): [cirrus, cirrostratus,
   // altocumulus, altostratus], each 0..1. A caller that sends none (the ballpark) gets a little cirrus.
   const setUpper = (u, vol) => {
     const g = vol.upper || [0.15, 0, 0.1, 0];
     gl.uniform1f(u.cirrus, g[0]); gl.uniform1f(u.cirSheet, g[1]); gl.uniform1f(u.alto, g[2]); gl.uniform1f(u.altoSheet, g[3]);
-    gl.uniform1f(u.billow, vol.billow || 0);
+    gl.uniform1f(u.billow, vol.billow || 0); gl.uniform1f(u.edge, vol.edge || 0);
   };
   const um = {
     invVP: U(march, 'uInvVP'), res: U(march, 'uRes'), noise: U(march, 'uNoise'), cover: U(march, 'uCover'), coverOff: U(march, 'uCoverOff'),
@@ -719,8 +736,8 @@ export function createCloudVolume(gl) {
     sun: U(march, 'uSun'), sunStr: U(march, 'uSunStr'), baseCol: U(march, 'uBaseCol'), litCol: U(march, 'uLitCol'),
     stormBase: U(march, 'uStormBase'), stormLit: U(march, 'uStormLit'), wind: U(march, 'uWind'), sheet: U(march, 'uSheet'), sheetOld: U(march, 'uSheetOld'), sheetFront: U(march, 'uSheetFront'),
     glow: U(march, 'uGlow'), glowStr: U(march, 'uGlowStr'), glowCol: U(march, 'uGlowCol'), glowOff: U(march, 'uGlowOff'),
-    phaseG: U(march, 'uPhaseG'), ms: U(march, 'uMs'), sunCol: U(march, 'uSunCol'),
-    flash: U(march, 'uFlash'), flashCol: U(march, 'uFlashCol'), ...upperU(march), night: nightLocs(gl, march),
+    phaseG: U(march, 'uPhaseG'), ms: U(march, 'uMs'), powder: U(march, 'uPowder'), sunCol: U(march, 'uSunCol'),
+    flash: U(march, 'uFlash'), flashCol: U(march, 'uFlashCol'), ...upperU(march), night: nightLocs(gl, march), skyLit: U(march, 'uSkyLit'),
     shMap: U(march, 'uShMap'), air: U(march, 'uAir'), shOn: U(march, 'uShOn'),
     hist: U(march, 'uHist'), prevVP: U(march, 'uPrevVP'), shift: U(march, 'uShift'), histW: U(march, 'uHistW'),
   };
@@ -1047,6 +1064,7 @@ export function createCloudVolume(gl) {
     gl.uniform1f(um.sunStr, vol.sunStr == null ? 1 : vol.sunStr);
     gl.uniform1f(um.phaseG, Math.max(0, Math.min(0.9, opts.phase == null ? 0.6 : opts.phase)));
     gl.uniform1i(um.ms, Math.max(1, Math.min(3, Math.round(opts.ms == null ? 3 : opts.ms))));
+    gl.uniform2f(um.powder, opts.powder ? opts.powder[0] : 1, opts.powder ? opts.powder[1] : 2);   // [1, 2] is Schneider's, the deck as it was
     const b = opts.base || [0.7, 0.72, 0.76], l = opts.lit || [0.95, 0.95, 0.95];
     const sb = opts.stormBase || b, sl = opts.stormLit || l;
     gl.uniform3f(um.baseCol, b[0], b[1], b[2]); gl.uniform3f(um.litCol, l[0], l[1], l[2]);
@@ -1066,6 +1084,7 @@ export function createCloudVolume(gl) {
     gl.uniform3f(um.flashCol, 0.78, 0.82, 1.0);
     // The night deck (gl/night-sky.js): `vol.night` is nightParams, `vol.nightK` how much of it.
     setNightUniforms(gl, um.night, vol.night, vol.nightK || 0);
+    gl.uniform3fv(um.skyLit, vol.skyLit || [0, 0, 0]);
     const glowOn = !!(vol.glow && vol.glow.length && vol.glowStr > 0);
     if (glowOn) bakeGlow(vol.glow);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, glowTex); gl.uniform1i(um.glow, 3);

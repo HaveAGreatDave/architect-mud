@@ -349,7 +349,7 @@ export function installGL(hostFor) {
       // The light grid (gl/lightgrid.js). Dropped here, the road silently stays on its six.
       glCluster: opts.glCluster,
       // Temporal anti-aliasing (gl/taa.js). Dropped here, the split never happens and nothing says so.
-      glTaa: opts.glTaa, glTaau: opts.glTaau, glTaaSharpen: opts.glTaaSharpen,
+      glTaa: opts.glTaa, glTaau: opts.glTaau, glTaaSharpen: opts.glTaaSharpen, glTaaCars: opts.glTaaCars, cars: opts.cars || null,
       // Blue noise for SSAO, the fog, the clouds and the dither (gl/core/bluenoise.js). Dropped here, it's silently off.
       glBlueNoise: opts.glBlueNoise,
       // ⚠ AND THIS ONE. It fails in the quietest way on the whole list: the near plane falls back

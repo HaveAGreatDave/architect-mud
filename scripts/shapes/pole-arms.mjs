@@ -35,7 +35,7 @@ for (const clip of CLIPS) {
   const worst = { bend: [0], off: [0], cross: [0], speed: [0], fast: [0], pop: [0] }, dur = ACTOR_ROOM_CLIPS.find((c) => c.name === clip).dur, N = Math.round(dur * FPS);
   let prev = null;
   for (let i = 0; i <= N; i++) {
-    const p = (i % N) / N, raw = actorSkinAt(clip, p), out = finishArms(raw, { clip, key, pole: POLE, id: 'pole-arms', t: i / FPS }), M = out.S, C = M[BN.chest];
+    const p = (i % N) / N, raw = actorSkinAt(clip, p), out = finishArms(raw, { clip, key, pole: POLE, id: 'pole-arms ' + clip, t: i / FPS }), M = out.S, C = M[BN.chest];
     const X = unit([C[0], C[1], C[2]]), Y = unit([C[4], C[5], C[6]]), Z = unit([C[8], C[9], C[10]]), O = at(C, [0, 1.3, 0]);
     const loc = (P) => { const v = sub(P, O); return [dot(v, X), dot(v, Y), dot(v, Z)]; };
     const now = {}, was = {};

@@ -1,4 +1,4 @@
-import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, tattooArt, FACE_SHAPE_HEAD, faceTune, misTune, bodyShape } from './morphex-catalog.js';
+import { HAIR_STYLES, SKIN_RGB, TATTOO_INKS, tattooCode, tattooArt, FACE_SHAPE_HEAD, faceTune, misTune, bodyShape, MOUTH_MID, MOUTH_STEP, TUNE_MIN, TUNE_MAX, FRECKLE_AMOUNT, MOLE_COUNT, FACE } from './morphex-catalog.js';
 
 // A player's close-up figure from their appearance: the MORPHEX columns (hair colour, length and style, eye
 // colour, height and weight) turned into the `figure` keys gl/room-people.js reads off an NPC's `flags.figure`.
@@ -38,6 +38,10 @@ export function playerFigure(a) {
     // no rolled hat: a player paid for that haircut
     hat: '',
   };
+  // how tall they stand, metres to the crown, as an NPC's flags.figure.height: gl/room-people.js statureK scales the
+  // figure to it. Only when the columns say (a draft with no height keeps the build's own). Until 2026-12-24 the
+  // height went into the weight above and nowhere else, so MORPHEX's slider made you thinner, not taller.
+  if (Number(a.height_cm) > 0) out.height = Math.max(1.4, Math.min(2.2, Math.round(Number(a.height_cm)) / 100));
   if (HAIR_RGB[a.hair_color]) out.hair = HAIR_RGB[a.hair_color];
   if (EYE_RGB[a.eye_color]) out.iris = EYE_RGB[a.eye_color];
   if (HAIR_STYLES[a.hair_style]?.spikes) out.spikes = HAIR_STYLES[a.hair_style].spikes;
@@ -51,6 +55,13 @@ export function playerFigure(a) {
   if (f.wear in GRIT) out.grit = GRIT[f.wear];
   const tune = faceTune(f);
   if (tune) out.tune = tune;
+  // freckles, moles and makeup (face-marks.js): none unless chosen, and a makeup only when one's been chosen, so
+  // the lips stay as the face came until then
+  out.freckles = FRECKLE_AMOUNT[f.freckles] ?? 0;
+  out.moles = MOLE_COUNT[f.moles] ?? 0;
+  if (FACE.makeup.values.includes(f.makeup)) out.makeup = f.makeup;
+  // the mouth's width: untouched is the middle of what an NPC rolls, said outright (it rolled off your id before)
+  { const m = Math.round(Number(f.mouth) || 0); out.mouth = Math.round((MOUTH_MID + MOUTH_STEP * (m >= TUNE_MIN && m <= TUNE_MAX ? m : 0)) * 1000) / 1000; }
   // tattoos (appearance_data.tattoos and .ink): one mask and one ink (gl/figure-hd.js tatPaint)
   // and the painted flash, an atlas cell a place (client/shared/tattoo-art.js)
   const tat = tattooCode(a.tattoos || {}), art = tattooArt(a.tattoos || {});

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A highlight show on the TV</title>
+<script type="importmap">{ "imports": { "/shared/": "/client/shared/", "/js/": "/client/game/js/" } }</script>
+<script>
+  // a hidden pane draws no frames: a worker's clock stands in for the browser's
+  if (/[?&]clock/.test(location.search)) {
+    let q = [], id = 0;
+    const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'])));
+    w.onmessage = () => { const now = q; q = []; const t = performance.now(); for (const [, f] of now) try { f(t); } catch (e) { console.error(e); } };
+    window.requestAnimationFrame = (f) => { q.push([++id, f]); return id; };
+    // and CSS animations don't run either: they're put at their end
+    setInterval(() => { for (const a of document.getAnimations()) if (a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish(); } catch { /* one with no end */ } }, 700);
+    window.cancelAnimationFrame = (n) => { q = q.filter(([k]) => k !== n); };
+  }
+</script>
+<link rel="stylesheet" href="../../client/game/styles.css">
+<!--
+  A whole highlight show as a player's set airs it: the real builder (sports/highlight-show.js) over simulated games,
+  and the real TV (tv.js createTvView) with the 3-D stage on, line by line. show-cards-test.html is the cards alone.
+  Serve the repo's root (launch.json `repo-static`).
+  ?sport=baseball for Dead Reckoning, ?seed=, ?flat=1 with the 3-D set off, ?from=<line> to start there,
+  ?clock=1 in a hidden pane,
+  ?still=1 to wait at the start. __go(n) airs line n; __list() names the lines.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 13px system-ui, sans-serif; overflow: hidden; }
+  #frame { position: relative; width: 960px; height: 640px; overflow: hidden; }
+  #frame [data-tv="window"], #frame #tv-panel { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; transform: none !important; max-width: none; max-height: none; display: flex; }
+  #note { padding: 4px 8px; font: 12px monospace; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="frame"></div><div id="note"></div>
+<script type="module">
+  import { sampleGame } from '../../plugins/broadcast/sports/sample-game.js';
+  import { factsAt, boothCuts } from '../../plugins/broadcast/sports/facts.js';
+  import { buildHighlightShow } from '../../plugins/broadcast/sports/highlight-show.js';
+  import { sportsRng } from '../../plugins/broadcast/rng.js';
+  import { resolveSet } from '../../client/shared/sequence.js';
+  import { npcFigure } from '../../client/shared/figure-text.js';
+  import { setClubs } from '../../client/game/js/panels/club-crest.js';
+  import { createTvView } from '../../client/game/js/panels/tv.js';
+
+  const Q = new URLSearchParams(location.search), sport = Q.get('sport') === 'baseball' ? 'baseball' : 'hockey', seed = +(Q.get('seed') || 3);
+  const get = (p) => fetch(`../../${p}`).then((r) => r.json()), doc = async (id) => JSON.parse((await get(`content/media_graphics/${id}.json`)).content);
+  const other = sport === 'hockey' ? 'bc_1783289744953' : 'bc_cluster_puck';
+  const [row, row2, def] = await Promise.all([get(`content/media_broadcasts/${sport === 'hockey' ? 'bc_cluster_puck' : 'bc_1783289744953'}.json`), get(`content/media_broadcasts/${other}.json`), doc(sport === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning')]);
+  const P = row.sports_pools;
+  setClubs(sport, 'sandbox', P.clubs); setClubs(sport === 'hockey' ? 'baseball' : 'hockey', 'sandbox', row2.sports_pools.clubs);
+
+  // the league so far: a month of scores for the table and the storylines
+  const r = sportsRng(seed * 77), teams = P.teams.map((t) => t.name || t), results = [], edge = teams.map(() => r());
+  for (let i = 0; i < 40; i++) {
+    const a = Math.floor(r() * teams.length); let h = Math.floor(r() * teams.length); if (h === a) h = (h + 1) % teams.length;
+    let as = Math.floor(r() * 4 + edge[a] * 4); const hs = Math.floor(r() * 4 + edge[h] * 4); if (as === hs) as++;
+    results.push({ a: teams[a], h: teams[h], as, hs });
+  }
+  const rows = teams.map((team) => { const f = results.filter((x) => x.a === team || x.h === team), wins = f.filter((x) => (x.a === team ? x.as > x.hs : x.hs > x.as)).length; return { team, wins, losses: f.length - wins, points: wins * 2 }; }).sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+  const games = [0, 1].map((i) => sampleGame(P, seed * 10 + i)), ctxOf = new Map(games.map((g) => [g.game, g.ctx]));
+  const show = buildHighlightShow({
+    def, sport, cast: { host: P.announcer, cohost: P.analyst }, day: { results: games.map((g) => ({ game: g.game, venue: P.venue?.said || P.venue?.name || '' })), label: 'today' }, rows, results,
+    extras: games[0].ctx.season, upcoming: [{ away: teams[1], home: teams[4], when: 'tonight at 21:00' }], cutsOf: (g) => boothCuts(sport, g), factsOf: (g) => factsAt(sport, g, 'end', ctxOf.get(g)), clubs: P.clubs || {}, key: String(seed),
+  });
+
+  // KSAB5's desk (index.js stageFor), with the callers dressed as their own booth has them
+  const set = resolveSet(await doc('set_ksab5_desk'), () => null), looks = (await doc(sport === 'hockey' ? 'set_slush_booth' : 'set_hughson_booth')).looks || {};
+  const people = [P.announcer, P.analyst].map((name) => ({ id: `cast:${name}`, name, ...(looks[name.toLowerCase()] || {}) }));
+  for (const g of show.guests) {
+    const n = await get(`content/npcs/npc_${g.name.toLowerCase().replace(/ /g, '_')}.json`).catch(() => null);
+    people.push(g.phone ? { id: `cast:${g.name}`, name: g.name, heard: true } : { id: n?.id || `cast:${g.name}`, name: g.name, ...(n ? { sex: n.sex, figure: npcFigure(n) } : g.look), later: true });
+  }
+
+  const page = new DOMParser().parseFromString(await (await fetch('../../client/game/index.html')).text(), 'text/html');
+  const panel = page.getElementById('tv-panel');
+  panel.style.display = 'flex';
+  document.getElementById('frame').appendChild(document.importNode(panel, true));
+  localStorage.setItem('tv.stage', Q.get('flat') ? '0' : '1');
+  const view = createTvView(document.getElementById('tv-panel'), { key: 'panel', chassis: 'crt' });
+  view.init?.();
+  view.open({ channelId: 'sandbox', channelNumber: 5, stationName: 'KSAB5', channelList: [] });
+  view.setProgramName(def.name);
+  if (!Q.get('flat')) view.applyStage({ channel: 'sandbox', set, people, programName: def.name });
+
+  // the game serves its assets from the root; this server doesn't
+  new MutationObserver(() => { for (const i of document.querySelectorAll('img[src^="/assets/"], image[href^="/assets/"]')) { const k = i.tagName === 'IMG' ? 'src' : 'href'; i.setAttribute(k, `/client/game${i.getAttribute(k)}`); } }).observe(document.body, { subtree: true, childList: true });
+
+  let at = -1, timer = 0;
+  const note = document.getElementById('note');
+  function air(n) {
+    const l = show.lines[n];
+    if (!l) return;
+    at = n;
+    if (l.graphic) view.applyOverlay(l.graphic);
+    if (l.scorebug) view.applyOverlay({ overlayType: 'scorebug', ...l.scorebug });
+    view.appendMessage(`${l.speaker} says, "${l.text}"`, 'raw', l.hold, false, false, { speaker: l.speaker, excite: l.excite, mood: l.mood });
+    note.textContent = `${n}/${show.lines.length} ${l.graphic ? `[${l.graphic.page}${l.graphic.gfx ? ` ${l.graphic.gfx[0].kind}` : ''}] ` : ''}${l.speaker}`;
+  }
+  window.__go = (n, run = false) => { clearTimeout(timer); air(n); if (run) timer = setTimeout(() => window.__go(n + 1, true), show.lines[n]?.hold || 3000); return show.lines[n]?.text; };
+  window.__list = () => show.lines.map((l, i) => `${i} ${l.graphic ? `[${l.graphic.page} ${l.graphic.gfx?.[0]?.kind || ''}] ` : ''}${l.speaker.split(' ')[0]}: ${l.text}`);
+  window.__view = view; window.__show = show;
+  if (!Q.get('still')) setTimeout(() => window.__go(+(Q.get('from') || 0), true), 4500);
+</script>
+</body>
+</html>

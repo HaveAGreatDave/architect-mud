@@ -26,15 +26,17 @@ import { sportsRng, sportsHash, sportsPick, sportsFill, sportsShuffle, sportsLex
 // Sport modules. One entry today; the registry shape is what a second sport plugs
 // into, so it exists now rather than being retrofitted around hockey later.
 import { BASEBALL } from './sports/baseball.js';
-import { gamedayLeaders } from './sports/baseball-gameday.js';
+import { gamedayLeaders, playsOf } from './sports/baseball-gameday.js';
 import { narrateBaseball } from './sports/baseball-narrator.js';
 import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow } from './sequences.js';
+import { deskSegment, deskOverlay, talkHold, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow } from './sequences.js';
 import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
+import { moodSpec } from '../../client/shared/expressions.js';
+import { moodOfLine, moodOfSpeech } from '../../client/shared/npc-acts.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
 import { buildHighlightShow, boothSegments } from './sports/highlight-show.js';
 import { gameLore } from './sports/club-lore.js';
@@ -295,6 +297,31 @@ function _block(bb, stageZoneId, npcId, to) {
   if (floor?.set) for (const pl of getZonePlayers(stageZoneId) || []) if (pl?.id) sendToPlayer(pl.id, floor);
   return { overlayType: 'blocking', name: world.npcs.get(npcId)?.name || '', to };
 }
+// ── THE MOOD A SHOW'S PEOPLE ARE IN ──────────────────────────────────────────────────────────────
+// A script's MOOD line holds until that person's next one; a stage direction's feeling ("Gil sighs.") is on their
+// next line, unless a MOOD is on them. Kept for the broadcast on air, so the line goes out with the mood it's said
+// in and the voice and the face have the same one (docs/proposals/face-performance.md phase 2), and so stageFor
+// gives a late viewer the faces as they are now. Keyed by npc id, or by name for a film's cast, who have none.
+function _moodsOf(bb) {
+  const bid = bb.activeBroadcastId || null;
+  if (bb.moods?.bid !== bid) bb.moods = { bid, on: {}, next: {} };
+  return bb.moods;
+}
+function _setMood(bb, who, mood, i) {
+  if (!who) return;
+  const M = _moodsOf(bb), spec = moodSpec({ m: mood, i });
+  delete M.next[who];
+  if (spec) M.on[who] = spec; else if (mood === 'neutral') delete M.on[who];
+}
+// The mood a spoken line goes out in, or null. The words come first, in a script's own show only: a shout from an
+// assembled one (its id has the bucket after a ':') is a booth or a newsreader selling a line, not somebody angry.
+function _lineMood(bb, raw) {
+  const who = bb.npcAnchorId || bb.npcAnchor;
+  if (!who) return null;
+  const M = _moodsOf(bb), next = M.next[who], said = String(M.bid || '').includes(':') ? null : moodOfSpeech(raw);
+  delete M.next[who];
+  return moodSpec(said) || M.on[who] || moodSpec(next);
+}
 // Whether a script dresses its own stage with SCENE lines (stage-dress.js): then it plays on the volume
 // stage, and a film's SLUGs don't move it to the backlot. Asked of the same graph object on every line.
 const _dressCache = new WeakMap();
@@ -399,8 +426,16 @@ function stageFor(channelId) {
   // id; its hosts are the slate's announcers, display names with no NPC, seated as the set's cast.
   const mag = _magazineCache?.graph;
   if (mag && bid && mag._broadcastId === bid) {
-    return { ...none, set: stageSet(graphicsCache, { broadcast: bid, zone, type: 'sports' }), broadcast: bid, programName: MAGAZINE_NAME,
-      people: (mag._deskHosts || []).map((name) => ({ id: `cast:${name}`, name, ..._namedLook(name) })) };
+    // of the two highlight shows, the one on now: its own two at the desk, and its guest dressed and out of sight
+    // until they speak (`later`), or never seen at all (`heard`, on the phone)
+    const sh = highlightShow(mag, (Date.now() / 1000) % Math.max(1, (mag._loopMs || 0) / 1000));
+    const guests = (sh?.guests || []).map((g) => {
+      if (g.phone) return { id: `cast:${g.name}`, name: g.name, heard: true };
+      const n = [...world.npcs.values()].find((x) => x.name === g.name);
+      return { ...(n ? { id: n.id, name: n.name, sex: n.sex, figure: npcFigure(n) } : { id: `cast:${g.name}`, name: g.name, ...(g.look || _namedLook(g.name)) }), later: true };
+    });
+    return { ...none, set: stageSet(graphicsCache, { broadcast: bid, zone, type: 'sports' }), broadcast: bid, programName: sh?.name || MAGAZINE_NAME,
+      people: [...(sh?.hosts || mag._deskHosts || []).map((name) => ({ id: `cast:${name}`, name, ..._namedLook(name) })), ...guests] };
   }
   // A show assembled from pools names its own cast, the host first so they take the first mark. A talk
   // show seats its host and sidekick and leaves the guest's chair for whoever speaks as the guest,
@@ -431,6 +466,9 @@ function stageFor(channelId) {
     if (p) Object.assign(p, l.dress);
     else if (l.name && people.length < 16) people.push({ id: `cast:${l.name}`, name: l.name, ...l.dress });
   }
+  // the mood each of them is in now (a script's MOOD lines so far), for a viewer tuning in after they were set
+  const feeling = state.graphBlackboard?.moods?.bid === bid ? state.graphBlackboard.moods.on : null;
+  if (feeling) for (const p of people) { const m = feeling[p.id] || feeling[p.name]; if (m) p.mood = m; }
   // a sermon's celebrants are display names with no NPC: they stand on the set as its `looks` dress them
   if (item?.playback_mode === 'sermon') {
     for (const c of item.sermonScript?.celebrants || []) {
@@ -3103,8 +3141,15 @@ function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, def
     if (!cast.host || !cast.cohost) continue;
     const show = buildHighlightShow({ def, sport, cast, day: { results, yesterday, label: yesterday ? 'yesterday' : 'today' },
       rows: cache.rows || [], results: cache.extras?.results || [], extras: cache.extras || {}, upcoming,
-      cutsOf: (g) => boothCuts(sport, g), key: `${slotDay(cur)}|${finished.join(',')}` });
-    shows.push({ name: def.name, hosts: [cast.host, cast.cohost], lines: show.lines });
+      cutsOf: (g) => boothCuts(sport, g), clubs: script.clubs || {}, key: `${slotDay(cur)}|${finished.join(',')}`,
+      // what the booth knew at the end of it; a game with none is read off its score
+      factsOf: (g) => {
+        if (!g.beats?.length) return null;
+        try {
+          return factsAt(sport, g, 'end', { season: cache.extras, clubs: script.clubs, records: (t) => recordOf(t, sport), rows: cache.rows, ...(sport === 'baseball' ? { plays: playsOf(g, g.seed ?? 0, script.venue || null) } : {}) });
+        } catch (err) { console.error('[broadcast] no facts for a finished game:', err.message); return null; }
+      } });
+    shows.push({ name: def.name, hosts: [cast.host, cast.cohost], guests: show.guests, lines: show.lines });
   }
   if (!shows.length) return null;
   const nodes = {};
@@ -3115,11 +3160,11 @@ function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, def
   for (const sh of shows) {
     const from = t;
     for (const l of sh.lines) {
-      add({ type: 'say', text: `${l.speaker} says, "${String(l.text).replace(/"/g, "'")}"`, style: 'raw', speaker: l.speaker, holdMs: l.hold,
+      add({ type: 'say', text: `${l.speaker} says, "${String(l.text).replace(/"/g, "'")}"`, style: 'raw', speaker: l.speaker, holdMs: l.hold, ...(l.excite ? { excite: l.excite } : {}), ...(l.mood ? { mood: l.mood } : {}),
         ...(l.graphic ? { graphic: l.graphic } : {}), ...(l.scorebug ? { scorebug: l.scorebug } : {}) });
       t += l.hold;
     }
-    spans.push({ name: sh.name, from, to: t });
+    spans.push({ name: sh.name, from, to: t, hosts: sh.hosts, guests: sh.guests });
   }
   const graph = _normalizeBroadcastGraph({ _start: startId, nodes });
   graph._deskHosts = [...new Set(shows.flatMap((s) => s.hosts))];
@@ -3128,7 +3173,8 @@ function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, def
   return graph;
 }
 // Which show of the loop is on `sec` seconds in.
-const highlightShowAt = (graph, sec) => (graph?._shows || []).find((s) => sec * 1000 >= s.from && sec * 1000 < s.to)?.name || null;
+const highlightShow = (graph, sec) => (graph?._shows || []).find((s) => sec * 1000 >= s.from && sec * 1000 < s.to) || null;
+const highlightShowAt = (graph, sec) => highlightShow(graph, sec)?.name || null;
 
 // The next game on the slate after clock slot `cur`, up to two days on.
 function _magazineNext(scripts, cur) {
@@ -3743,7 +3789,7 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
   // `broadcast.message`, so the people in the room can react to the play rather than
   // to the words (plugins/sports-banter).
   const booth = (node) => { const lex = sportsLexFor(node.text, script.say); return { ...node, ...(lex ? { lex } : {}), ...(script.voice ? { voice: script.voice } : {}), ...(script.announcer ? { speaker: script.announcer } : {}) }; };
-  const say = (line, tok, sb, graphic, gd, meta) => { if (!line) return; const text = sportsFill(line, tok).trim(); if (!text) return; add(booth({ type: 'say', text, style: 'raw', ...(sb ? { scorebug: sb } : {}), ...(graphic ? { graphic } : {}), ...(gd ? { gameday: gd } : {}), ...(meta && meta.cue ? { _cue: meta.cue } : {}), ...(meta && meta.opt ? { _opt: meta.opt } : {}), ...(meta && meta.excite ? { excite: meta.excite } : {}), ...(meta && meta.play ? { play: meta.play } : {}), ...(meta && meta.call ? { call: true } : {}), ...(meta && meta.song ? { song: meta.song } : {}) })); };
+  const say = (line, tok, sb, graphic, gd, meta) => { if (!line) return; const text = sportsFill(line, tok).trim(); if (!text) return; add(booth({ type: 'say', text, style: 'raw', ...(sb ? { scorebug: sb } : {}), ...(graphic ? { graphic } : {}), ...(gd ? { gameday: gd } : {}), ...(meta && meta.cue ? { _cue: meta.cue } : {}), ...(meta && meta.opt ? { _opt: meta.opt } : {}), ...(meta && meta.excite ? { excite: meta.excite } : {}), ...(meta && meta.mood ? { mood: meta.mood } : {}), ...(meta && meta.talk ? { _talk: meta.talk } : {}), ...(meta && meta.play ? { play: meta.play } : {}), ...(meta && meta.call ? { call: true } : {}), ...(meta && meta.song ? { song: meta.song } : {}) })); };
 
   // ── the desk and the booth ───────────────────────────────────
   // A sequence at this moment of the game, if the show's entry has one (sequences.js): two people
@@ -3752,15 +3798,16 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
   // beat or null or 'end', and the facts are counted up to there (sports/facts.js); `cut` is the
   // moment a `booth_cut` is for. Its lines come off the show's own seed, so no line the booth picks
   // moves. True when a segment aired, so a narrator can drop the line it stood in for.
+  const plays = playsOf(game, gs.seed, script.venue || null);
   const deskNow = (when, at, sb, cut = null) => {
     const sport = sportOf(script).id, cache = _standingsCaches.get(sport) || {};
-    const fctx = { season: cache.extras, clubs: script.clubs, records: (t) => recordOf(t, sport), rows: cache.rows };
+    const fctx = { season: cache.extras, clubs: script.clubs, records: (t) => recordOf(t, sport), rows: cache.rows, ...(sport === 'baseball' ? { plays } : {}) };
     const data = {
       ...factsAt(sport, game, at, fctx), ...(cut ? cutFacts(sport, cut, fctx) : {}),
       announcer, analyst: script.analyst || '', venue: venueSaid(script) || '',
     };
     const seg = deskSegment(graphicsCache, { broadcast: broadcastId, when, seed: `${slot}|${when}|${data.section}`, npcOf: (id) => world.npcs.get(id), data });
-    seg?.lines.forEach((l, n) => say(l.name ? `${l.name} says, "${l.text.replace(/"/g, "'")}"` : l.text, {}, sb, deskOverlay(seg, l, n)));
+    seg?.lines.forEach((l, n) => say(l.name ? `${l.name} says, "${l.text.replace(/"/g, "'")}"` : l.text, {}, sb, deskOverlay(seg, l, n), null, { ...(l.excite ? { excite: l.excite } : {}), ...(l.mood ? { mood: l.mood } : {}), talk: talkHold(l.text, BROADCAST_TICK_MS) }));
     return !!seg;
   };
   // The one cut to the booth this game gets, if any (sports/facts.js boothCuts): drawn from a stream
@@ -3908,10 +3955,13 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
     }
     lastFloor = SPORTS_LINE_HOLD_MS;
   } else {
-    const perLine = Math.min(90000, Math.max(SPORTS_LINE_HOLD_MS, floorTick(slotMs * SPORTS_GAME_FILL / Math.max(1, gameSayIds.length))));
-    for (const id of gameSayIds) nodes[id].holdMs = perLine;
+    // (two people talking keep their own pace, and the play has the rest of the time)
+    const talkIds = gameSayIds.filter((id) => nodes[id]._talk), talkMs = talkIds.reduce((a, id) => a + nodes[id]._talk, 0);
+    const perLine = Math.min(90000, Math.max(SPORTS_LINE_HOLD_MS, floorTick((slotMs * SPORTS_GAME_FILL - talkMs) / Math.max(1, gameSayIds.length - talkIds.length))));
+    for (const id of gameSayIds) nodes[id].holdMs = nodes[id]._talk || perLine;
     lastFloor = perLine;
   }
+  for (const id of allSayIds) if (nodes[id]) delete nodes[id]._talk;
   if (recapSayIds.length) {
     const recapPerLine = Math.min(45000, Math.max(SPORTS_LINE_HOLD_MS, floorTick((tailMs - (sportMod.id === 'hockey' ? spareMs : 0)) / recapSayIds.length)));
     for (const id of recapSayIds) nodes[id].holdMs = recapPerLine;
@@ -4125,7 +4175,7 @@ function _rerunPass(nowMs) {
     if (result.style === 'overlay') { sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null }); continue; }
     if (result.style === 'live_relay') continue;
     const formatted = formatMessage(result.text, 'tv', null, result.style);
-    if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.gameday && !result.gameday.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+    if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.gameday && !result.gameday.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
     if (result.scorebug) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: (r.lastScorebug = { overlayType: 'scorebug', ...result.scorebug }) });
     if (result.gameday) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: (r.lastGameday = { overlayType: 'gameday', ...result.gameday }) });
     if (result.graphic) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.graphic });
@@ -7640,7 +7690,7 @@ async function broadcastTick() {
           // SYNC BY CONTRACT — this is the broadcast tick. `loggedPanelsSync` reads
           // the latch hydrated at login and never awaits (see presentation.js).
           const toLog = loggedPanelsSync(player);
-          if (formatted) sendToPlayer(player.id, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+          if (formatted) sendToPlayer(player.id, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
           if (isMusic) sendToPlayer(player.id, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
           if (isSample) sendToPlayer(player.id, { type: 'audio_sample', def: result.sample });
           // A log-rung viewer has no panel to take an overlay, so the score and the
@@ -7904,7 +7954,7 @@ async function _tabletBroadcastPass(tickResults, activeChannels, nowMs, servedTh
       // The `log` rung, as the room-set tick does it: the line goes to the log and
       // the overlays are written out. Sync by contract (this is a tick).
       const toLog = loggedPanelsSync(world.players.get(pid));
-      if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+      if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
       if (isMusic) sendToPlayer(pid, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
       if (isSample) sendToPlayer(pid, { type: 'audio_sample', def: result.sample });
       if (toLog) { sendOverlayLines(pid, scorebugOverlay, standingsOverlay, result.graphic); continue; }
@@ -9339,6 +9389,7 @@ function _seekGraph(graph, bb, segElapsedMs, nowMs) {
   const edges = graph.edges || [];
   let nodeId = graph._start;
   let remaining = segElapsedMs;
+  bb.moods = null;
 
   // Node types that occupy on-air time (produce a message + a hold). Everything else
   // (start/condition/loop/anchor/random/set_flag/inject_news/break/clear_overlay) is
@@ -9381,6 +9432,10 @@ function _seekGraph(graph, bb, segElapsedMs, nowMs) {
       const npc = world.npcs?.get(npcId);
       bb.npcAnchor = node.data?.display || npc?.name || _anchorFallbackName(npcId) || null;
       bb.npcAnchorId = npcId || null;
+      nodeId = _resolveEdge(edges, nodeId, 'next');
+    } else if (node.type === 'staging') {
+      // the moods set on the way here still hold, for the voices and for the faces stageFor sends
+      if (node.data?.mood) _setMood(bb, node.data.npc_id || node.data.name, node.data.mood, node.data.i);
       nodeId = _resolveEdge(edges, nodeId, 'next');
     } else {
       nodeId = _resolveEdge(edges, nodeId, 'next'); // start/condition — no time cost
@@ -9688,6 +9743,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
 
     try { switch (node.type) {
       case 'start':
+        bb.moods = null;   // a show that comes round again starts with everybody as they are
         nodeId = _resolveEdge(edges, nodeId, 'next');
         break;
 
@@ -9751,7 +9807,9 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           : (!isVerbatim && !isNarration && !isAmbient && bb.npcAnchor ? `${bb.npcAnchor} says, "${raw}"` : raw);
         // Verbatim lines (microreel dialogue) leak as speech without needing an anchor.
         const isSpeech = (!isNarration && !isAmbient && style_say !== 'ticker' && !!bb.npcAnchor) || isVerbatim;
-        return { text: text_say, key: key_say, style: isAmbient ? 'ambient' : 'raw', duration: holdMs_say / 1000, ...(isSpeech ? { speech: true, speechText: text_say } : {}), ...(node.data?.scorebug ? { scorebug: node.data.scorebug } : {}), ...(node.data?.graphic ? { graphic: wxGraphicOnAir(node.data.graphic, state) } : blocking ? { graphic: blocking } : {}), ...(node.data?.gameday ? { gameday: gamedayOnAir(node.data.gameday, graph) } : {}), ...(node.data?.excite ? { excite: node.data.excite } : {}), ...(node.data?.crowd ? { crowd: true } : {}), ...(node.data?.lex ? { lex: node.data.lex } : {}), ...(node.data?.voice ? { voice: node.data.voice } : {}), ...(node.data?.speaker ? { speaker: node.data.speaker } : {}), ...(node.data?.play ? { play: node.data.play } : {}), ...(node.data?.call ? { call: true } : {}), ...sayMusic(node) };
+        const nd_say = node.data || {}, own = nd_say.excite || nd_say.voice || nd_say.lex || nd_say.gameday || nd_say.call;
+        const mood_say = nd_say.mood ? { m: nd_say.mood, i: nd_say.moodI } : isSpeech && !isVerbatim && !own ? _lineMood(bb, raw) : null;
+        return { text: text_say, key: key_say, style: isAmbient ? 'ambient' : 'raw', duration: holdMs_say / 1000, ...(isSpeech ? { speech: true, speechText: text_say } : {}), ...(node.data?.scorebug ? { scorebug: node.data.scorebug } : {}), ...(node.data?.graphic ? { graphic: wxGraphicOnAir(node.data.graphic, state) } : blocking ? { graphic: blocking } : {}), ...(node.data?.gameday ? { gameday: gamedayOnAir(node.data.gameday, graph) } : {}), ...(node.data?.excite ? { excite: node.data.excite } : {}), ...(mood_say ? { mood: mood_say.m, ...(mood_say.i != null ? { moodI: mood_say.i } : {}) } : {}), ...(node.data?.crowd ? { crowd: true } : {}), ...(node.data?.lex ? { lex: node.data.lex } : {}), ...(node.data?.voice ? { voice: node.data.voice } : {}), ...(node.data?.speaker ? { speaker: node.data.speaker } : {}), ...(node.data?.play ? { play: node.data.play } : {}), ...(node.data?.call ? { call: true } : {}), ...sayMusic(node) };
       }
 
       case 'music': {
@@ -9789,6 +9847,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         bb.waitUntil = nowMs + nodeHoldMs(node);
         const key_act = `action:${channelId}:${nodeId}:${nowMs}`;
         const emoteText = bb.npcAnchor ? `${bb.npcAnchor} ${emote}` : emote;
+        const felt = bb.npcAnchor ? moodOfLine(emote) : null;
+        if (felt) _moodsOf(bb).next[bb.npcAnchorId || bb.npcAnchor] = felt;
         if (state.channelType === 'live' && stageZoneId) {
           _stageLine(stageZoneId, `<span style="color:var(--text-dim);font-style:italic">${emoteText}</span>`);
         }
@@ -9875,13 +9935,14 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         // a film's people are its cast, by name, with no NPC behind them (bsm-format.md, Films)
         const name = d.name || world.npcs.get(d.npc_id)?.name || '';
         if (!name || !(d.mark || d.mood || d.anim)) { nodeId = bb.currentNode; bb.currentNode = null; break; }
+        if (d.mood) _setMood(bb, d.npc_id || name, d.mood, d.i);
         bb.waitUntil = nowMs;
         // the show's own two places are the talk show's blocking, kept so a late viewer is seated to match
         const to = String(d.mark || '').toLowerCase();
         if (to === 'standup' || to === 'seat') {
           return { style: 'overlay', overlay: _block(bb, stageZoneId, d.npc_id, to), key: `blk:${channelId}:${nodeId}:${nowMs}` };
         }
-        const overlay = { overlayType: 'staging', name, ...(d.mark ? { mark: d.mark } : {}), ...(d.mood ? { mood: d.mood } : {}), ...(d.anim ? { anim: d.anim } : {}) };
+        const overlay = { overlayType: 'staging', name, ...(d.mark ? { mark: d.mark } : {}), ...(d.mood ? { mood: d.mood, ...(d.i != null ? { i: d.i } : {}) } : {}), ...(d.anim ? { anim: d.anim } : {}) };
         return { style: 'overlay', overlay, key: `stg:${channelId}:${nodeId}:${nowMs}` };
       }
 
@@ -12702,7 +12763,7 @@ export const _test = {
   // player — the Tablet TV's portable tuner has no zone furniture, so "did a program
   // come out the other end" is only observable this way.
   venueLit, refreshVenueLights, venueRoof, refreshVenueRoofs, roofDecide, _roofState, setVenueRoof,
-  broadcastTick, tabletTuners, _reruns, _rerunPass,
+  broadcastTick, tickBroadcastGraph, tabletTuners, _reruns, _rerunPass,
   // Exported so regress can assert what actually rides the wire to the Gameday
   // sub-screen — the half-inning changeover payload has no other observable.
   assembleSportsGraph,

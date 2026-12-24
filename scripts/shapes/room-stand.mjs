@@ -7,6 +7,8 @@
 //   4. it blocks the walker once it's out, and a slip of water blocks the walker whether or not a boat is in it
 //   5. beside it the key that seats you comes up, with the verb the server sent; across the room it doesn't
 //   6. sent back, the floor is empty again and nothing blocks the walker but the water
+//   7. the display beside it draws a thinned model of each craft a dealer sells, whole and in its own paint, and paints
+//      its page again only when what it says changes: the full model held the showroom up 135 ms a picture
 //
 //   node scripts/shapes/room-stand.mjs
 import './dom-stub.mjs';
@@ -152,6 +154,33 @@ for (const R of ROOMS) {
   H.into(after, NOW);
   check(`${name}: gone, it blocks nothing but water`, (L.solid || []).filter((q) => q._hoist).length === (S?.water ? 1 : 0));
   H.dispose();
+}
+
+// 7. the display (hangar-kiosk-screen.js, vehicle-lite.js)
+{
+  const { standFaces } = await import('../../client/game/js/panels/aircraft3d-lazy.js');
+  const { liteFaces } = await import('../../client/game/js/panels/vehicle-lite.js');
+  const { createKioskScreen, SCREEN_W } = await import('../../client/game/js/panels/hangar-kiosk-screen.js');
+  const ext = (F) => [0, 1, 2].flatMap((k) => { const v = F.flatMap((f) => f.p.map((p) => p[k])); return [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))]; });
+  const kinds = (F) => [...new Set(F.map((f) => f.role + '|' + (f.paint?.name || '')))];
+  for (const cls of ['merlin', 'regent', 'wolverine', 'hornet', 'swift', 'courser', 'hedgehog']) {
+    const F = standFaces(cls), cell = 0.03, T = liteFaces(F, cell), a = ext(F), b = ext(T), had = new Set(kinds(T));
+    check(`${cls}: the display's model is thinned`, T.length > 200 && T.length < F.length * 0.6, `${T.length} of ${F.length} faces`);
+    // (its height may lose a hand: a rod thinner than a cell goes, and the Hornet's aerial does)
+    check(`${cls}: thinned, it's the same size`, a.every((v, i) => Math.abs(v - b[i]) <= (i === 5 ? 0.1 : cell)), `${a.map((v) => v.toFixed(2))} / ${b.map((v) => v.toFixed(2))}`);
+    check(`${cls}: thinned, it keeps its glass and its bodywork`, kinds(F).filter((k) => /^(body|glass|nacelle)/.test(k) && F.filter((f) => f.role + '|' + (f.paint?.name || '') === k).length > 60).every((k) => had.has(k)));
+  }
+  const screen = createKioskScreen(), it = { name: 'Regent', look: { cls: 'regent' }, price: 1 };
+  const S = { now: 1000, tab: 'shop', idx: 0, list: [it], item: it, mine: 0, shop: [it], label: 'TERMINAL', acts: [{ id: 'buy', label: 'BUY', main: true }], using: true, ready: true, far: false };
+  screen.paint(S);
+  const first = screen.hits;
+  check('the display: the page is painted, with its buttons', screen.painted && first.some((q) => q.id === 'buy') && screen.canvas.width === SCREEN_W);
+  screen.paint({ ...S, now: 1100 });
+  check('the display: only the turntable is drawn again as time goes by', screen.hits === first);
+  screen.paint({ ...S, now: 1200, hot: 'buy' });
+  check('the display: a page that says something else is painted again', screen.hits !== first);
+  screen.paint({ ...S, now: 1300, far: true });
+  check('the display: from across the room it is half the size', screen.canvas.width === SCREEN_W / 2);
 }
 
 console.log(fails ? `room-stand: ${fails} of ${checks} checks failed` : `room-stand: ${checks}/${checks} passed`);

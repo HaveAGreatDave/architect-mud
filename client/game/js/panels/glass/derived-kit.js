@@ -346,7 +346,7 @@ const KIT_DECLINE = { meridian: ['signRoof', 'wall', 'pier'],   // 'wall' and 'p
   coffee_shop: ['ground', 'wall', 'signRoof', 'stair'],
   taxidermist: ['ground'],
   tattooist: ['wall', 'signRoof', 'stair'], lending_library: ['wall', 'ground'],
-  strip: ['wall', 'signRoof', 'stair'],
+  strip: ['wall', 'signRoof', 'stair', 'paint'],   // and nobody's tags on the club's walls
   // ⚠ These draw their own door (glass/entrance.js); their lowest box isn't a shop.
   grindhouse: ['ground'], winter_garden: ['ground'],
   off_licence: ['ground', 'wall'],

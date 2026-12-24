@@ -1,6 +1,6 @@
 # The close-up figure
 
-**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)). The skin's corrective shapes at the armpit, the chest's edge, the seat, the knee and the elbow are built ([Corrective shapes](#corrective-shapes)). So is cloth pulled tight by a pose ([Cloth tension](#cloth-tension)).
+**Status: built.** One generator ([figure.js](../../client/game/js/panels/figure.js)) makes everybody drawn as a person: the close-up figure rooms draw ([gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js)), and the street's crowd body, which [actor3d.js](../../client/game/js/panels/actor3d.js) bakes from the same clothes sampled coarsely. The Figure Lab (`/figure-lab.html` in the Modelshop) shows it in the Room Stage's own renderer. Since 2026-12-22 each person has a leg and torso length of their own ([Proportions](#proportions)). The skin's corrective shapes at the armpit, the chest's edge, the seat, the knee and the elbow are built ([Corrective shapes](#corrective-shapes)). So is cloth pulled tight by a pose ([Cloth tension](#cloth-tension)). In a room, people take the room's own light, a key light each and a shadow on the floor ([Light and shadow in a room](#light-and-shadow-in-a-room)).
 
 ## Why
 
@@ -41,6 +41,32 @@ In a room walked in GLASS, `figurePeople` (gl/room-people.js) turns each visitor
 `peopleBatch`, the crowd's body posed on the CPU, is kept for the Figure Lab's "crowd body beside".
 
 The lit fragment shader is about 114k characters. It links in the background (programs.js `layerProgramAsync`), which took over a minute the first time after it changed (an empty driver cache) and about 2 s after that. Until it has linked, a stand-in draws everybody: the same mesh on the same bones, each slot its flat colour in the room's comic light, with no paint, face or hair cards. Cold, it was ready about 6 s after the page loaded. Before it, a show on the TV's 3-D stage could run several scenes on an empty set. `__figureStandIn = true` in the console shows it.
+
+## Light and shadow in a room
+
+Built 2026-12-24. Until then the people in a room walked in GLASS were lit from a plain copy of its lamps: where each hangs and how strong. They had no lamp's colour, no dimmer, no sweep, no daylight, and an all-round light that never changed. Their shadow side always came from the room's first lamp, and nothing put them on the floor.
+
+- **They take the room's own light.** `peopleEnv` in [gl/interiors.js](../../client/game/js/panels/gl/interiors.js) hands the people (and the cats) what the room itself is lit with: `roomLamps`, so each lamp's tint, the dimmer, a fire's dial, and a club rig's strobes, sweeps and beats; the room's all-round light from `dayOf`; and the en-suite's lamp inside its own box. A vat hall keeps its own list, since its crowns are its light. A club keeps its own dark for its people.
+- **Each person has their own key light.** `keyLight` in [gl/room-figlight.js](../../client/game/js/panels/gl/room-figlight.js) averages the places of the lamps and panes by how much each lights the person, the strongest counting for most (`FIG_LIGHT.sharp`). So the key moves smoothly as somebody crosses a room and never jumps from one lamp to the next. The figure's shaders take it as `uKeyP`, one uniform a person. A host that sets none (the street, the park, the Stage) gets the room's first lamp, as before.
+- **They cast a shadow on the floor.** `createFigShadows` draws each person's own skinned body, depth only, flattened onto the floor along their key's direction, into a small map of the floor. One quad is then multiplied over the floor before the people are drawn. The shadow is parallel, never lower than 52 degrees over the floor (`elev`), so it's about the person's size and stays by their feet: taken from a ceiling lamp's point, a head threw three times its size. It's darker the more of the person's light the key is, and it leans to the house's painted shade. A record casts if it carries `floorY`, which `roomFigRecs` sets from the layout's `groundAt`: a stage's top and a stair's tread count, and a vat's sleeper has none.
+- **Daylight.** The people take the day through the room's panes at the room's own strength (`INTERIOR_LIGHT.wins`), lamps on or off, so by a window at noon the window can be the key. With the room's panes switched off they still take a share (`FIG_LIGHT.day`).
+- **Nothing was added to the lit fragment shaders** but the one uniform in place of `uLampP[0]`. The shadow uses the figure's existing depth program and a quad of its own.
+
+`FIG_LIGHT` holds the switches (`globalThis.__figLight`): `on: 0` is the old light, `key: 0` the first lamp, `shadow: 0` no shadows. `__figLightStats` says who cast and why nobody did. The shadows follow `RENDER_TUNE.glFigShadow`, so they're off on a phone and with Settings' shadows.
+
+Two traps found on the way:
+
+- ⚠ **The room's floor is drawn pulled toward the eye** while you're inside (`INTERIOR_TUNE_PULL`, so it beats the street's ground). Anything laid on the floor has to take the same polygon offset. Without it the shadow lost to the floor it lay on, at any height under about 2 cm.
+- ⚠ **A room's window light had never reached the game.** `winsNow` reads the built mesh's `windows`, and the mesh worker's field list (`MESH_FIELDS` in room-interiors.js) left them out, so only a room built on the page had any, which is the gates. They're sent now. At the Stage's strength they blew a glass-walled flat out to white at noon, because GLASS pushes a bright wall past white for its bloom where the Stage only tone-mapped it. So `INTERIOR_LIGHT.wins` is a strength now, 0.4, with the day's bounce at 0.1 (`winBounce`). A room's panes together count for no more than three (`winCap`, in a pane's own `k`: 1 a sash, 3 a glass wall), since a flat walled in glass has nine times a one-window room's and no one strength suited both. Tuned at noon on `zone_hf_sitting_back` and `zone_hf_chainfree_u1`; a room by night is unchanged. `wins: 0` is how rooms looked before.
+
+[scripts/shapes/room-figlight.mjs](../../scripts/shapes/room-figlight.mjs) checks the sums: the key under one lamp, between two and beside a pane; that it never jumps; the shadow's angle; the floor's matrix; and which records cast.
+
+Not done:
+
+- people take no shadow from furniture or from each other, and cast none on furniture or walls, only on the floor;
+- the mirror's and the probe's pictures have the people's new light but not their shadows;
+- the street's close-ups still take their key from the first light in the list;
+- the cost isn't measured: each caster's body is drawn once more, depth only, every frame.
 
 ## The Borderlands pass
 
@@ -201,6 +227,8 @@ Built 2026-12-22. Somebody idling in a room puts their hands or their back on wh
 **How a hand goes on.** room-people.js carries each point into the body's bind space as it places the body (`handsInBind`), and `finishArms` takes them as `touch`: the palm laid flat (`flatFrame`, a flat grip's frame turned so the fingers point where they're asked) and put there by `placeHand`, the shape eased to `flat`. Only a hand the clip leaves free takes it: nothing held, nothing the clip or a reach puts it to, and the idle being one of `touchFree`'s, weighed through the idle's own blend (`touchWeight`), so a hand eases off as a clip that wants it starts. A point out of the shoulder's reach (0.57 m to the palm) is brought in toward the edge, never past it, or left to the clip. The table tops and the walls still have the last word (`onSurfaces`, `offWalls`).
 
 Shots: the Figure Lab, furnished from the console (`__fig.L.placed`, `__fig.L.spec`, a scene of boxes through `R.setRoom`), and the bar at Anchovies in the Room Lab, in GLASS.
+
+Sitting down onto a seat and getting up off it, and how each person sits once they're there, are [animation-blending.md](animation-blending.md) steps 7 and 8.
 
 Not built: a shoulder on a wall (only the back), an elbow placed on the table as a target of its own (the forearm lies along the top when the table is near, and the hands rest at its edge when it's far), sitting on a bar stool with the feet on the rail, and a lean on a counter for staff (they have the `counter` clip).
 
@@ -509,8 +537,97 @@ The heads count from the crown, hair and all, and the figure carries more above 
 Not done:
 
 - Deadball's figures (diamond/figure-rig.js) and the street's crowd bake keep the old proportions. The street's close-ups (gl/street-hd.js) take the new ones through `figurePeople`.
-- The talk camera (freelook-view.js `TALK_EYE_M`, 1.62 m) was set for the old height. A man's eyes now stand at 1.67 m.
+- The talk camera was set for the old height (`TALK_EYE_M`, 1.62 m). Since 2026-12-24 it aims at each person's own eyes: see [Height](#height).
 - The women's sheet figure is longer in the leg than ours, by the eyes-to-chin count, 19.8 to 19.1. A `legLen` on the woman's build would close it, and make her taller.
+
+## Height
+
+**Status: built 2026-12-24.** A height that's told is met: a player's own (MORPHEX's slider, 150 to 205 cm) and an NPC's `flags.figure.height`, in metres to the crown.
+
+Until then a player's height never reached the figure. `playerFigure` read `height_cm` to work out the weight and wrote no `height`, so every man stood 1.78 m and every woman 1.64 m, and the slider made you thinner or fatter. It writes `height` now, the same key an NPC has, so everything that already read it works for players: the room, the street's close-up, the street's crowd body and your own body in the Pack and from behind.
+
+Three things were wrong for anybody with a height, NPCs included, and showed once players had one:
+
+- **The height wasn't exact.** The figure was scaled by its height over `FIGURE_CROWN`, but a person's own legs and torso (Proportions) move their crown by up to 4 cm, so somebody told 2.05 m stood anywhere from 2.01 to 2.09. `statureK` in [gl/room-people.js](../../client/game/js/panels/gl/room-people.js) now divides by the crown that person stands at straight (`restCrown`: the rest pose through their own stance, with no stoop). Somebody with no height told still goes by their build's stature over `FIGURE_CROWN`, so they differ by their legs as before.
+- **Sitting.** The body was scaled about the pelvis matrix's translation, which is a point 0.95 m under the hips. At 2.05 m the seat of the body was 12 cm over the chair and the feet 7 cm over the floor; at 1.5 m the feet were 6 cm into it. It's scaled about where the hips rest on the seat (`seatPivot`), and each foot is put back where the clip had it with its knee solved again (`feetBy` in [figure-proportion.js](../../client/game/js/panels/figure-proportion.js)). A tall sitter's knees come up; a short one's legs reach down, and hang if they can't reach.
+- **Lying.** The feet stayed put and the head moved, 28 cm short of the pillow at 1.5 m. It's scaled about the head (`headPivot`), so the feet reach as far as they reach.
+
+What reads a height, and what was done about each:
+
+- **The talk camera** aimed 1.62 m up for everybody. It now asks `statureOf` for the eyes of whoever you're talking to, so it finds a 1.55 m woman's face and a 2.13 m doorman's.
+- **The Pack's camera** framed 2.05 m, which cut a 2.05 m body's hair off. It frames your own height.
+- **The MORPHEX pod** draws the draft at its height as you move the slider, and its camera's heights go with it, so the Face tab still finds the face.
+- **Card photos and the likeness close-ups** (`archiPhoto`) framed every figure as 1.8 m. They frame the height the figure is drawn at.
+- **Sat down in first person** the eye rose 1.63 m for each 1 of your height over the base figure's, which was the old pivot. `SEAT_EYE.up` is 0.78, the eyes' height over the seat.
+
+Left alone:
+
+- **Your eye in first person.** It stands 1.6 m off the floor for everybody (`FPS_EYE`), so the body drawn under it is the eye's own size whatever height you are (`fpK` and `eyeSized` in freelook-view.js). At your own height a short body's cut neck would be seen from above and a tall one's aiming hand would be over the view. Making the eye follow your height is a change to how the whole game is seen, and it's David's to decide.
+- **The view from behind you** looks at a point 1.45 m up from 3.4 m back, which holds a 2.05 m body.
+- **The skiff** (angler.js) poses your body on its seat itself, at one size.
+- **A seat's back.** How far a sitter is brought forward off it is worked out before the height scales them, so a 2.05 m body's back is about 2 cm into the cushion.
+- **The head.** It's scaled with the body, so a 2.05 m person's head is 15% bigger than a 1.78 m person's, where a real one's is a few per cent. Scaling it less is in [Open questions](#open-questions).
+
+[figure-proportion.mjs](../../scripts/shapes/figure-proportion.mjs) holds it: a told height met within 2 cm at 1.5 and 2.05 m whatever the legs, the seat of a sat body at one height and its feet on the floor at three heights, the head where it was along the bed, and a player's `height_cm` reaching the figure. In the Figure Lab, `window.__fig.each = (body, i) => ({ figure: { height: 2.05 } })` gives each body its own picks.
+
+## One list of options
+
+**Status: built 2026-12-24.** A player and an NPC are drawn by one pipeline from one set of keys, but each side could vary by things the other couldn't. Now the list is one: [morphex-catalog.js](../../client/shared/morphex-catalog.js) names every option, `playerFigure` writes each as the figure key an NPC's `flags.figure` has, and `lookOf` reads that key whoever it came from. An NPC given a player's keys is the same figure; [variety.mjs](../../scripts/shapes/variety.mjs) holds that.
+
+| What varies | The key | A player | An NPC with nothing told |
+|---|---|---|---|
+| height | `height` | the Height slider | the build's own, moved by their legs |
+| weight | `weight` | the Build slider | rolled |
+| body sliders | `shape`, `bust`, `butt` | Shape sliders | the frame's |
+| muscle tone and size | `muscle`, `mass` | two sliders | rolled ([physique.js](../../client/shared/physique.js)) |
+| legs and torso | `leg_length`, `torso_length` | two sliders | rolled |
+| frame | `frame` | a sort by name, or none | rolled ([frame.js](../../client/shared/frame.js)) |
+| head | `head` | Face shape | one of seven for their sex |
+| fine face, the two sides apart | `tune` | 16 sliders | rolled ([face-roll.js](../../client/shared/face-roll.js)) |
+| freckles, moles, makeup | `freckles`, `moles`, `makeup` | three menus | rolled |
+| mouth width | `mouth` | a slider | rolled |
+| skin | `skin` | ten tones | seven tones |
+| age | `age` | four steps | rolled, by degrees |
+| skin's wear | `grit` | three steps | rolled |
+
+What was added to each side:
+
+- **NPCs roll the fine face sliders.** Every NPC had one of seven heads for their sex and nothing else in the shape of their face. `faceRoll` rolls each of the MORPHEX's sliders off their id, two rolls averaged and rounded to a whole step: about a third stay at 0, half go one step, one in six goes two, and three is one in a thousand. A player's reach five. The 465 rolled looks in `content/npcs` come out as 465 different faces.
+  - It costs no shared meshes. The slider string is in `figureKey`, but every one of the 506 NPCs already had a key of their own from their frame.
+  - Who doesn't roll: a settled look (41 NPCs, the portrait among them), a player, and a host's own figures (the stands, the two sports, the bestiary). `flags.figure.tune` beats the roll. `FACE_ROLL.on` 0 is the faces as they were.
+  - The street's far crowd head doesn't take a tune (head-morph.js), from a player or a roll. The street's close-up does.
+- **NPC age comes on by degrees.** A face was 0 or 0.6 to 1. Whoever rolled old is as old as they were; everybody else is 0 to 0.45, most of them under 0.15 (`ageRoll`), so some have the first lines. Any age at all used to turn rolled hair grey; it now keeps its colour to 0.35 and is grey by 0.6 (`greyAt`). The body still goes by the old value, so nobody's muscle or frame moved.
+- **NPC skin is not re-rolled.** The players' three extra tones are one natural tone, chrome grey and synth blue. Rolling from their list would have changed the skin of 490 NPCs, named ones included. Instead `flags.figure.skin` takes a MORPHEX tone by name (`'olive'`) as well as a colour.
+- **Players get Legs and Torso**, two Shape sliders: 1.10 with 0.012 a step and 0.97 with 0.008 a step, a little past an NPC's roll. Untouched is the middle, said outright, as the muscle slider is: a player's legs rolled off their id before, so a step up could have been shorter than what they had. The height stays what the Height slider says.
+- **Players get a Frame**: the eight sorts for their sex, or none, kept in `appearance_data.shape.frame` (`morphex shape frame pear`). Untouched is none, the build as it was.
+- **Players get Mouth width**, a Face slider kept with the others in `appearance_data.face`. It's paint and not the head's shape, so it's `FACE_PAINT` in the catalog and never goes into the `tune` string. Untouched is 0.99, the middle of an NPC's roll.
+- **Players get Muscle size** beside Muscle tone. Untouched, it follows the tone as before.
+- **Both get Nose width**, a new fine slider: the wings and the pinch above them. It stays inside what the heads themselves span, so the paint on the nose holds.
+
+The pod, the In Between's podium and the typed verbs take the new sliders from the catalog. The Tablet Admin's NPC look editor has Legs, Torso, Frame and Mouth width as well.
+
+Not built:
+
+- **Ears.** `addEar` and `addEarFine` are fixed sizes with no face style passed in, and the paint knows where the ear's folds are. A size and an angle would have to go through both.
+
+### Face marks
+
+**Built 2026-12-24.** Freckles, moles and makeup are paint, and the face's fragment shader in gl/figure-hd.js is as big as D3D will compile. A portrait face already lays a picture over the head through that shader, mixed over the skin by its alpha. Face marks use those same lines and the same texture unit with a picture made from a few numbers, and add no shader code. [face-marks.js](../../client/game/js/panels/face-marks.js) makes the picture; `marksTexture` in gl/figure-hd.js uploads it the first time that look is drawn and keeps the 32 most lately used.
+
+- **The picture** is 256 by 384 over the portrait's box, 0.86 mm a texel, written as bytes with no canvas, so the street's worker makes one as the page does. Where it's clear its colour is the person's skin, so its edges fade into the skin and not to black.
+- **Freckles** go across the bridge of the nose and the cheeks, with a few on the forehead: more and darker the higher `freckles` is (0 to 1).
+- **Moles** (`moles`, 0 to 3) each sit on one side: a cheek, by the mouth, the jaw, over a brow.
+- **Makeup** (`makeup`, a name in `MAKEUP`): eyeshadow from the lash line to under the brow, clear of the eye's opening, and blush on the cheekbone. A makeup that's named sets the lips too, how much of them is lipstick and its colour. `none` is a bare face. A line as fine as eyeliner would need more texels than this; the shader's ink has the lash line.
+- **Who has them.** A player chooses each in the pod (Face: Freckles, Moles, Makeup); with no makeup chosen their lips stay as their face came. An NPC with a rolled or worded look rolls them (`marksRoll`): freckles for one in five of the fairest and one in twenty of the darkest, a mole for one in eight, and eyeshadow and blush in one of the styles for a woman whose face already rolled lipstick. In `content/npcs` that's 40 freckled, 48 with a mole and 50 made up. A settled look has only what it names. `MARKS_ROLL.on` 0 is the faces as they were.
+- **Not with a portrait.** They share its unit and its switch, so somebody with a portrait keeps the portrait.
+- **Only where the head faces the front.** The picture fades out between about 55 and 75 degrees, as a portrait does, so blush stops short of the ear. It isn't on the eyelids' own mesh, so a shut eye has a bare lid.
+- The street's far crowd head has none of this.
+
+### A face that isn't the same both sides
+
+**Built 2026-12-24.** Two more fine sliders, Jaw set and Nose line (`skew`, `bend` in the `tune` string), move the head's mesh off its middle in `skullPoint`: the front of the jaw slides sideways, up to 2.5 mm at the chin and nothing by the cheekbones, and the nose's line leans up to 2 mm at its tip. Only the front of the skull moves, so the ears, the hair and the neck fit as they did. The paint is laid out about the middle and stays there, which is how a real face is off: the mouth keeps its place and the chin sits to one side of it. `facePoint` searches the side it's asked for on such a head; on any other it's unchanged. NPCs roll both with the rest, so most are a step off one way or the other.
+
+Not built: the eyes, brows and mouth themselves uneven. Those are the shader's paint, mirrored about the middle.
 
 ## Corrective shapes
 
@@ -580,3 +697,5 @@ Still to do:
 - **The street's own close-ups.** Answered by [street-people-ladder.md](street-people-ladder.md): the nearest few people on the street are drawn with this figure (gl/street-hd.js), posed on the CPU by `figurePeople` for now, and the crowd is dressed from the same look.
 - **Tying the comic manner to the setting.** The close-up figure ignores the Cel Shading switch. If the plain look is meant to stay a real choice, the figure needs a plain rendering that doesn't read as uncanny.
 - **More cuts.** Shorts, skirts, hoods and order dress, each a cut over the same body.
+- **A head that grows less than the body.** A told height scales the whole figure, head and all. A real head hardly changes with height, so a 2.05 m person's is 15% too big and a 1.5 m person's 15% too small. The head bone could take back part of the scale in `stance`, as a frame's head size does; `restCrown` would then have to be solved with it, since the head's size moves the crown.
+- **Your eye at your own height.** In first person the eye is 1.6 m up for everybody and your body under it is drawn at that size. See [Height](#height).

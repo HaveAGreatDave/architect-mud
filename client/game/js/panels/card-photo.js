@@ -402,7 +402,11 @@ async function archiShoot(spec) {
       ...(subj.figure ? { figure: subj.figure } : {}), ...(pose.clip ? { clip: pose.clip, phase: pose.phase ?? 0.5 } : {}),
       mood: { m: pose.mood || 'neutral', i: pose.moodI ?? 0.7 }, gaze: pose.gaze || [0, 0] };
     recs = figureRecs(people, L, body);
-    size = [0.45, 1.8, 0.35, 0];
+    // framed on the height they're drawn at (gl/room-people.js statureOf: a height told, or their build's): 1.8 for the
+    // base figure's 1.776 m, hair and all. At one size for everybody a short person's close-up was aimed over their head.
+    let crown = 1.776;
+    try { crown = people.statureOf?.(body.id, body.sex, subj.figure || null)?.crown || 1.776; } catch { crown = 1.776; }
+    size = [0.45, 1.8 * (crown / 1.776), 0.35, 0];
   } else if (subj.kind === 'enemy') {
     const rcp = best.BESTIARY[subj.ref];
     if (!rcp) return null;

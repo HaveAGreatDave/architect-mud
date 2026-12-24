@@ -6,6 +6,7 @@
 // a build is made as the build worker makes one, then redrawn from its posted hand at later moments:
 //   - each car's matrix carries its own build pose through a structured clone, as a postMessage sends it;
 //   - on a redraw that matrix puts the car's faces where a build at that moment would, to a few thousandths of a tile;
+//   - a redraw's poses take each point of a car back to where it stood the frame before (gl/taa.js carMotion);
 //   - its lamps and its shadow are the redraw's own, at the car, and the build's hand carries neither;
 //   - solids.js moveGroups writes the matrix where the draw reads it, and leaves a group with no car alone;
 //   - a frame built and drawn on one thread has a kept car's lamps on every frame, not only when its hull is built.
@@ -13,6 +14,7 @@ import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { readFileSync } from 'node:fs';
 import { TILE_M } from '../../client/shared/world-scale.js';
 import { handPlain } from '../../client/game/js/panels/gl/stream-tape.js';
+import { carMotion } from '../../client/game/js/panels/gl/taa.js';
 
 const fails = [];
 const check = (name, ok, why = '') => { if (!ok) fails.push(name + (why ? ' (' + why + ')' : '')); };
@@ -62,11 +64,29 @@ check('and their lamps', b && !b.sprites.some((s) => Math.abs(s.y + 1.2) < 0.25 
 // ── 3. REDRAWN FROM THE HAND, AGAINST A BUILD AT THE SAME MOMENT ──
 if (out && out.L) {
   const times = [1, 2, 3, 4, 5, 6].map((k) => k / 60), drawn = [];
+  let was = null;   // the last redraw's poses and where each car's points stood in it
+  const K = 0.1, FLAT = [K, 0, 0, 0, 0, K, 0, 0, 0, 0, K, 0, 0, 0, 0, 1];   // a view with no perspective, a tenth size
   for (const t of times) {
     T.splitHand = 5; ws.handIn({ hand: {}, L: out.L, images: [], seq: 1 });
     const r = paint(t), C = r && r.o.live;
     check('a redraw hands the cars over', !!(C && C.carAt)); if (!C || !C.carAt) break;
-    const now = contacts(t);
+    const now = contacts(t), stood = new Map();
+    for (const g of G) { const M = C.carAt(g.xf.car); if (M) stood.set(g.xf.car.id, g.p.flatMap((f) => f.map((q) => at(M, q)))); }
+    // what the temporal resolve is given (gl/taa.js carMotion): under a plain view, a point of a car goes back to where
+    // that point stood last frame, and lies in the car's own box
+    const poses = r.o.cars.map((c) => ({ ...c }));
+    check('a redraw says where every car stands', poses.length === 3 && poses.every((c) => c.box), poses.map((c) => c.id).join(' '));
+    if (was) {
+      const mv = carMotion(poses, new Map(was.poses.map((c) => [c.id, c])), FLAT, FLAT, 900, 500) || [];
+      check('and which way it moved', mv.some((m) => m.id === 'a'), mv.map((m) => m.id).join(' '));
+      for (const m of mv) {
+        let off = 0, out = 0; const P = stood.get(m.id), Q = was.stood.get(m.id);
+        P.forEach((q, i) => { const n = q.map((v) => v * K), b = at(m.prev, n).map((v) => v / K), l = at(m.to, n); off = Math.max(off, Math.hypot(b[0] - Q[i][0], b[1] - Q[i][1], b[2] - Q[i][2])); if (l.some((v, k) => v < m.lo[k] || v > m.hi[k])) out++; });
+        check(`${m.id}'s points go back to where they stood`, off < 1e-6, off.toExponential(1) + ' tiles');
+        check(`${m.id}'s points are in its box`, out === 0, `${out} of ${P.length} outside`);
+      }
+    }
+    was = { poses, stood };
     T.splitHand = 4; const f = tagged(paint(t)); ws.handOut();
     for (const c of now) {
       const g = G.find((q) => q.xf.car.id === c.id), M = C.carAt(g.xf.car), h = f.find((q) => q.xf.car.id === c.id);

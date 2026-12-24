@@ -25,6 +25,7 @@ import { anisoTop } from './core/texture-array.js';
 import { FACE_GLSL, FACE_ATLAS } from '../actor-faces.js';
 import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
 import { PORTRAIT, portraitOk, portraitPath } from '../face-portrait.js';
+import { MARKS, paintMarks } from '../face-marks.js';
 const NO_EYE = [0, 1, 1, 0];
 import { createFaceAtlasFeed } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
@@ -134,7 +135,36 @@ function portraitTexture(gl, name) {
     .catch((e) => console.warn('[figure] portrait ' + name + ' would not load:', e?.message || e));
   return null;
 }
+// FACE MARKS (face-marks.js): freckles, moles and makeup as a small picture on the portrait's unit, through the
+// portrait's own lines of the shader. Made here from the look's numbers the first time it's drawn and kept by its key,
+// the least lately used dropped past MARKS.kept. Somebody with a portrait never has one.
+const _marksTex = new WeakMap();
+function marksTexture(gl, m) {
+  if (!m?.key) return null;
+  let M = _marksTex.get(gl);
+  if (!M) { M = new Map(); _marksTex.set(gl, M); }
+  let t = M.get(m.key);
+  if (t) { M.delete(m.key); M.set(m.key, t); return t; }
+  if (gl.isContextLost?.()) return null;
+  if (M.size >= MARKS.kept) { const [k0, t0] = M.entries().next().value; gl.deleteTexture(t0); M.delete(k0); }
+  const px = paintMarks(m);
+  t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + PORTRAIT_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  // (bytes laid out as GL reads them, whatever the page last asked of an image upload)
+  const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, MARKS.w, MARKS.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+  M.set(m.key, t);
+  return t;
+}
 const NO_EXPR = new Float32Array(4);   // no mood: uExpr all zero
+const NO_KEY = new Float32Array(4);    // no key light of their own: uKeyP's w 0
 const DEF_FACEV = [1, 1, 0.8, 0], NO_BEARD_A = new Float32Array(4), NO_BEARD_B = new Float32Array(3);
 const NO_WINK = new Float32Array(2);
 const f4 = (v) => v.toFixed(4);
@@ -795,6 +825,7 @@ uniform vec3 uLipstick;
 uniform vec3 uIris;
 uniform int uCut;            // figure.js FIGURE_CUT_NAMES: 0 coat, 1 jacket, 2 tee
 uniform vec3 uShade;         // the painted shadow (gl/house-style.js HOUSE.shade)
+uniform vec4 uKeyP;          // this person's key light, a point in their frame, w 1 (gl/room-figlight.js keyLight); w 0: the room's first lamp
 uniform vec3 uLine;          // the paint's ink (HOUSE.ink)
 uniform vec4 uCutY;          // the cut's hem and cuff heights, whether there are knee pads, whether gloves
 uniform vec3 uGlove;         // the gloves' colour
@@ -937,7 +968,7 @@ uniform vec4 uExpr2;         // and their left brow raised, their right, the che
 uniform vec2 uWink;          // one eye shut on its own: their left, their right
 uniform vec3 uTrim;          // the piping on a suit's lapels; a sport coat's sweater
 uniform float uShoe;         // 2 a dress shoe, 3 a trainer (figure.js boots), else 0
-uniform vec3 uTie;           // a sport coat's tie (x < 0: the shirt's colour, darker)
+uniform vec3 uTie;           // a suit's or a sport coat's tie (x < 0: the shirt's colour, darker)
 uniform vec3 uMouthA;        // the mouth: open, wide, round
 uniform vec3 uMouthB;        // and pressed, teeth, tongue
 uniform float uBlink;        // the eyes: 0 open, 1 shut
@@ -2389,7 +2420,7 @@ float paintSculpt(int s, int piece, vec3 r, inout vec3 base) {
       } else if (ax < vx) {
         base = uCol[${FIG_SLOT.shirt}] * 1.0;
         float knot = 1.402, tw = r.y > knot ? 0.0135 - 0.2 * (r.y - knot) : 0.0085 + 0.1 * (knot - r.y);
-        if (ax < tw) { base = (sport && uTie.x >= 0.0 ? uTie * (1.0 - 0.12 * step(0.5, fract((r.x + r.y) * 160.0))) : uCol[${FIG_SLOT.shirt}] * 0.55) + 0.012 * step(0.0, r.x); }
+        if (ax < tw) { base = (uTie.x >= 0.0 ? uTie * (1.0 - 0.12 * step(0.5, fract((r.x + r.y) * 160.0))) : uCol[${FIG_SLOT.shirt}] * 0.55) + 0.012 * step(0.0, r.x); }
         ink = max(ink, inkL(ax - tw, W));
         ink = max(ink, inkL(r.y - knot, W * 0.8) * step(ax, 0.0135));
       } else {
@@ -2723,7 +2754,7 @@ void main() {
         // nostrils, and the side of the nose away from the light
         float nd = length((q0 - vec2(mix(0.0078, 0.0064, soft), 1.5866)) / (vec2(0.0034, 0.0012) * mix(1.0 + 0.3 * fineF, 0.75 * (1.0 - 0.28 * fineF), soft))) - 1.0;
         base = mix(base, skin * (mix(0.1, 0.5, soft) + 0.14 * fineF * soft), 1.0 - smoothstep(-0.15 - 0.2 * fineF, 0.15 + 0.2 * fineF, nd));
-        vec3 key0 = normalize((dot(uLampC, vec3(0.333)) > 0.01 ? uLampP[0] : uWinP[0]) - vPos);
+        vec3 key0 = normalize((uKeyP.w > 0.5 ? uKeyP.xyz : dot(uLampC, vec3(0.333)) > 0.01 ? uLampP[0] : uWinP[0]) - vPos);
         float away = smoothstep(0.015, 0.05, dot(normalize(vNorF), key0) - dot(n, key0));
         shape(ax - mix(0.0026, 0.004, soft) - mix(0.0115, 0.0105, soft) * pow(smoothstep(1.648, 1.598, r.y), 1.6), mix(0.8, 0.2, soft) * away * within(r.y, 1.592, 1.648), base);
       }
@@ -3327,7 +3358,7 @@ void main() {
   // on, else the window; its light on a surface square to it is the room's own, so the tones still
   // follow the lamp and the hour. Only hard materials keep a highlight, and it's hard too.
   bool lampOn = dot(uLampC, vec3(0.333)) > 0.01;
-  vec3 key = normalize((lampOn ? uLampP[0] : uWinP[0]) - vPos);
+  vec3 key = normalize((uKeyP.w > 0.5 ? uKeyP.xyz : lampOn ? uLampP[0] : uWinP[0]) - vPos);
   vec3 dFull, sFull, diff, spec;
   roomLight(vPos, key, v, mat, dFull, sFull);
   roomLight(vPos, n, v, mat, diff, spec);
@@ -3852,6 +3883,7 @@ in vec3 vPos; in vec3 vNor; in vec3 vNorF; in vec3 vRest; flat in float vSlot;
 uniform vec3 uCol[20];
 uniform float uSurf[20];
 uniform vec3 uShade;
+uniform vec4 uKeyP;
 out vec4 outColor;
 ${ROOM_LIGHT_GLSL}
 void main() {
@@ -3859,7 +3891,7 @@ void main() {
   if (s == ${FIG_SLOT.card}) discard;
   vec3 n = normalize(vNor), v = normalize(uEye - vPos), nf = normalize(vNorF) * (dot(n, v) < 0.0 ? -1.0 : 1.0);
   vec3 base = uCol[s] * (0.72 + 0.28 * clamp(vRest.y / 0.9, 0.0, 1.0));
-  vec3 key = normalize((dot(uLampC, vec3(0.333)) > 0.01 ? uLampP[0] : uWinP[0]) - vPos), dFull, sFull;
+  vec3 key = normalize((uKeyP.w > 0.5 ? uKeyP.xyz : dot(uLampC, vec3(0.333)) > 0.01 ? uLampP[0] : uWinP[0]) - vPos), dFull, sFull;
   float lit;
   roomLight(vPos, key, v, uSurf[s], dFull, sFull);
   outColor = vec4(finish(comicTone(base, nf, n, v, key, dFull, uAmb, uShade, lit)), 1.0);
@@ -4333,6 +4365,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
           const m = meshOf(keyOf(r));
           pose(QUICK, r);
           gl.uniform3fv(QUICK.u('uCol'), colOf(r));
+          gl.uniform4fv(QUICK.u('uKeyP'), r.keyP || NO_KEY);
           gl.uniform1fv(QUICK.u('uSurf'), r.surf);
           gl.bindVertexArray(m.vao);
           // the hair cards come last, and the stand-in has none
@@ -4366,7 +4399,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform1f(LIT.u('uKitPatch'), K && K.patch != null ? K.patch : -1);
         gl.uniform1f(LIT.u('uKitForm'), K && K.form ? 1 : 0);
         if (K) { gl.uniform4fv(LIT.u('uKitCell'), K.cell); gl.uniform4fv(LIT.u('uKitPants'), K.pants); gl.uniform4fv(LIT.u('uKitSock'), K.socks); gl.uniform4fv(LIT.u('uKitSleeve'), K.sleeves); }
-        gl.uniform1f(LIT.u('uPrint'), { wolves: 0, plain: 1, redstar: 2, reaper: 3 }[r.print || 'wolves'] ?? 0);
+        gl.uniform1f(LIT.u('uPrint'), { wolves: 0, plain: 1, solid: 1, redstar: 2, reaper: 3 }[r.print || 'wolves'] ?? 0);
         // a club's crest goes on unit 4, while the club's drawing is held; until then the cap is plain
         const crest = r.badge === 9 ? crestTexture(gl, r.badgeClub) : null;
         if (crest) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, crest); gl.uniform1i(LIT.u('uBadgeTex'), 4); }
@@ -4375,6 +4408,8 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform3fv(LIT.u('uHatF'), r.hatF || NO_HAT);
         gl.uniform3fv(LIT.u('uHatU'), r.hatU || NO_HAT);
         gl.uniform3fv(LIT.u('uCol'), colOf(r));
+        // their own key light, where a room worked one out (gl/room-figlight.js lightPeople); else the room's first lamp
+        gl.uniform4fv(LIT.u('uKeyP'), r.keyP || NO_KEY);
         gl.uniform1fv(LIT.u('uSurf'), r.surf);
         gl.uniform1fv(LIT.u('uFab'), r.fab || NO_FAB);
         // a long coat's or skirt's folds for the paint (hangFolds), off its key
@@ -4392,8 +4427,10 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         // a portrait face on its own unit, once it's loaded (face-portrait.js)
         // (and the picture has the brows and the beard's shapes, so the paint's own are left off: where the picture fades
         // out round the sides they showed as a brow's end on the temple and a band along the jaw. The stubble stays.)
-        const pt = r.portrait ? portraitTexture(gl, r.portrait) : null, portOn = !!pt;
-        { s1(LIT, 'uPortOn', portOn ? 1 : 0);
+        // (face marks, freckles and makeup, go through the same lines on the same unit: the brows and beard stay, so
+        // `portOn` is the portrait alone)
+        const pt0 = r.portrait ? portraitTexture(gl, r.portrait) : null, portOn = !!pt0, pt = pt0 || (!r.portrait && r.marks ? marksTexture(gl, r.marks) : null);
+        { s1(LIT, 'uPortOn', pt ? 1 : 0);
           if (pt) { gl.activeTexture(gl.TEXTURE0 + PORTRAIT_UNIT); gl.bindTexture(gl.TEXTURE_2D, pt); gl.uniform1i(LIT.u('uPortrait'), PORTRAIT_UNIT); gl.activeTexture(gl.TEXTURE0); } }
         gl.uniform3fv(LIT.u('uLip'), r.lip);
         gl.uniform3fv(LIT.u('uLipstick'), r.lipstick);
@@ -4407,7 +4444,8 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform4f(LIT.u('uNip'), r.nip ? r.nip[0] : 0.09, r.nip ? r.nip[1] : 1.28, r.nip?.[2] ?? 1, r.nip?.[3] ?? 1);
         { const N = r.neck || C.neckline; gl.uniform4f(LIT.u('uNeck'), N ? N[0] : 0, N ? N[1] : 0, N ? N[2] : 0, r.key.bust ?? (r.key.build === 'woman' ? 0.35 : 0)); }
         { const S = r.slit; gl.uniform4f(LIT.u('uSlit'), S ? S[0] : 0, S ? S[1] : 0, S ? S[2] : 0, S ? 1 : 0); }
-        gl.uniform4f(LIT.u('uCutF'), FRONT_KIND[C.front] || 0, C.rib || 0, C.quilt ? 1 : 0, C.vent ? 1 : 0);
+        // (`print: 'solid'`: a set in plain cloth, its cut's own film or mesh left off)
+        gl.uniform4f(LIT.u('uCutF'), r.print === 'solid' ? 0 : FRONT_KIND[C.front] || 0, C.rib || 0, C.quilt ? 1 : 0, C.vent ? 1 : 0);
         gl.uniform4fv(LIT.u('uTens'), clothTensionOf(r));
         gl.uniform1f(LIT.u('uMantleHem'), C.mantle ? C.mantle.hem : 0);
         gl.uniform4f(LIT.u('uWild'), r.wild ? 1 : 0, r.mark ?? 0, r.key.body?.thorn ? 1 : 0, r.face[3] || 0);

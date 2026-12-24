@@ -31,7 +31,7 @@ import { adjustCredits } from '../../server/engine/economy.js';
 import { registerAction } from '../../server/engine/actions.js';
 import { emit } from '../../server/engine/events.js';
 import { loggedPanelsSync } from '../../server/engine/presentation.js';
-import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE } from '../../client/shared/morphex-catalog.js';
+import { HAIR_STYLE_NAMES, FACE, FACE_TUNE, FACE_PAINT, TUNE_MIN, TUNE_MAX, TATTOO_PLACES, TATTOO_INKS, MIS_TUNE, BODY_TUNE, framesFor } from '../../client/shared/morphex-catalog.js';
 
 const HAIR_COLORS  = ['black','dark brown','brown','auburn','dirty blonde','blonde','red','grey','white','silver','dyed blue','dyed green','dyed purple','dyed red'];
 const HAIR_LENGTHS = ['shaved','short','medium','long','very_long'];
@@ -134,7 +134,8 @@ function renderMorphexText(player, toast) {
   L.push(`  <b>morphex height</b> 150-210 · <b>morphex weight</b> 40-150`);
   for (const [k, F] of Object.entries(FACE)) L.push(`  <b>morphex face ${k}</b> ${CHOICES(F.values)}`);
   L.push(`  <b>morphex shape</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES(Object.keys(BODY_TUNE))}`);
-  L.push(`  <b>morphex face</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES(Object.keys(FACE_TUNE))}`);
+  L.push(`  <b>morphex shape frame</b> &lt;sort&gt; · ${CHOICES(['none', ...framesFor(player.biological_sex)])}`);
+  L.push(`  <b>morphex face</b> &lt;slider&gt; ${TUNE_MIN} to ${TUNE_MAX} · sliders: ${CHOICES([...Object.keys(FACE_TUNE), ...Object.keys(FACE_PAINT)])}`);
   L.push(`  <b>morphex tattoo</b> &lt;place&gt; &lt;design&gt;|none · places: ${CHOICES(Object.keys(TATTOO_PLACES))}`);
   L.push(`  <b>morphex ink</b> ${CHOICES(Object.keys(TATTOO_INKS))}`);
   if (mis) {
@@ -433,6 +434,22 @@ async function cmdMorphex(args, raw, player) {
   // TUNE_MIN to TUNE_MAX in appearance_data.shape, 0 putting it back to the build's own. 10₵ like a face slider.
   if (sub === 'shape') {
     const key = rest[0]?.toLowerCase(), T = BODY_TUNE[key];
+    // the frame (client/shared/frame.js): a sort by name for your sex, or none for the build as it is
+    if (key === 'frame') {
+      const sorts = framesFor(player.biological_sex), val = (rest[1] || '').toLowerCase();
+      if (val !== 'none' && !sorts.includes(val)) return buildPanelData(player, `Frame: none, ${sorts.join(', ')}`);
+      const app = { ...(player.appearance_data || {}) };
+      if ((app.shape?.frame || 'none') === val) return buildPanelData(player, `Already ${val}.`);
+      const { ok, cost } = chargeCheck(player);
+      if (!ok) return buildPanelData(player, `Insufficient funds: 10₵ required.`);
+      const shape = { ...(app.shape || {}) };
+      if (val === 'none') delete shape.frame; else shape.frame = val;
+      app.shape = shape;
+      player.appearance_data = app;
+      await applyCharge(player, cost);
+      await query('UPDATE players SET appearance_data=$1 WHERE id=$2', [JSON.stringify(app), player.id]);
+      return buildPanelData(player, `Frame → ${val}.${cost ? ` (-${cost}₵)` : ' (free)'}`);
+    }
     if (!T) return buildPanelData(player, `Body sliders: ${Object.keys(BODY_TUNE).join(', ')}`);
     const n = Number(rest[1]);
     if (!Number.isInteger(n) || n < TUNE_MIN || n > TUNE_MAX) return buildPanelData(player, `${T.label}: a whole number from ${TUNE_MIN} (${T.lo}) to ${TUNE_MAX} (${T.hi}).`);
@@ -486,7 +503,7 @@ async function cmdMorphex(args, raw, player) {
     const app = { ...(player.appearance_data || {}) };
     let said;
     if (sub === 'face') {
-      const key = rest[0]?.toLowerCase(), val = rest.slice(1).join(' ').toLowerCase(), F = FACE[key], T = FACE_TUNE[key];
+      const key = rest[0]?.toLowerCase(), val = rest.slice(1).join(' ').toLowerCase(), F = FACE[key], T = FACE_TUNE[key] || FACE_PAINT[key];
       // a slider: a whole number from TUNE_MIN to TUNE_MAX, 0 putting it back to the shape's own
       if (T) {
         const n = Number(val);
@@ -497,7 +514,7 @@ async function cmdMorphex(args, raw, player) {
         app.face = face;
         said = `${T.label} → ${n > 0 ? '+' + n : n}.`;
       }
-      if (!F && !T) return buildPanelData(player, `Face options: ${[...Object.keys(FACE), ...Object.keys(FACE_TUNE)].join(', ')}`);
+      if (!F && !T) return buildPanelData(player, `Face options: ${[...Object.keys(FACE), ...Object.keys(FACE_TUNE), ...Object.keys(FACE_PAINT)].join(', ')}`);
       if (F) {
         if (!F.values.includes(val)) return buildPanelData(player, `${F.label}: ${F.values.join(', ')}`);
         if (app.face?.[key] === val) return buildPanelData(player, `Already ${val}.`);

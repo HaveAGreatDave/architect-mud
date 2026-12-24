@@ -6,6 +6,7 @@ import { HOCKEY } from './hockey.js';
 import { BASEBALL } from './baseball.js';
 import { sportsRng } from '../rng.js';
 import { momentFacts } from './facts.js';
+import { playsOf } from './baseball-gameday.js';
 
 const SEASON_GAMES = 24;
 const names = (row) => (row.teams || []).map((t) => (typeof t === 'string' ? t : t.name));
@@ -28,7 +29,7 @@ export function sampleGame(row, seed = 1) {
   }
   const game = play(seed, SEASON_GAMES);
   const rows = [...record.values()].sort((a, b) => b.wins - a.wins);
-  const ctx = { season: sport.season.summariseExtras?.(acc) || {}, clubs: row.clubs, rows, records: (t) => { const r = record.get(t); return r ? `${r.wins}-${r.losses}` : '0-0'; } };
+  const ctx = { season: sport.season.summariseExtras?.(acc) || {}, clubs: row.clubs, rows, records: (t) => { const r = record.get(t); return r ? `${r.wins}-${r.losses}` : '0-0'; }, ...(sport.id === 'hockey' ? {} : { plays: playsOf(game, seed, row.venue) }) };
   return { sport: sport.id, game, ctx };
 }
 

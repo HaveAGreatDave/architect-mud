@@ -11,6 +11,10 @@ It's a local tool like the Studio and the Modelshop. It binds 127.0.0.1, serves 
 - **Scene.** The set in 3-D, edited in the picture: see [the scene editor](#the-scene-editor). The plan is still under it.
 - **Script.** BSM Studio.
 
+## The face reel
+
+<http://localhost:5190/face-reel.html> plays one short scene that asks a face for a plain line, a question, a shout, a joke somebody listens to, a mood at two strengths and one that changes. Watch it after any change to the faces, with the sound on and off. **as it was** plays it with moods at full strength and nothing on the stressed words. `?sheet=15.6,18.5` draws stills at those seconds instead, for a page that runs no animation frames. It's in no show and writes nothing.
+
 ## The scene editor
 
 The Scene tab ([scene.js](scene.js)) is the set as it airs, lit and peopled by the sequence player, seen through a work camera you move yourself, with everything on it picked and moved in the picture. It writes the same documents the forms do, through `editable`, so on a skin a change still lands in the skin's `parts`, `marks` or `cameras`.
@@ -47,7 +51,7 @@ Each is one `media_graphics` row, with `type` set to the kind and the JSON as `c
 - A **sequence** is a set, its roles and its beats. A beat is one shot. A spoken beat lasts as long as its line, so it's a shot list and there's no timeline in seconds to keep in step.
 - A **show** is a broadcast's entry.
 
-Each person on a beat has an act (what the body does) and a Face, a mood off [client/shared/expressions.js](../../client/shared/expressions.js) held at full strength for the beat (`beat.face[role]`).
+Each person on a beat has an act (what the body does) and a Face, a mood off [client/shared/expressions.js](../../client/shared/expressions.js) held for the beat (`beat.face[role]`), with a strength beside it from 0 to 1. Left empty the strength is 0.7. On a show's direction track the preview says the line in that mood too, as the TV does.
 
 Text in a line or a graphic takes `{tokens}` from the data. `{a.name}` is role `a`, `{speaker.name}` is whoever has the line, and everything else is what the broadcast sends. A beat can hold several lines and the broadcast picks one. A line with a token the data can't fill is never picked, and a beat left with no line drops out, so a missing fact loses a beat and never airs a hole.
 
@@ -86,6 +90,7 @@ A sports show previews a real simulated game. The **data** menu picks the moment
 
 - **Only if…** on a beat, a graphic or a slot takes conditions on the data, such as `margin` at least 3, `overtime` is true or `hatTrick` exists. They all have to pass.
 - **Slots can share a moment.** The first one whose conditions pass plays, so put special cases above the usual one with ▲ and ▼.
+- **Conversations.** A beat can hold several whole conversations in place of one line, and each airing picks one that fits the game. They're one text box: a line is `who (how): words`, where how is a number for excitement from 0 to 1, a mood, an act, or `col=laugh` for what somebody else does. A blank line starts the next one, and `if tied = true` above it says when it can be picked.
 - **A table** picks a list under *One row for each* and writes each row as `left: right`, with the row's own fields as tokens: `{player}: {period} {clock}`. The set's screen takes a list the same way.
 - **A profile** picks a person under *Who, from the data*, and takes everything else from them.
 - **A beat for each row**: `each` (a list) plays the beat once a row, at most `eachMax` (8), with the row's fields as tokens, and `roll` names a clip for the feed to run as it airs (`'{reel}'`). The Studio has no field for either yet, so they're edited in the file; it plays them.

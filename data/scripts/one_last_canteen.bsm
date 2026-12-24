@@ -144,7 +144,7 @@ CAM 4 INSERT battery_rig
 2s
 
 CAM 1 CRASH_ZOOM on battery_rig
-MOOD JULES shocked
+MOOD JULES shocked 1
 ANIM JULES brace
 JULES:
 Uh oh. That's not medium-rare. That's plasma.
@@ -252,7 +252,7 @@ Shh. You're ruining the vibe.
 Jules twists the cap gently. Click, hiss. The lid turns smoothly and pops free without a single note of music.
 
 CAM 4 TWO_SHOT JULES HANK
-MOOD HANK shocked
+MOOD HANK shocked 1
 MOOD JULES smug
 ANIM HANK stare
 ANIM JULES wink
@@ -370,7 +370,7 @@ No. That came from behind the tire stack. Three o'clock.
 CAM 4 WHIP on scrap_pile
 A startled figure, Carl the Scrapper, pops up behind the scrap pile, clutching a heavy iron crowbar completely upside down.
 
-MOOD SCRAPPER afraid
+MOOD SCRAPPER afraid 1
 ANIM SCRAPPER brace
 SCRAPPER:
 Whoa! Hey! Don't shoot!

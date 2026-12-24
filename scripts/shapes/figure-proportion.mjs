@@ -95,5 +95,46 @@ for (const who of PEOPLE) {
   check(o.legLen === 1 && o.torsoLen === 1, 'PROPORTION.on 0 is the figure as it was');
 }
 
+// ── A height that's told ────────────────────────────────────────────────────────────────────────────
+// flags.figure.height, or a player's own (client/shared/player-figure.js): met to the crown stood straight whatever
+// the legs are, the hips still on the seat and the feet on the floor sat down, the head still on the pillow lying.
+{
+  const { playerFigure } = await import('../../client/shared/player-figure.js');
+  const { FIGURE_CROWN } = await import('../../client/game/js/panels/figure.js');
+  let n = 0;
+  const one = (body) => figurePeople(L, [{ id: 'tall-' + n++, at: [0, 0], yaw: 0, sculpt: true, snap: true, ...body }], 0.4, { level: 'hd' })[0];
+  const SEAT = [0, JNT[BI.pelvis][1] - 0.165, 0], HEAD = [0, 1.65, 0.01];
+  for (const sex of ['male', 'female']) {
+    for (const height of [1.5, 2.05]) for (const leg_length of [1.0, 1.1, 1.2]) {
+      const r = one({ sex, figure: { height, leg_length }, pose: 'stand', clip: 'tpose', phase: 0.25 });
+      const crown = at(r.rows, BI.head, [0, FIGURE_CROWN, 0])[1];
+      check(Math.abs(crown - height) < 0.02, `${sex} told ${height} m with legs ${leg_length} stands ${crown.toFixed(3)} m to the crown`);
+    }
+    const sat = [1.5, 1.776, 2.05].map((height) => one({ sex, figure: { height, leg_length: 1.1, torso_length: 0.97 }, pose: 'sit', clip: 'sit', phase: 0 }));
+    const seatY = sat.map((r) => at(r.rows, BI.pelvis, SEAT)[1]);
+    check(Math.max(...seatY) - Math.min(...seatY) < 0.005, `${sex} sat down: the seat of the body is at ${seatY.map((y) => y.toFixed(3)).join(', ')} m at 1.5, 1.78 and 2.05 m`);
+    for (const s of SIDES) {
+      const ankles = sat.map((r) => at(r.rows, BI['foot' + s], JNT[BI['foot' + s]])[1]);
+      // (the sole stays on the floor; the ankle is over it by the foot's own size)
+      check(Math.max(...ankles) - Math.min(...ankles) < 0.03, `${sex} sat down: the ${s} ankle is at ${ankles.map((y) => y.toFixed(3)).join(', ')} m at 1.5, 1.78 and 2.05 m`);
+      sat.forEach((r, i) => {
+        const th = BI['thigh' + s], sh = BI['shin' + s];
+        check(dist(at(r.rows, th, JNT[sh]), at(r.rows, sh, JNT[sh])) < 0.004, `${sex} sat down at height ${i}: the ${s} knee comes apart`);
+      });
+    }
+    const laid = [1.5, 2.05].map((height) => one({ sex, figure: { height, leg_length: 1.1, torso_length: 0.97 }, pose: 'lie', clip: 'lieBack', phase: 0, at: [0, 0], head: [1, 0] }));
+    // (along the bed: a bigger body's head rests higher off it, as its back is deeper)
+    const ha = at(laid[0].rows, BI.head, HEAD), hb = at(laid[1].rows, BI.head, HEAD), d = Math.hypot(ha[0] - hb[0], ha[2] - hb[2]);
+    check(d < 0.01, `${sex} lying: the head is ${(d * 1000).toFixed(1)} mm apart along the bed at 1.5 and 2.05 m`);
+    const fa = at(laid[0].rows, BI.footL, JNT[BI.footL]), fb = at(laid[1].rows, BI.footL, JNT[BI.footL]);
+    check(Math.hypot(fa[0] - fb[0], fa[2] - fb[2]) > 0.3, `${sex} lying: the taller body's feet reach further down the bed`);
+  }
+  // a player's height reaches the figure, and one with none told keeps the build's own
+  check(playerFigure({ height_cm: 150 }).height === 1.5 && playerFigure({ height_cm: 205 }).height === 2.05, 'a player\'s height_cm reaches their figure as `height`, in metres');
+  check(playerFigure({ sex: 'female' }).height === undefined, 'a draft with no height keeps the build\'s own');
+  const pl = one({ sex: 'female', figure: playerFigure({ height_cm: 205, weight_kg: 90, sex: 'female' }), pose: 'stand', clip: 'tpose', phase: 0.25 });
+  check(Math.abs(at(pl.rows, BI.head, [0, FIGURE_CROWN, 0])[1] - 2.05) < 0.02, 'a 205 cm player stands 2.05 m to the crown');
+}
+
 console.log(`figure-proportion: ${checks - fails}/${checks} passed`);
 process.exit(fails ? 1 : 0);

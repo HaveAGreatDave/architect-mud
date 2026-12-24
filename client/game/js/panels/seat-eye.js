@@ -6,7 +6,8 @@
 export const SEAT_EYE = {
   neck: 0.03,    // metres the neck is ahead of the seat's spot, sat on the sit clip
   ahead: 0.21,   // metres the eye is out from the neck, as on your feet (freelook-view.js FP_BODY.back)
-  up: 1.63,      // metres the seated eyes rise for each 1 of `k` (your height over the crowd's) past 1, as posed
+  up: 0.78,      // metres the seated eyes rise for each 1 of `k` (your height over the crowd's) past 1, as posed: a seated body
+                 // is scaled about where it rests on the seat (gl/room-people.js seatPivot), and the eyes are this far over it
 };
 // The way from the seat's eye to yours, metres, along tile x, tile y and up: `hd` the way the body faces (radians, the
 // crowd's: forward is cos, sin), `yaw` the view's (degrees: forward is sin, -cos), `k` your height over the crowd's.

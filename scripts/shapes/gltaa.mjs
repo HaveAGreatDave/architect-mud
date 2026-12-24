@@ -9,9 +9,11 @@
 //   2. a jitter of j moves every projected point by exactly j in NDC, and nothing else;
 //   3. reprojMatrix takes a point's NDC this frame to where last frame's matrix put it, including
 //      across a map-window recentre, against projecting the point directly;
-//   4. the jitter sequence stays inside a pixel and averages to the pixel centre.
+//   4. the jitter sequence stays inside a pixel and averages to the pixel centre;
+//   5. carMotion takes a point on a moving car to where that point of it was last frame, against projecting it
+//      directly, across a recentre, finds it in the car's own box, and leaves a car standing still out.
 import { projMatrix, viewProjMatrix, setJitter, JITTER } from '../../client/game/js/panels/gl/camera.js';
-import { reprojMatrix, invert4, jitterFor, TAA_TUNE } from '../../client/game/js/panels/gl/taa.js';
+import { reprojMatrix, carMotion, invert4, jitterFor, TAA_TUNE } from '../../client/game/js/panels/gl/taa.js';
 
 const problems = [];
 const check = (cond, msg) => { if (!cond) problems.push(msg); };
@@ -102,6 +104,43 @@ const ndc = (c) => [c[0] / c[3], c[1] / c[3], c[2] / c[3]];
   const a = jitterFor(3, W, Hd), b = jitterFor(3 + TAA_TUNE.samples, W, Hd);
   check(a.x === b.x && a.y === b.y, 'the jitter sequence does not repeat every TAA_TUNE.samples frames');
 }
+
+// 5.
+{
+  const turn = (h, p, r, S) => {   // model axes into the window, by column, for a heading, a pitch and a bank
+    const ch = Math.cos(h), sh = Math.sin(h), cp = Math.cos(p), sp = Math.sin(p), cr = Math.cos(r), sr = Math.sin(r);
+    return [S * cp * sh, -S * cp * ch, S * sp, S * (cr * ch + sr * sp * sh), S * (cr * sh - sr * sp * ch), -S * sr * cp, S * (sr * ch - cr * sp * sh), S * (sr * sh + cr * sp * ch), S * cr * cp];
+  };
+  const put = (c, q) => [0, 1, 2].map((k) => c.A[k] * q[0] + c.A[3 + k] * q[1] + c.A[6 + k] * q[2] + c.p[k]);
+  const box = [-1, -0.5, -0.2, 1.1, 0.5, 0.3];
+  let worst = 0, n = 0, out = 0, inRect = 0;
+  for (let k = 0; k < 3000; k++) {
+    const cam = camOf(), was = { ...cam, fx: cam.fx + (R() - 0.5) * 0.1, fy: cam.fy + (R() - 0.5) * 0.1 };
+    const shift = k % 3 ? [0, 0] : [Math.round(R() * 2 - 1), Math.round(R() * 2 - 1)];
+    const Vc = viewProjMatrix(cam, H), Vp = viewProjMatrix(was, H), h = R() * 6.28, S = 0.08 + R() * 0.3;
+    const p1 = [R() * 12 - 6, R() * 12 - 6, R() * 5];
+    const c1 = { id: 'a', A: turn(h, R() * 0.3, R() * 0.3, S), p: p1, box };
+    const c0 = { id: 'a', A: turn(h + R() * 0.05, R() * 0.3, R() * 0.3, S), p: [p1[0] + shift[0] + R() * 0.1, p1[1] + shift[1] - R() * 0.1, p1[2] + R() * 0.02], box };
+    const still = { id: 'b', A: c1.A, p: p1, box }, stood = { ...still, p: [p1[0] + shift[0], p1[1] + shift[1], p1[2]] };
+    const got = carMotion([still, c1], new Map([['a', c0], ['b', stood]]), Vp, Vc, 1920, 1080, shift);
+    if (got && got.some((g) => g.id === 'b')) out++;
+    const g = got && got.find((q) => q.id === 'a');
+    if (!g) continue;
+    const q = [0, 1, 2].map((i) => box[i] + (box[i + 3] - box[i]) * R());
+    const cc = apply(Vc, [...put(c1, q), 1]), cp = apply(Vp, [...put(c0, q), 1]);
+    if (cc[3] <= 0.1 || cp[3] <= 0.1) continue;
+    const nc = ndc(cc), a = ndc(apply(g.prev, [...nc, 1])), b = ndc(cp), l = ndc(apply(g.to, [...nc, 1]));
+    worst = Math.max(worst, Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(l[0] - q[0]), Math.abs(l[1] - q[1]), Math.abs(l[2] - q[2]));
+    const u = nc[0] / 2 + 0.5, v = nc[1] / 2 + 0.5;
+    if (!(u >= g.rect[0] && u <= g.rect[2] && v >= g.rect[1] && v <= g.rect[3]) && u >= 0 && u <= 1 && v >= 0 && v <= 1) inRect++;
+    n++;
+  }
+  check(n > 120, `only ${n} moving-car cases landed in front of both cameras`);
+  check(worst < 1e-5, `carMotion missed where the car's own point was by ${worst.toExponential(2)}`);
+  check(out === 0, `a car standing still was handed to the resolve ${out} times`);
+  check(inRect === 0, `${inRect} points of a car fell outside its own box on screen`);
+  check(carMotion([], new Map(), null, null, 1, 1) === null && carMotion([{ id: 'n', A: [1, 0, 0, 0, 1, 0, 0, 0, 1], p: [0, 0, 0], box }], new Map(), viewProjMatrix(camOf(), H), viewProjMatrix(camOf(), H), 1, 1) === null, 'a car new this frame was given a motion');
+}
 setJitter(0, 0);
 
 if (problems.length) {
@@ -109,4 +148,4 @@ if (problems.length) {
   for (const p of problems) console.error('  ' + p);
   process.exit(1);
 }
-console.log('✓ gl:taa: jitter 0 is the old projection, a jitter moves NDC by exactly itself, the reprojection matches a direct projection across a recentre, and the sequence stays inside the pixel.');
+console.log('✓ gl:taa: jitter 0 is the old projection, a jitter moves NDC by exactly itself, the reprojection matches a direct projection across a recentre, the sequence stays inside the pixel, and a moving car\'s points go back to where they were on it.');

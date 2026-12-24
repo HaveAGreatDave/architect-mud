@@ -50,7 +50,7 @@
     "minFilter": 1
   },
   "client/game/js/panels/gl/figure-hd.js": {
-    "minFilter": 4
+    "minFilter": 5
   },
   "client/game/js/panels/gl/floor.js": {
     "minFilter": 3

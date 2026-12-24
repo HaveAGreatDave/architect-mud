@@ -5,15 +5,19 @@
 //
 // `sync` is handed what's up this frame (gfxAt) and adds and takes away. A box or a picture in picture
 // keeps a canvas, and the player paints its source on it, since only the player has the renderer.
+//
+// An item with a `rect` (a `clear` sequence's, seq-clear.js) is drawn as a panel in that place and nowhere
+// else, by seq-panels.js. One with no place left for it isn't drawn: never over somebody's face.
 
 import { fill, sourceKind, tableRows, profileOf } from '../../../shared/sequence.js';
 import { escapeHtml as esc, loadCss } from '../../../shared/dom.js';
+import { createPanel, PANELS, PANEL_ONLY, PANEL_HOME, PANEL_CSS } from './seq-panels.js';
 
 const CSS = await loadCss(new URL('./sequence-gfx.css', import.meta.url));
 function ensureStyles() {
   if (document.getElementById('sequence-gfx-css')) return;
   const s = document.createElement('style');
-  s.id = 'sequence-gfx-css'; s.textContent = CSS;
+  s.id = 'sequence-gfx-css'; s.textContent = `${PANEL_CSS}\n${CSS}`;
   document.head.appendChild(s);
 }
 
@@ -73,13 +77,31 @@ const DRAW = {
   },
 };
 
-export function createGfxLayer(host, { photo = null } = {}) {
+const FITS = (r) => r && r.w > 0.16 && r.h > 0.06;
+export function createGfxLayer(host, { photo = null, crest = null } = {}) {
   ensureStyles();
   const root = document.createElement('div');
   root.className = 'sq-layer';
   host.appendChild(root);
   const up = new Map();
 
+  function put(e, r) {
+    const st = e.el.style, key = `${r.x.toFixed(4)},${r.y.toFixed(4)},${r.w.toFixed(4)},${r.h.toFixed(4)}`;
+    if (key === e.at) return;
+    e.at = key;
+    st.left = `${(r.x * 100).toFixed(2)}%`; st.top = `${(r.y * 100).toFixed(2)}%`; st.width = `${(r.w * 100).toFixed(2)}%`; st.height = `${(r.h * 100).toFixed(2)}%`;
+    st.display = FITS(r) ? '' : 'none';
+    e.el.classList.toggle('at-left', r.x + r.w / 2 < 0.5);
+  }
+  function addPanel(item, rect) {
+    const { g, data } = item, p = createPanel(g, data, { crest, photo });
+    root.appendChild(p.el);
+    const entry = { el: p.el, g, data, canvas: p.el.querySelector('.sp-screen canvas'), source: g.source ? fill(g.source, data) : '' };
+    put(entry, rect);
+    requestAnimationFrame(() => p.start());
+    return entry;
+  }
+  const homeOf = (it) => (it.rect !== undefined ? it.rect : PANEL_ONLY.has(it.g.kind) ? (it.g.kind === 'grid' ? PANEL_HOME.low : PANEL_HOME[it.g.side === 'left' ? 'left' : 'right']) : null);
   function add(item) {
     const { g, data } = item, el = document.createElement('div');
     el.className = `sq-g sq-${g.kind}`;
@@ -105,7 +127,10 @@ export function createGfxLayer(host, { photo = null } = {}) {
       const keep = new Set();
       for (const it of list) {
         keep.add(it.key);
-        if (!up.has(it.key)) up.set(it.key, add(it));
+        const rect = homeOf(it);
+        if (it.rect === null) continue;   // nowhere clear for it
+        if (!up.has(it.key)) up.set(it.key, rect && PANELS[it.g.kind] ? addPanel(it, rect) : add(it));
+        else if (rect && up.get(it.key).at) put(up.get(it.key), rect);
       }
       for (const [k, e] of up) {
         if (keep.has(k)) continue;

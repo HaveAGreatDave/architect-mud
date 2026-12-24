@@ -142,17 +142,22 @@
       "a nude bra and briefs"
     ],
     "figure": {
+      "age": 0.3,
       "bottoms": false,
       "cut": "trench",
       "fabric_legs": "denim",
       "fabric_top": "leather",
+      "frame": "straight",
       "gear": false,
       "hat": false,
+      "height": 1.8,
       "legs": [
         180,
         170,
         160
       ],
+      "mass": 0.4,
+      "muscle": 0.6,
       "scarf": false,
       "shirt": [
         236,
@@ -168,6 +173,37 @@
         196,
         160,
         112
+      ],
+      "weight": 0.25
+    },
+    "figure_work": {
+      "boots": "trainer",
+      "bottoms": false,
+      "cut": "bikini",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "print": "solid",
+      "scarf": false,
+      "shirt": [
+        196,
+        20,
+        40
+      ],
+      "shoes": [
+        170,
+        22,
+        36
+      ],
+      "top": [
+        196,
+        20,
+        40
+      ],
+      "trim": [
+        20,
+        18,
+        20
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
@@ -256,6 +292,11 @@
     },
     "personality": "stripper",
     "stripper": true,
+    "work_layers": [
+      "red trainers with black laces",
+      "a cherry-red satin bikini top with a pair of cherries on the strap",
+      "cherry-red satin bikini bottoms to match"
+    ],
     "work_variant": 13
   },
   "home_activities": [],

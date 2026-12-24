@@ -27,6 +27,7 @@ import { declareProgram, layerProgramAsync } from './programs.js';
 import { texture2D, filterBound } from './core/texture.js';
 import { ACES_GLSL, OETF_GLSL } from './core/glsl/tone.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
+import { cloudSkyLight } from './night-sky.js';
 
 export const KM_PER_TILE = TILE_M / 1000;
 const ELEV = 0.75;                  // radians of sky the panorama covers, from the horizon: 43 degrees
@@ -191,6 +192,7 @@ uniform vec3 uSun;         // unit vector to the light, sun or moon
 uniform vec3 uSunCol;
 uniform vec3 uAmbTop;
 uniform vec3 uAmbLow;
+uniform vec3 uFill;         // the night sky's light on every side of a cloud, so its shade is never black
 uniform vec3 uCityCol;     // the lit city's light on the undersides
 uniform vec3 uCity;        // where it is from the eye, km, and how fast it dies
 uniform float uExt;
@@ -286,7 +288,7 @@ void main() {
     for (int q = 0; q < 4; q++) { sun += a * ph[q] * exp(-od * e); a *= 0.55; e *= 0.36; }
     float h = clamp((p.z - BASE) / 3.8, 0.0, 1.0);
     // How much cloud is between this lobe and the sky: what models the shaded side, where the sun says nothing.
-    vec3 amb = mix(uAmbLow, uAmbTop, smoothstep(0.0, 0.7, h)) * mix(0.30, 1.0, exp(-up * 1.5));
+    vec3 amb = mix(uAmbLow, uAmbTop, smoothstep(0.0, 0.7, h)) * mix(0.30, 1.0, exp(-up * 1.5)) + uFill;
     vec2 cd = p.xy - uCity.xy;
     amb += uCityCol * exp(-h * 3.0) / (1.0 + dot(cd, cd) * uCity.z);
     float al = 1.0 - exp(-d.x * uExt * st);
@@ -427,6 +429,8 @@ const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const grey = (c, t) => { const l = lum(c); return mix3(c, [l, l, l], t); };
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const sat = (x) => Math.max(0, Math.min(1, x));
+// The light that comes out of the march's own tone curve (tone(): aces(c * 0.72)) as `l`, display linear.
+const untone = (l) => { const a = 2.51 - 2.43 * l, b = 0.03 - 0.59 * l; return (-b + Math.sqrt(b * b + 0.56 * l * a)) / (2 * a) / 0.72; };
 const ss = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // `s`: { wx, top, hor (0-255), sunCol (0-255) | null, sunEl (deg, below the horizon too), sunDir (unit),
@@ -453,13 +457,17 @@ export function bankLook(s) {
   const lift = 1.25 * (1 - 0.35 * dull);
   const auro = (s.aurora || 0) * night * (1 - dull);           // the curtains over them, on their tops
   const ambTop = mul(dome, lift).map((v, i) => v + [0.003, 0.012, 0.007][i] * auro), ambLow = mul(grey(mix3(hor, top, 0.25), 0.4 + 0.5 * dull), 0.52 * lift);
+  // Under all of it, what a night cloud always gets (gl/night-sky.js cloudSkyLight). ⚠ GIVEN AS THE COLOUR IT SHOULD
+  // SHOW: the tone curve takes a third of anything this dark, which is what made the shaded sides black at dusk. The moon's
+  // share is small because it lights the bank itself, above, and a full one here took the shape out of the lobes.
+  const fill = cloudSkyLight({ top: s.top, hor: s.hor, night, moon: moonK * 0.3, aurora: (s.aurora || 0) * 0.7 }).map((v) => untone(v * (1 - 0.85 * dull)));
   const cityK = sat(s.city || 0) * ss(0.4, 0.95, night);
   return { cover: W.cover, amount: W.amount, tall: W.tall, storm: W.storm, haze: W.haze,
     cirrus: W.cirrus * (1 - 0.45 * night), rain: W.storm >= 0.15 ? 1 : 0,
-    light: mul(useMoon ? moon : sun, k), dir: useMoon ? s.moonDir : s.sunDir, ambTop, ambLow,
-    city: mul([1.0, 0.56, 0.27], 0.075 * cityK), ice: mul(ambTop, 0.55), rays: day * ss(-3, 2, s.sunEl ?? -9) * (0.25 + 0.75 * low) * (1 - dull) };
+    light: mul(useMoon ? moon : sun, k), dir: useMoon ? s.moonDir : s.sunDir, ambTop, ambLow, fill,
+    city: mul([1.0, 0.56, 0.27], 0.075 * cityK), ice: mul(ambTop, 0.55).map((v, i) => v + 0.7 * fill[i]), rays: day * ss(-3, 2, s.sunEl ?? -9) * (0.25 + 0.75 * low) * (1 - dull) };
 }
-const EASE = ['cover', 'amount', 'tall', 'storm', 'haze', 'cirrus', 'rain', 'rays'], EASE3 = ['light', 'ambTop', 'ambLow', 'city', 'ice'];
+const EASE = ['cover', 'amount', 'tall', 'storm', 'haze', 'cirrus', 'rain', 'rays'], EASE3 = ['light', 'ambTop', 'ambLow', 'fill', 'city', 'ice'];
 export function easeLook(a, b, k) {
   const o = { dir: b.dir };
   for (const n of EASE) o[n] = a[n] + (b[n] - a[n]) * k;
@@ -471,7 +479,7 @@ export function lookGap(a, b) {
   let g = 0;
   for (const n of ['cover', 'amount', 'tall', 'storm']) g = Math.max(g, Math.abs(a[n] - b[n]));
   g = Math.max(g, Math.abs(a.haze - b.haze) / 80);
-  for (const n of ['light', 'ambTop', 'ambLow', 'city']) {
+  for (const n of ['light', 'ambTop', 'ambLow', 'fill', 'city']) {
     const s = Math.max(0.004, lum(a[n]), lum(b[n]));
     for (let c = 0; c < 3; c++) g = Math.max(g, Math.abs(a[n][c] - b[n][c]) / s * 0.5);
   }
@@ -585,7 +593,7 @@ function createBank(gl, W, H) {
     gl.uniform3f(u.uOff, work.at[0], work.at[1], work.at[2]);
     gl.uniform2f(u.uBoil, work.boil % 1, (work.boil * 3) % 1);
     gl.uniform3fv(u.uSun, L.dir); gl.uniform3fv(u.uSunCol, mul(L.light, BANK_TUNE.light));
-    gl.uniform3fv(u.uAmbTop, mul(L.ambTop, BANK_TUNE.amb)); gl.uniform3fv(u.uAmbLow, mul(L.ambLow, BANK_TUNE.amb));
+    gl.uniform3fv(u.uAmbTop, mul(L.ambTop, BANK_TUNE.amb)); gl.uniform3fv(u.uAmbLow, mul(L.ambLow, BANK_TUNE.amb)); gl.uniform3fv(u.uFill, L.fill);
     gl.uniform3fv(u.uCityCol, L.city); gl.uniform3f(u.uCity, work.cityAt[0], work.cityAt[1], 1 / 90);
     gl.uniform4fv(u.uCut, BANK_TUNE.cut); gl.uniform4fv(u.uSoft, BANK_TUNE.soft); gl.uniform1f(u.uExt, BANK_TUNE.ext); gl.uniform1f(u.uGp, BANK_TUNE.gp); gl.uniform1f(u.uSteps, BANK_TUNE.steps);
     gl.uniform1f(u.uHaze, L.haze); gl.uniform1f(u.uTop, L.storm > 0.001 ? 9.2 : 1.1 + 4.4 * Math.max(1, L.tall)); gl.uniform1f(u.uRain, L.rain);

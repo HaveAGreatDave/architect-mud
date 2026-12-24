@@ -3,9 +3,13 @@
 // live preview through the player the TV uses. The forms come off sequence.js's tables and
 // SET_PIECES, so a new graphic or piece needs nothing here. See tools/broadcast-studio/README.md.
 
-import { GFX, FRAMES, MOVES, CUTS, ACTS, FACES, OPS, SEQ_FORMAT, timeline, timelineLength, checkSequence, checkShow, tokenPaths, listPaths, peoplePaths, passes, sequenceFromBsm, shotCamera, SHOW_KINDS, kindOf, showSkeleton, castToken, fill, resolveSet, partsOf } from '/client/shared/sequence.js';
+import { GFX, FRAMES, MOVES, CUTS, ACTS, FACES, OPS, SEQ_FORMAT, timeline, timelineLength, checkSequence, checkShow, tokenPaths, listPaths, peoplePaths, passes, sequenceFromBsm, shotCamera, SHOW_KINDS, kindOf, showSkeleton, castToken, fill, resolveSet, partsOf, talkFromText, talkToText } from '/client/shared/sequence.js';
 import { SET_PIECES } from '/client/game/js/panels/gl/set-mesh.js';
 import { createSequencePlayer } from '/client/game/js/panels/sequence-player.js';
+import { captionFoot, crestOf } from '/client/game/js/panels/tv-desk.js';
+import { setClubs } from '/client/game/js/panels/club-crest.js';
+import { voiceDelivery, effortFromLine, MOOD_I } from '/client/shared/delivery.js';
+import { moodSpec } from '/client/shared/expressions.js';
 import { createSceneEditor } from '/scene.js';
 
 globalThis.__houseComic = true;
@@ -118,12 +122,17 @@ function selectInput(obj, key, options, after, doc) {
 // A person's face on a beat (`beat.face[role]`). A beat nobody has a face on carries no `face` at all, so looking
 // at a beat doesn't write an empty one into every sequence.
 function faceInput(b, role, after, doc) {
-  const pick = { [role]: b.face?.[role] || '' };
-  return selectInput(pick, role, Object.entries(FACES), () => {
-    if (pick[role]) (b.face = b.face || {})[role] = pick[role];
+  const was = b.face?.[role], pick = { [role]: (typeof was === 'object' ? was?.m : was) || '', i: typeof was === 'object' && was?.i != null ? was.i : '' };
+  // the strength beside it, 0 to 1: left empty it's the usual one, and the face is written as its name alone
+  const write = () => {
+    if (pick[role]) (b.face = b.face || {})[role] = pick.i === '' || pick.i == null ? pick[role] : { m: pick[role], i: Math.max(0, Math.min(1, +pick.i)) };
     else if (b.face) { delete b.face[role]; if (!Object.keys(b.face).length) delete b.face; }
     after?.();
-  }, doc);
+  };
+  const how = numberInput(pick, 'i', write, doc, 0.1);
+  Object.assign(how, { min: 0, max: 1, placeholder: String(MOOD_I), title: `How strong, 0 to 1. Empty is ${MOOD_I}.` });
+  how.style.width = '4.5em';
+  return h('span', { style: 'display:flex;gap:4px' }, selectInput(pick, role, Object.entries(FACES), write, doc), how);
 }
 function linesInput(obj, key, after, doc, rows = 3) {
   return remember(h('textarea', { rows, value: (obj[key] || []).join('\n'), oninput: (e) => { obj[key] = e.target.value.split('\n').filter((s) => s.trim()); touch(doc); after?.(); } }));
@@ -163,14 +172,20 @@ function gfxField(f, g, set, after, doc) {
 
 // ── The player ─────────────────────────────────────────────────────────────────────────────────
 let player = null;
+// How a line's said, as the TV has it: its own mood, or on a show's direction track (`airs`) the face it's said with,
+// which the server sends as the line's mood, and how hard its words say it.
+const deliveryOf = (it) => {
+  const airs = !!player?.state?.seq?.airs, m = moodSpec(it.mood) || (airs ? moodSpec(it.beat.face?.[it.role]) : null), effort = airs && !it.excite ? effortFromLine(it.text) : 0;
+  return m || effort ? voiceDelivery({ mood: m?.m, i: m?.i, effort }) : null;
+};
 const speak = (it, trace) => {
   if (!$('voice').checked || !window.AudioEngine?.speak) return null;
-  return window.AudioEngine.speak(it.text, { channel: 'npc', seed: it.data.speaker?.name || it.role || 'studio', trace });
+  return window.AudioEngine.speak(it.text, { channel: 'npc', seed: it.data.speaker?.name || it.role || 'studio', trace, ...(it.excite ? { excite: it.excite } : {}), ...((d) => (d ? { delivery: d } : {}))(deliveryOf(it)) });
 };
 function ensurePlayer() {
   if (player) return player;
   player = createSequencePlayer($('monitor'), {
-    mode: 'clock', speak,
+    mode: 'clock', speak, crest: crestOf, foot: captionFoot,
     onBeat: (it) => { paintNow(it.bi ?? it.i); },
     onEnd: () => { $('play').textContent = '▶'; },
     onFrame: () => scene.frame(),
@@ -181,14 +196,14 @@ function ensurePlayer() {
   player.start();
   return player;
 }
-const lookOf = (id, role) => {
-  if (castToken(id)) { const name = fill(id, dataNow()).trim(); return { id: `viewer:${name}`, name: name && name !== id ? name : role }; }
+const lookOf = (id, role, set) => {
+  if (castToken(id)) { const name = fill(id, dataNow()).trim(), l = set?.looks?.[name.toLowerCase()]; return { id: `viewer:${name}`, name: name && name !== id ? name : role, ...(l ? { sex: l.sex || null, figure: l.figure || null } : {}) }; }
   return S.npcs.find((n) => n.id === id) || { id: id || `studio-${role}`, name: role };
 };
 function castFor(seq) {
   const show = showNow() || docsOf('show').find((s) => (s.slots || []).some((x) => x.sequence === seq.id));
-  const out = {};
-  for (const r of Object.keys(seq.roles || {})) out[r] = lookOf(show?.cast?.[r] || seq.roles[r].npc, seq.roles[r].label || r);
+  const out = {}, set = resolveSet(S.docs.get(seq.set), (id) => S.docs.get(id));
+  for (const r of Object.keys(seq.roles || {})) out[r] = lookOf(show?.cast?.[r] || seq.roles[r].npc, seq.roles[r].label || r, set);
   return out;
 }
 function dataNow() {
@@ -468,7 +483,7 @@ function renderBoard() {
     const live = !!timeline({ beats: [b] }, dataNow(), { cast: castFor(seq), seed: 'studio' }).length;
     board.append(h('div', { class: `beat${i === S.beat ? ' on' : ''}${live ? '' : ' off'}${b.if?.length ? ' if' : ''}`, title: live ? '' : 'Left out of this game', dataset: { i: String(i) }, onclick: () => selectBeat(i) }, c,
       h('div', { class: 'cap' }, `${i + 1}. ${beatCaption(b)}`, b.dress?.length ? h('span', { class: 'dressed', title: dressSummary(b) }, ' ◆') : null),
-      h('div', { class: 'line', title: (b.say?.lines || []).join('\n') }, b.say?.lines?.[0] ? `${b.say.role ? `${seq.roles?.[b.say.role]?.label || b.say.role}: ` : ''}${b.say.lines[0]}` : `Silent, ${b.hold || 3}s`)));
+      h('div', { class: 'line', title: (b.say?.lines || []).join('\n') }, lineOf(seq, b))));
   });
   board.append(h('button', { class: 'beat add', title: 'Add a beat after the last one', onclick: () => addBeat() }, '+'));
 }
@@ -517,10 +532,15 @@ function renderInspector() {
       field('Cut in', selectInput(b.shot, 'cut', Object.entries(CUTS).map(([k, v]) => [k, v.label]), after, seq))),
     field('On', h('div', {}, subjects.map(([k, label]) => h('label', { style: 'margin-right:8px;white-space:nowrap' }, h('input', { type: 'checkbox', checked: on.includes(k), onchange: (e) => { const cur = new Set(Array.isArray(b.shot.on) ? b.shot.on : b.shot.on ? [b.shot.on] : []); if (e.target.checked) cur.add(k); else cur.delete(k); b.shot.on = [...cur]; touch(seq); after(); } }), ` ${label}`))))));
 
-    b.say = b.say || { role: '', lines: [] };
-    box.append(h('div', { class: 'group' }, h('h4', {}, 'Line'),
+    if (b.talk) box.append(h('div', { class: 'group' }, h('h4', {}, 'Conversations'),
+      h('p', { class: 'hint' }, 'A blank line starts another; a broadcast picks one that fits. "if tied = true" above one says when. Each line is who (how): words, where how is a number for excitement, a mood, an act, or col=laugh for what somebody else does.'),
+      talkEditor(b, after, seq),
+      h('div', { class: 'row-actions' }, h('button', { title: 'Back to one line in this beat', onclick: () => { const u = b.talk[0]?.turns[0]; delete b.talk; b.say = { role: u?.role || '', lines: u ? [u.text] : [] }; touch(seq); renderBoard(); renderInspector(); refresh(); } }, 'Make it one line'))));
+    else b.say = b.say || { role: '', lines: [] };
+    if (!b.talk) box.append(h('div', { class: 'group' }, h('h4', {}, 'Line'),
       field('Who speaks', selectInput(b.say, 'role', [['', 'Nobody, or off camera'], ...Object.keys(seq.roles || {}).map((r) => [r, seq.roles[r].label || r])], after, seq)),
       field('What they say. One line each: a broadcast picks one', linesInput(b.say, 'lines', () => { after(); renderBoardLine(b); }, seq, 4)),
+      h('div', { class: 'row-actions' }, h('button', { title: 'Two or more people talking to each other in this beat', onclick: () => { b.talk = [{ turns: [{ role: b.say.role || Object.keys(seq.roles || {})[0] || '', text: b.say.lines[0] || '' }] }]; delete b.say; touch(seq); renderBoard(); renderInspector(); refresh(); } }, 'Make it a conversation')),
       field('Silent beat lasts (s)', numberInput(b, 'hold', after, seq))));
 
     const conds = () => { after(); renderBoard(); };
@@ -555,12 +575,26 @@ function renderInspector() {
   box.append(h('div', { class: 'group' }, h('h4', {}, 'Sequence'),
     field('Name', textInput(seq, 'name', renderRail, seq)),
     field('Set', selectInput(seq, 'set', docsOf('set').map((s) => [s.id, s.name]), () => { renderInspector(); refresh({ now: true }); }, seq)),
+    h('label', {}, h('input', { type: 'checkbox', checked: !!seq.clear, onchange: (e) => { if (e.target.checked) seq.clear = true; else delete seq.clear; touch(seq); renderInspector(); refresh({ now: true }); } }), ' Graphics never cover anybody'),
     h('div', { class: 'row-actions' }, h('button', { onclick: () => newSequence(seq) }, 'Copy'), h('button', { onclick: () => removeDoc(seq) }, 'Delete')),
     field('Roles', h('div', {}, Object.keys(seq.roles || {}).map((r) => h('div', { class: 'two' }, textInput(seq.roles[r], 'label', null, seq), selectInput(seq.roles[r], 'mark', Object.entries(set?.marks || {}).map(([k, m]) => [k, m.label || k]), () => refresh(), seq)))))));
 }
+// A beat's card: its first line, or how its first conversation opens and how many there are.
+function lineOf(seq, b) {
+  const u = b.talk?.[0]?.turns?.[0], role = u ? u.role : b.say?.role, text = u ? u.text : b.say?.lines?.[0];
+  if (!text) return `Silent, ${b.hold || 3}s`;
+  return `${b.talk?.length > 1 ? `(${b.talk.length}) ` : ''}${role ? `${seq.roles?.[role]?.label || role}: ` : ''}${text}`;
+}
+// The conversations a beat picks from, as text (sequence.js talkFromText). A tag it doesn't know is said under it.
+function talkEditor(b, after, seq) {
+  const bad = h('ul', { class: 'problems' });
+  const check = () => bad.replaceChildren(...(b.talk || []).flatMap((c) => c.turns).filter((u) => u.unknown || !seq.roles?.[u.role]).map((u) => h('li', {}, u.unknown ? `No such tag: ${u.unknown.join(' ')}` : `Nobody called "${u.role}": ${u.text}`)));
+  check();
+  return h('div', {}, remember(h('textarea', { rows: 14, value: talkToText(b.talk), oninput: (e) => { b.talk = talkFromText(e.target.value); touch(seq); check(); after(); renderBoardLine(b); } })), bad);
+}
 function renderBoardLine(b) {
   const seq = seqNow(), el = document.querySelector(`.beat[data-i="${S.beat}"] .line`);
-  if (el) el.textContent = b.say?.lines?.[0] ? `${b.say.role ? `${seq.roles?.[b.say.role]?.label || b.say.role}: ` : ''}${b.say.lines[0]}` : `Silent, ${b.hold || 3}s`;
+  if (el) el.textContent = lineOf(seq, b);
 }
 function moveBeat(d) {
   const seq = seqNow(), j = S.beat + d;
@@ -820,6 +854,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('beforeunload', (e) => { if (S.dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 planEvents();
 
+fetch('/api/clubs').then((r) => r.json()).then((c) => { for (const [sport, clubs] of Object.entries(c)) setClubs(sport, 'studio', clubs); }).catch(() => {});
 const [docs, npcs, bcs, scripts] = await Promise.all(['/api/docs', '/api/npcs', '/api/broadcasts', '/api/scripts'].map((u) => fetch(u).then((r) => r.json())));
 for (const d of docs.docs) S.docs.set(d.id, d);
 history.baseline();

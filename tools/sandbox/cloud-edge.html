@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>cloud edge lab</title>
+<style>body{background:#222;color:#ccc;font:12px sans-serif;margin:8px}canvas{display:block}td{padding:2px;vertical-align:top}</style>
+<!-- The near deck's cumulus (gl/cloudvol.js) with no game, one setting of its edge a column: how firm the
+     outline is (vol.edge, RENDER_TUNE.cloudVolEdge) and how far a thin sample is dimmed (opts.powder).
+     Serve the repo root. ?cols=[{"edge":0.5,"powder":[0.6,5]}] sets the columns; ?show=a draws the alpha. -->
+<table id="t"></table><pre id="log"></pre>
+<script type="module">
+import { createCloudVolume } from '/client/game/js/panels/gl/cloudvol.js';
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+window.onerror = (m) => log('ERR ' + m);
+const Q = new URLSearchParams(location.search);
+const W = +(Q.get('w') || 330), H = +(Q.get('h') || 200);
+const cols = Q.get('cols') ? JSON.parse(Q.get('cols')) : [{}, { edge: 0.5 }, { edge: 0.5, powder: [0.6, 5] }];
+function persp(fov, a, n, f) { const t = 1 / Math.tan(fov / 2); return [t / a,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]; }
+function look(eye, at, up) {
+  const sub=(a,b)=>a.map((v,i)=>v-b[i]), nrm=(a)=>{const l=Math.hypot(...a);return a.map(v=>v/l);}, cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const z = nrm(sub(eye, at)), x = nrm(cr(up, z)), y = cr(z, x);
+  return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1];
+}
+const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k*4+r]*b[c*4+k]; o[c*4+r] = v; } return o; };
+const sunAt = (az, el) => { const h = Math.sqrt(1 - el * el); return [Math.sin(az) * h, -Math.cos(az) * h, el]; };
+const day = { base: [0.62, 0.64, 0.70], lit: [0.97, 0.93, 0.86] };
+const sky = [0.42, 0.58, 0.80];
+const field = (i) => [[-8, -14, 6], [6, -18, 7], [0, -30, 8], [15, -27, 7], [-16, -30, 7], [-4, -44, 9], [14, -42, 8]]
+  .map(([x, y, r], k) => ({ x, y, r, i: i - 0.05 * (k % 3), storm: false, heap: 1, rain: 0, cb: 0 }));
+// From the street, from a rooftop looking across at them, and from above.
+const street = mul(persp(1.1, W / H, 0.1, 200), look([0, 0, 1.5], [0, -20, 7], [0, 0, 1]));
+const level = mul(persp(0.9, W / H, 0.1, 200), look([0, 6, 10.5], [0, -20, 11], [0, 0, 1]));
+const over = mul(persp(0.9, W / H, 0.1, 200), look([0, 10, 19], [0, -24, 10], [0, 0, 1]));
+const rows = [
+  ['street, sun to the side', street, sunAt(Math.PI / 2, 0.5)],
+  ['street, into the sun', street, sunAt(0.25, 0.3)],
+  ['street, sun behind you', street, sunAt(Math.PI, 0.5)],
+  ['level with them', level, sunAt(Math.PI / 2, 0.5)],
+  ['from above', over, sunAt(Math.PI / 2, 0.5)],
+];
+const tbl = document.getElementById('t');
+const stats = [];
+for (const [ln, vp, sun] of rows) {
+  const tr = tbl.insertRow(); tr.insertCell().textContent = ln;
+  for (const c of cols) {
+    const td = tr.insertCell(); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; td.append(JSON.stringify(c), cv);
+    const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true });
+    try {
+      const v = createCloudVolume(gl);
+      const alpha = Q.get('show') === 'a';
+      const clear = alpha ? [0, 0, 0] : sky;
+      gl.clearColor(clear[0], clear[1], clear[2], 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const vol = { cells: field(+(Q.get('i') || 0.7)), base: 8, top: 14.5, cum: 0.8, ox: 0, oy: 0, far: 48, sunStr: 1, wind: [0, 0], upper: [0, 0, 0, 0], billow: 1, sun, edge: c.edge || 0 };
+      const lit = alpha ? { base: [1, 1, 1], lit: [1, 1, 1] } : day;
+      v.draw(null, W, H, H, vol, { vp, over: true, fb: null, linOut: 0, now: 0, res: 0.5, steps: 64, temporal: 0, ...lit, powder: c.powder });
+      // How much of the cloud is see-through: of the pixels with any cloud, the share under half covered.
+      const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (alpha) { let n = 0, thin = 0; for (let i = 0; i < px.length; i += 4) { const a = px[i] / 255; if (a > 0.03) { n++; if (a < 0.5) thin++; } } td.append(' cloud ' + n + ' px, under half covered ' + (100 * thin / Math.max(1, n)).toFixed(1) + '%'); }
+      const e = gl.getError(); if (e) log(ln + ' glError ' + e);
+      gl.getExtension('WEBGL_lose_context');
+    } catch (e) { log(ln + ' threw ' + e.message); }
+  }
+}
+log('done');
+</script>

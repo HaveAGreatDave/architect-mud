@@ -1,0 +1,608 @@
+// The Sin Bin, Tug and Rennie's Cluster Puck show between games (build-highlight-shows.mjs builds the row). The
+// format and the rules are dead-reckoning.mjs's: `h` is Tug, `c` is Rennie, `g` the guest.
+//
+// Tug starts loud and stays there. Rennie was a defenceman, talks in short sentences and wakes up for a fight.
+// When a player's killed they both stop joking.
+
+const sides = { left: '{awayNick}', leftColour: '{awayPaint}', right: '{homeNick}', rightColour: '{homePaint}' };
+export const CARDS = {
+  flow: { label: 'WHO LED', gfx: [{ kind: 'flow', title: 'Who led', list: 'flow', ...sides, ticks: 'flowTicks', sub: '' }] },
+  shots: { label: 'SHOTS ON NET', gfx: [{ kind: 'plot', title: 'Shots on net', field: 'field', list: 'marks', ...sides, sub: 'Big marks are goals' }] },
+  stars: { label: 'THREE STARS', gfx: [{ kind: 'stars', title: 'Three stars', list: 'stars', row: '{tonight}', limit: 3 }] },
+  star: { label: 'FIRST STAR', gfx: [{ kind: 'profile', who: 'gameStar', title: '', name: '', club: '', num: '', stats: [] }] },
+  fights: { label: 'FIGHTS', gfx: [{ kind: 'stat', title: 'Fights', value: '{fightCount}', label: 'in one game', pips: '{fightCount}', sub: '{awayNick} and {homeNick}' }] },
+  goals: { label: 'GOALS', gfx: [{ kind: 'stat', title: 'Goals', value: '{goalCount}', label: 'in one game', pips: '{goalCount}', sub: '{awayNick} and {homeNick}' }] },
+  nets: { label: 'IN NET', gfx: [{ kind: 'versus', title: 'In net', left: '{awayGoalie.name}', leftColour: '{awayPaint}', right: '{homeGoalie.name}', rightColour: '{homePaint}', rows: ['Shots faced: {shotsHome} | {shotsAway}', 'Goals let in: {homeScore} | {awayScore}'] }] },
+};
+
+export const POOLS = {
+  open: `
+h (0.85 happy spread): Hockey fans! Welcome to {show}! I'm {host}!
+c (0.35 amused): {cohost}. Turn your sets down.
+h (0.7 laughing): Turn them up!
+
+h (0.85 happy): It's {show}! Goals! Hits! Fights! And {cohost}!
+c (0.35 amused): I like that I came after fights.
+h (0.65 laughing): Everything comes after fights!
+
+h (0.8 happy): You're in {show} with {host} and {cohost}! How are you, {cohostFirst}?
+c (0.3): Good. Is that a new jacket?
+h (0.65 happy): It is! What do you think?
+c (0.35 amused): I think it's a jacket.
+
+h (0.85 happy): Good evening, everybody! It's {show} on KSAB5, and I have had three coffees!
+c (0.35 amused): Four. I counted.
+h (0.7 laughing): Four coffees! Let's go!
+
+h (0.8 happy): Welcome in! This is {show}! If somebody got hit today, we've got it on tape!
+c (0.4 happy): Good. Play it.
+h (0.65 laughing): Not yet! We've got to say hello first!
+c (0.35 amused): Hello. Play it.`,
+
+  'results.intro': `
+h (0.75 happy): {games} games today! Let's run them down!
+c (0.35): Start with the rough one.
+h (0.65 laughing): Which one's the rough one?
+c (0.35 amused): All right. Start anywhere.
+
+h (0.75 happy): We've got {games} games to show you! Ready, {cohostFirst}?
+c (0.35): I was born ready. Go.
+
+h (0.75 happy): {games} games! I watched every second!
+c (0.35 amused): You talked through every second.
+h (0.65 laughing): I can do both!
+
+if games = one
+h (0.75 happy): Just one game in the books so far today, and I want to show you every bit of it!
+c (0.35): Suits me. I liked it.`,
+
+  'results.yesterday': `
+h (0.65): Nobody's finished yet today, so we're going back to yesterday! {games} games!
+c (0.35): Yesterday was good. People were angry.
+h (0.65 laughing): That's how he rates a day!
+
+h (0.65 happy): While we wait for tonight, here's what you missed yesterday!
+c (0.35 amused): I didn't miss it. I was there.
+h (0.55 amused): I'm talking to them, {cohostFirst}!`,
+
+  'results.none': `
+h (0.65): No finals yet! Nothing! Not one!
+c (0.35 amused): So we go home?
+h (0.65 laughing): We do not go home! We've got a whole show!
+
+h (0.65 happy): The ice is still wet, folks! No scores yet!
+c (0.3): Give it an hour.
+h (0.6): I can't give it an hour! I'm on now!`,
+
+  final: `
+h (0.8 happy): Final at {venue}! {winnerThe} {w}, {loserThe} {l}!
+c (0.35): {winnerThe} skated harder. Wasn't complicated.
+h (0.65 happy): Roll the tape!
+
+h (0.8 happy): {winnerThe} beat {loserThe}, {score}!
+c (0.35): I'd have both those teams over for dinner. They hit everything.
+h (0.65 laughing): Hide your furniture!
+
+h (0.75 happy): {score}, and it's {winnerThe}!
+c (0.35): {loserThe} had chances. They just couldn't bury one when it counted.
+h (0.6): And that'll drive you nuts!
+c (0.35 amused): It did me.
+
+if l = 0
+h (0.85 happy): A shutout! {winnerThe} blank {loserThe}, {score}!
+c (0.45 happy): Somebody buy that goalie a drink.
+h (0.7 laughing): Somebody buy him the bar!
+
+if fightCount >= 3
+h (0.85 happy): {fightsSaid}! We had {fightsSaid} in this one! Oh, and {winnerThe} won, {score}!
+c (0.5 happy): He buried the score. Good man.
+
+if comebackFrom >= 2
+h (0.85 happy): {winnerThe} were {comebackSaid}, and they came all the way back! {score}!
+c (0.45): You never stop skating. You stop, and that's when you lose.
+h (0.7 happy): Say it louder!
+c (0.45 amused): I said it fine.
+
+if goalCount >= 9
+h (0.85 happy): {goalsSaid}! {winnerThe} win it, {score}!
+c (0.35): If you're a defenceman, don't watch this one with your kids.
+h (0.7 laughing): I'm watching it with everybody!`,
+
+  'final.close': `
+h (0.9 happy): One goal! One goal in it! {winnerThe} {w}, {loserThe} {l}!
+c (0.45): My hands are still sweating.
+h (0.75 laughing): He grabbed my arm! I've got a mark!
+
+h (0.85 happy): {winnerThe} hold on and beat {loserThe}, {score}! What a finish!
+c (0.45): That last minute took about an hour.
+h (0.7 happy): I lost my voice!
+c (0.4 amused): You did not.
+
+h (0.85 happy): How about this one! {winnerThe} by a goal! {score}!
+c (0.4): One bounce. {loserThe} get one bounce and we're talking about them.
+
+if overtime = true
+h (0.95 happy spread): It went past sixty minutes! {winnerThe} win it in {endedIn}! {score}!
+c (0.5 happy): Oh, I love that. Everybody's tired, nobody can skate, and somebody's got to be a hero.
+h (0.75 happy): I was on my chair!
+c (0.45 laughing): You were on my chair!
+
+if leadChanges >= 2
+h (0.85 happy): They kept trading the lead! Back and forth, all night, and {winnerThe} get it, {score}!
+c (0.45): I had a headache and I didn't want it to stop.`,
+
+  'final.blowout': `
+h (0.8 happy): {score}! {winnerThe} put {score} on {loserThe}!
+c (0.35): Ouch.
+h (0.65 laughing): That's it? Ouch?
+c (0.35 amused): Big ouch.
+
+h (0.8 happy): {winnerThe} by {marginSaid}! They could not miss!
+c (0.35): You know what you do when you're down that much?
+h (0.55): What?
+c (0.45 smug): Hit somebody.
+
+h (0.8 happy): This got out of hand, folks! {winnerThe} {w}, {loserThe} {l}!
+c (0.35): I've been on the wrong end of that. The coach doesn't even yell. That's the worst part.
+h (0.55 surprised): He doesn't yell?
+c (0.35): He just looks at you.
+
+if fightCount >= 2
+h (0.8 happy): {winnerThe} ran away with it, {score}, and then the gloves came off!
+c (0.5 happy): Well, sure. What else is there to do?`,
+
+  replay: `
+h (0.8 happy): Here it is! {player}, {whenIn}! Look at this!
+c (0.4): Oh, that's nice. Show me that again.
+
+h (0.8 happy): Watch {player}! Watch him!
+c (0.4): Nobody's on him. Why is nobody on him?`,
+
+  'replay.hattrick': `
+h (0.95 happy spread): That's three! {player} gets his hat trick, and look at the hats!
+c (0.45 happy): I threw mine once. Never got it back.
+h (0.75 laughing): You want it back?
+c (0.4 amused): It was a good hat!
+
+h (0.95 happy): Hat trick! Hat trick! {player}, {whenIn}!
+c (0.45): You let a man score twice, that's bad luck. You let him score three, somebody should stand next to him.
+h (0.75 laughing): Stand next to him! That's coaching!`,
+
+  'replay.late': `
+h (0.85 happy): It's late, it's tight, and here comes {player}!
+c (0.45): Look at the legs. Everybody's dead out there but him.
+h (0.9 happy): And he buries it!
+
+if tied = true
+h (0.9 happy): Time's running out on {teamThe}, and it's {player}! Tie game!
+c (0.5 happy): I yelled at that one.
+h (0.75 happy): You did! I've never heard you yell!
+c (0.4 amused): I yell. I save it.
+
+h (0.85 happy): {player}! {whenIn}! Are you kidding me?
+c (0.45): Goalie's got no chance. He's looking through three guys.`,
+
+  'replay.fight': `
+h (0.85 happy): Here we go! {player} and {loserName}! Gloves off!
+c (0.6 happy): Watch the left hand. Watch it. There!
+h (0.9 happy): Oh! He felt that!
+c (0.6 laughing): I felt that!
+
+c (0.55 happy): This is my favourite part of the show.
+h (0.75 laughing): I know it is! {player} and {loserName}, {whenIn}!
+c (0.55 happy): Look at that. He's got the jersey up over his head. That's textbook!
+
+h (0.85 happy): You wanted a fight? Here's your fight! {player} against {loserName}!
+c (0.55): {loserName} swings first. Mistake.
+h (0.7): Why's that a mistake?
+c (0.55 smug): Keep watching.`,
+
+  'replay.death': `
+h (0.4): We're going to show you this one. If you don't want to see it, look away now. {player}, of {teamThe}.
+c (0.3 sad): He never saw him coming.
+h (0.35): They worked on him right there on the ice.
+c (0.3): He'll wake up in a vat. I still don't like it.
+
+h (0.4 sad): {whenIn}, {teamThe} lost {player}.
+c (0.3): Both benches stood up. Nobody told them to.
+h (0.35): I noticed that too.`,
+
+  'replay.decider': `
+h (0.85 happy): And this is the winner! {player} for {teamThe}, {whenIn}!
+c (0.4): He goes where it hurts. That's why he scores.
+
+h (0.8): So where'd they win it?
+c (0.45): Here. Watch {player}. {otherThe} never caught them again.
+h (0.85 happy): In it goes!
+
+c (0.4): I like this goal. It's ugly.
+h (0.75 laughing): What's wrong with a pretty one?
+c (0.4 amused): Nothing. This one counts the same.
+h (0.8 happy): {player}, everybody! That put {teamThe} in front to stay!`,
+
+  'replay.ot': `
+h (0.95 happy spread): Overtime! Next goal wins, and it's {player}! It's over! It's over!
+c (0.55 happy): Look at them coming off that bench!
+h (0.85 happy): I've got goosebumps! Look!
+c (0.45 amused): Put your sleeve down.
+
+h (0.95 happy): {player} in overtime! Good night! Drive home safe!
+c (0.5): You see {otherThe} there? Just standing there. I've stood there.
+h (0.6): What do you do?
+c (0.4): You shake hands, you go in, and you don't say a word till the bus.`,
+
+  why: `
+card flow
+if leadChanges >= 2
+h (0.75 happy): Look at that line go! Up, down, up, down!
+c (0.4): That's what my knees sound like.
+h (0.7 laughing): That's not a sound!
+
+card flow
+if comebackFrom >= 1
+h (0.75 happy): See where {winnerThe} were? {comebackSaid}! And look where they finish!
+c (0.4): Somebody said something in that dressing room.
+h (0.6): What do you think it was?
+c (0.4 amused): I can't say it on television.
+
+card shots
+if shots >= 30
+c (0.4): Here's every shot. {shotsAway} for {awayThe}, {shotsHome} for {homeThe}.
+h (0.7 happy): Look at them all! The big ones went in!
+c (0.4): See how close they are? You want to score, go stand there and get hit.
+
+card shots
+if shots >= 45
+h (0.8 happy): {shots} shots on net! {shots}!
+c (0.4): Those goalies are lying in a bath somewhere.
+h (0.65 laughing): Two baths!
+c (0.35 amused): I'd hope so.
+
+card stars
+if stars.1.name has
+if gameStar.goals >= 1
+if gameStar.assists >= 1
+h (0.8 happy): Time for your three stars! {cohostFirst}, who've you got first?
+c (0.4): {gameStar.name}. Easy.
+h (0.65 happy): {gameStar.goalsSaid}, {gameStar.assistsSaid}! I can't argue!
+c (0.4 amused): That's a first.
+
+card stars
+if stars.2.name has
+h (0.8 happy): Three stars! {stars.0.name}! {stars.1.name}! {stars.2.name}!
+c (0.4): Good list. I'd have put a defenceman on it.
+h (0.65 laughing): You always want a defenceman on it!
+c (0.4 amused): There's always one that earned it.
+
+card star
+if gameStar.goals >= 2
+h (0.85 happy): What a night for {gameStar.name}! {gameStar.goalsSaid}!
+c (0.4): He's playing mad. I like him mad.
+h (0.65): Who made him mad?
+c (0.4 amused): I didn't ask. He was mad.
+
+card fights
+if fightCount >= 2
+c (0.6 happy): {fightsSaid}. Let's put that up. There it is.
+h (0.75 laughing): You had them make a graphic!
+c (0.6 happy): I asked nicely!
+
+card goals
+if goalCount >= 8
+h (0.85 happy): {goalsSaid} in one game! Is that good hockey?
+c (0.35 annoyed): No.
+h (0.75 laughing): Is it fun hockey?
+c (0.4 amused): Yeah. It's fun hockey.
+
+card nets
+if shots >= 25
+if awayGoalie.name has
+if homeGoalie.name has
+h (0.65): Let's give the goalies some love! {awayGoalie.name} at one end, {homeGoalie.name} at the other!
+c (0.4): I always bought my goalie lunch.
+h (0.6): Every day?
+c (0.4): Every day. You want him to like you.`,
+
+  table: `
+h (0.75 happy): Here's your table! {leaderThe} on top, {leaderRecord}!
+c (0.35): {secondThe} next. They've got some skating to do.
+
+h (0.75 happy): Standings! {leaderThe} lead the league!
+c (0.35): And {lastThe} are on the bottom.
+h (0.6): What do they need?
+c (0.35): Goals. Saves. A bus that works.
+
+c (0.35): Read me the top one.
+h (0.7 happy): {leaderThe}! {leaderRecord}!
+c (0.35): Now read me the bottom one.
+h (0.5): {lastThe}. {lastRecord}.
+c (0.35 amused): You didn't yell that one.`,
+
+  'table.close': `
+if gap != no
+h (0.8 happy): Look how close it is! {leaderThe}, then {secondThe}, and there's {gap} {unit} in it!
+c (0.4): Then those two should fight.
+h (0.7 laughing): They will! They play each other!
+
+h (0.8 happy): I can't stand it! {leaderThe} and {secondThe} are right on top of each other!
+c (0.4): Good. Nobody gets to take a night off.
+h (0.65 happy): Do you ever take a night off?
+c (0.35 amused): I'd like to.`,
+
+  leaders: `
+h (0.8 happy): Your scoring leader! {player}! {stat}!
+c (0.4): I'd follow that man round all night.
+h (0.65): And do what?
+c (0.4 smug): Lean on him.
+
+h (0.75 happy): Top of the pile, it's {player}, with {stat}!
+c (0.4): He shoots from anywhere. He'd shoot from the parking lot.
+h (0.7 laughing): I'd like to see that!
+
+if second has
+h (0.75 happy): {player} leads it, {stat}, and here comes {second}!
+c (0.4): {second} hits, too. I'd take {second}.
+h (0.65 surprised): Over the scoring leader?
+c (0.4): I'd take the guy who hits.`,
+
+  'story.intro': `
+h (0.75 happy): Let's talk hockey! Who's hot, who's not!
+c (0.35 amused): Did you just make that up?
+h (0.65 laughing): I did! Just now!
+
+h (0.7 happy): All right, {cohostFirst}, get it off your chest!
+c (0.4): Thank you. I've been waiting.
+
+c (0.4): I've got something to say.
+h (0.7 happy): He's got something to say! Go!`,
+
+  'story.hot': `
+h (0.85 happy): {clubThe} have won {n} straight! Nobody can touch them!
+c (0.4): Somebody should try hitting them.
+h (0.65 laughing): That's your answer to everything!
+c (0.4 amused): It works on everything.
+
+c (0.4): {clubThe}. {n} in a row. You watch them come off the bus, they look bigger.
+h (0.75 happy): They look about nine feet tall!
+
+h (0.8 happy): {n} straight wins for {clubThe}! They are {place} in this league!
+c (0.4): I called two of their guys today. They were eating steak.
+h (0.65 happy): Good for them!
+c (0.35): It was nine in the morning.`,
+
+  'story.cold': `
+h (0.6): Rough times for {clubThe}. {n} losses in a row.
+c (0.35): You go in the room and nobody'll look at you.
+h (0.55): So what do they need?
+c (0.4): A fight. I'm serious. Get everybody mad at somebody else.
+
+c (0.35): {clubThe} are holding their sticks too tight.
+h (0.6): {n} straight losses! I'd be holding mine tight!
+c (0.35): Then you don't score. You've got to have soft hands.
+h (0.6 laughing): He's showing me his hands, folks. They're not soft.
+
+h (0.55 sad): {n} in a row they've dropped, {clubThe}.
+c (0.35): Good people over there, too. It'll turn.`,
+
+  'story.surge': `
+h (0.8 happy): Here come {clubThe}! {w5} of their last five!
+c (0.4): I had them dead and buried.
+h (0.65 laughing): You had them dead on this show!
+c (0.4 amused): Well, turn the tape off.
+
+c (0.4): You notice {clubThe}? {w5} of five.
+h (0.75 happy): I noticed! I notice everything!
+c (0.35 amused): What colour's my tie?
+h (0.6 laughing): I'm not looking!`,
+
+  'story.slide': `
+h (0.6): What is going on with {clubThe}? {w5} of their last five!
+c (0.4): They got comfortable. You get comfortable, you get hit.
+
+c (0.35): I'm worried about {clubThe}.
+h (0.6 surprised): You're worried? You never worry!
+c (0.35): They stopped going into the corners. That's where it starts.`,
+
+  'story.race': `
+if gap != no
+h (0.85 happy): What a race! {clubThe} and {otherThe}, {gap} {unit} apart!
+c (0.4): I'd pay to see those two play.
+h (0.7 laughing): You get in for free!
+c (0.4 amused): I'd still pay.
+
+h (0.8 happy): {clubThe}! {otherThe}! Who've you got?
+c (0.4): Whoever's got the better goalie in the last week.
+h (0.65): That's not an answer!
+c (0.4 amused): That's the only answer.`,
+
+  'story.runaway': `
+h (0.75 happy): {clubThe} are {gap} {unit} clear at the top! Can anybody stop them?
+c (0.4): Not from back there.
+
+c (0.4): {clubThe} are getting bored.
+h (0.65 laughing): Bored! They're {gap} {unit} in front!
+c (0.4): That's what I mean. That's when you get caught.`,
+
+  'story.basement': `
+h (0.6): Dead last, {clubThe}. {record}.
+c (0.35): I'll say this. They hit everybody.
+h (0.6 laughing): They do hit everybody!
+c (0.35 amused): So I watch them.
+
+h (0.6): {clubThe} have {wins} wins on the board. That's all.
+c (0.35): Their fans still show up. Same guys, same seats, same drum.
+h (0.65 happy): I love that drum!
+c (0.4 annoyed): I hate that drum.`,
+
+  'story.rivalry': `
+h (0.85 happy): {clubThe} and {otherThe}! They've met {met} times, and it gets meaner every time!
+c (0.55 happy): Oh, it's lovely.
+h (0.7 laughing): Lovely!
+
+c (0.5 happy): Those two hate each other. I mean it. They hate each other.
+h (0.75 happy): {clubThe} and {otherThe}! {met} times this month!
+c (0.5): Put them in a parking lot and they'd do it for nothing.`,
+
+  'story.upset': `
+h (0.85 surprised): {clubThe} beat {otherThe}! {score}! Did you see that coming?
+c (0.4): No. And I get paid to.
+
+c (0.45 happy): My favourite thing this week? {clubThe} beating {otherThe}.
+h (0.75 happy): {score}! That building was shaking!
+c (0.4): Good for them. I hope they were out all night.`,
+
+  'guest.reporter': `
+h (0.75 happy): {guest} is here! You've been round the rinks! What've you got?
+g (0.4): Well, I tried to talk to {clubThe}. They threw me out.
+c (0.45 happy): Good.
+h (0.7 laughing): Good?
+c (0.4 amused): Means they've got something to hide.
+
+h (0.75 happy): {guest} joins us from the KSAB5 sports desk! What are people saying out there?
+g (0.4): Mostly that they're sore. I saw a man taping his own ribs.
+c (0.4): Did he do it right?
+g (0.45 laughing): I didn't check!`,
+
+  'guest.reporter.hot': `
+h (0.75 happy): {guest}! You were with {clubThe}! {n} straight! What's it like?
+g (0.45 amused): Nobody's shaved. It smells like you'd expect.
+c (0.45 happy): That's a winning room.
+h (0.65 laughing): That's disgusting!
+c (0.45 amused): That's a winning room!`,
+
+  'guest.reporter.cold': `
+h (0.6): {guest}, what's the feeling around {clubThe}? {n} losses in a row now.
+g (0.35): Doors shut. Nobody's talking. One of the trainers gave me a sandwich and asked me to go.
+c (0.35): That's a nice trainer.`,
+
+  'guest.reporter.race': `
+h (0.75 happy): {guest}! {clubThe} or {otherThe}?
+g (0.45 amused): I've got to go back to both those buildings, Tug.
+c (0.45 laughing): Smart.
+h (0.65 laughing): Come on!`,
+
+  'guest.former': `
+h (0.8 happy): Look who it is! {guest}! {guestRole}! How are you?
+g (0.45 happy): I'm good! I'm cold! Why's it so cold in here?
+c (0.4 amused): He won't let them put the heat on.
+g (0.5 laughing): It's colder than the rink!
+
+h (0.8 happy): {guest} is in the building! You miss it?
+g (0.5 happy): Every single day. I miss the noise.
+c (0.4): I miss the hitting.
+g (0.5 laughing): Of course you do. You did it to me!
+c (0.45 amused): You had your head down.
+
+h (0.75 happy): {guest}! Tell me something about {cohostFirst} I don't know!
+g (0.5 amused): He used to sing in the shower.
+c (0.45 annoyed): We're not doing this.
+h (0.75 laughing): We are doing this!`,
+
+  'guest.former.cold': `
+h (0.65): {guest}, {clubThe} have lost {n} in a row. Fix it for them!
+g (0.45): You go out, first shift, and you hit somebody. Anybody.
+c (0.5 happy): See? See?
+h (0.7 laughing): You two rehearsed this!`,
+
+  'guest.former.rivalry': `
+h (0.8 happy): {guest}, you've played in games like {clubThe} and {otherThe}! What's it like down there?
+g (0.5): You don't sleep the night before. You don't eat. You just want somebody to look at you funny.
+c (0.5 happy): That's it. That's exactly it.
+h (0.65 surprised): You're both smiling! Why are you both smiling?`,
+
+  'guest.player': `
+h (0.8 happy): We've got {player} on the line! What a game! Can you hear me?
+g (0.5 laughing): I think everybody can hear you!
+c (0.45 laughing): I like him.
+h (0.7 happy): Take us through it! What did you see?
+g (0.45): I saw a gap, I shut my eyes, and I shot it.
+
+h (0.8 happy): {player} of {teamThe} is with us! How do you feel?
+g (0.45): Sore. Happy. Mostly sore.
+c (0.4): Got ice on it?
+g (0.4 amused): I've got ice on all of it.
+h (0.7 laughing): Go lie down! Thanks for calling!`,
+
+  'ahead.intro': `
+h (0.75 happy): There's more! {games} games coming up, and I want to see all of them!
+c (0.4): You will. I'm driving.
+
+h (0.75 happy): What's next? {cohostFirst}, what's next?
+c (0.4 amused): You've got the paper.
+h (0.65 laughing): I've got the paper!`,
+
+  ahead: `
+h (0.75 happy): {when}, it's {awayThe} at {homeThe}!`,
+
+  'ahead.first': `
+h (0.75 happy): {when}, {awayThe} at {homeThe}! First time they've met this month!
+c (0.4): Then somebody's going to have to say hello.
+h (0.65 laughing): I know how you say hello!
+
+h (0.75 happy): {awayThe} go to {homeThe}, {when}! They haven't played yet!
+c (0.4): First shift of that'll be good. Everybody wants to find out.`,
+
+  'ahead.rematch': `
+if aw != nothing
+if hw != nothing
+h (0.8 happy): Again! {awayThe} at {homeThe}, {when}! That's {met} meetings already!
+c (0.45 happy): {aw} wins to {hw}. And I'll bet somebody's still sore about one of them.
+
+h (0.75 happy): They're at it again! {awayThe} at {homeThe}, {when}!
+c (0.4): Did anybody apologise after the last one?
+h (0.7 laughing): In this league?
+
+h (0.75 happy): {when}, it's {awayThe} and {homeThe} one more time!
+c (0.4): Somebody owes somebody.
+h (0.65): Who owes who?
+c (0.4 amused): They'll sort it out.`,
+
+  'ahead.final': `
+h (0.95 happy spread): The final! {awayThe}! {homeThe}! {when}! I can't sit down!
+c (0.55 happy): Don't, then. That's the one. That's all of it.
+h (0.85 happy): Best night of the month!`,
+
+  'ahead.pick': `
+h (0.65): Who've you got?
+c (0.4): {pickThe}.
+h (0.65): Why?
+c (0.4 amused): They're meaner.
+
+h (0.7 happy): Pick a winner!
+c (0.4): {pickThe}. By two.
+h (0.7 surprised): By two! I'm writing that down!
+c (0.4 amused): Don't write it down.
+
+c (0.4): I like {pickThe} in that one.
+h (0.7 happy): So do I!
+c (0.45 confused): Now I'm worried.`,
+
+  'ahead.story.hot': `
+c (0.4): {clubThe} have won {n} straight. Somebody's going to want to be the one that stops them.
+h (0.75 happy): I can't wait!`,
+  'ahead.story.cold': `
+c (0.4): {clubThe} need that. {n} losses in a row. They'll come out swinging.
+h (0.7 happy): Actually swinging?
+c (0.45 happy): I hope so.`,
+  'ahead.story.rivalry': `
+c (0.5 happy): {clubThe} and {otherThe}. Bring a helmet.
+h (0.75 laughing): To the seats?
+c (0.5 happy): To the seats.`,
+  'ahead.story.race': `
+if gap != no
+h (0.8 happy): {gap} {unit} between the top two, so {clubThe} can't slip up!
+c (0.4): They'll feel it. Everybody's looking at the other score.`,
+
+  close: `
+h (0.8 happy spread): That's {show}! I'm {host}, that's {cohost}, and we love you!
+c (0.35 amused): He loves you. I think you're fine.
+h (0.7 laughing): Good night, everybody!
+
+h (0.75 happy): We are out of time! {cohostFirst}, say something nice!
+c (0.35): Wear a mouthguard.
+h (0.7 laughing): That's {show}! Good night!
+
+h (0.8 happy): Thanks for watching {show}! Same time, same jacket!
+c (0.4 amused): Please, not the same jacket.
+h (0.7 laughing): Same jacket! Good night!`,
+};

@@ -355,7 +355,7 @@ words.
 A new vowel goes in five places or it misbehaves: `PH`, `VOWELS`, `DEGEM_VOWEL`, `ROUNDED`
 (if rounded) and the viseme table in `client/shared/lip-sync.js`.
 
-`AudioEngine.phonemize(text, { seed, accent })` is ORACLE's text-to-phoneme for anyone: the phonemes a line is said with and when each starts, at that voice's pace, in the shape `speak()`'s `opt.trace` takes, without sounding anything. It's `phonemesFor` timed by `estimateDuration` (which records each start when given an array). It knows nothing of the game; the close-up figure's mouth reads it for a line nobody voices ([systems-expressions.md](systems-expressions.md#lips)).
+`AudioEngine.phonemize(text, { seed, accent })` is ORACLE's text-to-phoneme for anyone: the phonemes a line is said with and when each starts, at that voice's pace, in the shape `speak()`'s `opt.trace` takes, without sounding anything. It's `phonemesFor` timed by `estimateDuration` (which records each start when given an array). A vowel carries the trace's own marks: `acc` (1 a stressed word, 2 an emphasised one) and `nuc` (a phrase's main accent, by how the phrase ends). It knows nothing of the game; the close-up figure's mouth reads it for a line nobody voices ([systems-expressions.md](systems-expressions.md#lips)).
 
 ### RP grew a linking-r and a GOAT
 

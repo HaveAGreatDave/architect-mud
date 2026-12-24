@@ -284,10 +284,12 @@ export function createStreetHD(gl) {
         travel: [r.x / s, r.y / s, (r.limbZ ?? r.z ?? 0) / s],
         // the crowd's forward F = (cos hd, sin hd) in tiles is the room's (sin yaw, cos yaw)
         yaw: Math.PI / 2 - (r.hd || 0),
-        clip: r.hdClip || r.clip || 'idle', phase: r.hdClip ? r.hdPh || 0 : r.ph || 0, ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
+        clip: r.hdClip || r.clip || 'idle', ...(r.walked != null && /^(walk|run$)/.test(r.hdClip || r.clip || '') ? { walked: r.walked } : { phase: r.hdClip ? r.hdPh || 0 : r.ph || 0 }), ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
         // or sideways: freelook-view.js extSelf)
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
+        // (your own legs come round under you by freelook-view.js selfLegs, not by the turn every other body gets: actor-turn.js)
+        ...(r.self ? { turn: false } : {}),
         // a hand sent out to something (`reach.local`, in the body's own frame: you taking the X-90)
         ...(r.reach ? { reach: r.reach } : {}),
         // a blow thrown at somebody, and one just taken (fight-strike.js): the point it lands on and the blow's way, from
@@ -504,6 +506,15 @@ export function createStreetHD(gl) {
       gl.bindTexture(gl.TEXTURE_2D, unit1);
       gl.activeTexture(gl.TEXTURE0);
       return true;
+    },
+    // A room's people as depth alone, through any matrix: their shadows on its floor (gl/room-figlight.js), which
+    // flattens each body onto the floor with the matrix it hands in. False till the depth program has linked.
+    depthRoom(VP, R) {
+      layer();
+      if (!R?.length || !fig?.drawable || !fig.depth) return false;
+      const ok = fig.depth(VP, R);
+      gl.bindVertexArray(null);
+      return ok;
     },
     // the panels over whoever drawRoom drew bare, last (figure-hd.js censor): the picture as it now stands, at its viewport
     censorRoom(VP, R, eye) {

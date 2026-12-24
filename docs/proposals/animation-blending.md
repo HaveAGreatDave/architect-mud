@@ -1,6 +1,6 @@
 # Animation blending: inertialized switches, a layer stack, follow-through and stride warping
 
-**Status: steps 1 to 5 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only, step 5 the blow taken).**
+**Status: steps 1 to 8 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only for hand-written gaits and both ways for captured ones, step 5 the blow taken, step 6 turning on the spot, step 7 sitting down and standing up without lying down, step 8 ways of sitting).**
 
 The goal is movement that blends without seams and reads as a person (or a cat) with weight and a mood, without authoring more clips. Every step below works on the clips we already have, and every future clip inherits it.
 
@@ -109,7 +109,8 @@ What differs from the plan:
 
 - **Shorter only (0.7 to 1).** Lengthened past the authored step, most gaits' legs run out of reach and the planted foot slides at heel strike: walkEasy at 1.15 slipped at half the walk's speed. A walker faster than the gait's pace steps quicker, as before. Longer steps would need the gait to lower the hips as the step grows, which is a change to each gait.
 - **The limp and the run keep their stride** (`fixedStride`): the limp's warped clock slides at every scale, and the run has its own speed.
-- **Gait blending by speed** with hysteresis isn't built. Gaits are chosen by mood, age and habit (`gaitFor`), not by speed, apart from the run.
+- **A captured gait warps both ways**, because its feet are footholds and not leg angles, and its planted feet are held through a change of clip ([mocap-clips.md](mocap-clips.md)).
+- **Gait blending by speed** with hysteresis isn't built, apart from the captured walk going over to the faster one as it speeds up. Gaits are chosen by mood, age and habit (`gaitFor`), not by speed, apart from the run.
 
 The gate is the stride sweep in `scripts/shapes/gaits.mjs`: every other gait at 0.7, 0.8 and 0.9 holds the authored walk's slip and skid limits, and its stride comes out at that share of the authored one.
 
@@ -150,6 +151,84 @@ Gate: the `react` section of `scripts/shapes/actor-layers.mjs`: for every part, 
 
 Not built: squash and stretch on the hit; a step to the side for a blow from the side (`hitStep` always steps back); blows between NPCs, who have no tape; the street's people, who keep `impactBones`.
 
+## 6. Turning on the spot ✅
+
+*Built 2026-12-24.* Somebody stood still who was asked to face another way used to swivel whole, like a turntable: the layout's facing went straight into the frame the body is stood in. Now `client/game/js/panels/actor-turn.js` turns them (`TURN`, `__turn` in the console), run by `figurePeople` for anybody standing, so rooms, the street's close-ups and the Figure Lab all get it.
+
+- **Up to 35° off their feet**, only the upper body turns: the spine, chest and neck share it and the feet stay put. If that's still more than 14° after a few seconds (2.2 to 4.4, by their id), the feet shuffle round after all.
+- **Past 35° the feet step round.** The foot on the side they're turning to leads. No foot goes more than 70° ahead of the other, so up to 70° is two steps, up to 140° three and a half turn four. Each step is lifted, carried and planted; the hips face halfway between the feet, go over the foot that's down, and dip a centimetre.
+- **The chest leads.** It's sprung to the new facing at once and held to 58° off the hips, so through a long turn the shoulders are round before the feet are.
+- **Walking**, the heading follows the path on a short spring, so a corner is turned through in about 0.4 s and not snapped. Stopping, they stand for half a second and then turn to face.
+- **It's the clock's.** The steps are a list of times made when the change is seen, and the springs are closed forms read at the frame's time, so a frame rate changes nothing and a body drawn twice in a frame gets one answer. Asked again part-way round, the foot in the air finishes its step and the rest are planned again from there.
+
+How it's laid on: `turnNow` gives the way the hips face, which becomes the body's `yaw` for everything after it (hands on a bar, a reach, a blow all go off the body as drawn). `actorTurnFeet` (actor3d.js) then puts each foot where it would be had the whole body turned by that foot's own share, through `replant`'s new `spins`, after the foot lock. The pose isn't held on twos while a foot is in the air.
+
+Who doesn't get it: anybody sat or lying, on air (a script turns them), at a pole, knocked flying or posed by hand, and your own body, whose legs already come round by `selfLegs` (freelook-view.js). A host opts a body out with `turn: false`.
+
+Measured in the gate: a 120° turn is three steps in 1.6 s, a planted foot slides 12 mm/s at most against the 120 allowed, and the hips move under 11 mm a frame.
+
+Gate: `scripts/shapes/actor-turn.mjs`. The step counts by size, both ways, on four clips; no slide, both feet never off the floor, none through it; the hips, chest and feet end where asked and the pose is the clip's own again; asked again part-way; followed a little at a time; the same at 30 frames a second and drawn twice; a walker's corner, and a stop before the turn.
+
+Not built: a pivot on the ball of the foot for a quick half turn (it's always steps); the feet of somebody on air; a captured step-turn for the hips' sway (100STYLE's `Neutral_TR1` is on disk in `tools/mocap/in/`).
+
+## 7. Sitting down and standing up ✅
+
+*Built 2026-12-24.* A change between standing and sitting was an inertialized switch at the seat: the body slid into the chair. `client/game/js/panels/actor-seat.js` (`SEAT`, `__seat`) makes it a move, and `oneworld-people.js` plays it when somebody's posture changes.
+
+- **It's a move laid on the seated pose, not a clip.** `actorSeatMove(P, p)` takes whatever they're sat as and gives the pose `p` of the way from stood in front of the seat (0) to sat (1, the pose exactly as it went in). So it ends in their own way of sitting, on any seat.
+- **The feet are planted all the way.** Stood, they're where the standing body had them (`seatMove.feetOf`, taken at the change). Sat, they're where the seated pose has them, solved by `replant`, so they stay there however the hips move. Between the two each foot takes one small step, carried along a line from one place to the other.
+- **The hips go one way**, from over the feet to the seat, back first and then down, never higher than the legs reach. Sitting takes 2.0 s and standing 1.9.
+- **The trunk leans over the feet** through the middle of it (38° at most, from the hips, the back and the chest, the head kept up) and rocks back as they land. Getting up, the lean comes first.
+- **The arms** hang stood, go to the thighs through the middle, and end where the seated pose has them.
+- **In a room** (`settleOf`): told they're sat, somebody walks round the furniture to the floor in front of the seat (`standBy`: the backs of their legs at the piece's front edge, so 0.36 m out from a chair's spot and more from a deep sofa's), turns their back to it with their feet (`square`), and sits. Told they're up, they stand up first; a route the server gave them waits until they're on their feet and starts from in front of the seat.
+
+Three things had to change in `figurePeople` for one body to cross from a frame stood on the floor to the seat's frame:
+
+- **`reframe`.** The inertializer's last pose is said again in the new frame when a body goes between standing and the move, so the change is eased from where they are and not from the seat's origin.
+- **The build.** A seated body's longer legs fold where a standing one's lift the hips (figure-proportion.js), so through the move the two builds are mixed by how far sat they are, and the height's pivot goes from the floor to the seat with it.
+- **Heights.** The move's pose keeps its heights off the floor until the very end, as a standing clip does. The foot lock reads them, and with a seated clip's own datum it took the feet for 5 cm through the floor and dropped the hips.
+
+Gate: `scripts/shapes/actor-seat.mjs`. Sat is the seated pose to the last bit and stood matches a standing idle; the hips never go the other way by more than 12 mm; a foot on the floor doesn't slide; each foot leaves it once; then the same through `figurePeople` for a man and a woman, and through a room from "told to sit" to "stood where they were told".
+
+Not built:
+
+- **A seat with something tall in front of it.** A chair pulled up to a table or a stool at a bar has no floor to stand on in front, so they settle where they are, as before. It needs the chair drawn out, or a sideways way in.
+- **A coffee table close to a sofa.** Anything 0.5 m high or less doesn't count as in the way, so they stand in front of the sofa with their shins in the table's edge for the couple of seconds it takes. Unit 4B's tray table is 8 cm from its sofa, and seated feet were already in it.
+- **A raised seat** is climbed onto, but roughly: the feet leave the floor as the legs fold, and the gate is looser for it.
+- **Lying down and getting up.** A lying body is stood in another frame altogether (its up runs along the bed), so this needs the same re-framing with a quarter turn in it. Still an inertialized switch.
+- **Hands on the chair's arms** on the way down. The arms go to the thighs; the armrest contact (gl/room-touch.js) starts once they're sat.
+- **Your own sit.** You're the camera, and `owSit` puts your eye on the seat at once.
+- **A captured trunk.** Written by hand because seat heights and footholds vary and the feet have to stay put. A CMU take of sitting down and standing up could supply the trunk and arms over these legs, as the captured idles do. It needs a download, so ask David first with the files and sizes.
+
+## 8. Ways of sitting ✅
+
+*Built 2026-12-24.* The seated idles rolled a new clip every ten seconds, legs and all, so nobody kept a way of sitting, the feet slid between leg sets, and the hips rode up to 9 cm up and down in the chair (a seated body is stood on its lowest sole, and each leg set put that somewhere else).
+
+An attitude (`ATTITUDES` in actor-seat.js) is how somebody's sat: the legs, how the hips are turned and tipped, how far back or forward the trunk is and which way it leans, and for some an arm's own place. It's laid on whatever seated clip is playing by `actorSitAttitude`, so the clip keeps its arms and head (a phone, a drink, a yawn) and what they're doing changes without how they're sat changing.
+
+| Attitude | What it is | Where |
+|---|---|---|
+| settled | sat back a little, one foot out and the other drawn back | anywhere |
+| crossed | one knee over the other, tipped onto the hip under it | not at a table; mostly women |
+| four | an ankle up on the other knee, the knee out to the side | not at a table; mostly men |
+| slump | slid down onto one side, the legs out long and apart | a sofa or an armchair |
+| forward | on the elbows, the feet apart and one back | anywhere |
+| along | turned along the seat, an arm on its back, one foot drawn in | a sofa or an armchair |
+| tucked | upright, the feet back under the seat and crossed | anywhere |
+| ankles | back in the seat, the legs out, one ankle over the other | not at a table |
+
+- **Three a person**, off their id, the seat and their sex (`sitAttitude`), each either way round. They keep one for 140 to 340 seconds, then shift to the next over a couple of seconds, never the same one twice running. It's a function of the id and the clock everybody shares.
+- **Nobody in a room sits like anybody else** where it can be helped (`attitudesOf` in room-people.js): taken in the order of their ids, somebody whose attitude is already taken gets their next, then any other the seat allows.
+- **The hips stay level.** Every attitude's feet are stood on the floor under hips at the plain seat's height, so a shift doesn't lift or sink them. A leg that's crossed over is the one thing in the air.
+- **A host asks for it** with `attitude: true` on a seated body (rooms do, and the Figure Lab), or gives one (`{ name, side }`). The stands' fans, the Zamboni's driver and anybody on air are left as they were.
+- **Not on a clip whose legs are the point**: driving, the floor, a bar stool, out cold, a fright (`NO_ATTITUDE`).
+
+The Figure Lab has a `sat` list for it (by person, square, or each attitude either way) and a `sit down, get up` loop.
+
+Gate: the attitude half of `scripts/shapes/actor-seat.mjs`. Three a person at most and no shift sooner than 140 s; a table only gets the three that keep both knees under it; every attitude, either way, for a man and a woman on three clips has its hips within 8 mm of the plain seat's and its feet on the floor; the legs aren't mirror images; four in a row share no pose, nor a pose and its mirror.
+
+Not built: lying attitudes (somebody lying still plays the lying idles as they were); an arm along the back of a chair that has no back to rest it on isn't checked against the furniture; the foot and thigh of a crossed leg aren't kept out of each other by anything but the numbers.
+
 ## Order and cost
 
 | Step | Touches | CPU per figure | Depends on |
@@ -158,6 +237,9 @@ Not built: squash and stretch on the hit; a step to the side for a blow from the
 | 2 Layer stack | `actor-layers.js`, `figurePeople`, cat springs | about one extra skeleton pass | 1, for clean moods |
 | 3 Follow-through | `actor-moments.js`, spring moves | small, end joints only | 2 |
 | 4 Stride warping | `actor-gait.js`, `actorStrideM`, `plant` targets | negligible | 1 |
+| 6 Turning | `actor-turn.js`, `replant`, `figurePeople` | one leg solve while a foot's turned | 1 |
+| 7 Sitting down, standing up | `actor-seat.js`, `figurePeople`, `oneworld-people.js` | three leg solves, during the move only | 1, 6 |
+| 8 Ways of sitting | `actor-seat.js`, `figurePeople` | one leg solve a seated pose | 1 |
 
 Steps 1 and 4 are independent of 2 and 3, and can land in either order.
 
@@ -171,3 +253,5 @@ Steps 1 and 4 are independent of 2 and 3, and can land in either order.
 - Nothing in a layer decides anything. Animation stays a pure function of the clip, the clock, the id and the movement that already happened, like `npc-day.js` and `cat-life.js`.
 - No layer special-cases a person or a cat.
 - `plant` always runs last.
+- A body's `yaw` is the way its hips face as drawn (step 6), not always the facing it was asked for. Place things off the body from `figurePeople`'s own frame, not from the layout's.
+- A seated pose's heights are off its own lowest sole, a standing one's off the floor. Anything that reads a height across the two (the foot lock) needs them in one datum (step 7).

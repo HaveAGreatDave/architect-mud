@@ -41,9 +41,11 @@ const FIRE_GLSL = (() => {
   return 'uniform float uT;\n' + ROOM_SKY_GLSL.slice(a, b);
 })();
 import { setRoomLight } from './room-light-uniforms.js';
+import { FIG_LIGHT, lightPeople, createFigShadows } from './room-figlight.js';   // each person's key light and their shadow on the floor
 import { sealRoom } from '../../../../shared/self-look.js';
 import { comicOn, inkOf, worldLightOn, PROMPT_INK, promptInkNow } from './house-style.js';
 import { INK_VS, INK_FS } from './ink.js';
+import { BANKNOTE_GLSL } from './banknote.js';   // the print on paper money, material 53
 import { ROOM_CHUNK, chunkBatch } from './room-chunk.js';   // a part cut into runs by a grid, sorted in the room mesh worker when it can be
 import { measureProbe, measureMirrors, faceVP, reflectM, mirrorInView } from './interiors-probe.js';   // the soft shells round what glows, as gl/room-renderer.js adds them
 import { showGain, clubHouseLevel, CLUB_DARK, showClock } from './club-show.js';
@@ -230,6 +232,7 @@ vec3 grainNormal(vec3 n, vec3 q, float k) {
   k *= 1.0 - smoothstep(0.5, 1.4, length(fwidth(q)));
   return normalize(n - (gr - dot(gr, n) * n) * k);
 }
+${BANKNOTE_GLSL}
 float vatCaustic(vec3 p, vec3 n, float t) {
   vec2 q = (abs(n.z) > 0.6 ? p.xy : (abs(n.x) > abs(n.y) ? p.yz : p.xz)) * 8.5;
   vec2 a = q + vec2(sin(q.y * 1.3 + t * 0.9), cos(q.x * 1.1 - t * 0.7));
@@ -329,6 +332,7 @@ void main() {
       base *= det.x;
     }
   }
+  if (vMat == 53.0) base = banknote(vCol, vUv, max(length(uvDx * vec2(156.0, 66.0)), length(uvDy * vec2(156.0, 66.0))));
   vec3 n = normalize(vNor);
   float sun = max(dot(n, normalize(uSun + vec3(0.0, 0.0, 1e-4))), 0.0) * length(uSun) * 0.35 * uDayK;
   float up = 0.65 + 0.35 * n.z;
@@ -372,6 +376,7 @@ void main() {
     float mL = vMat;
     if (vMat == 50.0) { rn = grainNormal(rn, vRP * 650.0, 0.22); mL = 5.0; }
     else if (vMat == 51.0) { vec3 q = vec3(vUv.x * 14.0, vUv.y * 2600.0, 0.0); rn = grainNormal(rn, q, 0.12); base *= 0.9 + 0.16 * grainNoise(q * vec3(1.0, 0.6, 1.0)); mL = 6.0; }
+    else if (vMat == 53.0) mL = 13.0;   // paper: matte
     roomLight(vRP, rn, rv, mL, diff, spec);
     // grout isn't glazed: a glossy tile's joint that caught a lamp was one pixel past white, and the bloom made it a glowing dot
     if (vMat == 4.0) spec *= 1.0 - smoothstep(0.05, 0.3, length(rel));
@@ -592,7 +597,7 @@ declareProgram(VS, FS_PLAIN);
 // 'probe' bakes a lit room's chrome a cube of it (at 'probeSize'); 'mirror' draws the mirror most in view in a room you're inside.
 // 'tex' draws a textured material with its painted picture rather than its mean colour (docs/proposals/material-detail.md
 // phase 1); 'texUp' is how many new pictures go up to the GPU a frame, about a millisecond each with their mips.
-export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 1, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5, detail: 0.45, detailFade: [6, 14], relief: 2.5 };
+export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 0.4, winBounce: 0.1, winCap: 3, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5, detail: 0.45, detailFade: [6, 14], relief: 2.5 };
 // 'relief' how far a painted material's joints, grout and seams lean the light (gl/room-relief.js), 1 their true depth, 0
 // the picture alone; off wherever RENDER_TUNE.glDetail is, so off on a phone. Pushed past true: at 1 a 2.5 mm grout line,
 // two texels wide and lit from all over a room, didn't show from standing height
@@ -610,7 +615,15 @@ export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 
 // 'flame' how a fireplace burns, 0 the pilot to 1 full, as the Stage's dial starts it (room-stage.js flame)
 // 'annex' an en-suite lit by its own lamp inside its own box, as the Stage lights it
 // 'people' you and whoever's in the room drawn into the mirror and the probe's sweep, as the Stage has them
-// 'wins' the day through a lit room's panes, each an area light (gl/room-light.js), as the Stage lights it
+// 'wins' the day through a lit room's panes, each an area light (gl/room-light.js): its strength, of the Stage's (0 off).
+//   ⚠ NOT 1. Until 2026-12-24 a room built in the worker never sent its panes back (room-interiors.js MESH_FIELDS left
+//   'windows' out), so the day had never lit a room in the game, only in the gates. Seen, the Stage's strength blew a
+//   glass-walled flat out to white at noon: here a bright wall is pushed past white for GLASS's bloom ('lift'), where
+//   the Stage only tone-mapped it. Tuned in the Room Lab at noon on a one-sash back room and a flat with three glass
+//   walls (zone_hf_sitting_back, zone_hf_chainfree_u1).
+// 'winBounce' the day's share of a windowed room's all-round light at noon (the Stage's 0.16)
+// 'winCap' the most a room's panes count for together, in a pane's own 'k' (1 a sash, 3 a glass wall): past it more
+//   glass spreads the day instead of adding to it (paneDay); 0 no cap
 // 'dof' the lens's strength over the frame while you're inside (gl/glass-dof.js; Settings -> Depth of Field turns it off),
 // 'probeEvery' ms between sweeps of the probe, one face a frame, so the lamps and the day keep up (0: baked once)
 globalThis.__interiorLight = INTERIOR_LIGHT;
@@ -688,25 +701,99 @@ export function createInteriorLayer(gl, prebuilt = null) {
   // ROOM's day in a lit room (gl/room-renderer.js setLight): the bounce off its walls from the day and its lamps, and its panes
   // (gl/room-mesh.js windows, the room's frame) each an area light of the sky's colour, as strong as the day lets in.
   // Call after setRoomLight, which leaves the panes off.
-  function roomDay(r, lv) {
+  // (the sums are dayOf's, apart from the uniforms, so the people in the room take the same day: peopleEnv)
+  // The day as a room's panes give it, before the room's own strength: the Stage's 0.25 to 3.65 from night to noon,
+  // shared out once the panes together pass 'winCap' (a pane's 'k' is 1 for a sash and up to 3 for a glass wall). A
+  // flat walled in glass has nine times a one-window room's, and no one strength suited both: what lit the one
+  // blew the other out to white. So past the cap more glass spreads the day; it doesn't add to it.
+  const paneDay = (ws) => {
+    let tot = 0;
+    for (const w of ws) tot += w.k ?? 1;
+    const cap = INTERIOR_LIGHT.winCap;
+    return (0.25 + 3.4 * dayNow) * (cap > 0 && tot > cap ? cap / tot : 1);
+  };
+  const dayAmb = [0, 0, 0], dayWins = { n: 0, P: winP, N: winN, A: winA, B: winB, K: winK, c: [0, 0, 0] };
+  function dayOf(r, lv) {
     // the day bounces round only a room it gets into: one with no panes (a vat hall, a cell) is its lamps' alone, or
     // the noon bounce lifted a sealed hall's floor to grey (seen 2026-11-28)
-    const dk = Array.isArray(r.wins) && r.wins.length ? (r.dayK ?? 1) * dayNow : 0;
+    const wn = Math.max(0, Number(INTERIOR_LIGHT.wins) || 0), wb = INTERIOR_LIGHT.winBounce;
+    const dk = wn > 0 && Array.isArray(r.wins) && r.wins.length ? (r.dayK ?? 1) * dayNow : 0;
     // the black void (the Broadcast) has no bounce: near black, its pieces lit only by their own glow
     // a club's dark is its own (gl/club-show.js CLUB_DARK), a wine red where the rig doesn't reach, and its house lights lift it
     const club = !!r.lamps?.some((l) => l.fx?.show), hl = club ? clubHouseLevel() : 0;
-    const amb = r.voidNow?.()?.kind === 'black' ? 0.012 : club ? CLUB_DARK.amb * (0.3 + 0.7 * lv) + 0.16 * dk + 0.16 * hl : 0.035 + 0.16 * dk + 0.1 * lv;
-    if (club) { const T = CLUB_DARK.tint, k = 1 - hl; gl.uniform3f(u('uAmb'), amb * (T[0] * k + hl), amb * (T[1] * k + hl), amb * (T[2] * k + hl)); }
-    else gl.uniform3f(u('uAmb'), amb * (0.9 + 0.1 * sky[0]), amb * (0.92 + 0.08 * sky[1]), amb);
-    const ws = INTERIOR_LIGHT.wins && Array.isArray(r.wins) ? r.wins.slice(0, 3) : [];
+    const amb = r.voidNow?.()?.kind === 'black' ? 0.012 : club ? CLUB_DARK.amb * (0.3 + 0.7 * lv) + wb * dk + 0.16 * hl : 0.035 + wb * dk + 0.1 * lv;
+    if (club) { const T = CLUB_DARK.tint, k = 1 - hl; dayAmb[0] = amb * (T[0] * k + hl); dayAmb[1] = amb * (T[1] * k + hl); dayAmb[2] = amb * (T[2] * k + hl); }
+    else { dayAmb[0] = amb * (0.9 + 0.1 * sky[0]); dayAmb[1] = amb * (0.92 + 0.08 * sky[1]); dayAmb[2] = amb; }
+    const ws = wn > 0 && Array.isArray(r.wins) ? r.wins.slice(0, 3) : [];
     winP.fill(0); winN.fill(0); winA.fill(0); winB.fill(0); winK.fill(0);
     ws.forEach((w, i) => { winP.set(w.p, i * 3); winN.set(w.n, i * 3); winA.set(w.a, i * 3); winB.set(w.b, i * 3); winK[i] = w.k ?? 1; });
-    const wk = (0.25 + 3.4 * dayNow) * (r.dayK ?? 1);
-    gl.uniform3fv(u('uWinP'), winP); gl.uniform3fv(u('uWinN'), winN); gl.uniform3fv(u('uWinA'), winA); gl.uniform3fv(u('uWinB'), winB);
-    gl.uniform1fv(u('uWinK'), winK); gl.uniform1i(u('uWinCount'), ws.length);
+    const wk = wn * paneDay(ws) * (r.dayK ?? 1);
     const wc = [sky[0] * wk, sky[1] * wk, sky[2] * wk], sh = r.shutLive && Array.isArray(r.shutLive.glow) ? r.shutLive : null;
     const wc2 = sh ? shutterWinC(wc, sh) : wc;
-    gl.uniform3f(u('uWinC'), wc2[0], wc2[1], wc2[2]);
+    dayWins.n = ws.length; dayWins.c[0] = wc2[0]; dayWins.c[1] = wc2[1]; dayWins.c[2] = wc2[2];
+    return club;
+  }
+  function roomDay(r, lv) {
+    dayOf(r, lv);
+    gl.uniform3f(u('uAmb'), dayAmb[0], dayAmb[1], dayAmb[2]);
+    gl.uniform3fv(u('uWinP'), winP); gl.uniform3fv(u('uWinN'), winN); gl.uniform3fv(u('uWinA'), winA); gl.uniform3fv(u('uWinB'), winB);
+    gl.uniform1fv(u('uWinK'), winK); gl.uniform1i(u('uWinCount'), dayWins.n);
+    gl.uniform3f(u('uWinC'), dayWins.c[0], dayWins.c[1], dayWins.c[2]);
+  }
+  // THE PEOPLE'S LIGHT IS THE ROOM'S OWN (2026-12-24). They were lit from a plain copy of its lamps, where each hangs and
+  // how strong: no colour, no dimmer, no sweep, no day through the panes, and an all-round light that never changed. In
+  // a lit room they now take what the room takes (roomLamps, dayOf), its en-suite's lamp inside its own box included.
+  // `own` is the room's figLive or catLive ({ lamps, amb }), `dim` the all-round light where it sends none.
+  //   · a vat hall (a room with a `vatLive`) keeps its own list: its crowns are its light, and they aren't among the
+  //     room's lamps;
+  //   · a club keeps its own dark for its people (freelook-view.js owFigTick), which is a shade over the room's;
+  //   · a room with its lamps off keeps what it was sent;
+  //   · and in any of them the day comes through the panes onto the people (peopleDay), lamps on or off.
+  // gl/room-figlight.js then works out each person's key light and shadow from the lamps and panes this returns.
+  const pplEnv = { eye: null, lamps: null, amb: null, wins: null, annex: null };
+  // the day through the room's panes as the people take it: the panes where they are, at FIG_LIGHT.day of the strength
+  // roomDay gives the room (which is far too strong to use whole: INTERIOR_LIGHT.wins), dimmed by its shutters
+  const pplWins = { n: 0, P: new Float32Array(9), N: new Float32Array(9), A: new Float32Array(9), B: new Float32Array(9), K: new Float32Array(3), c: [0, 0, 0] };
+  function peopleDay(r) {
+    const W = pplWins, ws = (FIG_LIGHT.day > 0 || INTERIOR_LIGHT.wins > 0) && Array.isArray(r.wins) ? r.wins.slice(0, 3) : [];
+    W.n = ws.length;
+    if (!W.n) return null;
+    W.P.fill(0); W.N.fill(0); W.A.fill(0); W.B.fill(0); W.K.fill(0);
+    ws.forEach((w, i) => { W.P.set(w.p, i * 3); W.N.set(w.n, i * 3); W.A.set(w.a, i * 3); W.B.set(w.b, i * 3); W.K[i] = w.k ?? 1; });
+    // (the room's own strength where its panes are on, so the people and the wall beside them take one day)
+    const wn = Math.max(0, Number(INTERIOR_LIGHT.wins) || 0);
+    const wk = (wn > 0 ? wn : FIG_LIGHT.day) * paneDay(ws) * (r.dayK ?? 1), wc = [sky[0] * wk, sky[1] * wk, sky[2] * wk];
+    const sh = r.shutLive && Array.isArray(r.shutLive.glow) ? r.shutLive : null, c = sh ? shutterWinC(wc, sh) : wc;
+    W.c[0] = c[0]; W.c[1] = c[1]; W.c[2] = c[2];
+    return W;
+  }
+  function peopleEnv(e, own, eye, dim) {
+    const r = e.r, E = pplEnv;
+    E.eye = eye; E.lamps = own.lamps; E.amb = own.amb || dim; E.wins = null; E.annex = null;
+    if (!FIG_LIGHT.on || r.vatLive) return E;
+    const lit = INTERIOR_LIGHT.room && Array.isArray(r.lamps) && !!r.lamp, lv = Math.max(0, Math.min(1, r.lampLevel ?? 1));
+    const club = dayOf(r, lit ? lv : 0);
+    if (lit) {
+      const RL = roomLamps(r);
+      E.lamps = RL.lamps;
+      // (roomLamps leaves the en-suite's lamp off a full list: only a list that ends with it is cut by its box)
+      if (RL.annex && RL.lamps.length === r.lamps.length + 1) E.annex = RL.annex;
+      if (!club || !own.amb) E.amb = dayAmb;
+    }
+    E.wins = peopleDay(r);
+    return E;
+  }
+  // their shadows on the floor (gl/room-figlight.js), made the first time somebody casts one (null: it couldn't be)
+  let figSh;
+  const FLOOR_PULL = [INTERIOR_TUNE_SLOPE, INTERIOR_TUNE_PULL];
+  // (`light.figShadow`: RENDER_TUNE.glFigShadow, the street's own people's shadows: off on a phone, and with Settings'
+  // shadows)
+  function peopleShadows(V, cast, F, light) {
+    if (!cast.length || !F.depth || !(light.figShadow > 0)) return;
+    if (figSh === undefined) { try { figSh = createFigShadows(gl); } catch (err) { figSh = null; console.warn('[interiors] no shadows for the people:', err && err.message); } }
+    // (with the floor's own pull toward the eye, drawRoom's: inside, the floor is drawn nearer than it is, and a
+    // shadow 2 cm over it lost to it and never showed)
+    if (figSh) timed('rooms:figshadow', () => figSh.draw(V.vp, cast, F.depth, V.eye, light.target || null, FLOOR_PULL));
   }
   // the frame's eye (GLASS tiles) in a room's own frame, through the inverse of its matrix; null if it won't invert
   function roomEye(M) {
@@ -1558,8 +1645,8 @@ export function createInteriorLayer(gl, prebuilt = null) {
     LIN.out = 0;
     if (flip) gl.frontFace(gl.CW);
     try {
-      if (recs && recs.length) timed('rooms:figures', () => F.draw(vp, recs, { eye, lamps: fig.lamps, amb: fig.amb || dim }));
-      if (F.cats && cats && cats.cats.length) F.cats(vp, cats.cats, { eye, lamps: cats.lamps, amb: cats.amb || dim });
+      if (recs && recs.length) { const E = peopleEnv(e, fig, eye, dim); lightPeople(recs, E.lamps, E.wins, E.amb); timed('rooms:figures', () => F.draw(vp, recs, E)); }
+      if (F.cats && cats && cats.cats.length) F.cats(vp, cats.cats, peopleEnv(e, cats, eye, dim));
       if (recs && recs.length && F.censor) F.censor(vp, recs, eye);
     } catch (err) { console.warn('[interiors] the people would not draw in the pass:', err && err.message); }
     finally {
@@ -1574,10 +1661,15 @@ export function createInteriorLayer(gl, prebuilt = null) {
     const fig = V.e.r.figLive, F = light.figures, recs = fig && fig.recs;
     let tris = 0;
     const dim = (light.amb || [0.3, 0.3, 0.3]).map((c) => c * 0.4);
-    if (F && recs && recs.length) timed('rooms:figures', () => F.draw(V.vp, recs, { eye: V.eye, lamps: fig.lamps, amb: fig.amb || dim }));
+    if (F && recs && recs.length) {
+      // their light, each one's key, and their shadows on the floor before they're drawn over it
+      const E = peopleEnv(V.e, fig, V.eye, dim), cast = lightPeople(recs, E.lamps, E.wins, E.amb);
+      try { peopleShadows(V, cast, F, light); } catch (err) { console.warn('[interiors] the people cast no shadow:', err && err.message); }
+      timed('rooms:figures', () => F.draw(V.vp, recs, E));
+    }
     // and its cats (freelook-view.js owCatTick, gl/cat-layer.js)
     const cats = V.e.r.catLive;
-    if (F && F.cats && cats && cats.cats.length) F.cats(V.vp, cats.cats, { eye: V.eye, lamps: cats.lamps, amb: cats.amb || dim });
+    if (F && F.cats && cats && cats.cats.length) F.cats(V.vp, cats.cats, peopleEnv(V.e, cats, V.eye, dim));
     if (V.live) tris += vatDraw(V);
     if (F && recs && recs.length && F.censor) F.censor(V.vp, recs, V.eye);
     gl.useProgram(prog); gl.uniform1f(u('uTopOn'), 0);

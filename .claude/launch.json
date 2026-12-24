@@ -974,6 +974,15 @@
         "5697"
       ],
       "port": 5697
+    },
+    {
+      "name": "modelshop-motion",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/modelshop/serve.mjs",
+        "5843"
+      ],
+      "port": 5843
     }
   ]
 }

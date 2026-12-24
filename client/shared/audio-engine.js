@@ -6303,6 +6303,22 @@ return out;
       return sibylVoice(String(opt.seed || 'voice'), sex, V.f0, opt.accent || V.accent, V.sibyl);
     }
 
+    // A sold line out of SIBYL. Its network takes a line's pitch and pace, and was trained on people reading
+    // calmly, so an excited line came out high, quick and calm. What raising your voice does to the sound
+    // itself is put on after it: the source's top end comes up and its bottom drops back (a flatter tilt),
+    // F1's region opens, a little of it is pushed into a soft clip (strain), and it's louder. `e` is the line's
+    // `excite`, 0 to 1; at 0 this is the line as it was. Returns the last node.
+    function sibylEffort(c, from, e) {
+      if (!(e > 0.05)) return from;
+      const eq = (type, f, q, db) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db * e; return b; };
+      const low = eq('lowshelf', 240, 0.7, -3), open = eq('peaking', 950, 0.8, 2.5), top = eq('highshelf', 2000, 0.7, 5.5);
+      const out = c.createGain(), push = c.createGain(), clip = c.createWaveShaper(), wet = c.createGain();
+      out.gain.value = 10 ** (2.5 * e / 20); push.gain.value = 2; clip.curve = driveCurve(0.1); wet.gain.value = 0.16 * e;
+      from.connect(low); low.connect(open); open.connect(top); top.connect(out);
+      top.connect(push); push.connect(clip); clip.connect(wet); wet.connect(out);
+      return out;
+    }
+
     // An AudioParam that remembers what it was told.
     class RecParam {
       constructor(v) { this.v0 = v; this.ev = []; }
@@ -6896,7 +6912,6 @@ return out;
       // a non-terminal break, is low (L*) in a question. Prenuclear peaks downstep.
       // '!' sits above all; '^' keeps its own climb.
       const ACC = { nuc: 1.6, pre: 1.15, down: 0.6, fall: 1.0, half: 0.3, low: 0.6, postFall: 0.9, postStress: 0.75 };
-      const nucKind = end => (end === '_Q' ? 'low' : !end || isTerm(end) ? 'fall' : TUNING.listFlat > 0 && (end === '_L' || end === '_LA') ? 'list' : 'cont');
       // A performing line rolls its own shapes: how high the nucleus goes, how far each
       // peak steps down, how deep the fall and how late a rise peaks. Plain, it's ACC.
       const pv = (lo, hi) => 1 + P.amt * (lo + (hi - lo) * P.r());
@@ -7635,7 +7650,7 @@ return out;
         if (plist && plist.length && cnet) applyConsonantNet(cnet, plist, tracks, frames, WK.frame, NP);
         if (SB) {
           // After the presence peak, which was tuned for the formant synth.
-          sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibOut.connect(comp);
+          sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibylEffort(c, sibOut, D.e).connect(comp);
           const stop = playSibyl(c, SB, { tracks, frames, frame: WK.frame, trace: trace.slice() }, t0, end, sibOut, SBmods);
           src.length = 0;
           src.push(lfo, { stop: (when) => { if (when === undefined) stop(); } });
@@ -7740,6 +7755,10 @@ return out;
       return res;
     }
 
+    // What kind of main accent a phrase has, by the break it ends on: 'low' under a question's rise, 'fall' at a full
+    // stop or the line's end, 'list' in a flat list, 'cont' where more is coming.
+    const nucKind = end => (end === '_Q' ? 'low' : !end || isTerm(end) ? 'fall' : TUNING.listFlat > 0 && (end === '_L' || end === '_LA') ? 'list' : 'cont');
+
     // Voice Lab debug: the phoneme run a line produces. Side-effect free.
     const phonemesFor = (text, opt = {}) => {
       const accent = opt.accent || (opt.voice && opt.voice.accent) || (opt.seed ? voiceFromName(opt.seed).accent : undefined);
@@ -7758,9 +7777,11 @@ return out;
     // `opt.seed` (or the plain one) would say it, as [{ p, at }, ..., { p: 'END', at }], seconds from the line's start:
     // the same shape speak()'s `opt.trace` takes. It sounds nothing, needs no audio context, and gives the same
     // answer for the same text and options on every machine. `opt.accent` as speak() takes it.
+    // A vowel carries the same marks the trace gives it: `acc` (1 a stressed word, 2 an emphasised one) and `nuc`,
+    // the phrase's main accent, by how its phrase ends (nucKind).
     // (Nothing here knows who's listening: a face that moves its mouth to a line it isn't voicing reads this.)
     const phonemize = (text, opt = {}) => {
-      const ph = phonemesFor(String(text || ''), opt), out = [];
+      const marked = phonemesFor(String(text || ''), { ...opt, marks: true }), ph = marked.filter(p => p !== '+'), out = [];
       if (!ph.length) return [{ p: 'END', at: 0 }];
       const V = opt.seed ? voiceFromName(opt.seed, opt.sex) : null, D = deliveryFor(0);
       D.durs = (V && V.durs) || ROLL_DURS; D.finalCoda = 1.3; D.finalU = 2;
@@ -7769,6 +7790,19 @@ return out;
       // (an estimate's line starts 80 ms in, as a voiced one starts on its first sound)
       const t0 = out.length ? out[0].at : 0;
       for (const o of out) o.at = Math.max(0, o.at - t0);
+      // the marks, laid on the timeline in the order speak() reads them
+      let k = 0, nuc = null, acc = 0;
+      for (let i = 0; i < marked.length; i++) {
+        const code = marked[i];
+        if (code === '+') { let j = i + 1; while (j < marked.length && !isBreak(marked[j])) j++; nuc = nucKind(marked[j]); continue; }
+        if (code === '*' || code === '!') { acc = code === '!' ? 2 : 1; continue; }
+        if (isMark(code) || !PH[code]) continue;
+        const o = out[k++];
+        if (!o || PH[code].t !== 'V') continue;
+        if (nuc) o.nuc = nuc;
+        if (acc) o.acc = acc;
+        nuc = null; acc = 0;
+      }
       out.push({ p: 'END', at: Math.max(0, end - 0.08 - t0) });
       return out;
     };

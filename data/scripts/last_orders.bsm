@@ -154,12 +154,14 @@ ACTION npc_lo_ida laughs.
 Ida:
 That's not the words.
 
-MOOD Ida laughing
+MOOD Ida laughing 1
 
 Moss:
 It's the tune, though.
 
 EVENT LAUGHTER
+
+MOOD Ida laughing
 
 ACTION npc_lo_dez pulls a pint.
 

@@ -5079,9 +5079,10 @@ export function drawTurntable(ctx, opts) {
 }
 
 // The paint step with no clear, for callers that already drew a backdrop.
-function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0, w, h, wreck = false, zoom = 1, elev = 0.42, cam = null, floor = false, sky = null, venue = null, fit = 0, lift = 0, idleRoll = 0, budget = RASTER_BUDGET_PX, anim = null }) {
-  // `variant` is the ground-vehicle channel.
-  const faces = (wreck ? wreckFaces() : aircraftFaces(cls, 1, armed, variant)).map(poseAtRest);
+function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0, w, h, wreck = false, zoom = 1, elev = 0.42, cam = null, floor = false, sky = null, venue = null, fit = 0, lift = 0, idleRoll = 0, budget = RASTER_BUDGET_PX, anim = null, mesh = null, skin = true }) {
+  // `variant` is the ground-vehicle channel. `mesh` draws these faces in place of the class's own (vehicle-lite.js), and
+  // `skin` false leaves out the grain, sheen and gloss laid on each face: a clipped fill apiece, and most of the cost.
+  const faces = (wreck ? wreckFaces() : mesh || aircraftFaces(cls, 1, armed, variant)).map(poseAtRest);
   // Taildraggers sit nose-high: tilt the model (not the floor).
   const _gp = groundPitchFor(cls, armed) * Math.PI / 180;
   const _cg = Math.cos(_gp), _sg = Math.sin(_gp);
@@ -5213,13 +5214,14 @@ function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0
   ctx.lineJoin = 'round';
   for (const fc of drawn) {
     if (rasterOK && !fc.seen) continue;                 // hidden: its detail would paint over the winner
+    if (rasterOK && !skin && !fc.uv && !fc.cuv && !fc.offBuf) continue;   // a player's own pattern still goes on
     if (fc.alpha < 1) ctx.globalAlpha = fc.alpha;
     ctx.beginPath(); ctx.moveTo(fc.P[0].sx, fc.P[0].sy);
     for (let i = 1; i < fc.P.length; i++) ctx.lineTo(fc.P[i].sx, fc.P[i].sy);
     ctx.closePath();
     if (!rasterOK || fc.offBuf) { ctx.fillStyle = fc.col; ctx.fill(); }   // the depth pass laid the colour down for everything except the translucent faces it refused
     if (fc.uv) overlayJazz(ctx, fc.P, fc.uv, jazzImg);           // Memphis splatter, mapped in body space
-    else if (TEXTURED.has(fc.role)) overlayHull(ctx, fc.P, texStr);   // procedural panel/rivet detail
+    else if (skin && TEXTURED.has(fc.role)) overlayHull(ctx, fc.P, texStr);   // procedural panel/rivet detail
     if (fc.cuv) drawCanopyGlass(ctx, fc.P, fc.cuv, fc.cart);          // greenhouse: mullions, sky reflection, the crew behind the glass
     if (!wreck && (fc.role === 'glass' || fc.role === 'window')) glassSheen(ctx, fc.P);   // glassy specular on canopy/windows
     // ⚠ No outline over a depth-buffered model: the stroke would draw the hidden half of every box.

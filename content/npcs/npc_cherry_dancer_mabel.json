@@ -142,17 +142,22 @@
       "a burgundy bra and briefs"
     ],
     "figure": {
+      "age": 0.45,
       "bottoms": false,
       "cut": "cardigan",
       "fabric_legs": "denim",
       "fabric_top": "knit",
+      "frame": "round",
       "gear": false,
       "hat": false,
+      "height": 1.64,
       "legs": [
         110,
         30,
         50
       ],
+      "mass": 0.6,
+      "muscle": 0.25,
       "scarf": false,
       "shirt": [
         236,
@@ -168,6 +173,37 @@
         180,
         120,
         140
+      ],
+      "weight": 0.85
+    },
+    "figure_work": {
+      "boots": "trainer",
+      "bottoms": false,
+      "cut": "bikini",
+      "fabric_top": "plain",
+      "gear": false,
+      "hat": false,
+      "print": "solid",
+      "scarf": false,
+      "shirt": [
+        196,
+        20,
+        40
+      ],
+      "shoes": [
+        170,
+        22,
+        36
+      ],
+      "top": [
+        196,
+        20,
+        40
+      ],
+      "trim": [
+        20,
+        18,
+        20
       ]
     },
     "mis_requires_zone_flag": "mis_ok",
@@ -248,6 +284,11 @@
     },
     "personality": "stripper",
     "stripper": true,
+    "work_layers": [
+      "red trainers with black laces",
+      "a cherry-red satin bikini top with a pair of cherries on the strap",
+      "cherry-red satin bikini bottoms to match"
+    ],
     "work_variant": 20
   },
   "home_activities": [],
