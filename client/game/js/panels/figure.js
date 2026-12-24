@@ -742,7 +742,7 @@ export const FIGURE_HATS = {
   // the cap's crown is `fit`: a shell `off` out from the skull (actor-head.js skullPoint) from the ballpark's band
   // (capBandY) to the top, so it sits on the head as a fitted cap does; the hair is cut back under it (hatShell)
   cap: { fit: { off: 0.0095 }, crown: [[0, 1.71, -0.01], [0.097, 0.062, 0.106], 2.2], bill: { y: 1.684, span: 1.18, out: 0.074, bend: 0.013, tilt: 0.011, th: 0.0035 } },
-  fedora: { under: true, cut: () => 1.688, crown: [[0, 1.725, -0.006], [0.094, 0.072, 0.11], 3], brim: [[0, 1.686, -0.006], [0.17, 0.007, 0.175], 2.2] },
+  fedora: { under: true, cut: () => 1.689, crown: [[0, 1.725, -0.006], [0.094, 0.072, 0.11], 3], brim: [[0, 1.686, -0.006], [0.17, 0.007, 0.175], 2.2] },
   bucket: { under: true, cut: () => 1.67, crown: [[0, 1.71, -0.006], [0.1, 0.072, 0.113], 3], brim: [[0, 1.666, -0.006], [0.13, 0.012, 0.136], 2.4] },
   hardhat: { under: true, cut: () => 1.684, crown: [[0, 1.722, -0.006], [0.106, 0.072, 0.116], 2.2], brim: [[0, 1.682, 0.004], [0.124, 0.006, 0.142], 2.2] },
   flatcap: { under: true, cut: () => 1.692, crown: [[0, 1.718, 0.0], [0.1, 0.04, 0.116], 2.4], brim: [[0, 1.69, 0.09], [0.072, 0.006, 0.05], 2.2] },

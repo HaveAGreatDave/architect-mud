@@ -612,17 +612,19 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
     float f = (skirtP ? 1.0 : min(uDrape.x, 1.0)) * smoothstep(0.04, 0.3, len) * (1.0 - held) * 0.85;
     // (what's held over the thighs takes a little of the panels: more, and the front crumpled into the leg on a stride)
     vec3 q = mix(p + uSway * len * 0.5 + cs * 0.25, H, f);
+    // the two thighs, a rod each from the hip to the knee
+    mat3x4 TL = boneAt(${FIGURE_BONE.thighL}.0), TR = boneAt(${FIGURE_BONE.thighR}.0);
+    vec3 aL = vec4(0.095, 0.92, 0.005, 1.0) * TL, dL = vec4(0.078, 0.49, 0.012, 1.0) * TL - aL;
+    vec3 aR = vec4(-0.095, 0.92, 0.005, 1.0) * TR, dR = vec4(-0.078, 0.49, 0.012, 1.0) * TR - aR;
     // Sat down, the front of a skirt or an apron lies across the lap from one thigh to the other. Its middle is on the
     // pelvis and hangs, which is right standing; seated it dropped between the knees as a tongue and left the lap bare.
     // So as both thighs come up it goes with the two of them, by how near each it is, and past the knee with the shins.
     // (a dress's skirt is in the top's slot: uDrape.x is 2 for one. A coat opens over the lap and is left to.)
     if (skirtP || uDrape.x > 1.5) {
-      mat3x4 LL = boneAt(${FIGURE_BONE.thighL}.0), LR = boneAt(${FIGURE_BONE.thighR}.0);
-      float upL = normalize(vec4(-0.017, -0.43, 0.007, 0.0) * LL).y, upR = normalize(vec4(0.017, -0.43, 0.007, 0.0) * LR).y;
-      gLap = smoothstep(-0.8, -0.4, upL) * smoothstep(-0.8, -0.4, upR) * smoothstep(0.02, 0.14, len) * smoothstep(-0.03, 0.01, r.z) * smoothstep(0.24, 0.18, ax);
+      gLap = smoothstep(-0.8, -0.4, normalize(dL).y) * smoothstep(-0.8, -0.4, normalize(dR).y) * smoothstep(0.02, 0.14, len) * smoothstep(-0.03, 0.01, r.z) * smoothstep(0.24, 0.18, ax);
       if (gLap > 0.0) {
         float wl = smoothstep(-0.09, 0.09, r.x), sh = smoothstep(0.54, 0.42, r.y);
-        gLapM = (LR * (1.0 - sh) + boneAt(${FIGURE_BONE.shinR}.0) * sh) * (1.0 - wl) + (LL * (1.0 - sh) + boneAt(${FIGURE_BONE.shinL}.0) * sh) * wl;
+        gLapM = (TR * (1.0 - sh) + boneAt(${FIGURE_BONE.shinR}.0) * sh) * (1.0 - wl) + (TL * (1.0 - sh) + boneAt(${FIGURE_BONE.shinL}.0) * sh) * wl;
         q = mix(q, vec4(r, 1.0) * gLapM, gLap);
       }
     }
@@ -632,9 +634,6 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
     // bones have them and everything between the two rods at the same height, and any point of the skirt inside that
     // is put back on its surface: the cloth spans from one thigh to the other, as a skirt pulled tight does.
     {
-      mat3x4 TL = boneAt(${FIGURE_BONE.thighL}.0), TR = boneAt(${FIGURE_BONE.thighR}.0);
-      vec3 aL = vec4(0.095, 0.92, 0.005, 1.0) * TL, dL = vec4(0.078, 0.49, 0.012, 1.0) * TL - aL;
-      vec3 aR = vec4(-0.095, 0.92, 0.005, 1.0) * TR, dR = vec4(-0.078, 0.49, 0.012, 1.0) * TR - aR;
       // (how far down the thighs a point is, by the thigh it's nearer: the average of the two put a point beside a
       // thigh swung well forward at the wrong height on it)
       float tL = clamp(dot(q - aL, dL) / dot(dL, dL), 0.0, 1.0), tR = clamp(dot(q - aR, dR) / dot(dR, dR), 0.0, 1.0);
