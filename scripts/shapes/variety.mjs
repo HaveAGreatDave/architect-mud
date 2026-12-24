@@ -85,7 +85,7 @@ for (const shift of [false, true]) {
     if (!shift) wearing[fig?.wears || 'nothing said'] = (wearing[fig?.wears || 'nothing said'] || 0) + 1;
     const said = (k) => fig && fig[k] != null, G = fig?.gear && typeof fig.gear === 'object' ? fig.gear : {};
     // leave out what they were written in: that's the words' to say
-    const f = outfitFaults({ ...o, gear: Object.fromEntries(Object.entries(o.gear).filter(([k]) => !(k in G))), hat: said('hat') ? '' : o.hat, bottoms: said('bottoms') ? '' : o.bottoms }, { wears: fig?.wears })
+    const f = outfitFaults({ ...o, gear: Object.fromEntries(Object.entries(o.gear).filter(([k]) => !(k in G))), hat: said('hat') ? '' : o.hat, bottoms: said('bottoms') ? '' : o.bottoms }, { wears: fig?.wears, age: r.age })
       .filter((w) => !(said('fabric_top') && said('fabric_legs') && / on (?:plaid|camo|rag)$/.test(w)));
     check(!f.length, `${n.id}${shift ? ' at work' : ''}: ${f.join(', ')}`);
     if (!shift) check(streetLook(token(n.id), sex === 'female', fig).cut === r.key.cut, `${n.id}: the street and the room dress them differently`);

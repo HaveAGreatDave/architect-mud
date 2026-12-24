@@ -95,7 +95,9 @@ export function outfitOf(R, o, { named = () => false, carries = null, wears = nu
   // ── below the waist
   const b = out.bottoms || '';
   if (BARE.has(b)) {
-    if (smart || gown || OUTER.has(cut) || ['tools', 'guard', 'desk'].includes(wears)) set('bottoms', '');
+    if (smart || gown || OUTER.has(cut) || cut === 'coverall' || ['tools', 'guard', 'desk'].includes(wears)) set('bottoms', '');
+    // (nor under any jacket on somebody serving, or past fifty: a barman of seventy had them on under his bar jacket)
+    else if (!LIGHT.has(cut) && (wears === 'service' || age > 0.5)) set('bottoms', '');
     else if (b === 'capris' && !female) set('bottoms', '');
     else if (b === 'cutoffs' && age > 0.5) set('bottoms', female ? 'capris' : '');
   } else if (SKIRTS.has(b)) {
@@ -159,10 +161,11 @@ export function outfitOf(R, o, { named = () => false, carries = null, wears = nu
 }
 
 /** Why an outfit is wrong, as a word or two each, or nothing: what the gate reads everybody by (scripts/shapes/variety.mjs). */
-export function outfitFaults(o, { wears = null } = {}) {
+export function outfitFaults(o, { wears = null, age = 0 } = {}) {
   const f = [], formal = FORMAL.has(o.cut), smart = SMART.has(o.cut), G = o.gear || {};
   if (o.cut !== 'coverall' && LOUD.has(o.fabric_top) && LOUD.has(o.fabric_legs)) f.push(`${o.fabric_top} on ${o.fabric_legs}`);
   if (smart && BARE.has(o.bottoms)) f.push(`${o.bottoms} under a ${o.cut}`);
+  if (BARE.has(o.bottoms) && (o.cut === 'coverall' || (!LIGHT.has(o.cut) && (wears === 'service' || age > 0.5)))) f.push(`${o.bottoms} under a ${o.cut} on ${wears || 'somebody'} aged ${age}`);
   if (smart && (G.pads || G.strap || G.pouch)) f.push(`tool gear on a ${o.cut}`);
   if ((SKIRTS.has(o.bottoms) || BARE.has(o.bottoms) || GOWNS.has(o.cut)) && G.pads) f.push('knee pads on bare legs');
   if (formal && G.belt) f.push('a belt over a jacket');
