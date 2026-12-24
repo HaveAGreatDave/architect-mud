@@ -397,6 +397,19 @@ To look at it:
 
 [figure-fitted.mjs](../../scripts/shapes/figure-fitted.mjs) gates it, for each body. Every build at both ends of weight, dressed and bare, builds sound, and its key says it's fitted while the old key is untouched. The built torso stays within 1.5 cm of its own table below the armpit, and the man's front too. The torso stops inside the arm's deltoid. The glutes overhang the thigh. The torso's side doesn't step out more than 1.25 cm in a centimetre from 1.15 to 1.38 m at any weight; the lean woman's armpit is the closest, at 1.2. Both ends of `mass` build sound and keep the shoulder capped, and the key carries it.
 
+#### Clothes that go together
+
+An NPC's words name some of what they wear and the rest rolls off their id. Until 2026-12-23 each piece rolled without the others, so an office worker had knee pads and plaid trousers with a plaid blazer. [outfit-rules.js](../../client/shared/outfit-rules.js) takes the whole rolled outfit (`outfitOf`, called by `lookOf`) and puts right what doesn't go:
+
+- **Cloth.** One pattern to an outfit (plaid, camouflage or patches). A suit's trousers are its jacket's cloth and colour, and a tailored top is never patched, camouflage or rubber.
+- **Legs.** No shorts, cut-offs or capris with a tailored top, a long coat or a trade that needs its knees covered. Nobody past middle age rolls a mini skirt.
+- **Gear.** Knee pads, a pouch and a strap go to people who work with tools, guards or people living rough. A few others still carry something over ordinary clothes, never over a jacket, and nobody has pads on bare legs. A belt no longer goes round the outside of a suit.
+- **Shoes, hats and colours.** Dress shoes with a suit, a hard hat only on site, and no two strong colours side by side.
+
+What's named always wins: when a named piece and a rolled one clash, the rolled one gives. A settled look, a player and a Wildblood don't go through it. What the drawing can't know is the kind of work somebody dresses for, so `npcFigure` sends that as `wears` (`tools`, `guard`, `rough`, `service` or `desk`), off their trade first and then their name and words. The words also give more than they did: shoes, trainers or boots, gloves, a tool belt, a satchel, and boxer shorts are no longer read as shorts.
+
+`scripts/shapes/variety.mjs` checks the rules and everybody in `content/npcs` (`outfitFaults` says what's wrong with an outfit).
+
 ### The seams, refined
 
 On 2026-12-14 David found the fitted bodies' joins worse than the old body's. Looked at plain-shaded beside the references, each had a cause:

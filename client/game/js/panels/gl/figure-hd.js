@@ -17,6 +17,7 @@
 // ⚠ NO FACE CULLING, as in room-renderer.js: the cloth is one-sided and is seen from both sides.
 
 import { buildFigure, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
+import { SKIRTS } from '../../../../shared/outfit-rules.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
 import { drawsFloat, filterBound, pictureTexture, texture2D } from './core/texture.js';
 import { anisoTop } from './core/texture-array.js';
@@ -1277,8 +1278,9 @@ float paintCloth(int s, int piece, vec3 r, inout vec3 base, inout float mat) {
       base = mix(base, uTrim, step(0.03, lx) * step(0.36, r.y) * (1.0 - smoothstep(0.0018, 0.0026, abs(r.z - 0.004))));
       ink = max(ink, 0.8 * front * inkL(r.y - 0.53 - 6.0 * lx * lx, W * 0.8) * step(lx, 0.03));
     }
-    // a cargo pocket on the thigh: not on a ballplayer's trousers (his kit, kitCloth)
-    if (lx > 0.035 && uKitOn < 0.25 && uTrack < 0.5) {
+    // a cargo pocket on the thigh: not on a ballplayer's trousers (his kit, kitCloth), a skirt or the trousers of
+    // anybody in dress shoes (uTrack 0.3)
+    if (lx > 0.035 && uKitOn < 0.25 && uTrack < 0.2) {
       ink = max(ink, inkBox(vec2(r.z, r.y), vec2(0.0, 0.655), vec2(0.056, 0.072), W));
       ink = max(ink, inkL(r.y - 0.692, W) * within(abs(r.z), 0.0, 0.056));
       if (abs(r.z) < 0.056 && r.y > 0.692 && r.y < 0.727) base *= 0.86;
@@ -4395,7 +4397,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform3fv(LIT.u('uTrim'), r.trim || [0.02, 0.02, 0.02]);
         gl.uniform3fv(LIT.u('uTie'), r.tie || [-1, -1, -1]);
         gl.uniform1f(LIT.u('uShoe'), r.key.boots === 'dress' ? 2 : r.key.boots === 'trainer' || r.key.boots === 'slide' ? 3 : 0);
-        gl.uniform1f(LIT.u('uTrack'), r.key.bottoms === 'trackpants' ? 1 : 0);
+        gl.uniform1f(LIT.u('uTrack'), r.key.bottoms === 'trackpants' ? 1 : r.key.boots === 'dress' || SKIRTS.has(r.key.bottoms) ? 0.3 : 0);
         gl.bindVertexArray(m.vao);
         const [r0, rn] = m.runs[LIT.part];
         if (LIT.part === 3) {

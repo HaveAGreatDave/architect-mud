@@ -13,7 +13,7 @@
 import { world, getZoneNpcs, updateNpc } from '../../server/engine/world.js';
 import { logActivity } from '../../server/models/db.js';
 import { syncEntityFile } from '../../server/api/content-sync.js';
-import { figureFromText, physiqueOf } from '../../client/shared/figure-text.js';
+import { figureFromText, physiqueOf, wearsOf } from '../../client/shared/figure-text.js';
 import { wornLayers } from '../../client/shared/work-wear.js';
 
 const RGB = 'rgb', UNIT = 'unit';
@@ -89,12 +89,12 @@ export function searchNpcs(q, limit = 24) {
 
 // What the editor opens on: the NPC's own figure, and the look their words give them (`base`), which a
 // figure with `text` sits on. `physique` is what their words or work say of their muscle, which the roll of it
-// leans on until `muscle` is set (client/shared/physique.js). RAM only.
+// leans on until `muscle` is set (client/shared/physique.js), and `wears` the work they dress for (client/shared/outfit-rules.js). RAM only.
 export function lookOf(npc) {
   const own = npc.flags?.figure || null;
   let base = null;
   if (!own || own.text) { try { base = figureFromText(npc.description || '', wornLayers(npc), npc.sex) || null; } catch { base = null; } }
-  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, physique: physiqueOf(npc), zone: npc.zone_id || null };
+  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, physique: physiqueOf(npc), wears: wearsOf(npc), zone: npc.zone_id || null };
 }
 
 async function written(player, npc, cols, note) {

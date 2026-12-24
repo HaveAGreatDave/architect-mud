@@ -14,6 +14,7 @@
 import { summerLayers } from './summer-wear.js';
 import { wornLayers, dressedForWork, workFigure, tradeOf } from './work-wear.js';
 import { physiqueOfWords, physiqueOfWork } from './physique.js';
+import { wearsOfWork, wearsOfWords } from './outfit-rules.js';
 
 const COLOURS = [
   [/\bhi-?vis\b|\bfluorescent\b|\bsafety[- ]yellow\b/, [222, 232, 40]],
@@ -96,6 +97,12 @@ const FACIAL = [[/\bwalrus\b/, 'walrus'], [/\bhandlebar\b|\bmoustache\b|\bmustac
 // The outfit's layers as plain lower-case strings, outermost first, with the underwear dropped.
 const UNDER = /\b(?:bra|panties|knickers|briefs|boxers?(?: shorts)?|underwear|underthings|smalls|y-fronts|thong)\b/;
 
+// A last layer of underthings that says shorts without a word UNDER knows: 'a plain undershirt and shorts'.
+const VESTED = /\b(?:undershirt|vest|bra|wool socks|pair of socks)\b[^.;]*\bshorts\b/;
+// What's strapped on, where the clothes say so (figure.js figureGear). The rest of it still rolls.
+const GEAR = [[/\bknee-? ?pads?\b/, { pads: true }], [/\bfingerless gloves\b/, { gloves: true }], [/\b(?:work|leather|driving|welding|rubber|wool(?:len)?|black|heavy|blue|white) gloves\b/, { gloves: 'full' }],
+  [/\btool ?belt\b|\butility belt\b|\bduty belt\b|\bpouches\b/, { belt: true, pouch: true }], [/\bbandolier\b|\bsatchel\b|\bmessenger bag\b|\bshoulder bag\b/, { strap: true }]];
+
 export function figureFromText(description = '', layers = null, sex = '') {
   const desc = String(description || '').toLowerCase();
   const worn = (Array.isArray(layers) ? layers : []).map((l) => String(l || '').toLowerCase()).filter(Boolean);
@@ -120,7 +127,8 @@ export function figureFromText(description = '', layers = null, sex = '') {
   const apronL = worn.find((l) => /\bapron\b/.test(l));
   if (apronL) out.apron = /\b(?:half|waist|bar|cafe|café|server'?s)[- ]?apron\b/.test(apronL) ? 'waist' : 'bib';
   // the legs: the layer that names trousers or a skirt, then the description's
-  const legLine = worn.find((l) => LEGS.test(l)) || (desc.match(new RegExp(`[^.,;]{0,40}${LEGS.source}`)) || [])[0];
+  // (boxer shorts are underwear, not what somebody goes out in)
+  const legLine = worn.find((l, i) => LEGS.test(l.replace(UNDER, '')) && !(i > 0 && VESTED.test(l))) || (desc.match(new RegExp(`[^.,;]{0,40}${LEGS.source}`)) || [])[0];
   if (legLine) {
     const m = legLine.match(LEGS), before = legLine.slice(Math.max(0, m.index - 40), m.index + m[0].length);
     const bottoms = firstOf(BOTTOMS, before);
@@ -141,9 +149,16 @@ export function figureFromText(description = '', layers = null, sex = '') {
     if (col) out.shoes = col;
     if (/\bsteel-?(?:capped|toed?|toe)\b|\bsteel in the toes?\b|\bwork ?boots\b|\bsafety boots\b/.test(sm[0])) out.boots = 'steeltoe';
     else if (/\bsandals\b|\bheels\b/.test(sm[0]) && sex === 'female') out.boots = 'sandal';
+    else if (/\b(?:trainers|sneakers|plimsolls)\b/.test(sm[0])) out.boots = 'trainer';
+    else if (/\b(?:shoes|brogues|loafers)\b/.test(sm[0]) && !/\bno shoes\b/.test(sm[0])) out.boots = 'dress';
+    // said to be in boots, so nothing else is rolled for them (false is the ordinary boot)
+    else if (/\bboots?\b/.test(sm[0])) out.boots = false;
     if (/\bleather\b/.test(sm[1])) out.fabric_shoes = 'leather';
     else if (/\brubber\b|\bwellies\b|\bwellingtons\b/.test(sm[0])) out.fabric_shoes = 'rubber';
   }
+  // what's strapped on over the clothes
+  const gear = Object.assign({}, ...GEAR.filter(([re]) => worn.some((l) => re.test(l))).map(([, g]) => g));
+  if (Object.keys(gear).length) out.gear = gear;
   // a hat, a scarf, glasses
   const hat = firstOf(HATS, all);
   if (hat) {
@@ -188,6 +203,8 @@ export function physiqueOf(npc) {
   leans.set(npc, { desc, trade, lean });
   return lean;
 }
+// The kind of work they dress for (outfit-rules.js WEARS), off their trade and then their name and words.
+export const wearsOf = (npc) => wearsOfWork(tradeOf(npc)) || wearsOfWords(`${npc.name || ''}. ${npc.description || ''}`);
 export function npcFigure(npc) {
   if (!npc) return null;
   const fl = npc.flags || {}, own = fl.figure || null;
@@ -199,13 +216,16 @@ export function npcFigure(npc) {
   if (own && !own.text && !work && !lean) return own;
   // what they've got on today: work clothes on shift, and on a warm day the coats and sweaters come off (summer-wear.js)
   const layers = summerLayers(npc, wornLayers(npc));
-  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '') + '|' + (work ? JSON.stringify(work) : '') + '|' + (lean || '');
+  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '') + '|' + (work ? JSON.stringify(work) : '') + '|' + (lean || '') + '|' + (tradeOf(npc) || '') + '|' + (npc.name || '');
   const hit = seen.get(npc);
   if (hit && hit.sig === sig) return hit.fig;
   const words = own && !own.text ? null : figureFromText(npc.description, layers, npc.sex);
   const base = words && own ? { ...words, ...own } : words || own;
   const dressed = work ? { ...(base || { text: 1 }), ...work } : base;
-  const fig = lean ? { ...(dressed || { text: 1 }), physique: lean } : dressed;
+  const built = lean ? { ...(dressed || { text: 1 }), physique: lean } : dressed;
+  // what's left to roll of their clothes goes by their work; a settled look has nothing left to roll
+  const wears = !built || built.text ? wearsOf(npc) : null;
+  const fig = wears ? { ...(built || { text: 1 }), wears } : built;
   seen.set(npc, { sig, fig });
   return fig;
 }

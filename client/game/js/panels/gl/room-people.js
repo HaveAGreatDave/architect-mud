@@ -18,6 +18,7 @@ import { momentClip, MOMENT_STAND_ONLY, MOMENT_GAZE } from '../actor-moments.js'
 import { actorBake, actorOutfit, actorSmears, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorWalkSpeed, STRIDE_K, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
 import { softHead, SOFT_HEADS, HARD_HEADS } from '../actor-head.js';
 import { physiqueRoll } from '../../../../shared/physique.js';
+import { outfitOf, SMART } from '../../../../shared/outfit-rules.js';
 import { portraitOk } from '../face-portrait.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { gaitFor, RUN_GAIT } from '../actor-gait.js';
@@ -146,6 +147,7 @@ function gritOf(R, fg, soft) {
 }
 // What a cap can carry on its crown's front (flags.figure.hat_badge), painted by gl/figure-hd.js (uBadge, 1 on)
 export const HAT_BADGES = ['bird'];
+const FABRIC_NAMES = Object.keys(FIG_FABRIC);
 // uBadge for a club's crest, which gl/figure-hd.js samples from a texture of it
 export const HAT_CLUB = 9;
 function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, wear = null) {
@@ -167,8 +169,9 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   // dressed for the occasion and the temperature: another cut in their own colour, in plain cloth, and the
   // bottoms, hat and scarf to go with it. Slots 120 and 121.
   const wardrobe = wardrobeOf(R, fg, soft, f.cut);
+  let ch = {};
   if (wr) {
-    const ch = wearFor({ cut: f.cut, ...wardrobe }, { occasion: wr.occasion, feel: wr.feel, change: wr.change || 0, female: soft || sex === 'female' }, R(120), R(121));
+    ch = wearFor({ cut: f.cut, ...wardrobe }, { occasion: wr.occasion, feel: wr.feel, change: wr.change || 0, female: soft || sex === 'female' }, R(120), R(121));
     if (ch.cut) { f.cut = ch.cut; f.mat = [0, f.mat[1], f.mat[2]]; }
     for (const key of ['bottoms', 'hat', 'scarf']) if (key in ch) wardrobe[key] = ch[key];
   }
@@ -183,6 +186,19 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   const unit = (v) => Math.round(Math.max(0, Math.min(1, +v || 0)) * 10) / 10;
   const roll = sculpt && (fg?.muscle == null || fg?.mass != null) ? physiqueRoll(R, { lean: fg?.physique, female: soft, age, weight }) : null;
   const tone = !sculpt ? null : fg?.muscle != null ? unit(fg.muscle) : roll.muscle, mass = !sculpt ? null : fg?.mass != null ? unit(fg.mass) : fg?.muscle != null ? null : roll.mass;
+  // what each is made of (figure.js figureFabric), slots 60 to 62; a settled look may name them
+  const fb = figureFabric([R(60), R(61), R(62)], f.cut, wild), g0 = figureGear(R), named = (k0) => k0 in ch || (!!fg && k0 in fg && fg[k0] != null);
+  let fit = { fabric_top: fg?.fabric_top ?? fb.top, fabric_legs: fg?.fabric_legs ?? fb.legs, fabric_shoes: fg?.fabric_shoes ?? fb.shoes, shirt: fg?.shirt ?? pickOf(SHIRTS, 33), boots: fg?.boots,
+    gear: wild ? { belt: true, strap: g0.strap, pouch: true, pads: false, gloves: false } : fg?.gear === false ? { belt: false } : fg?.gear && typeof fg.gear === 'object' ? { ...g0, ...fg.gear } : g0 };
+  // what rolled goes with the rest of it and with their work (client/shared/outfit-rules.js); a settled look is as it was written
+  if (sculpt && !wild && (!fg || fg.text)) {
+    const cloth = (v) => FABRIC_NAMES[v] ?? v;
+    fit = outfitOf(R, { ...fit, ...wardrobe, fabric_top: cloth(fit.fabric_top), fabric_legs: cloth(fit.fabric_legs), fabric_shoes: cloth(fit.fabric_shoes), cut: f.cut, top: f.coat, legs: f.legs, shoes: f.shoes },
+      { named, carries: fg?.gear && typeof fg.gear === 'object' ? fg.gear : null, wears: fg?.wears || null, female: soft, age, occasion: wr?.occasion || '' });
+    f.mat = [SMART.has(f.cut) || f.coat !== fit.top ? 0 : f.mat[0], SMART.has(f.cut) || f.legs !== fit.legs ? 0 : f.mat[1], f.mat[2]];
+    f.coat = fit.top; f.legs = fit.legs; f.shoes = fit.shoes;
+    for (const k0 of ['bottoms', 'hat', 'scarf']) if (k0 in wardrobe) wardrobe[k0] = fit[k0];
+  }
   // sculpted, nothing below the waist is paler than worn denim: the eye belongs on the face and jacket
   if (f.cut === 'strapwrap' && !fg?.top) f.coat = [226, 222, 212];
   // an underwear set's bottoms are its top's colour (figure.js FIGURE_CUTS legs)
@@ -198,12 +214,11 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   put(FIG_SLOT.skin, skin, MAT.MATTE); put(FIG_SLOT.face, skin, MAT.MATTE); put(FIG_SLOT.ear, skin, MAT.MATTE); put(FIG_SLOT.neck, skin, MAT.MATTE);
   put(FIG_SLOT.top, top, SURF[f.mat[0]] ?? MAT.CLOTH); put(FIG_SLOT.collar, top, SURF[f.mat[0]] ?? MAT.CLOTH);
   put(FIG_SLOT.legs, legs, SURF[f.mat[1]] ?? MAT.CLOTH); put(FIG_SLOT.shoes, shoes, SURF[f.mat[2]] ?? MAT.LEATHER);
-  // what each is made of (figure.js figureFabric), slots 60 to 62; a settled look may name them
-  const fb = figureFabric([R(60), R(61), R(62)], f.cut, wild), fab = new Float32Array(20);
+  const fab = new Float32Array(20);
   const FAB_SURF = { [FIG_FABRIC.leather]: MAT.LEATHER, [FIG_FABRIC.rubber]: MAT.GLOSS, [FIG_FABRIC.quilt]: MAT.SATIN };
   const fabOf = (slot, kind) => { const k = FIG_FABRIC[kind] ?? kind; fab[slot] = k; if (FAB_SURF[k] != null) surf[slot] = FAB_SURF[k]; };
-  fabOf(FIG_SLOT.top, fg?.fabric_top ?? fb.top); fabOf(FIG_SLOT.collar, fg?.fabric_top ?? fb.top);
-  fabOf(FIG_SLOT.legs, fg?.fabric_legs ?? fb.legs); fabOf(FIG_SLOT.shoes, fg?.fabric_shoes ?? fb.shoes);
+  fabOf(FIG_SLOT.top, fit.fabric_top); fabOf(FIG_SLOT.collar, fit.fabric_top);
+  fabOf(FIG_SLOT.legs, fit.fabric_legs); fabOf(FIG_SLOT.shoes, fit.fabric_shoes);
   if (fb.cloak != null) fabOf(FIG_SLOT.cloak, fb.cloak);
   put(FIG_SLOT.hair, hair, MAT.SATIN); put(FIG_SLOT.card, hair, MAT.SATIN);
   put(FIG_SLOT.eye, skin, MAT.MATTE); put(FIG_SLOT.lid, skin, MAT.MATTE);
@@ -211,7 +226,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   const leather = c(pickOf(GEAR_LEATHER, 23)), pad = c(pickOf(GEAR_PADS, 24)), glove = c(pickOf(GEAR_LEATHER, 25));
   put(FIG_SLOT.gear, leather, MAT.LEATHER); put(FIG_SLOT.pad, pad, MAT.SATIN);
   // a shirt under a vest, a cloak, horn and bone, and the one blue a Wildblood wears: salvage
-  put(FIG_SLOT.shirt, c(fg?.shirt ?? pickOf(SHIRTS, 33)), MAT.CLOTH); put(FIG_SLOT.cloak, c(pickOf(WILD.cloak, 34)), surf[FIG_SLOT.cloak] === MAT.LEATHER ? MAT.LEATHER : MAT.CLOTH);
+  put(FIG_SLOT.shirt, c(fit.shirt), MAT.CLOTH); put(FIG_SLOT.cloak, c(pickOf(WILD.cloak, 34)), surf[FIG_SLOT.cloak] === MAT.LEATHER ? MAT.LEATHER : MAT.CLOTH);
   put(FIG_SLOT.horn, c(pickOf(WILD.horn, 35)), MAT.SATIN); put(FIG_SLOT.salvage, c([58, 110, 190]), MAT.GLOSS);
   // a hat in the shoes' colour and cloth, as it always was, unless the look names its own (`hat_col`, plain cloth);
   // a pair of glasses' frames in theirs (`glasses`)
@@ -230,8 +245,8 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   // a rolled style, and on a close-up half the time one of the cuts that stands in for it (figure.js CUTS_OF_BASE), so
   // the street, which draws the cut as its base, still dresses them alike
   const base0 = soft ? pickOf([3, 3, 1, 4], 55) : f.face?.hairStyle ?? 0, alt = CUTS_OF_BASE[base0] || [base0];
-  const g0 = figureGear(R), style = fg?.hair_style ?? (sculpt && R(75) < 0.5 ? alt[1 + Math.floor(R(76) * (alt.length - 1)) % Math.max(1, alt.length - 1)] ?? base0 : base0);
-  const gear = wild ? { belt: true, strap: g0.strap, pouch: true, pads: false, gloves: false } : fg?.gear === false ? { belt: false } : fg?.gear && typeof fg.gear === 'object' ? { ...g0, ...fg.gear } : g0;
+  const style = fg?.hair_style ?? (sculpt && R(75) < 0.5 ? alt[1 + Math.floor(R(76) * (alt.length - 1)) % Math.max(1, alt.length - 1)] ?? base0 : base0);
+  const gear = fit.gear;
   // their changes, a Gift asked for or a Lesson not (docs/lore-wildblood.md): one or two each
   const body = wild ? { mighty: R(36) < 0.35 ? (R(37) < 0.5 ? 'L' : 'R') : '', thorn: R(38) < 0.3, horns: R(39) < 0.3, claws: R(40) < 0.35, teeth: R(41) < 0.6, goggles: R(42) < 0.25 } : null;
   if (body && !body.mighty && !body.thorn && !body.horns && !body.claws) body.claws = true;
@@ -251,7 +266,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
     print: fg?.print || '', badge: !sculpt || !fg?.hat_badge ? 0 : HAT_BADGES.includes(fg.hat_badge) ? HAT_BADGES.indexOf(fg.hat_badge) + 1 : HAT_CLUB,
     badgeClub: sculpt && fg?.hat_badge && !HAT_BADGES.includes(fg.hat_badge) ? { name: String(fg.hat_badge), sport: fg.hat_badge_sport || 'baseball' } : null,
     // a cap's front panels and the underside of its brim in their own colours (hat_front, hat_under), or -1 for none
-    scarfC: new Float32Array(fg?.scarf_col ? c(fg.scarf_col) : [-1, -1, -1]), hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatArt: fg?.tat_art || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), ...(sculpt && fg?.under ? { under: String(fg.under) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, ...(sculpt ? proportionOf(R, fg, SCULPT_BUILDS[build]) : {}), beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && FIGURE_CUTS[f.cut]?.top.hem < 0.81 && (fg?.tear || fab[FIG_SLOT.top] === FIG_FABRIC.rag) ? { tear: 1 + Math.floor(R(81) * 4) } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'slide', 'dress', 'trainer'].includes(fg?.boots) ? { boots: fg.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: tone, mass, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, portrait: sculpt && portraitOk(fg?.portrait) ? fg.portrait : '', beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
+    scarfC: new Float32Array(fg?.scarf_col ? c(fg.scarf_col) : [-1, -1, -1]), hatF: new Float32Array(sculpt && fg?.hat_front ? c(fg.hat_front) : [-1, -1, -1]), hatU: new Float32Array(sculpt && fg?.hat_under ? c(fg.hat_under) : [-1, -1, -1]), tat: fg?.tat || 0, tatArt: fg?.tat_art || 0, tatCol: new Float32Array(c(fg?.tat_ink || [12, 12, 16])), mut: ml.paint, mutCol: new Float32Array(c(fg?.mut_accent ?? pickOf(MUT_ACCENT, 69))), key: { cut: f.cut, style, level, gear, body: bodyM, sculpt, head: sculptHead, ...(sculpt && level === 'hd' ? { faceHd: true } : {}), ...(sculpt && fg?.tune ? { tune: String(fg.tune) } : {}), ...(sculpt && fg?.mis ? { mis: String(fg.mis) } : {}), ...(sculpt && fg?.shape ? { shape: String(fg.shape) } : {}), ...(sculpt && fg?.under ? { under: String(fg.under) } : {}), spikes: sculpt ? Math.round(Math.max(0, Math.min(1, +fg?.spikes || 0)) * 10) / 10 : 0, build, weight, ...(sculpt ? proportionOf(R, fg, SCULPT_BUILDS[build]) : {}), beard: fl.beardMesh, prop: sculpt ? propKey(fg?.props) : '', bust: !sculpt ? null : fg?.bust ?? (soft ? Math.round((0.15 + 0.7 * R(70)) * 10) / 10 : null), groin: sculpt && (globalThis.__figureMature || (!soft && fg?.wear?.legs === false)) ? (soft ? 'f' : 'm') : '', ...wardrobe, ...(sculpt && fg?.glasses ? { specs: 1 } : {}), ...(sculpt && fg?.chain ? { chain: 1 } : {}), ...(sculpt && typeof fg?.slung === 'string' && fg.slung ? { slung: fg.slung } : {}), ...(sculpt && FIGURE_CUTS[f.cut]?.top.hem < 0.81 && (fg?.tear || fab[FIG_SLOT.top] === FIG_FABRIC.rag) ? { tear: 1 + Math.floor(R(81) * 4) } : {}), ...(sculpt && +fg?.fan > 0 ? { fan: Math.round(Math.min(1, +fg.fan) * 10) / 10 } : {}), ...(sculpt && ['steeltoe', 'sandal', 'sandal_flat', 'slide', 'dress', 'trainer'].includes(fit.boots) ? { boots: fit.boots } : sandalFor(sculpt && soft && fg?.boots !== false, f.cut, wr, R(77))), ...(sculpt && (fg?.apron === 'bib' || fg?.apron === 'waist') ? { apron: fg.apron } : {}), ...(sculpt && fg?.wear ? { wear: fg.wear } : {}), def: tone, mass, butt: !sculpt ? null : fg?.butt ?? (soft ? Math.round((0.15 + 0.75 * R(71)) * 10) / 10 : null) }, neck: fg?.neckline || null, slit: fg?.slit || null, age, col, portrait: sculpt && portraitOk(fg?.portrait) ? fg.portrait : '', beardA: fl.beardA, beardB: fl.beardB, faceV: new Float32Array([fg?.brow ?? (soft ? 0.5 : 0.75 + 0.55 * R(48)), fg?.mouth ?? 0.88 + 0.22 * R(49), fg?.beard ?? fl.stubble * (0.8 + 0.4 * R(51)), soft ? 1 : 0]), smile: fg?.smile || 0, trim: new Float32Array(fg?.trim ? c(fg.trim) : [0.02, 0.02, 0.02]), tie: new Float32Array(fg?.tie ? c(fg.tie) : [-1, -1, -1]), surf, fab, gloves: gear.gloves, glove: new Float32Array(glove),
     wild, grit: sculpt ? gritOf(R, fg, soft) : 0, mark: Math.floor(R(43) * 4), markCol: new Float32Array(c(pickOf(WILD.mark, 44))), wrapCol: new Float32Array(c(pickOf(WILD.wrap, 45))),
     face: new Float32Array([f.face?.layout ?? 0, sculpt && !soft ? 0 : f.face?.makeup ?? 0, cutPaint(style), rand(id)(5) * 50]),
     lip: new Float32Array(sculpt ? skin.map((v, j) => v * [0.8, 0.6, 0.55][j]) : c(f.face?.lip || f.skin)), lipstick: new Float32Array(c(f.face?.lipstick || f.skin)), iris: new Float32Array(c(f.face?.iris || [60, 40, 30])),
