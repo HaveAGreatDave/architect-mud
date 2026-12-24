@@ -27,7 +27,7 @@ named `lock:hololock` literally, so the verb fell through and a player working a
 answer about a safe. Fixed 2026-09-19; `plugins/doors/README.md` records it. Everything here stands
 on that fix.
 
-66 shopfronts carry one of the two lock types. **An alarm behind a door with no lock on it can never
+Every shop that closes carries one of the two lock types on every way in, and that lock is all that keeps anybody out. **An alarm behind a door with no lock on it can never
 arm**, so that set is the whole addressable surface.
 
 ## 2. The one idea

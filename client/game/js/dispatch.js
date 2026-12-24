@@ -1391,7 +1391,7 @@ const handlers = {
     // A `leave` issued from the poker bar when the server has no table for us:
     // the pane is stale, so drop it and re-show the room instead of the error.
     if (msg.closePoker) { sendCmdSilent('look'); return; }
-    // a shut door that turned you away (commerce's shop-hours gate): its hours card, and its lock to look at
+    // a closed shop's lock that turned you away (commerce's doorRefusedHook): its hours card, and its lock to look at
     if (msg.door_refused) {
       showDoorSign(msg.door_refused);
     }

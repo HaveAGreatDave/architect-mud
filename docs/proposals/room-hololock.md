@@ -50,7 +50,7 @@ It's the same lock. [hololock.js](../../client/game/js/panels/hololock.js) has a
 
 They ride on `room_view` as `locks`, and go again as `room_locks` when one changes. A lock worked by hand is sent at once, off `door.sfx` and `hololock.breached`. An NPC locking up, a shop's closing time and a lapsed rent write `lock_state` with no event, so a 5 s sweep compares a signature of each open room's doors and sends on a change. The sweep is RAM only; auth is async, so it runs only when something has changed.
 
-`pass` comes from `lockedOnLink`, the move gate's drawn half, so a shop an NPC locked behind you still opens to let you out. A vacant flat's lock is vestigial and isn't sent.
+`pass` comes from `lockedOnLink`, the move gate's drawn half, so a shop an NPC locked behind you still opens to let you out. A vacant flat's lock is vestigial and isn't sent. A closed shop's lock also carries `shop`, `hours` and `reopens`, and the card prints the hours under LOCKED. It offers Unlock and Hack like any other.
 
 **Client.** [gl/room-lock.js](../../client/game/js/panels/gl/room-lock.js) builds the leaves and the reader apart from the room's mesh, so a lock giving costs no rebuild, and [gl/room-renderer.js](../../client/game/js/panels/gl/room-renderer.js) draws them on a layer of their own (`setLocks`). [room-lock.js](../../client/game/js/panels/room-lock.js) owns the rest: the doors' slide, the holograms, the card's verbs and the bypass.
 

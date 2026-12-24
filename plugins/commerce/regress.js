@@ -9,16 +9,18 @@ import { getRegisteredMoveGates, getRegisteredShutProviders, shutStatus } from '
 import { gatherHookSync } from '../../server/engine/plugins.js';
 import { rowIsInstanced, NOT_INSTANCED_SQL } from '../../server/engine/inventory.js';
 import { getCrimeStars } from '../../server/engine/crimes.js';
-import { world, streetExitFrom, isStreetLanding, isEnterableFacade, getMinimapData } from '../../server/engine/world.js';
+import { world, streetExitFrom, isStreetLanding, isEnterableFacade, getMinimapData, getZone, doorOnLink, frontDoorOf, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
+import { allExits } from '../../server/engine/exits.js';
+import { cmdMove } from '../../server/engine/commands/movement.js';
 import { getItem } from '../../server/engine/items-cache.js';
 import { furnitureObjectType } from '../../server/engine/furniture-shop.js';
 import { query } from '../../server/models/db.js';
 import { dispatchAction } from '../../server/engine/actions.js';
-import { lockCanHack, lockNoun } from '../../server/engine/commands/doors.js';
+import { lockCanHack, lockNoun, getLockTagPublic } from '../../server/engine/commands/doors.js';
 import { getAllLockTypes } from '../../server/engine/locks.js';
 import {
   tradingHours, tradingHoursLine, hoursNotice, describeDoorHook,
-  shopEntranceDoor, shopEntranceLock, shopDoorDefeated, shopClosedFor, shopVendorsFor, _test as _shopdoorTest,
+  shopEntranceDoor, shopEntranceLock, shopEntranceLocks, shopDoorDefeated, shopClosedFor, shopVendorsFor, _test as _shopdoorTest,
 } from './shopdoor.js';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -206,10 +208,11 @@ export default async function regress({ run, check, getPlayer }) {
   check("an employed NPC with a timetable but no stock isn't a vendor role",
     !isVendorRole({ name: 'Clerk', vendor_schedule: onShift }));
 
-  check('shop-hours move gate registered', getRegisteredMoveGates().includes('commerce:shop-hours'), getRegisteredMoveGates().join(','));
+  // The lock is the only thing that keeps anybody out of a closed shop, so no gate of its own may come back.
+  check('no shop-hours move gate: the lock is the whole rule', !getRegisteredMoveGates().includes('commerce:shop-hours'), getRegisteredMoveGates().join(','));
 
   // ── Telling them BEFORE the step ───────────────────────────────────────────
-  // The gate above refuses the move; the shut provider is the same fact offered to
+  // The lock refuses the move; the shut provider is the same fact offered to
   // every surface that draws a way in (the room description's (closed) tag, the
   // dpad's red arrow, the minimap tile). The two must never disagree, so they read
   // one pair of predicates — these assert the provider obeys the gate's own rules.
@@ -220,8 +223,8 @@ export default async function regress({ run, check, getPlayer }) {
   check('a null destination is never shut', shutStatus(shutPlayer, null) === null);
 
   // Whatever the clock happens to say, everything the provider calls shut must be a
-  // shop room with every one of its vendors closed — and nothing else may be. This
-  // is the gate's rule restated over the live world, so it holds at any hour.
+  // shop room with every one of its vendors closed and its locks on, and nothing else
+  // may be. The rule restated over the live world, so it holds at any hour.
   const shutZones = [], wrongShut = [], missedShut = [];
   for (const zone of world.zones.values()) {
     const isShut = !!shutStatus(shutPlayer, zone)?.shut;
@@ -236,7 +239,8 @@ export default async function regress({ run, check, getPlayer }) {
     // flag, because what a room has to be for this to fire is the contributor's business and not
     // commerce's: today it is a boat berth, and this file has never heard of boats.
     const exempt = gatherHookSync('shop.neverShuts', zone).some(Boolean);
-    const shouldBeShut = !!zone.flags?.is_interior && vendors.length > 0 && vendors.every(isVendorClosed) && !exempt;
+    const shouldBeShut = !!zone.flags?.is_interior && vendors.length > 0 && vendors.every(isVendorClosed) && !exempt
+      && shopEntranceLocks(zone).length > 0 && shopEntranceLocks(zone).every(d => d.hp > 0 && d.lock_state === 'locked');
     if (isShut) shutZones.push(zone.id);
     if (isShut && !shouldBeShut) wrongShut.push(zone.id);
     if (!isShut && shouldBeShut) missedShut.push(zone.id);
@@ -563,6 +567,78 @@ export default async function regress({ run, check, getPlayer }) {
 
       Object.assign(door, { lock_state: saved.lock_state, is_open: saved.is_open, _autoLockedInside: saved.inside });
       _shopdoorTest.lastShut.delete(shop.id);
+    }
+  }
+
+  // ── Every way into a shop that keeps hours has a lock a deck can beat ──────
+  // The lock is all that shuts a shop, so a way in without one is a shop that never
+  // closes. A way in is a step from a room you can reach from the street with every
+  // shop shut; a stockroom behind the counter isn't one. A door with a lock of its own
+  // kind (the Long Watch's drain up into Percussive Maintenance) is its own business, so
+  // long as the shop has another way in that a deck can beat.
+  {
+    const shuts = (z) => z.flags?.is_interior && !z.flags.is_apartment && shopVendorsFor(z.id).length > 0 && !gatherHookSync('shop.neverShuts', z).some(Boolean);
+    const outside = new Set([...world.zones.values()].filter(z => !z.flags?.is_interior && !z.flags?.is_apartment).map(z => z.id));
+    for (const id of outside) for (const { target } of allExits(getZone(id))) {
+      const t = getZone(target);
+      if (t && !shuts(t)) outside.add(target);
+    }
+    const bare = [], hackable = new Set(), shops = new Set();
+    let ways = 0;
+    for (const id of outside) for (const { dir, target } of allExits(getZone(id))) {
+      const shop = getZone(target);
+      if (!shop || !shuts(shop)) continue;
+      ways++; shops.add(target);
+      const door = doorOnLink(id, dir, target), tag = door && getLockTagPublic(door);
+      if (!tag) bare.push(`${id} ${dir} → ${target}`);
+      else if (lockCanHack(tag) && shopEntranceLocks(shop).includes(door)) hackable.add(target);
+    }
+    check('every way into a shop that closes has a lock', ways > 100 && !bare.length,
+      `${bare.length} of ${ways}: ${bare.slice(0, 5).join(', ')}. Run node scripts/content/fit-shop-locks.mjs --write`);
+    const unhackable = [...shops].filter(id => !hackable.has(id));
+    check('and every one of those shops has a way in that can be hacked', !unhackable.length, unhackable.join(', '));
+  }
+
+  // ── Closed, refused, hacked, in ────────────────────────────────────────────
+  // Walked through the real gate chain at both kinds of shopfront: one on the street,
+  // and one on a landing inside somebody else's building, whose lock let anybody on
+  // the landing through until 2026-12-24 (same map on both sides of the door).
+  for (const [label, shopId] of [['a street shop', 'zone_kimble_shop'], ['a shop up a tower', 'zone_solenne_salon']]) {
+    const shop = getZone(shopId), door = shop && shopEntranceLock(shop), player = getPlayer();
+    if (!door) { check(`${label} has its lock`, false, shopId); continue; }
+    const far = door.zone_id === shopId ? door.target_zone : door.zone_id;
+    // from the street you step at the building's front tile, which forwards you in; from a landing, at the door
+    const facade = isEnterableFacade(getZone(far)) ? getZone(far) : null;
+    const from = facade ? facade.flags.world_exit_zone || streetExitFrom(shopId) : far;
+    const dir = allExits(getZone(from)).find(e => e.target === (facade ? facade.id : shopId))?.dir;
+    const vendors = shopVendorsFor(shopId), was = vendors.map(n => n.vendor_schedule), home = player.current_zone;
+    const saved = { lock_state: door.lock_state, is_open: door.is_open, _autoLockedInside: door._autoLockedInside, _openForTrade: door._openForTrade };
+    const stand = (id) => { removePlayerFromZone(player.id, player.current_zone); addPlayerToZone(player.id, id); player.current_zone = id; player._lastStepAt = 0; };
+    try {
+      const away = DAY_KEYS[(((getEnvironmentState().dayOfWeek ?? 1) % 7) + 3) % 7];
+      for (const n of vendors) n.vendor_schedule = { [away]: [{ from: 9, to: 17 }] };   // in place: shopIndex holds the rows
+      _shopdoorTest.lastShut.set(shopId, false);
+      _shopdoorTest.syncShopDoors();
+      check(`${label}: closing time locks it`, door.lock_state === 'locked', String(door.lock_state));
+      if (facade) check(`${label}: and it's the building's front door`, frontDoorOf(facade) === door);
+
+      stand(from);
+      const no = await cmdMove(dir, player, () => {});
+      check(`${label}: the lock turns you away`, player.current_zone === from && no?.type === 'error', `${dir} from ${from}: ${no?.type} ${no?.message || ''}`);
+      check(`${label}: and says whose it is, with the hours and the lock to look at`,
+        /hololock/.test(no?.message || '') && no?.door_refused?.lock === true && no.door_refused.dir === dir && no.door_refused.hours.length > 0, JSON.stringify(no));
+
+      door.lock_state = 'unlocked'; door._autoLockedInside = null;   // what a won hack leaves (doors.js cmdHackResolve)
+      _shopdoorTest.syncShopDoors();
+      stand(from);
+      const yes = await cmdMove(dir, player, () => {});
+      check(`${label}: hacked, you walk in while it's still closed`, player.current_zone === shopId && shopClosedFor(shop) !== null, `${yes?.type} ${yes?.message || ''}`);
+      check(`${label}: and it stays hacked`, door.lock_state === 'unlocked', String(door.lock_state));
+    } finally {
+      vendors.forEach((n, i) => { n.vendor_schedule = was[i]; });
+      stand(home);
+      Object.assign(door, saved);
+      _shopdoorTest.lastShut.delete(shopId);
     }
   }
 

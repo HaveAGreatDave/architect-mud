@@ -224,7 +224,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
       piece(-half - fw, half + fw)(0, 1, top, top + fw, trim, 3, dep);
     }
     threshold(at, dl, half, sill, shade(trim, 1.15), Q, eye);
-    const D = { d: dl, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked };
+    const D = { d: dl, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked, inside };
     if (K.move === 'revolve') revolving(D);
     else if (kind === 'vault') vaultPair(D);
     else if (kind === 'hololock') hololockPair(D);
@@ -732,7 +732,7 @@ function vaultPair({ d, Q, at, sees, half, z0, z1, open, L, night, locked }) {
 // `crest: 'embassy'` (the Embassy Hotel's): the same pair in dark bronze with gilt hairlines and warm smoked glass,
 // under the hotel's fanlight (drawn by the caller); no lock light and no amber band, as the Solenne's.
 const GL_BANDS = 5;
-function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see, locked }) {
+function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see, locked, inside }) {
   const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1, emb = L?.crest === 'embassy', sol = L?.crest === 'solenne' || emb;
   const steel = shade(emb ? '#5e4428' : sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade(emb ? '#2e2214' : '#1c2026', lit);
   const metal = shade(emb ? '#d2ab5a' : L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
@@ -778,16 +778,20 @@ function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see
       if (!sol && i === 2) span(s, ...lo(inner, tip)).box(0, 1, za + bh * 0.42, za + bh * 0.5, shade('#e0a020', lit), 2, T * 0.4);
     }
   }
-  if (sol && !emb) solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, see });
+  if (sol && !emb) solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, see, inside });
 }
 // THE SOLENNE'S SUNRISE, etched in the pair: a half sun on a stepped horizon with rays fanned over it in gilt, frosted
 // rays between them, and a ring round the lot; under it a gilt plate lettered SOLENNE. Each half rides its own leaf.
-function solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T }) {
+function solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, night, T, inside }) {
   const H = gz1 - gz0, zc = gz0 + H * 0.56, R = Math.min(half * 0.62, H * 0.3), frost = night ? 'rgb(220,214,200)' : 'rgb(240,244,246)';
   const gold = metal, deep = shade(metal, 0.7);
   for (const s of [-1, 1]) {
-    // a point at (x across from the seam, z up) on this leaf, slid with it
-    const pt = (x, z, o = 0) => at(x + s * sh, plane(s, o + s * T * 0.75), z);
+    // a point at (x across from the seam, z up) on this leaf, slid with it. Both halves on one plane, or they don't
+    // meet at the seam from close to; from the street `layer` says what's over what.
+    // ⚠ FROM INSIDE NOTHING IS LAYERED, so depth alone decides, and half the sunrise was behind its own glass. In there both
+    // halves stand on your side of the pair, clear of the tongues (a leaf's 0.6 T and their 1.5).
+    const side = inside ? (sees(at(0, plane(0), zc), at(0, plane(0, 1e-4), zc)) ? 1 : -1) : 0;
+    const pt = (x, z, o = 0) => at(x + s * sh, inside ? plane(0, side * (T * 2.2 + Math.abs(o))) : plane(0, o), z);
     const k = (x) => (s < 0 ? Math.min(x, 0) : Math.max(x, 0));
     const fan = (a0, a1, r0, r1, col, alpha, layer) => {
       const p = (a, r) => pt(k(Math.cos(a) * r), zc + Math.sin(a) * r);
@@ -812,8 +816,9 @@ function solenneCrest({ at, plane, sees, Q, half, gz0, gz1, sh, metal, lit, nigh
     const pz0 = gz0 + H * 0.16, pz1 = pz0 + H * 0.075, pw = half * 0.5, x0 = 0, x1 = s * pw;
     const box = boxer((f, z, o) => pt(x0 + (x1 - x0) * f, z, o || 0), sees, Q);
     box(0, 1, pz0, pz1, deep, 4, T * 0.5);
-    const [l, r] = s < 0 ? [x1, x0] : [x0, x1], inset = H * 0.008;
-    Q([pt(l + (s < 0 ? inset : 0), pz1 - inset, T * 0.6 * s), pt(r - (s > 0 ? inset : 0), pz1 - inset, T * 0.6 * s), pt(r - (s > 0 ? inset : 0), pz0 + inset, T * 0.6 * s), pt(l + (s < 0 ? inset : 0), pz0 + inset, T * 0.6 * s)], gold, 1, 5, null, letterSkin('SOLENNE', gold, deep, s < 0));
+    // read from inside, the leaf on your left is the street's right
+    const left = inside ? s > 0 : s < 0, inset = H * 0.008, xo = x1 - s * inset, [l, r] = left ? [xo, x0] : [x0, xo], lo = T * 0.6 * s;
+    Q([pt(l, pz1 - inset, lo), pt(r, pz1 - inset, lo), pt(r, pz0 + inset, lo), pt(l, pz0 + inset, lo)], gold, 1, 5, null, letterSkin('SOLENNE', gold, deep, left));
   }
 }
 // half of a gilt plate's lettering, `left` the left half: the word spread across both halves, cut at the seam

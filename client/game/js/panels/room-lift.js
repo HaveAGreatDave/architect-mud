@@ -13,6 +13,7 @@ import { liftButtons, liftPanelAt } from '../../../shared/room-layout.js';
 import { quadMatrix, ensureStyles, lockSheet } from './room-lock.js';
 import { createHolo, holoQuad, holoWorks, trackHot } from './room-holo.js';
 import { comicOn } from './gl/house-style.js';
+import { carIndicators } from './gl/room-mesh.js';
 import { loadCss } from '../../../shared/dom.js';
 
 // Its own sheet and faces, in before the module is: the panel is never drawn in a fallback face that swaps a
@@ -56,6 +57,27 @@ export function createRoomLift({ host, project, press }) {
   el.style.display = 'none';
   const hot = trackHot(layer), holo = createHolo({ el, css: lockSheet() + SHEET, fonts: FACES, size: () => size });
   el.addEventListener('click', (e) => { const b = e.target.closest('.rlh-fl'); if (b) press(Number(b.dataset.n)); });
+  // THE FIGURE OVER THE DOORS, on the band of black glass drawCar hangs there: the floor you're at or passing and which
+  // way you're going. You walk in facing the far doors with the panel on the wall beside you, so without it the count
+  // was behind your shoulder for the whole ride.
+  const over = document.createElement('canvas');
+  over.width = 512; over.height = 60;
+  let overs = [], overKey = null;
+  function paintOver(floor, going) {
+    const g = over.getContext('2d', { willReadFrequently: true }), W = over.width, H = over.height, ink = el.style.getPropertyValue('--ink') || '#ffb45c';
+    g.fillStyle = '#050506'; g.fillRect(0, 0, W, H);
+    g.font = "46px 'RLH Digit14', monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = 8;
+    g.fillText(tagOf(floor), W / 2, H / 2 + 2);
+    g.shadowBlur = 0;
+    // an arrow either side while it moves, a fine line when it doesn't
+    for (const s of [-1, 1]) {
+      const x = W / 2 + s * 130;
+      if (!going) { g.globalAlpha = 0.55; g.fillRect(x - 55, H / 2 - 1.5, 110, 3); g.globalAlpha = 1; continue; }
+      g.beginPath(); g.moveTo(x - 17, H / 2 + 12 * going); g.lineTo(x + 17, H / 2 + 12 * going); g.lineTo(x, H / 2 - 14 * going); g.closePath(); g.fill();
+    }
+    for (const d of overs) d.fresh = true;
+  }
   let bs = [], brand = '', skin = '', quad = null, size = [PAGE_W, 400], at = 1, comic = null, shown = null, hidden = true, card = null;
 
   // A SKINNED PANEL ('flags.lift_panel' on the car, room-lift.css .rlh-skin-<name>): the building's mark over the
@@ -105,8 +127,17 @@ export function createRoomLift({ host, project, press }) {
     brand = String(S?.lift?.brand || '');
     skin = /^[a-z]+$/.test(S?.lift?.skin || '') ? S.lift.skin : '';
     card = null; away = remote;
+    overs = [];
     if (!p) { quad = null; el.style.display = 'none'; hidden = true; return; }
     at = S.lift.at;
+    const tex = 'liftover:' + ++LIFTS;
+    overs = remote ? [] : carIndicators(L).map(({ o, m, y0, y1, hw }, i) => {
+      // its corners as you face it, left to right, a hair off the glass; 'holo', so it's its own light: as paint,
+      // the downlight over the doors bleached it white
+      const back = o.wall === 'back', side = o.wall === 'left' ? -1 : 1, e = 0.034, at2 = (a, y, d = e) => (o.wall === 'front' ? L.world(a, d, y) : back ? L.world(a, L.d - d, y) : L.world(side * (L.w / 2 - d), a, y));
+      const s = o.wall === 'front' || o.wall === 'right' ? 1 : -1, w = hw * 0.96, q0 = at2(m, y0), q1 = at2(m, y0, e + 1);
+      return { key: tex + ':' + i, tex, src: over, fresh: true, oneSided: true, holo: 1, n: [q1[0] - q0[0], 0, q1[2] - q0[2]], quad: [at2(m - s * w, y1), at2(m + s * w, y1), at2(m + s * w, y0), at2(m - s * w, y0)] };
+    });
     // a car clad in its own colours (spec.car.glow) lights its panel in that glow; the gold stays
     const g = /^#[0-9a-f]{6}$/i.test(S.car?.glow || '') ? S.car.glow : null;
     if (g) { const n = parseInt(g.slice(1), 16); el.style.setProperty('--glow', 'rgba(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', 0.6)'); el.style.setProperty('--ink', g); }
@@ -134,6 +165,7 @@ export function createRoomLift({ host, project, press }) {
     const going = ride ? Math.sign(ride.to - ride.from) : 0, key = `${floor}:${going}:${ride?.to ?? ''}`;
     if (key !== shown) {
       shown = key;
+      paintOver(floor, going);
       const stop = bs.find((b) => b.n === floor);
       // the number it's at or passing, and a name: the floor's own when it stops here, else where it's going
       const name = String((stop || bs.find((b) => b.n === ride?.to))?.label || '').toUpperCase();
@@ -173,13 +205,13 @@ export function createRoomLift({ host, project, press }) {
     layer.style.opacity = holoWorks() ? '0' : '';
     if (!quad) return [];
     holo.tick(now);
-    if (!holoWorks() || !holo.ready) return [];
+    if (!holoWorks() || !holo.ready) return overs;
     if (decalOf !== quad || decalAt !== holo.dims) {
       decalOf = quad; decalAt = holo.dims;
       decal = { key: 'holo:lift' + (++LIFTS), src: holo.canvas, oneSided: true, holo: 1, quad: holoQuad(quad, holo.dims, face), n: face };
     }
     if (holo.fresh) decal.fresh = true;
-    return [decal];
+    return overs.length ? [decal, ...overs] : [decal];
   }
 
   // The panel as the Stage's card ({ id, name, lift, liftActs }), for F and the number keys, or null in a room

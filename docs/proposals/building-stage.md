@@ -144,12 +144,15 @@ to 30 and steps out.
 ### The ride: built
 
 Pressing a button (or typing `floor 30`) shuts the car's doors, and the elevator plugin sends the rider
-`elevator_ride` (`{ car, from, to, ms }`) as it boards. The Stage (`S.rideStart`) counts the hologram's figure
+`elevator_ride` (`{ car, from, to, zone, ms }`) as it boards. GLASS (freelook-view.js `freelookRide`, `s.owRideNow`) counts the hologram's figure
 through every floor it passes, eased so it starts and stops slowly, with an arrow for the way it's going and the
-floor it's bound for lit; that's text on a page, so nothing is rebuilt per floor. The eye dips a centimetre as the car pulls away and lifts as it settles (`rideBob`, put back
-after each frame, so the walker never sees it), and SIREN plays the shaft: a motor note bending up to speed, air
+floor it's bound for lit; that's text on a page, so nothing is rebuilt per floor. The same figure is lit over the car's doors (room-lift.js
+`paintOver`, on the band `carIndicators` in gl/room-mesh.js places), since you ride facing the doors with the panel at
+your side. The eye dips a centimetre as the car pulls away and lifts as it settles (`rideBob`, added to the eye's height
+only; none with less motion asked for), and SIREN plays the shaft: a motor note bending up to speed, air
 past the car and the rails' hiss. The car's `room_view` on arrival (`ride`) keeps you where you stood in it,
-facing the way you faced; it used to put you in its doorway, facing in.
+facing the way you faced; it used to put you in its doorway, facing in. All of this went with the Stage on 2026-12-08,
+which left a ride as shut doors and a jump, and was put back in GLASS on 2026-12-24.
 
 ### Flats on a corridor: built
 

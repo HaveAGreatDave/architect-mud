@@ -1,0 +1,9 @@
+{
+  "a": "zone_solenne_hall_18",
+  "b": "zone_solenne_salon",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_solenne_hall_18_north_shop",
+  "lockable": true,
+  "one_way": false
+}

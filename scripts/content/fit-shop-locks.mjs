@@ -1,37 +1,22 @@
-// ONE-SHOT: fit every scheduled shop's front door with a lock.
+// Fit every way into a shop that keeps hours with a hololock.
 //
 //   node scripts/content/fit-shop-locks.mjs [--write]
 //
-// Shop hours shipped as a MOVE GATE and nothing else. Measured before this ran:
-// of the 84 zones a scheduled vendor keeps shop in, **49 had no `doors` row on
-// their entrance at all** and **32 more had a door carrying no lock**, which is
-// the same defect twice — `npcAutoLockable` needs a lock tag, so even the
-// shopkeeper's own lock-up-on-the-way-home step in ai-behaviour.js never fired
-// for any of them. A player at a closed shopfront got "The door won't give" with
-// nothing there to unlock, hack or batter.
+// A closed shop is a locked door and nothing else (plugins/commerce/shopdoor.js): the lock drops at closing time,
+// lifts at opening time, and is the only thing that keeps anybody out. So a way in with no lock on it is a shop
+// that never shuts. plugins/commerce/regress.js walks the live world and fails on one; this is what fits it.
 //
-// Two things happen here, and nothing else:
+// THE WAYS IN are every step into the shop from a room you can reach from the street without going through a shop:
+// the street itself, a lobby, a landing, a quay. A stockroom or a cellar behind the counter isn't one, since you
+// had to be in the shop to get there.
 //
-//   1. A shop entrance that ALREADY has a door and no lock gets `lock:shoplock`.
-//   2. A shop entrance with NO door gets one, on the connection the map pipeline
-//      has already marked `lockable: true`.
+//   1. A way in whose door already has a lock is left alone, whatever the lock is.
+//   2. A door with no lock gets `lock:shoplock`.
+//   3. A step with no door gets one, on the pair's connection file, and a connection file where the step came from
+//      the grid alone. An unblocked connection over a grid edge claims that edge and changes no exit.
 //
-// ⚠ `connections.lockable` IS THE AUTHORING SIGNAL, AND IT HAD NO READER. The
-// schema's own comment is "a lock MAY be installed here (§6)"; nothing in the
-// server has ever read the column. This script is the first thing to, which is
-// why it can only ever fit a lock where a human already said one could go — it
-// never invents a seam, and the 12 shops whose entrance is not marked lockable
-// (an open yard, an arcade concourse, a lobby, a salon 18 floors up) are listed
-// and left alone.
-//
-// ⚠ IT NEVER TOUCHES A DOOR THAT ALREADY HAS A LOCK. A shop behind a hololock,
-// a keycard or the Watch's blast door is a shop somebody made a decision about.
-//
-// ⚠ AND THE ENTRANCE IS THE STREET DOOR, NOT ANY DOOR TOUCHING THE SHOP. A back
-// office or a cold store also borders the sales floor; locking one of those at
-// closing time seals the stockroom and does nothing to the shopfront. The test is
-// the same one plugins/commerce/shopdoor.js runs at runtime: the link from the
-// shop to its own `flags.world_exit_zone`.
+// NOT SHOPS, for this: a room flagged `open_all_hours` (a rink, a tunnel somebody trades in), a boat berth, a flat
+// (its front door has its own hololock) and a pitch out in the street.
 //
 // Idempotent: a second run finds every shop fitted and does nothing.
 
@@ -39,23 +24,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CONTENT_DIR, canonicalJson } from './lib.mjs';
 
+// a boat berth, as plugins/powerboat/yard.js berthKind reads it (importing that loads the whole engine)
+const berthKind = (z) => !!(z.flags.boat_covered || z.flags.boat_hardstanding || Number(z.flags.marina_berths) > 0);
+
 const WRITE = process.argv.includes('--write');
 
 const readDir = (t) => {
   const d = path.join(CONTENT_DIR, t);
-  if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d).filter(f => f.endsWith('.json'))
-    .map(f => ({ file: path.join(d, f), data: JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) }));
+  return fs.readdirSync(d).filter((f) => f.endsWith('.json'))
+    .map((f) => ({ file: path.join(d, f), data: JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) }));
 };
 
-const zones = new Map(readDir('zones').map(z => [z.data.id, z.data]));
-const npcs = readDir('npcs').map(n => n.data);
-const connections = readDir('connections').map(c => c.data);
+const zones = new Map(readDir('zones').map((z) => [z.data.id, z.data]));
+const npcs = readDir('npcs').map((n) => n.data);
+const connections = readDir('connections').map((c) => c.data);
 const doorFiles = readDir('doors');
+const connIds = new Set(connections.map((c) => c.id));
+const doorIds = new Set(doorFiles.map((d) => d.data.id));
 
-// The lock, exactly as plugins/commerce/shopdoor.js registers its defaults. Written
-// onto the row so a door states its own terms, which is what every other authored
-// lock in content/doors does.
+// The lock, as plugins/commerce/shopdoor.js registers its defaults, written onto the row so a door states its own
+// terms, as every other authored lock in content/doors does.
 const SHOP_LOCK = {
   canHack: true,
   difficulty: 4,
@@ -66,100 +54,97 @@ const SHOP_LOCK = {
   },
 };
 
-// Which zones are shops? The same three tests the runtime index runs: somebody
-// with stock, a timetable, and a counter to stand behind.
-const shopZones = new Map();
+// Which rooms are shops with a closing time? The tests shopdoor.js runs: an interior where somebody with stock and
+// a timetable works, that hasn't said it never shuts.
+const shops = new Set();
 for (const n of npcs) {
-  if (!n.work_zone_id || n.flags?.covert) continue;
-  if (!(n.vendor_inventory || []).length) continue;
-  if (!n.vendor_schedule || !Object.keys(n.vendor_schedule).length) continue;
-  if (!shopZones.has(n.work_zone_id)) shopZones.set(n.work_zone_id, []);
-  shopZones.get(n.work_zone_id).push(n);
+  const z = zones.get(n.work_zone_id);
+  if (!z?.flags?.is_interior || n.flags?.covert) continue;
+  if (!(n.vendor_inventory || []).length || !Object.keys(n.vendor_schedule || {}).length) continue;
+  if (z.flags.open_all_hours || z.flags.is_apartment || berthKind(z)) continue;
+  shops.add(z.id);
 }
 
-const lockTagsOf = (d) => Object.keys(d.tags || {}).filter(k => k.startsWith('lock:'));
-const between = (x, y) => connections.filter(c => (c.a === x && c.b === y) || (c.a === y && c.b === x));
-
-// A door is the shop's entrance if it stands on the step between the shop and the
-// zone its `world_exit_zone` names. Anchored on either end: a door row records one
-// side, and which side is an accident of who authored it.
-function entranceDoorFor(zoneId, streetId) {
-  return doorFiles.find(({ data: d }) =>
-    (d.zone_id === zoneId && d.target_zone === streetId) ||
-    (d.zone_id === streetId && d.target_zone === zoneId) ||
-    (d.connection_id && between(zoneId, streetId).some(c => c.id === d.connection_id)));
+// Every step in the world: a zone's own exits, and the connections.
+const steps = new Map();   // zone id -> Map(target -> dir)
+const step = (a, b, dir) => { if (!steps.has(a)) steps.set(a, new Map()); if (!steps.get(a).has(b)) steps.get(a).set(b, dir); };
+const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east', up: 'down', down: 'up', in: 'out', out: 'in' };
+for (const z of zones.values()) for (const [dir, v] of Object.entries(z.exits || {})) for (const t of [v].flat()) if (zones.has(t)) step(z.id, t, dir);
+for (const c of connections) {
+  if (c.blocked) continue;
+  step(c.a, c.b, c.dir);
+  if (!c.one_way && OPPOSITE[c.dir]) step(c.b, c.a, OPPOSITE[c.dir]);
 }
 
-const report = { tagged: [], fitted: [], hasLock: [], noStreet: [], notLockable: [] };
-const writes = [];
+// what you can reach from the street with every shop shut
+const outside = new Set([...zones.values()].filter((z) => !z.flags?.is_interior && !z.flags?.is_apartment).map((z) => z.id));
+for (const id of outside) for (const t of steps.get(id)?.keys() || []) if (!shops.has(t)) outside.add(t);
 
-for (const [zoneId] of shopZones) {
-  const zone = zones.get(zoneId);
-  if (!zone) continue;
-  const street = zone.flags?.world_exit_zone;
-  if (!street) { report.noStreet.push([zoneId, zone.name]); continue; }
+const hasLock = (d) => Object.keys(d.tags || {}).some((k) => k.startsWith('lock:'));
+const between = (x, y) => connections.filter((c) => !c.blocked && ((c.a === x && c.b === y) || (c.a === y && c.b === x)));
+const slug = (id) => id.replace(/^zone_/, '');
+const fresh = (base, taken) => { let id = base, n = 2; while (taken.has(id)) id = `${base}_${n++}`; taken.add(id); return id; };
 
-  const existing = entranceDoorFor(zoneId, street);
-  if (existing) {
-    if (lockTagsOf(existing.data).length) { report.hasLock.push([zoneId, zone.name, lockTagsOf(existing.data).join(',')]); continue; }
-    existing.data.tags = { ...(existing.data.tags || {}), 'lock:shoplock': SHOP_LOCK };
-    // A door with no lock has no lock_state to speak of. Give it the authored one
-    // the rest of content/doors uses; the runtime sync corrects it to the clock
-    // within thirty seconds of boot either way.
-    existing.data.lock_state = 'locked';
-    writes.push([existing.file, existing.data]);
-    report.tagged.push([zoneId, zone.name, existing.data.id]);
-    continue;
+const report = { tagged: [], fitted: [], linked: [], hasLock: [], sealed: [] };
+const writes = new Map();
+
+for (const shopId of [...shops].sort()) {
+  const shop = zones.get(shopId);
+  const ways = [...steps].filter(([from, to]) => from !== shopId && outside.has(from) && to.has(shopId)).map(([from]) => from);
+  if (!ways.length) { report.sealed.push([shopId, shop.name]); continue; }
+
+  for (const from of ways) {
+    const conns = between(shopId, from);
+    const existing = doorFiles.find(({ data: d }) => conns.some((c) => c.id === d.connection_id)
+      || (d.zone_id === shopId && d.target_zone === from) || (d.zone_id === from && d.target_zone === shopId));
+    if (existing) {
+      if (hasLock(existing.data)) { report.hasLock.push([shopId, existing.data.id]); continue; }
+      existing.data.tags = { ...(existing.data.tags || {}), 'lock:shoplock': SHOP_LOCK };
+      existing.data.lock_state = 'locked';   // the runtime sync sets it by the clock at boot
+      writes.set(existing.file, existing.data);
+      report.tagged.push([shopId, shop.name, existing.data.id]);
+      continue;
+    }
+
+    let conn = conns.find((c) => c.lockable) || conns[0];
+    if (!conn) {
+      const dir = steps.get(from).get(shopId);
+      conn = { a: from, b: shopId, blocked: false, dir, id: fresh(`conn_${slug(from)}_${dir}_shop`, connIds), lockable: true, one_way: false };
+      connections.push(conn);
+      writes.set(path.join(CONTENT_DIR, 'connections', `${conn.id}.json`), conn);
+      report.linked.push([shopId, conn.id]);
+    } else if (!conn.lockable) {
+      conn.lockable = true;
+      writes.set(path.join(CONTENT_DIR, 'connections', `${conn.id}.json`), conn);
+    }
+    const id = fresh(`door_shop_${slug(shopId)}`, doorIds);
+    // ⚠ THE PAIR IS (conn.a, conn.b), NEVER (conn.a, "the shop"). `exit_dir` is conn.dir, which runs FROM conn.a.
+    // Writing the shop's far side instead gave 30 rows zone_id === target_zone, a door from a tile to itself.
+    const row = {
+      connection_id: conn.id, door_type: 'basic', exit_dir: conn.dir, flags: {}, hololock_difficulty: 5,
+      hp: 1000, hp_max: 1000, id, is_locked: 0, is_open: 0, lock_state: 'locked', name: null,
+      tags: { 'lock:shoplock': SHOP_LOCK }, target_zone: conn.b, zone_id: conn.a,
+    };
+    const file = path.join(CONTENT_DIR, 'doors', `${id}.json`);
+    doorFiles.push({ file, data: row });
+    writes.set(file, row);
+    report.fitted.push([shopId, shop.name, id, `from ${from} ${steps.get(from).get(shopId)}`]);
   }
-
-  const lockable = between(zoneId, street).filter(c => c.lockable);
-  if (!lockable.length) { report.notLockable.push([zoneId, zone.name]); continue; }
-
-  // One fixture per connection (schema: idx_doors_connection is UNIQUE), so the
-  // seam picks itself: the lockable one. Where the pipeline marked both directions
-  // lockable, the shop's own side wins, because a door belongs to the premises it
-  // shuts rather than to the pavement outside it.
-  const conn = lockable.find(c => c.a === zoneId) || lockable[0];
-  const id = `door_shop_${zoneId.replace(/^zone_/, '')}`;
-  const row = {
-    connection_id: conn.id,
-    door_type: 'basic',
-    exit_dir: conn.dir,
-    flags: {},
-    hololock_difficulty: 5,
-    hp: 1000,
-    hp_max: 1000,
-    id,
-    is_locked: 0,
-    is_open: 0,
-    lock_state: 'locked',
-    name: null,
-    tags: { 'lock:shoplock': SHOP_LOCK },
-    // ⚠ THE PAIR IS (conn.a, conn.b), NEVER (conn.a, "the shop"). `exit_dir` is
-    // conn.dir, which is the direction FROM conn.a, so zone_id has to be conn.a and
-    // target_zone has to be its other end. Writing the shop's far side instead gave
-    // 30 of these rows zone_id === target_zone — a door standing on the step from a
-    // tile to itself — on every seam the pipeline happened to anchor street-side.
-    target_zone: conn.b,
-    zone_id: conn.a,
-  };
-  writes.push([path.join(CONTENT_DIR, 'doors', `${id}.json`), row]);
-  report.fitted.push([zoneId, zone.name, id, conn.id]);
 }
 
-const show = (label, rows) => {
+const show = (label, rows, all = true) => {
   console.log(`\n${label} (${rows.length})`);
-  for (const r of rows) console.log('  ' + r.join(' | '));
+  if (all) for (const r of rows) console.log('  ' + r.join(' | '));
 };
 show('FITTED a new shop door', report.fitted);
+show('WROTE a connection file for it', report.linked);
 show('TAGGED an existing bare door', report.tagged);
-show('LEFT ALONE, already locked', report.hasLock);
-show('SKIPPED, no world_exit_zone', report.noStreet);
-show('SKIPPED, entrance connection not marked lockable', report.notLockable);
+show('LEFT ALONE, already locked', report.hasLock, false);
+show('NO WAY IN from the street, so nothing to lock', report.sealed);
 
 if (!WRITE) {
-  console.log(`\nDRY RUN. ${writes.length} file(s) would be written. Re-run with --write.`);
+  console.log(`\nDRY RUN. ${writes.size} file(s) would be written. Re-run with --write.`);
 } else {
   for (const [file, data] of writes) fs.writeFileSync(file, canonicalJson(data));
-  console.log(`\n✓ ${writes.length} file(s) written.`);
+  console.log(`\n✓ ${writes.size} file(s) written.`);
 }

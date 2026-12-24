@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_marina_lobby_north",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

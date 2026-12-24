@@ -1,0 +1,9 @@
+{
+  "a": "zone_yard_fuelyard",
+  "b": "zone_flashpoint_shop",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_yard_fuelyard_east_shop",
+  "lockable": true,
+  "one_way": false
+}

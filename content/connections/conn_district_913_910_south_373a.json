@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_district_913_910_south_373a",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

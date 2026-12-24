@@ -21,10 +21,12 @@
 //   3. WHEN IT CHANGES   — closing time locks it, opening time unlocks it, and a
 //                          door somebody DEFEATED stays defeated.
 //
-// ⚠ THE DOOR OUTRANKS THE HOURS. The gate in index.js abstains the moment the
-// entrance door is not locked, because a lock a player beat has to buy them
-// something. Leave the gate absolute and the hack, the bash and the crowbar are
-// all theatre: you get through the door and the room still refuses you.
+// ⚠ THE LOCK IS THE ONLY THING THAT KEEPS YOU OUT (2026-12-24). There is no hours
+// gate any more: closing time locks the doors, the engine's own door-lock gate
+// refuses the step, and a door somebody hacked or broke lets them in. So every way
+// into a shop from outside it has to carry a lock, or closing time shuts nothing;
+// regress.js walks the live world and fails on one that doesn't, and
+// scripts/content/fit-shop-locks.mjs fits it.
 //
 // ⚠ AND NOTHING HERE INVENTS A "FORCED" FLAG. A shop door is locked when the shop
 // is shut; if it is unlocked while the shop is shut, somebody opened it. That is
@@ -39,6 +41,7 @@ import { isResidentOf, getBuildingName } from '../../server/engine/apartments.js
 import { isVendorClosed, isVendorAbsent, isVendorOffHours, openInPhrase } from '../../server/engine/ai-behaviour.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { gatherHookSync } from '../../server/engine/plugins.js';
+import { emit } from '../../server/engine/events.js';
 import { getLockTagPublic } from '../../server/engine/commands/doors.js';
 
 // ── WHICH SHOPS, AND WHO KEEPS THEM ──────────────────────────────────────────
@@ -83,13 +86,12 @@ export function shopVendorsFor(zoneId) {
 // instead. The building's own note has said "the dock does not lock — there is no lock on it" since
 // it was written, against a door that locked every evening and all day Sunday.
 //
-// So the room is asked whether it may be shut at all. ⚠ ASKED HERE AND NOWHERE ELSE, because all
-// three surfaces — the move gate's refusal, the shut provider the room description and minimap
-// paint from, and the closing sweep that puts people out — go through this one function, and a
-// carve-out added to any one of them is a door that says open and refuses, or says shut and lets
-// you through.
+// So the room is asked whether it may be shut at all. ⚠ ASKED HERE AND NOWHERE ELSE, because the
+// sync that works the locks, the refusal's words and the shut provider the room description and
+// minimap paint from all go through this one function, and a carve-out added to any one of them is
+// a door that says open and refuses, or says shut and lets you through.
 //
-// ⚠ SYNC BY CONTRACT. The move gate and the shut provider are both sync and query-free (the shut
+// ⚠ SYNC BY CONTRACT. The refusal and the shut provider are both sync and query-free (the shut
 // provider's own registration says so), and the provider is asked for every cardinal side of every
 // interior tile in the minimap window. A contributor answers out of flags or its own RAM;
 // `gatherHookSync` drops and logs a promise.
@@ -158,26 +160,30 @@ export function shopEntranceDoor(zone) {
   return null;
 }
 
-// The same door, but only when a LOCK is actually hanging on it.
+// EVERY LOCK A CLOSED SHOP SHUTS: the shop locks (and a shutter) on any way into the room, plus whatever lock
+// is on the street door. A shop can have two fronts (the Shed's street and quay doors) or none on the street (a
+// café up a tower), and one left open is a closed shop you can walk into. A lock of another kind on an inside
+// door (a VIP stair, a bathroom bolt) isn't the shop's to work.
 //
-// ⚠ THE DISTINCTION IS LOAD-BEARING. 32 shops have an entrance door carrying no
-// lock at all, and on those `lock_state` means nothing: treat one as the shop's
-// lock and it reads as permanently beaten, which would hand every one of them a
-// front door that stands open all night. A door with no lock is not a door this
-// system has an opinion about.
-export function shopEntranceLock(zone) {
-  const door = shopEntranceDoor(zone);
-  return door && getLockTagPublic(door) ? door : null;
+// ⚠ A DOOR WITH NO LOCK ISN'T ONE OF THESE. `lock_state` means nothing on it: read as the shop's lock, it would
+// count as permanently beaten.
+const SHOP_LOCKS = new Set(['lock:shoplock', 'lock:shopshutter']);
+export function shopEntranceLocks(zone) {
+  const street = zone?.flags?.world_exit_zone || null, out = [];
+  if (!zone) return out;
+  for (const { dir, target } of allExits(zone)) {
+    const door = doorOnLink(zone.id, dir, target), tag = door && getLockTagPublic(door);
+    if (!tag || out.includes(door)) continue;
+    if (SHOP_LOCKS.has(tag.type) || target === street) out.push(door);
+  }
+  return out;
 }
+export const shopEntranceLock = (zone) => shopEntranceLocks(zone)[0] || null;
 
-// Has somebody got through it? A shop door is locked while the shop is shut, so
-// an entrance standing unlocked (or off its hinges) during closed hours is one
-// that was beaten. No new state: the door IS the record.
-export function shopDoorDefeated(zone) {
-  const door = shopEntranceLock(zone);
-  if (!door) return false;                    // no lock fitted, so nothing to beat
-  return door.hp <= 0 || door.lock_state !== 'locked';
-}
+// Has somebody got through one? A shop door is locked while the shop is shut, so an entrance standing unlocked (or
+// off its hinges) during closed hours is one that was beaten. No new state: the door IS the record.
+export const shopDoorDefeated = (zone) => shopEntranceLocks(zone).some((d) => d.hp <= 0 || d.lock_state !== 'locked');
+
 
 // ── THE LOCK ─────────────────────────────────────────────────────────────────
 // Hackable by declaration, which is now something the hack path actually reads
@@ -188,13 +194,12 @@ export function shopDoorDefeated(zone) {
 //
 // AUTH IS THE BUILDING, NOT THE SHOP. A customer never holds a shop key, so
 // authFn answers for exactly one person: someone who lives in the building the
-// shop sits in. That is the same exemption the hours gate has always carried,
-// moved onto the lock so the door and the gate cannot disagree about it.
+// shop sits in, since closing time never locks anybody out of the way home.
 registerLockType('shoplock', {
   tagType: 'lock:shoplock',
   kitTag: 'lockkit:shoplock',
   defaults: {
-    difficulty: 4, canHack: true, noun: 'shop lock',
+    difficulty: 4, canHack: true, noun: 'hololock',
     messages: {
       lock:   'The bolt drops and the shopfront goes quiet.',
       unlock: 'The bolt lifts. The shop door swings in.',
@@ -208,6 +213,23 @@ registerLockType('shoplock', {
     return false;
   },
 });
+
+// ── WHAT A CLOSED SHOP'S LOCK SAYS (`door.refused`, engine movement.js) ─────
+// The engine's lock gate refused the step; this is only its words, and the card the
+// client puts up (dispatch.js showDoorSign: the hours, and a look at the lock).
+export function doorRefusedHook({ door, to, direction }) {
+  const shut = shopClosedFor(to);
+  if (!shut || !shopEntranceLocks(to).includes(door)) return null;
+  const place = shopPlaceName(to);
+  // The hours themselves, not just a countdown. A player at a locked shopfront
+  // wants to know when to come back, and "about six hours" is only half of that.
+  const hours = tradingHoursLine(shut);
+  const card = hours ? ` A card behind the glass gives the hours: ${hours}.` : '';
+  const sign = { place: place || 'The shop', hours: tradingHours(shut.vendor_schedule), lock: true, dir: direction || null };
+  return { door: sign, message: shutOnPresenceOnly(shut)
+    ? `The hololock's on. ${place || 'The shop'} keeps these hours, but ${shut.name} isn't behind the counter yet.${card}`
+    : `The hololock's on and the lights are off. ${shut.name} opens ${place ? `${place} ` : ''}again ${reopensPhrase(shut)}.${card}` };
+}
 
 // ── WHAT THE CARD IN THE DOOR SAYS ───────────────────────────────────────────
 // Derived from `vendor_schedule`, the timetable the vendor already commutes on,
@@ -292,8 +314,13 @@ export function describeDoorHook(door) {
 const lastShut = new Map();   // shopZoneId -> boolean. RAM only, like every door field.
 
 function workDoor(zone, shut) {
-  const door = shopEntranceLock(zone);
-  if (!door || door.hp <= 0) return false;    // a door off its hinges cannot be locked
+  let any = false;
+  for (const door of shopEntranceLocks(zone)) any = workOne(zone, door, shut) || any;
+  return any;
+}
+function workOne(zone, door, shut) {
+  if (door.hp <= 0) return false;    // a door off its hinges cannot be locked
+  const was = door.lock_state === 'locked';
   if (shut) {
     door.is_open = 0;
     door._openForTrade = false;
@@ -314,14 +341,16 @@ function workDoor(zone, shut) {
     door._autoLockedInside = null;
   }
   setDoorCache(door.id, door);
+  // no click and no line, since nobody's hand was on it: only so a view that draws the door hears about it now
+  if (was !== !!shut) emit('shop.doorWorked', { door, shut: !!shut });
   return true;
 }
 
 function syncShopDoors({ force = false } = {}) {
-  for (const [zoneId, vendors] of shopIndex()) {
+  for (const zoneId of shopIndex().keys()) {
     const zone = getZone(zoneId);
     if (!zone) continue;
-    const shut = vendors.every(n => isVendorClosed(n));
+    const shut = !!shopClosedFor(zone);   // the one test, so a room that never shuts is never locked either
     if (!force && lastShut.get(zoneId) === shut) continue;
     lastShut.set(zoneId, shut);
     workDoor(zone, shut);

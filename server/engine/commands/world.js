@@ -2,7 +2,7 @@ import { query, logActivity } from '../../models/db.js';
 import { setFlags, evictPlayerFlags } from '../flags.js';
 import { getZone, getZoneEnemies, getZoneNpcs, getZonePlayers, getDoorForExit, doorOnLink, getZoneDoors, spawnEnemySync, world, getApartment, updateFurniture, getZoneFurniture, getFurnitureById } from '../world.js';
 import { ilike } from '../furniture-match.js';
-import { getLockTagPublic } from './doors.js';
+import { getLockTagPublic, lockCanHack, lockNoun } from './doors.js';
 import { isApartmentZone, getBuildingName, releaseApartment, findNearestVacantApartment, rehomeNpc, clearNpcResidence } from '../apartments.js';
 import { sendToPlayer } from '../messaging.js';
 import { getZonePowerStatus, recomputePower, recalcZoneLoad, syncZoneLighting, getGeneratorLoad } from '../environment.js';
@@ -1109,13 +1109,14 @@ async function cmdExamine(targetStr, player, broadcast) {
     const hpLine   = examDoor.hp <= 0 ? 'destroyed' : `${examDoor.hp}/${examDoor.hp_max} HP`;
     const stateStr = examDoor.hp > 0 ? (examDoor.is_open ? 'open' : 'closed') : '';
     const lockStr  = lockTag
-      ? ` · ${lockTag.type.replace('lock:', '')} [${examDoor.lock_state ?? 'no state'}]`
+      ? ` · ${lockNoun(lockTag) === 'lock' ? lockTag.type.replace('lock:', '') : lockNoun(lockTag)} [${examDoor.lock_state ?? 'no state'}]`
       : ' · no lock';
     let msg = `${examDoor.name || 'Door'} (${examDoor.door_type})\n${hpLine}${stateStr ? `, ${stateStr}` : ''}${lockStr}`;
     for (const line of await gatherHook('door.describe', examDoor, player)) msg += `
 ${line}`;
     const acts = examDoor.hp > 0 ? ['open', 'close'] : [];
     if (lockTag && examDoor.hp > 0) acts.push('lock', 'unlock');
+    if (lockCanHack(lockTag) && examDoor.hp > 0 && examDoor.lock_state === 'locked') acts.push('hack');
     if (!lockTag && examDoor.hp > 0) acts.push('install');
     if (lockTag && examDoor.hp > 0) acts.push('uninstall');
     if (acts.length && dirHint) {

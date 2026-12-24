@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_hf_hf_standing_platform_east",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

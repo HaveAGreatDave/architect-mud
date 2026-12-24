@@ -92,7 +92,7 @@ const FAR_BLOCKS_STOREY = 5;
 import { streetActors } from '../../server/engine/street-actors.js';
 import { TRAFFIC } from '../../client/shared/window-sky.js';
 import { floorsOf, GROUND_FLOOR } from '../elevator/floors.js';
-import { shopClosedFor, shopDoorDefeated, shopPlaceName, tradingHoursLine, reopensPhrase, shutOnPresenceOnly, livesHere } from '../commerce/shopdoor.js';
+import { shopClosedFor, shopEntranceLocks, shopPlaceName, tradingHoursLine, reopensPhrase, shutOnPresenceOnly } from '../commerce/shopdoor.js';
 import { fillOf, noteView, warm } from './fill.js';
 import { loadPlants, plantsOf, plantPieces, isPlantId, savePlants, loadRugs, rugMovable, rugOf, rugPiece, isRugId, saveRug } from './plants.js';
 import { loadDecor, decorOf, decorPieces, isDecorId, saveDecor, dropDecor, saveDecorOverrides } from './decor-pieces.js';
@@ -922,8 +922,13 @@ const lockDoorOf = (zoneId, o) => doorOnLink(zoneId, o.dir, o.to) || (o.kind ===
 // the door row says and never opens one because you walked up to it. A doorway with no door row is an open
 // archway, as before; a broken door (hp 0) is one too. The street's glass doors and a lift's are automatic
 // (`slide`) and aren't in this list. A lock on a flat nobody rents is vestigial, so that door reads unlocked.
-// A shop past a doorway with no door row of its own (a café up a tower) is shut by its hours alone
-// (plugins/commerce shop-hours gate): it's drawn as a shut door whose hologram gives the hours.
+// A closed shop's doorway is a hololock like any other (plugins/commerce shopdoor.js), with its hours on the card.
+const shopShut = (o, door) => {
+  const to = getZone(o.to), shop = to && door.lock_state === 'locked' && shopClosedFor(to);
+  if (!shop || !shopEntranceLocks(to).includes(door)) return null;
+  return { shop: true, owner: shopPlaceName(to) || to.name || '', hours: tradingHoursLine(shop) || '',
+    reopens: shutOnPresenceOnly(shop) ? `${shop.name} isn't in yet.` : `Opens again ${reopensPhrase(shop)}.` };
+};
 function lockedWays(zoneId, spec) {
   const out = [];
   for (const o of doorwaysOf(spec || {})) {
@@ -935,12 +940,7 @@ function lockedWays(zoneId, spec) {
     // now the bedroom door, and hung its hololock and steel leaves across the open L.
     if (o.whole || getZone(o.to)?.flags?.room?.wing_of === zoneId) continue;
     const door = lockDoorOf(zoneId, o);
-    if (!door) {
-      const to = getZone(o.to), shut = to && shopClosedFor(to);
-      if (shut && !shopDoorDefeated(to)) out.push({ o, door: null, shop: shut });
-      continue;
-    }
-    if (!(door.hp > 0)) continue;
+    if (!door || !(door.hp > 0)) continue;
     const tag = doorGuardsOnlyUnownedApartment(door) ? null : getLockTagPublic(door);
     out.push({ o, door, tag });
   }
@@ -972,15 +972,10 @@ async function unitOwner(zoneId, o) {
   if (!unit) return null;
   return (await getNpcResidence(unit))?.npc_name || getApartment(unit)?.owner_handle || 'Vacant';
 }
-const lockSig = (zoneId, spec) => lockedWays(zoneId, spec).map(({ o, door }) => !door ? `shop:${o.to}` : `${door.id}:${door.lock_state}:${door.is_open ? 1 : 0}:${door._autoLockedInside || ''}:${getApartment(unitOf(zoneId, o))?.owner_id || ''}`).join('|');
+const lockSig = (zoneId, spec) => lockedWays(zoneId, spec).map(({ o, door }) => `${door.id}:${door.lock_state}:${door.is_open ? 1 : 0}:${door._autoLockedInside || ''}:${getApartment(unitOf(zoneId, o))?.owner_id || ''}`).join('|');
 async function locksOf(player, zoneId, spec) {
-  return Promise.all(lockedWays(zoneId, spec).map(async ({ o: way, door, tag, shop, wing }) => {
+  return Promise.all(lockedWays(zoneId, spec).map(async ({ o: way, door, tag, wing }) => {
     let o = way;
-    if (shop) {
-      const to = getZone(o.to), hours = tradingHoursLine(shop), mine = livesHere(player, to);
-      return { to: o.to, dir: o.dir, door: `shop:${o.to}`, ...(o.slide ? { glass: true } : {}), open: false, lock: true, shop: true, locked: !mine, yours: mine, pass: mine, hack: false,
-        owner: shopPlaceName(to) || to?.name || '', hours: hours || '', reopens: shutOnPresenceOnly(shop) ? `${shop.name} isn't in yet.` : `Opens again ${reopensPhrase(shop)}.` };
-    }
     // the en-suite's door is worked from whichever side you're on: from inside it's `out` to the flat
     const inside = !!o.annex && player.current_zone === o.to;
     if (inside) o = { ...o, dir: 'out', to: zoneId };
@@ -993,7 +988,7 @@ async function locksOf(player, zoneId, spec) {
     // staff at a lock that doesn't know them: the card offers Override and won't let them push through, so opening
     // somebody's flat goes through `unlock` and plays the override on the hologram
     const over = locked && staff && !auth;
-    return { ...base, lock: true, noun: lockNoun(tag), locked, yours: auth || staff, ...(over ? { staff: true } : {}),
+    return { ...base, ...shopShut(o, door), lock: true, noun: lockNoun(tag), locked, yours: auth || staff, ...(over ? { staff: true } : {}),
       pass: !over && (!shut || (auth && lockTypePassesWhileLocked(tag.type))), hack: lockCanHack(tag) };
   }));
 }
@@ -1003,11 +998,10 @@ async function locksOf(player, zoneId, spec) {
 // in (2026-12-16). Each door once, from the side nearer you. How it stands and nothing about you: `pass` and `yours` need
 // an inventory read, and nobody's at it yet. RAM only.
 const NEAR_HOPS = 2, NEAR_DOORS = 28;
-const plainLock = (zoneId, { o, door, tag, shop, wing }) => {
+const plainLock = (zoneId, { o, door, tag, wing }) => {
   const at = { to: o.to, dir: o.dir, ...(o.slide ? { glass: true } : {}), ...(o.annex ? { annex: true } : {}), ...(wing ? { wing } : {}), yours: false };
-  if (shop) { const to = getZone(o.to); return { ...at, door: `shop:${o.to}`, open: false, lock: true, shop: true, locked: true, pass: false, hack: false, owner: shopPlaceName(to) || to?.name || '', hours: tradingHoursLine(shop) || '' }; }
   const locked = !!tag && door.lock_state === 'locked';
-  return { ...at, door: door.id, open: !!door.is_open, lock: !!tag, locked, pass: !locked, hack: !!tag && lockCanHack(tag), ...(tag ? { noun: lockNoun(tag) } : {}) };
+  return { ...at, door: door.id, open: !!door.is_open, lock: !!tag, locked, pass: !locked, hack: !!tag && lockCanHack(tag), ...(tag ? { noun: lockNoun(tag) } : {}), ...shopShut(o, door) };
 };
 function nearWays(zoneId) {
   const had = new Set(lockedWays(zoneId, stageSpec(zoneId)).map((w) => w.door?.id)), seen = new Set([zoneId]), out = [];
@@ -1020,8 +1014,8 @@ function nearWays(zoneId) {
       seen.add(m); next.push(m);
       const spec = stageSpec(m);
       for (const w of spec ? lockedWays(m, spec) : []) {
-        if (w.door ? had.has(w.door.id) : w.o.to === zoneId) continue;
-        if (w.door) had.add(w.door.id);
+        if (had.has(w.door.id)) continue;
+        had.add(w.door.id);
         out.push({ zone: m, way: w });
         if (out.length >= NEAR_DOORS) return out;
       }
@@ -1030,12 +1024,12 @@ function nearWays(zoneId) {
   }
   return out;
 }
-const nearSig = (zoneId) => nearWays(zoneId).map(({ zone, way: { o, door } }) => `${zone}>${o.to}:${door ? `${door.id}:${door.lock_state}:${door.is_open ? 1 : 0}` : 'shop'}`).join('|');
+const nearSig = (zoneId) => nearWays(zoneId).map(({ zone, way: { o, door } }) => `${zone}>${o.to}:${door.id}:${door.lock_state}:${door.is_open ? 1 : 0}`).join('|');
 const nearSeen = new Map();   // zoneId -> the last nearSig its viewers were sent
 async function nearDoors(zoneId) {
   const out = {};
   for (const { zone, way } of nearWays(zoneId)) {
-    const owner = way.shop || way.o.annex ? null : await unitOwner(zone, way.o);
+    const owner = way.o.annex ? null : await unitOwner(zone, way.o);
     (out[zone] ||= []).push({ ...plainLock(zone, way), ...(owner ? { owner } : {}) });
   }
   return out;

@@ -17,8 +17,6 @@ export const doorName = (k) => `${DOOR_WORD[k.dir] || k.dir} door`;
 // a verb sent to the server, and the leaves follow the door's own `open` when it comes back.
 export function lockActs(k) {
   const d = `door ${k.dir}`;
-  // a shop shut for the night (plugins/roomstage locksOf): nothing to press, the hours are the card
-  if (k.shop) return [];
   if (k.open) return [{ verb: 'close', label: 'Close', cmd: `close ${d}` }];
   if (!k.locked) return [{ verb: 'open', label: 'Open', cmd: `open ${d}` }, ...(k.lock !== false ? [{ verb: 'lock', label: 'Lock', cmd: `lock ${d}` }] : [])];
   // staff at a lock that doesn't know them: the unlock is an override, and the card plays it as one

@@ -12,6 +12,7 @@
     "building_type": "shop",
     "floor": "boards",
     "is_interior": true,
+    "open_all_hours": true,
     "room": {
       "balcony": false,
       "d": 7.42,

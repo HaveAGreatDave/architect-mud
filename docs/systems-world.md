@@ -706,9 +706,11 @@ teleporting them into a wall is not. Guarded by an invariant test over the live 
 [plugins/commerce/regress.js](../plugins/commerce/regress.js) — the failure mode is a *content* shape
 (a shop whose only exit is a facade), which a hand-built fixture would never contain.
 
-**Residents are exempt.** Coldwater is mixed-use: shops sit under flats. The closing-time gate and the
-closing sweep both skip anyone who `isResidentOf` the building, so the hours lock the door to
-*customers* and nobody is ever swept out of the building they live in. After hours a mixed-use building
+**A closed shop is a locked hololock on every way in, and nothing else** (2026-12-24;
+[commerce](../plugins/commerce/README.md)). Hack the lock or break the door and you walk in.
+
+**Residents are exempt.** Coldwater is mixed-use: shops sit under flats. The shop lock knows anyone who
+`isResidentOf` the building, so the hours lock the door to *customers*. After hours a mixed-use building
 simply belongs to its residents.
 
 ## Locks
@@ -763,7 +765,9 @@ it. Three rules, all in `moveEntity` + the `engine:door-lock` gate:
    own ensuite used to bolt the toilet shut behind them.
 2. **The lock records which side is indoors** (`door._autoLockedInside`, runtime-only like every other
    door field). The move gate lets a player walk **out** through it and never **in** — a customer caught
-   in a shop as it closed leaves; the closed sign still means closed.
+   in a shop as it closed leaves; the closed sign still means closed. On a door between two rooms of one building
+   (a flat off its landing, a shop off a lobby) only the room that locked counts as inside; counting the whole map
+   let anybody on the landing walk in.
 3. **Residents come and go freely.** NPCs by the existing `ownsThisDoor`/`residentOfThisBuilding` tests;
    players by `isResidentOf(player, getBuildingName(insideZone))` in the same gate.
 

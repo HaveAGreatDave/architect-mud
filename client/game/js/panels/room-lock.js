@@ -105,7 +105,7 @@ export { lockActs };
 // A locked door reads LOCKED, in the locked colour, even one that knows you: reading UNLOCKED in the open blue,
 // your own flat looked as if Lock had done nothing.
 const stateOf = (k) => (k.open ? 'ajar' : !k.locked ? 'open' : k.pass ? 'pass' : 'shut');
-const stateWord = (k) => (k.shop ? 'CLOSED' : k.open ? 'OPEN' : !k.locked ? (k.lock === false ? 'CLOSED' : 'UNLOCKED') : 'LOCKED');
+const stateWord = (k) => (k.open ? 'OPEN' : !k.locked ? (k.lock === false ? 'CLOSED' : 'UNLOCKED') : 'LOCKED');
 
 /**
  * The locks of one open Stage. `project(p, w, h)` is the renderer's; `send(cmd)` types a verb.
@@ -382,7 +382,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     const pn = panels.find((p) => p.lock.to === to), now = performance.now();
     if (!pn || pn.lock.open || now - (pn.bumpT || 0) < 1500) return;
     pn.bumpT = now;
-    burst(pn, pn.lock.shop ? 'CLOSED!' : pn.lock.locked ? 'LOCKED!' : 'SHUT!', true);
+    burst(pn, pn.lock.locked ? 'LOCKED!' : 'SHUT!', true);
   }
 
   // The lock you're stood at and facing, as the card's piece ({ id, name, lock, lockActs }), or null.

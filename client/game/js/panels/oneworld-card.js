@@ -134,7 +134,7 @@ export function createOneWorldCard(root, onAct) {
       // always the last line, keyed 1 (freelook-view.js footKey takes 1 while you're sat, card or no card)
       up = all.find((a) => a.verb === 'stand') || null;
       acts = all.filter((a) => a !== up);
-      // a door's card shows even with nothing to press (a shop shut for the night): its name says it
+      // a door's card shows even with nothing to press: its name says it
       const k = piece && (all.length || piece.lock) ? piece.id + all.map((a) => a.verb + ':' + a.label).join() : '';
       shown = k ? piece : null;
       if (k === key) return;

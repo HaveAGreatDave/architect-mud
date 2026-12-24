@@ -161,6 +161,15 @@ which carried you up to 2.6 m at about twice walking pace. From inside, the door
 (`owStreetDoorUp` in freelook-view.js) if F opened it, its row stands open (`held`, below), or it's a depot's roller
 that's up.
 
+A shut door stops you 0.8 m from its leaves, from either side (`SHUT_STAND` and `nearShutDoor` outside, `OW_SHUT_M` in
+`insideBlock`). At a body's width, 0.3 m, the leaves filled the view, and from outside you were already past the mark
+that takes you in, so F alone carried you through. The funnel that turns you toward a doorway's middle works only at an
+open one: at a shut one it slid you along the front to the leaves.
+
+The door you've just come out of doesn't take you back in until you're clear of it or have turned round: a third of a
+metre back toward it from the furthest you'd got is turning round (`outOf`, `OUT_BACK` in `watchFoot`). Until 2026-12-24
+only being clear counted, so out and straight back in walked you into the building's empty shell.
+
 A depot (`mark: 'bay'`) works the same way: F raises the roller, and you walk under it into the yard's room with no cover.
 Its room is moved to stand behind its own door by `doorShift`, and the shed is drawn until you're past the room's front
 wall. If the room's mesh isn't in yet, the "ENTERING" cover still goes up, as at any door.
@@ -186,8 +195,9 @@ there was no Hack outside at all. An unlocked door has no card: F opens it.
 
 A lock worked by hand (`door.sfx` with `lock` or `unlock`, and `hololock.breached`) sends whoever's on foot within
 the window `freelook_doors`, the window's street doors again with how each lock stands (`plugins/freelook
-streetLockChanged`), so F opens the door you unlocked at once rather than after your next step. A lock nobody
-touched (closing time, a rent lapsing) waits for the next window, as the Room Stage's sweep used to.
+streetLockChanged`), so F opens the door you unlocked at once rather than after your next step. A shop
+locking up or opening sends the same (`shop.doorWorked`, `plugins/commerce`). A rent lapsing waits for the next
+window, as the Room Stage's sweep used to.
 
 ## People on the street
 
@@ -214,9 +224,8 @@ improve them.
 
 - ROOM's side of the door is still the plan's: a `single` or `revolving` street door is drawn inside as the plan's
   hinged pair or sliding pair.
-- The Solenne's 2x2 model draws its doors 1.4 m high, under the 1.7 m a doorway needs, so its door is fitted to the
-  room (`fit: 'room'`). It's the one door `street-doors.mjs` lets through on `room` (`ROOM_FIT_OK`); every other
-  Stage door fails the gate on it.
+- The doors a model can't record yet are fitted to the room (`fit: 'room'`) and listed with their reasons in
+  `ROOM_FIT_OK` in `street-doors.mjs`; any other fails the gate on it.
 - The open fronts (the truck yards, the Threshold and Outskirts hangars, the Reach hangar and the Long Stay pound) have
   no street door: there's no wall to hang one in. Their rollers are `bayWalk`'s
   (above). The Echelon has none either; you board her up her ladder from the pier, by swimming to the stern or by

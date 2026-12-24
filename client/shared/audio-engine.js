@@ -1592,6 +1592,15 @@
     const b = _field.get(id);
     return b instanceof Promise || b === false ? null : (b || null);
   }
+  // A recording's bytes out of its base64, by the browser's own decoder where it has one.
+  // ⚠ NEVER Uint8Array.from(atob(b64), fn): it calls back for every byte, 60 ms for a 700 KB recording against 0.3 to 4.
+  // A room's recordings land together, so walking into a lobby stopped the page for two frames of 120 ms (2026-12-24).
+  function bytesOf(b64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(b64);
+    const bin = atob(b64), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
   function loadField(id) {
     if (_field.has(id)) { const b = _field.get(id); return b instanceof Promise ? b : Promise.resolve(b || null); }
     const c = ensureContext();
@@ -1603,7 +1612,7 @@
         if (!data) return null;
         const comma = data.indexOf(',');
         if (comma !== -1 && comma < 80) data = data.slice(comma + 1);
-        const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+        const bytes = bytesOf(data);
         return c.decodeAudioData(bytes.buffer);
       })
       .then((buf) => { _field.set(id, buf || false); return buf || null; })
@@ -1773,7 +1782,7 @@
       if (!data) { console.warn('[audio] loadSample: no data for', def.id); return null; }
       const comma = data.indexOf(',');
       if (comma !== -1) data = data.slice(comma + 1);
-      const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0));
+      const bytes = bytesOf(data);
       console.log(`[audio] loadSample decoding ${def.id} (${bytes.length} bytes, mime: ${def.mime_type})`);
       const raw = await c.decodeAudioData(bytes.buffer);
       const processed = await _processSnes(raw, def.snes_rate ?? 16000, def.snes_bits ?? 8);

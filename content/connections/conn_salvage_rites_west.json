@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "west",
   "id": "conn_salvage_rites_west",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

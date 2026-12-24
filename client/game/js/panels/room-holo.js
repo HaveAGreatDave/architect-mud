@@ -42,7 +42,10 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
  * takes a new one when it's due; `src` is the canvas once there's one in it.
  */
 export function createHolo({ el, css, fonts, size }) {
+  // ⚠ PAINTED BY THE CPU ('willReadFrequently', said the first time it's asked for): the street's worker is sent a copy
+  // of it (glass/room-carry.js), and each copy off a canvas on the GPU held the page till the card gave the pixels back.
   const canvas = document.createElement('canvas');
+  canvas.getContext('2d', { willReadFrequently: true });
   const sheet = still(css), vars = [...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))];
   let dirty = true, busy = false, at = -1e9, ready = false, head = null, sig = '', dims = null, fresh = false, gone = false, comic = null, scale = FAR, again = null, last = null;
   // ⚠ NOT THE PAGE'S OWN PLACE ON THE SCREEN, which is written on it every frame, nor whether a button can be pressed

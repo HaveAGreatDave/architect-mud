@@ -1,0 +1,9 @@
+{
+  "a": "zone_sentinel_bullpen",
+  "b": "zone_sentinel_editor",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_sentinel_bullpen_east_shop",
+  "lockable": true,
+  "one_way": false
+}

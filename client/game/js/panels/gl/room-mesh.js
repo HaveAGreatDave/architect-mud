@@ -217,7 +217,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   // and `accent`, a metal that runs round it as a band and lines its doorways
   const tone = spec.tone || {}, accent = tone.accent || null;
   const wallC = tone.wall || (club ? '#3a2830' : wall0), trim = tone.trim || (club ? '#141216' : trim0);
-  const win = spec.window || [-0.8, 0.8, 0.9, 2.2], door = spec.door || [hu - 1.3, hu - 0.4], DH = Math.min(2.05, H - 0.3); // one height for every room, or a fine room's doorway shows its plain neighbour's wall above the other's
+  const win = spec.window || [-0.8, 0.8, 0.9, 2.2], door = spec.door || [hu - 1.3, hu - 0.4], DH = carDoorH(H); // one height for every room, or a fine room's doorway shows its plain neighbour's wall above the other's
   const plaster = { t: spec.cover?.wall === 'tufted' ? 'roomTufted' : spec.ground === 'plant' ? 'roomPanel' : fine ? 'roomPlasterFine' : 'roomPlaster', c: wallC };
   // the building's outside, where a balcony shows it (outsideOf)
   const balOut = spec.balcony ? outsideOf(facade, fine) : null;
@@ -3767,17 +3767,24 @@ function onWall(K, L, wall, a0, a1, d0, d1, y0, y1, hex, k = 1, tex = null, surf
   else K.box(hu - d1, hu - d0, a0, a1, y0, y1, hex, k, tex, surf);
 }
 
-// STRIP_0: the thin light over a car's doorway, in the panel's amber (spec.car.glow over it). It was `P.glow || LAMP`, which
-// read the const it declared, so every car with no glow of its own threw as it was built.
-const BRONZE_0 = '#8a6a44', BRONZE_DARK_0 = '#3a2c1e', WALNUT_0 = { t: 'roomOak', c: '#5a3a26' }, BRASS_0 = '#c9a24a', STRIP_0 = '#ffc874';
+const BRONZE_0 = '#8a6a44', BRONZE_DARK_0 = '#3a2c1e', WALNUT_0 = { t: 'roomOak', c: '#5a3a26' }, BRASS_0 = '#c9a24a';
 
 // A LIFT CAR (spec.car, or spec.lift while you ride it): walnut below a brass rail, mirror-bronze above
 // in three panels with dark reveals, a dark bronze skirting, bronze jambs and a header round each
 // doorway, a lit ceiling panel in a bronze frame, and a marble floor with a dark border.
+export function carIndicators(L) {
+  const H = L.h ?? L.spec.h, DH = carDoorH(H), out = [];
+  for (const o of doorwaysOf(L.spec)) {
+    const y0 = DH + 0.13, y1 = Math.min(H - 0.18, DH + 0.21);
+    if (y1 - y0 >= 0.05) out.push({ o, m: (o.a + o.b) / 2, y0, y1, hw: Math.min(0.34, (o.b - o.a) * 0.32) });
+  }
+  return out;
+}
+const carDoorH = (H) => Math.min(2.05, H - 0.3);
 function drawCar(K, L, { DH, doorways }) {
   // spec.car may carry its own colours (room-layout.js carLook); each falls back to the walnut-and-bronze car
   const P = typeof L.spec.car === 'object' ? L.spec.car : {};
-  const BRONZE = P.metal || BRONZE_0, BRONZE_DARK = P.metal_dark || BRONZE_DARK_0, BRASS = P.trim || BRASS_0, PANEL = P.panel || null, STRIP = P.glow || STRIP_0, MIRROR = P.mirror || null;
+  const BRONZE = P.metal || BRONZE_0, BRONZE_DARK = P.metal_dark || BRONZE_DARK_0, BRASS = P.trim || BRASS_0, PANEL = P.panel || null, MIRROR = P.mirror || null;
   const WALNUT = PANEL ? { t: WALNUT_0.t, c: PANEL } : WALNUT_0;
   const { box, quad, TB, C, E } = K, hu = L.w / 2, D = L.d, H = L.h;
   const runs = { front: [[-hu, hu]], back: [[-hu, hu]], left: [[0, D]], right: [[0, D]] };
@@ -3828,15 +3835,12 @@ function drawCar(K, L, { DH, doorways }) {
     onWall(K, L, o.wall, o.a, o.b, -0.14, 0.04, -0.004, 0.006, '#9ea3a8', 1.1, null, METAL);
     onWall(K, L, o.wall, o.a, o.b, 0.04, 0.06, 0.004, 0.008, '#c8ccd0', 1.2, null, METAL);
   }
-  // over the open doors, the floor indicator: a slim band of black glass in a hairline frame of the trim, with one
-  // thin light along its middle. No arrows built from blocks: at this size they read as pixels, not a fitting.
-  for (const o of doorways) {
-    const m = (o.a + o.b) / 2, y0 = DH + 0.13, y1 = Math.min(H - 0.18, DH + 0.21);
-    if (y1 - y0 < 0.05) continue;
-    const hw = Math.min(0.34, (o.b - o.a) * 0.32), yc = (y0 + y1) / 2, e = 0.006;
+  // over the open doors, the floor indicator: a slim band of black glass in a hairline frame of the trim. What's lit on
+  // it, the floor's number or a fine line, is the lift's panel's (panels/room-lift.js), off the same box (carIndicators).
+  for (const { o, m, y0, y1, hw } of carIndicators(L)) {
+    const e = 0.006;
     onWall(K, L, o.wall, m - hw - e, m + hw + e, 0.008, 0.026, y0 - e, y1 + e, BRASS, 1.15, null, GLOSS);
     onWall(K, L, o.wall, m - hw, m + hw, 0.026, 0.03, y0, y1, '#050506', 1, null, GLOSS);
-    onWall(K, L, o.wall, m - hw * 0.55, m + hw * 0.55, 0.03, 0.032, yc - 0.0035, yc + 0.0035, STRIP, 1.35, null, GLOW);
   }
   // a brass handrail on standoffs along each side wall, clear of the button panel
   const panel = L.spec.lift ? liftButtons(L.spec) : [];

@@ -11,7 +11,7 @@ import { checkLockAuth, getLockTagPublic, syncApartmentLock } from './doors.js';
 import { lockTypePassesWhileLocked } from '../locks.js';
 import { impairmentOf } from '../impairment.js';
 import { emit } from '../events.js';
-import { fireHook } from '../plugins.js';
+import { fireHook, gatherHookSync } from '../plugins.js';
 import { closeShopSession } from '../vendor-session.js';
 import { computeCarriedWeight, carriedWeightForMove, carryCapacity, formatWeight } from './inventory.js';
 import { OPPOSITE } from '../directions.js';
@@ -19,7 +19,7 @@ import { forceStand } from '../posture.js';
 import { isSneaking } from '../stealth.js';
 import { isDreamZone, pushDreamFx } from '../dreamscape.js';
 import { registerMoveGate, runMoveGates, climbCheck, registerLockedProvider } from '../movement-gates.js';
-import { doorGuardsOnlyUnownedApartment, isResidentOf, getBuildingName, playerControlsDoorApartment } from '../apartments.js';
+import { doorGuardsOnlyUnownedApartment, doorFarIds, isResidentOf, getBuildingName, playerControlsDoorApartment } from '../apartments.js';
 import { createSelectionState, getSelectionState, formatSelectionPage } from '../sift.js';
 import { districtFor } from '../districts.js';
 import { getFlag, setFlag } from '../flags.js';
@@ -67,8 +67,11 @@ function autoLockLetsThrough(player, door, from) {
   const inside = door._autoLockedInside;
   if (!inside || !from) return false;
   if (from.id === inside) return true;                                   // walking out
+  // ⚠ ONLY WHERE THE DOOR LEADS OFF THAT MAP. A door between two rooms of one building (a flat off its landing, a shop
+  // off a lobby) has the same map on both sides, so "same map" let everybody on the landing walk IN past the lock.
   const insideMap = getZone(inside)?.map_id;
-  if (insideMap && from.map_id === insideMap) return true;               // walking out of a back room
+  const inner = [door.zone_id, ...doorFarIds(door)].every(id => getZone(id)?.map_id === insideMap);
+  if (insideMap && !inner && from.map_id === insideMap) return true;     // walking out of a back room
   const building = getBuildingName(getZone(inside));                     // a resident holds a key
   return !!building && isResidentOf(player, building);
 }
@@ -92,6 +95,9 @@ registerMoveGate(async ({ player, direction, door, to, from }) => {
   const canPass = lockTypePassesWhileLocked(lockTag.type)
     && await checkLockAuth(lockTag, door, player);
   if (!canPass) {
+    // Whoever's premises these are may say why it's locked (a shop: its hours). Words only; the lock decided.
+    const said = gatherHookSync('door.refused', { player, door, from, to, direction }).find(r => r?.message);
+    if (said) return { block: true, message: said.message, ...(said.door ? { door: said.door } : {}) };
     // up/down read badly as "the door to the up" — say "above"/"below" instead
     if (direction === 'up')   return { block: true, message: `The door above is locked.` };
     if (direction === 'down') return { block: true, message: `The door below is locked.` };

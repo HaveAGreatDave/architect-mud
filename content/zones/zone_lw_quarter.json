@@ -18,6 +18,7 @@
     "district": "longwatch",
     "floor": "linoleum",
     "is_interior": true,
+    "open_all_hours": true,
     "safehouse": true,
     "sanctuary": true,
     "unsurveilled": true

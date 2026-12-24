@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "up",
   "id": "conn_hf_hf_changeofuse_lobby_up",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

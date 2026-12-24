@@ -17,6 +17,7 @@
     "district": "sewer",
     "floor": "concrete",
     "is_interior": true,
+    "open_all_hours": true,
     "terrain": "sewer"
   },
   "grid_x": 921,

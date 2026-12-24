@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_hf_hf_modcons_hall_north",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

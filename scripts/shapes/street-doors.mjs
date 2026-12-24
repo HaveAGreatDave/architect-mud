@@ -66,7 +66,6 @@ const fits = [];
 // A door that falls back to the room's width (fit 'room') is drawn on a guessed opening and can float or clip, so it
 // fails unless it's listed here with the reason the model can't record its doorway yet. Shrink this list; never grow it.
 const ROOM_FIT_OK = {
-  zone_solenne_lobby: 'the 2x2 Solenne model draws its doors 1.4 m high; record the middle bay once the model is finished',
   // `vtol_park` has no GLASS arm at all (no TYPE_MODEL row, so doorBayAt's modelFor is null): there is no model to
   // record a doorway in. Take these off when the parking deck gets its arm.
   zone_apark_lobby: 'Airport Parking Plaza is a vtol_park, which has no GLASS model yet',

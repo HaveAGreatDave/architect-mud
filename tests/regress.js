@@ -2103,8 +2103,8 @@ const uniqueName = (z) => z && nameCount.get(z.name) === 1;
 // the player aboard for every suite that followed.
 const inVehicle = (z) => !!(z.flags?.aircraft_cabin || z.flags?.vessel || z.flags?.echelon);
 const nearVehicle = (z) => inVehicle(z) || neighborZoneIds(z).some(n => inVehicle(zoneById.get(n)));
-// …and it must not be next door to a SHOP THAT CAN BE SHUT. `commerce:shop-hours`
-// blocks a step into an interior whose vendors are all off-shift or not yet behind
+// …and it must not be next door to a SHOP THAT CAN BE SHUT. The lock on a closed shop
+// refuses a step into an interior whose vendors are all off-shift or not yet behind
 // the counter, and that is a different gate winning before the one under test: the
 // rad fixture read the refusal as a step it had taken, and the weapon fixture had
 // its move eaten before any flee intent could be armed, so `move blocked while
@@ -3405,7 +3405,7 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
   // moving into one (this fixture drives a real cmdMove, not just an exits-map
   // read) hits prologueMoveGate's story-flag block regardless of where the move
   // originates from.
-  // Shop interiors are excluded for the same class of reason: `commerce:shop-hours`
+  // Shop interiors are excluded for the same class of reason: the lock on a closed shop
   // blocks a walk into a zone whose only vendor is off the clock, so a fixture that
   // happened to pick one passed or failed on the WALL CLOCK the suite was run at.
   // Mirrors shopVendorsFor()'s own test — a vendor with stock and a timetable.

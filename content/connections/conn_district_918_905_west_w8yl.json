@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "west",
   "id": "conn_district_918_905_west_w8yl",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

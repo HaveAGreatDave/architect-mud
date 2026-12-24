@@ -6,7 +6,7 @@
   "ambient_theme": "urban",
   "bg_color": "#26333f",
   "color": "#cfe0ee",
-  "description": "Solenne Residences: a slim stem of champagne glass on a stone podium, turning gently on the way up and flaring at the top into a wide crown, a helipad and a teak roof terrace standing out over the street. A stone portal stands out of the podium, a gold sunburst over sliding glass doors and a brass-lettered canopy out to the kerb. Step <b>north</b>.",
+  "description": "Solenne Residences: thirty-two floors of champagne glass, each on a white or charcoal slab turned a little off the one below, with a pad and a terrace on the roof. A stone portal frames the way in, with a brass-lettered canopy and a gold sunrise across the sliding glass doors. Step <b>north</b>.",
   "exits": {
     "north": "zone_solenne_lobby",
     "south": "zone_district_914_909"

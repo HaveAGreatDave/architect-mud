@@ -623,7 +623,8 @@ on('graffiti.removed', paintChanged);
 // A STREET DOOR'S LOCK, WORKED BY HAND. Somebody unlocking, locking or hacking a building's front door: whoever's on foot
 // within reach is sent that window's street doors again (doorsWithLocks), so the door they're stood at opens to them or
 // shuts, and its card changes, at once rather than at their next step. Only the door list, never the window. As the
-// Stage's room_locks, a lock nobody touched (closing time, a rent lapsing) waits for the next window.
+// Stage's room_locks, a lock nobody touched (a rent lapsing) waits for the next window; a shop locking up or opening
+// says so (`shop.doorWorked`, plugins/commerce), or you'd stand at a closed shop with no hologram to hack.
 function streetLockChanged({ door }) {
   const f = door?.zone_id ? getZone(door.zone_id) : null;
   if (!f || f.map_id !== 'map_world' || f.grid_x == null || frontDoorOf(f)?.id !== door.id) return;
@@ -635,6 +636,7 @@ function streetLockChanged({ door }) {
 }
 on('door.sfx', ({ door, cue }) => { if (cue === 'lock' || cue === 'unlock' || cue === 'open' || cue === 'close') streetLockChanged({ door }); });
 on('hololock.breached', streetLockChanged);
+on('shop.doorWorked', streetLockChanged);
 
 // THE 3-D VIEW IS THE AUTHORITY ON FOOT. `footstep <gx> <gy>`, sent silently by the street view when the eye crosses
 // into a neighbouring tile: the server follows it there. The view's own collision (the buildings' walls, the doors) is

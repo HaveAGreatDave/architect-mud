@@ -1335,8 +1335,8 @@ export default async function regress({ run, check, getPlayer }) {
     // ── ⚠ AND COMMERCE HAS TO AGREE, WITH THE VENDOR ACTUALLY SHUT ──────────────────────────────
     //
     // The hook existing while the door still locks is the exact shape of a carve-out wired at one
-    // end, so what matters is `shopClosedFor` — the one function the move gate's refusal, the shut
-    // provider and the closing sweep all read. ⚠ AND IT CANNOT BE ASKED AGAINST THE LIVE CLOCK:
+    // end, so what matters is `shopClosedFor` — the one function the sync that locks the doors, the
+    // refusal's words and the shut provider all read. ⚠ AND IT CANNOT BE ASKED AGAINST THE LIVE CLOCK:
     // the shipwright keeps ordinary shop hours, so for most of a working day the hall is open
     // anyway and the check passes without the exemption ever firing. Mutation-tested exactly that
     // way — deleting the fix left this green.

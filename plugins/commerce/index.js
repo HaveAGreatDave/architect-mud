@@ -5,7 +5,8 @@
 // as combat math. SIFT ambiguous picks replay through the commerce.shop_vendor /
 // commerce.buy_item Actions (builtin replay can't reach plugin verbs).
 import { query, withTransaction } from '../../server/models/db.js';
-import { getZoneNpcs, getZone, getZoneFurniture, getAllLivePlayers, getMinimapData, world, syncNpc, streetExitFrom } from '../../server/engine/world.js';
+import { getZoneNpcs, getZone, getZoneFurniture, getAllLivePlayers, getMinimapData, world, syncNpc, streetExitFrom, doorOnLink } from '../../server/engine/world.js';
+import { allExits } from '../../server/engine/exits.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { getIdeologyDiscount } from '../../server/engine/ideologies.js';
 import { getItem } from '../../server/engine/items-cache.js';
@@ -27,11 +28,11 @@ import { getBroadcast, sendToPlayer } from '../../server/engine/messaging.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { hasKey, jsonText } from '../../server/engine/furniture-match.js';
-// The shop DOOR: the lock type, the trading-hours card, and the four predicates
-// the refusal below shares with it. See ./shopdoor.js for why they live there.
+// The shop DOOR: the lock type, the trading-hours card, the refusal's words and the
+// predicates the shut provider below shares with them. See ./shopdoor.js.
 import {
   shopClosedFor, shutOnPresenceOnly, reopensPhrase, shopPlaceName, livesHere,
-  shopDoorDefeated, tradingHoursLine, tradingHours, shopEntranceLock, describeDoorHook, reconcileShopDoors,
+  shopDoorDefeated, shopEntranceLocks, describeDoorHook, doorRefusedHook, reconcileShopDoors,
 } from './shopdoor.js';
 
 // Resolve which vendor a bare buy/sell targets: the one the player is actively
@@ -239,62 +240,29 @@ on('vendor.purchase', async ({ player, npcId, itemId }) => {
 });
 
 // ── Shop hours: a closed shop is a locked shop ───────────────────────────────
-// Refusing to trade wasn't enough — you could still stand in a dark shop all
-// night. A shop ROOM is shut when every vendor who works it is off the clock:
-// you can't walk in, and if you're inside when they close, they put you out.
-//
-// THE SHOP INDEX, THE CLOSED TEST, THE PLACE NAME AND THE RESIDENCY EXEMPTION NOW
-// LIVE IN ./shopdoor.js, beside the physical lock they also drive. They were
-// written here, when a closed shop was a refusal and nothing else. The moment
-// that refusal had a real door standing behind it the two had to agree about
-// whose shop this is, whether it is shut, and who is allowed past it, and a
-// second copy of that answer is the thing this repo keeps having to un-write.
+// ⚠ THERE IS NO HOURS GATE (it went 2026-12-24). A closed shop is a locked hololock
+// on every way in, ./shopdoor.js throws it, and the engine's door-lock gate is what
+// refuses the step. Beat the lock and you're in.
 const SHOP_IDX_TTL = 60_000;
 
-registerMoveGate(({ player, from, to, direction }) => {
-  const shut = shopClosedFor(to);
-  if (!shut) return;
-  // The lock is on the way IN. Anyone already inside the building (a resident's
-  // guest, a drinker at last orders) walks between its rooms and out freely.
-  if (from?.flags?.is_interior) return;
-  if (livesHere(player, to)) return;   // you live here; the hours aren't about you
-
-  // ⚠ THE DOOR OUTRANKS THE HOURS. A shop's entrance carries a real `lock:shoplock`
-  // that closing time drops and opening time lifts, so a player who hacked it or
-  // battered it down has already answered this gate. Leave the refusal absolute and
-  // the lock is scenery: you beat the door and the room still turns you away, which
-  // is the whole reason breaking into a shop was not a thing you could do.
-  //
-  // It can only ever ABSTAIN. A shop with no lock fitted (shopEntranceLock is null)
-  // reads as un-beaten, so the 12 shops whose entrance cannot take a door keep the
-  // refusal exactly as it was.
-  if (shopDoorDefeated(to)) return;
-
-  const place = shopPlaceName(to);
-  // The hours themselves, not just a countdown. A player at a locked shopfront
-  // wants to know when to come back, and "about six hours" is only half of that.
-  const hours = tradingHoursLine(shut);
-  const card = hours ? ` A card behind the glass gives the hours: ${hours}.` : '';
-  // what the client shows over the door that turned you away: the hours card, and the lock if there's one to look at
-  const door = { place: place || 'The shop', hours: tradingHours(shut.vendor_schedule), lock: !!shopEntranceLock(to), dir: direction || null };
-  if (shutOnPresenceOnly(shut)) {
-    return { block: true, message: `The door won't give. ${place || 'The shop'} keeps these hours, but ${shut.name} isn't behind the counter yet.${card}`, door };
-  }
-  return { block: true, message: `The door won't give. Shutters down, lights off. ${shut.name} opens ${place ? `${place} ` : ''}again ${reopensPhrase(shut)}.${card}`, door };
-}, 'commerce:shop-hours');
-
-// The same fact, told BEFORE the step. The gate above owns the refusal and every
-// word of its reason; this only says "shut", so the room description can tag the
-// door and the minimap can paint the tile. Both read the identical predicate pair
-// (shopClosedFor + livesHere), so a surface can never disagree with the door.
+// The same fact, told BEFORE the step, so the room description can tag the way in
+// and the minimap can paint the tile.
 //
 // Sync and query-free, as the seam requires: shopVendorsFor is a 60s-TTL index over
 // the world Maps, and livesHere walks the in-memory apartments Map.
+// Stood in a room of the shop's own (its stockroom), the way back onto the floor has no lock on it.
+const behindTheCounter = (player, shop) => {
+  const here = player ? getZone(player.current_zone) : null;
+  if (!here?.flags?.is_interior || here.id === shop.id) return false;
+  const way = allExits(here).find(e => e.target === shop.id);
+  return !!way && !shopEntranceLocks(shop).includes(doorOnLink(here.id, way.dir, shop.id));
+};
 registerShutProvider((player, zone) => {
   const shut = shopClosedFor(zone);
   if (!shut) return null;
   if (livesHere(player, zone)) return null;   // you live here; the hours aren't about you
-  if (shopDoorDefeated(zone)) return null;    // the door is open; drawing it shut would be a lie
+  if (behindTheCounter(player, zone)) return null;
+  if (!shopEntranceLocks(zone).length || shopDoorDefeated(zone)) return null;    // nothing's locked; drawing it shut would be a lie
   return { shut: true, label: 'closed' };
 }, 'commerce:shop-hours');
 
@@ -666,6 +634,8 @@ export const specializedActions = [
 // only a shop can answer.
 export const hooks = {
   'door.describe': describeDoorHook,
+  // …and walking into one that's locked for the night says whose it is and when it opens.
+  'door.refused': doorRefusedHook,
   // A room authored `open_all_hours` keeps no closing time whoever trades in it: a ballpark or a
   // rink has a game on whenever the concession stand is shut.
   'shop.neverShuts': (zone) => !!zone?.flags?.open_all_hours,

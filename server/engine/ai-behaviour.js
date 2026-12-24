@@ -156,6 +156,18 @@ export function anotherVendorOnDuty(zoneId, leaverId) {
   return false;
 }
 
+// Does this NPC turning up for work leave a shop still shut? True where the room sells something and nobody who
+// sells there is on shift: the cleaner lets themself in and the lock stays on. Only the shopkeeper opens a shop.
+function shopStaysShut(zoneId, arriving) {
+  let shop = false;
+  for (const n of world.npcs.values()) {
+    if (n.work_zone_id !== zoneId || !n.vendor_inventory?.length || n.flags?.covert) continue;
+    shop = true;
+    if ((n.id === arriving.id || n.zone_id === zoneId) && !isVendorOffHours(n)) return false;
+  }
+  return shop;
+}
+
 // Vendor closing-time farewells — picked when the vendor shuts up shop while a
 // player is mid-session. Warm if they bought, needling if they didn't.
 const VENDOR_CLOSE_HAPPY = [
@@ -883,7 +895,10 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
           npcPassedLock = door;
         }
 
-        if (!ownsThisDoor && !leavingOwnDwelling && !residentOfThisBuilding) return false; // blocked — entity can't pass
+        // Out of a room that locked up round them, as a player may walk out of one (`_autoLockedInside`).
+        const leavingLockedRoom = !isEnemy(entity) && door._autoLockedInside === oldZoneId;
+
+        if (!ownsThisDoor && !leavingOwnDwelling && !leavingLockedRoom && !residentOfThisBuilding) return false; // blocked — entity can't pass
       }
 
       if (!door.is_open) {
@@ -968,7 +983,7 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
     if (arrivingAtWork || leavingWork) {
       const shopDoor = doorOnLink(oldZoneId, departDir, newZoneId);
       if (shopDoor && shopDoor.hp > 0 && npcAutoLockable(shopDoor)) {
-        if (arrivingAtWork && shopDoor.lock_state === 'locked') {
+        if (arrivingAtWork && shopDoor.lock_state === 'locked' && !shopStaysShut(newZoneId, entity)) {
           shopDoor.lock_state = null;
           shopDoor._openForTrade = true;   // as plugins/commerce workDoor: trading, not propped open
           markAutoLock(shopDoor, null);

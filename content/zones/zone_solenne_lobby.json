@@ -6,7 +6,7 @@
   "ambient_theme": "indoors",
   "bg_color": "#2a3947",
   "color": "#e6d9c2",
-  "description": "A two-storey hotel lobby floored in black marble, the walls and ceiling black and trimmed in gold. A big flatscreen hangs over the reception desk, where the manager stands. A banquette faces a marble console of green apples. Parcel lockers and a Cryocell take deliveries. The lift is in the back wall. The street is <b>south</b>, through sliding glass doors; step <b>in</b> to the lift.",
+  "description": "A wide hotel lobby floored in black marble, the walls and ceiling black and trimmed in gold. A big flatscreen hangs over the reception desk, where the manager stands. A banquette faces a marble console of green apples. Parcel lockers and a Cryocell take deliveries. The lift is in the back wall. The street is <b>south</b>, through sliding glass doors; step <b>in</b> to the lift.",
   "exits": {
     "down": "zone_util_zone_solenne_lobby",
     "in": "zone_solenne_elevator",
@@ -85,14 +85,14 @@
         ],
         "plants": [
           [
-            -2.4,
-            10.6,
-            1.2
+            -1.75,
+            5.95,
+            1.1
           ],
           [
-            2.4,
-            10.6,
-            1.2
+            1.75,
+            5.95,
+            1.1
           ],
           [
             6.8,
@@ -101,12 +101,7 @@
           ],
           [
             -6.8,
-            10.6,
-            1.05
-          ],
-          [
-            6.8,
-            10.6,
+            0.95,
             1.05
           ]
         ],
@@ -198,7 +193,7 @@
     },
     "sanctuary": true,
     "window": {
-      "description": "Two storeys of glass onto the street. Whatever the weather is doing out there, you can watch it from the warm.",
+      "description": "A wall of glass onto the street. Whatever the weather is doing out there, you can watch it from the warm.",
       "light": 0.85,
       "name": "the lobby glass",
       "visibility": 0.9
