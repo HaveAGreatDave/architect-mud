@@ -247,7 +247,8 @@ export function skySlot(lane, slot, now, hour) {
     const ang = fr(who, 'bay') * Math.PI * 2, r = (PARK_R0 + (PARK_R1 - PARK_R0) * fr(who, 'bayr')) / SKY_M_PER_TILE;
     x += Math.cos(ang) * r * (1 - k); y += Math.sin(ang) * r * (1 - k);
   }
-  const livery = liveryFor(cls, fr(who, 'paint'));
+  // Somebody's own bike is one bike, so it keeps the default paint (the first in the list) run after run.
+  const livery = liveryFor(cls, lane.rider ? 0 : fr(who, 'paint'));
   // A lane with a named rider (`rider`, baked from the NPC's file) is one person's own bike: flying, it carries
   // them, dressed for the ride, so GLASS seats them on the saddle; parked, it says it's empty, so nobody sits on it.
   const rider = lane.rider ? (onGround ? { empty: 1 } : { rider: lane.rider }) : null;
@@ -257,7 +258,7 @@ export function skySlot(lane, slot, now, hour) {
     x, y, alt, hdg, ias: fl.v, bank, pitch, vs: 0, wash,
     band: onGround ? 'ground' : lane.band, onGround,
     hullPct: 100, cls, reg: 'CW-' + String(hash(who) % 900 + 100),
-    ...(livery ? { livery: { base: livery.base, trim: livery.trim, pattern: livery.pattern, finish: livery.finish, variant: livery.variant } } : {}),
+    ...(livery ? { livery: { base: livery.base, trim: livery.trim, pattern: livery.pattern, finish: livery.finish, variant: livery.variant, ...(livery.parts ? { parts: livery.parts } : {}) } } : {}),
     ...rider,
   };
 }

@@ -132,7 +132,9 @@ mouse is relative and holds where you leave it. The stick rule stands: `stickY` 
   `M.flame`). Behind it a heat blur ripples whatever is behind the car: the canvas under the hot air
   is redrawn in thin slices, each shifted by a wobble on the clock.
 - **Paint.** Four factory schemes (Rosso, Nero, Giallo, Bianco) in the mesh's `schemes`, each setting
-  the lights, seats and metal as well as the body, so Nero keeps violet lights under any pattern. Every
+  the lights, seats and metal as well as the body, so Nero keeps violet lights under any pattern. Nero is
+  Corvane's house livery, and the Swift and the three warplanes have it too
+  ([systems-flight.md](../systems-flight.md)). Every
   maintenance pattern now paints the hull, on the Merlin and on every other mesh aircraft (aircraft3d.js
   `paintRgb`: a base slot on the hull falls through to the pattern code).
 

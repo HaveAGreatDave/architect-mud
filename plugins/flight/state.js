@@ -21,7 +21,7 @@ import { biomeOf, districtBiome } from './biomes.js';
 import { thermalLiftMax, heatOfCell } from '../../client/shared/thermals.js';
 import { skylineFar, CURTAIN_FAR, BLOCKS_FAR, SHIP_FAR } from '../../client/shared/skyline-tall.js';
 import { lotSides } from '../../scripts/content/derive.mjs';
-import { normalizeLivery } from './livery.js';
+import { normalizeLivery, contactPaint } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
 import { sendToPlayer, sendToZone, sendToZoneExcept } from '../../server/engine/messaging.js';
 import { setPosture, forceStand } from '../../server/engine/posture.js';
@@ -2698,7 +2698,7 @@ export function airContact(live) {
   const lv = normalizeLivery(a.custom_data, aircraftLiveryModel(live.type?.class, live.type?.hardpoints));   // paint the viewer renders the bogey in
   return {
     id: a.id,
-    livery: { base: lv.base, trim: lv.trim, pattern: lv.pattern, finish: lv.finish, variant: lv.variant, underglow: underglowOf(a) },
+    livery: { ...contactPaint(lv), underglow: underglowOf(a) },
     x: live.fx ?? a.grid_x ?? 0,
     y: live.fy ?? a.grid_y ?? 0,
     alt: Math.max(0, Math.round(live.cont?.altitude ?? 0)),
@@ -2782,7 +2782,7 @@ export function parkedCraftNear(x, y, range, pid = null) {
     if (live && (live.row.airborne || live.occupants?.size)) continue;   // somebody's on her: she's a contact of her own
     const lv = live ? null : normalizeLivery(at.cd || {}, aircraftLiveryModel(at.cls, 0));
     const c = live ? airContact(live) : { id: v.id, reg: String(v.name || '').toUpperCase().slice(0, 8), cls: at.cls,
-      livery: { base: lv.base, trim: lv.trim, pattern: lv.pattern, finish: lv.finish, variant: lv.variant }, hullPct: 100 };
+      livery: contactPaint(lv), hullPct: 100 };
     out.push({ ...c, x: at.x, y: at.y, hdg: toDeg(at.hdg), alt: 0, ias: 0, bank: 0, pitch: 0, vs: 0, band: 'ground', onGround: true,
       firing: false, rider: undefined, empty: true, parked: true,
       ...(v.ownerId === pid || !v.locked ? { board: `embark ${v.id}` } : null) });

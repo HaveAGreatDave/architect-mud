@@ -31,7 +31,8 @@ The Dragonfly 2076 is the reference. Read these before building another:
 - The wiring, all small and additive: `"variants": {"2076": "<base>_2076"}` on the base mesh (and in
   its builder if `build.mjs` generates it); the mesh id in `VEHICLE_IDS.mesh`
   (`client/shared/vehicle-model-schema.js`); a `TRIMS` entry in `plugins/flight/livery.js`; a livery
-  in `content/liveries/aircraft_<class>_2076.json`; a `SHELL_PROFILES` getter and a `shellProfileFor`
+  in `content/liveries/aircraft_<class>_2076.json` (a second paint for the same body keeps
+  `variant: "2076"` and adds `parts`, as `aircraft_viper_nero.json` does); a `SHELL_PROFILES` getter and a `shellProfileFor`
   line in `client/shared/interior-shell.js`; the gate in `scripts/gates/manifest.mjs`; a seat in
   `scripts/shapes/cockpit-controls.mjs`. Then `npm run vehicles:bake` and `npm run liveries:bake`.
 - Keep the base mesh's frame and scale so the new body sits on the ground the same way.

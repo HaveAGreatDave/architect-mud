@@ -1,0 +1,32 @@
+{
+  "blurb": "House black, violet where the blue was. It shows every fingerprint.",
+  "default": false,
+  "exterior": {
+    "base": "#121214",
+    "finish": "flake",
+    "parts": {
+      "alloy": "#5e6068",
+      "coil": "#8a6cff",
+      "glow": "#a082ff",
+      "gold": "#464a52",
+      "jet": "#7c5cff",
+      "jetcore": "#d8ccff",
+      "lcd": "#baa8ff",
+      "led": "#dcd4ff",
+      "redlight": "#a082ff",
+      "seat": "#2c263c",
+      "white": "#3a3154"
+    },
+    "pattern": "solid",
+    "trim": "#a896ff"
+  },
+  "id": "nero",
+  "interior": {
+    "cabin": "#18161c",
+    "uphol": "leather"
+  },
+  "kind": "aircraft",
+  "model": "swift",
+  "name": "Nero",
+  "unlock": null
+}

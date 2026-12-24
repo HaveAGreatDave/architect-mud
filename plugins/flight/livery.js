@@ -281,6 +281,14 @@ export function normalizeLivery(cd, cls = null) {
   };
 }
 
+// The paint another player's view draws her in: the exterior alone, with the per-part colours only when she
+// has some, since this rides on every contact relay.
+export function contactPaint(lv) {
+  const c = { base: lv.base, trim: lv.trim, pattern: lv.pattern, finish: lv.finish, variant: lv.variant };
+  if (lv.parts && Object.keys(lv.parts).length) c.parts = lv.parts;
+  return c;
+}
+
 // Coerce a client-submitted paint patch to clean, in-range fields (used by paintset).
 export function sanitizeLivery(patch, prev = LIVERY_DEFAULT) {
   const p = patch || {};

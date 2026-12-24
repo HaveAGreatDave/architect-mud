@@ -1,0 +1,33 @@
+{
+  "blurb": "House black, violet along the wings and the fins. The gun is the same colour it always was.",
+  "default": false,
+  "exterior": {
+    "base": "#121214",
+    "finish": "flake",
+    "parts": {
+      "armour": "#2a2a30",
+      "belly": "#1a1a1e",
+      "hazard": "#7a68c8",
+      "led": "#baa8ff",
+      "metal": "#464a50",
+      "radome": "#1c1c20",
+      "screen": "#baa8ff",
+      "seam": "#3a3252",
+      "seat": "#2c263c",
+      "store": "#26262c",
+      "trim": "#8674d8"
+    },
+    "pattern": "solid",
+    "trim": "#a896ff",
+    "variant": "2076"
+  },
+  "id": "nero",
+  "interior": {
+    "cabin": "#18161c",
+    "uphol": "mesh"
+  },
+  "kind": "aircraft",
+  "model": "gunship",
+  "name": "Nero",
+  "unlock": null
+}

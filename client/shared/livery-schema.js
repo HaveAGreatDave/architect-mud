@@ -14,6 +14,8 @@
 //
 // `exterior` and `interior` are the kind's native paint objects, not a new vocabulary:
 //   aircraft  exterior = plugins/flight/livery.js fields (base trim accent ground pattern finish decal variant)
+//                        plus `parts`, a colour per named paint slot of the mesh ({ led: '#baa8ff' }), for the
+//                        slots base and trim don't reach: a fixed panel, the running lights
 //             interior = cabin uphol itrim
 //   truck     exterior = plugins/trucking/rig.js sanitizePaint; interior = client/shared/cab-trim.js sanitizeTrim
 //   boat      exterior = base trim finish decal (plugins/powerboat/service.js)
@@ -27,7 +29,7 @@ export const LIVERY_KINDS = ['aircraft', 'boat', 'truck'];
 // are per class), except the Viper, which shares `heli` with the Dragonfly and keys on `viper`
 // (aircraftLiveryModel in livery-sets.js). A truck keys on its type id, a boat on its hull.
 export const LIVERY_MODELS = {
-  aircraft: ['prop', 'gunship', 'heavy', 'locust', 'divebomber', 'heli', 'viper', 'ultralight', 'grasshopper', 'drake', 'wreck', 'merlin', 'hornet', 'wolverine', 'regent', 'courser'],
+  aircraft: ['prop', 'gunship', 'heavy', 'locust', 'divebomber', 'heli', 'viper', 'ultralight', 'grasshopper', 'drake', 'wreck', 'merlin', 'hornet', 'wolverine', 'regent', 'courser', 'swift'],
   boat: ['hydro', 'spur', 'gamecock', 'skiff'],
   truck: ['scrapper', 'hauler', 'drayman', 'continental'],
 };
@@ -65,6 +67,7 @@ export function validateLiveryDoc(doc, file = '?') {
   for (const part of ['exterior', 'interior']) {
     if (!isPlain(doc[part])) continue;
     for (const [k, v] of Object.entries(doc[part])) {
+      if (part === 'exterior' && k === 'parts') { if (!isPlain(v)) err('exterior.parts must be an object of slot: colour'); continue; }
       if (!(typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) err(part + '.' + k + ' must be a string, number or boolean');
     }
   }

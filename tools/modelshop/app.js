@@ -33,6 +33,7 @@ import {
   VEHICLE_PARAM_TABLE, vehicleParamBase, setVehicleParams, clearVehicleParams,
 } from '/client/game/js/panels/windshield.js';
 import { MESH_ROWS } from '/client/shared/vehicle-meshes.js';
+import { LIVERIES } from '/client/shared/liveries.js';
 import {
   renderFaunaPreview, renderFaunaSheet, faunaBounds, faunaParamBase, setFaunaParams,
   clearFaunaParams, faunaParamIds, faunaEl, faunaPosesFor,
@@ -82,6 +83,9 @@ const VEHICLES = [
   ...['black', 'primer', 'plum'].map((s) => ({ key: 'vehicle:wolverine/' + s, vehicle: { cls: 'wolverine', variant: s }, m: { type: 'wolverine ' + s } })),
   ...['claret', 'ivory', 'midnight'].map((s) => ({ key: 'vehicle:regent/' + s, vehicle: { cls: 'regent', variant: s }, m: { type: 'regent ' + s } })),
   ...['claret', 'ivory', 'midnight'].map((s) => ({ key: 'vehicle:courser/' + s, vehicle: { cls: 'courser', variant: s }, m: { type: 'courser ' + s } })),
+  // Every authored livery that paints by part (content/liveries/, `parts`): no mesh scheme draws it.
+  ...LIVERIES.filter((l) => l.kind === 'aircraft' && l.exterior.parts).map((l) => ({ key: 'vehicle:' + l.model + '/' + l.id,
+    vehicle: { cls: l.model === 'viper' ? 'heli' : l.model, variant: l.exterior.variant || '', armed: l.model === 'viper', livery: l.exterior }, m: { type: l.model + ' ' + l.id } })),
   // Every body variant a class's mesh file names in `variants`: the eleven 2076 editions and the
   // podracer's types. Each is a different model, but it's still its class with a variant, so
   // without these the list drew only the stock bodies. The Viper's variants are on its own file
@@ -474,7 +478,7 @@ function paintViewport() {
       lastCam = renderVehiclePreview(view, {
         ...v, night: state.night, heading: state.heading, dist: state.dist, camPitch: state.pitch,
         eyeH: state.eye, panX: state.panX, panY: state.panY, sizeMul: state.vehSizeMul || 1, backdrop: backdrop(),
-        ...(meshed ? { pick: meshPickList(), livery: meshLivery(), anim: meshAnim(), gearAnim: meshGearAnim() } : {}),
+        ...(meshed ? { pick: meshPickList(), livery: meshLivery() || v.livery, anim: meshAnim(), gearAnim: meshGearAnim() } : {}),
         // A posed `boost` (__mesh.pose({ boost })) lights the Merlin's boost flame and heat blur.
         ...(meshed && meshAnim()?.boost ? { boost: meshAnim().boost, now: performance.now() } : {}),
       });
@@ -525,7 +529,7 @@ function paintGlass2(view) {
     const v = entryOf(state.key).vehicle;
     const meshed = !!meshIdOfSubject(v);
     subject = { kind: 'vehicle', ...v, sizeMul: state.vehSizeMul || 1,
-      ...(meshed ? { livery: meshLivery(), anim: meshAnim(), gearAnim: meshGearAnim() } : {}) };
+      ...(meshed ? { livery: meshLivery() || v.livery, anim: meshAnim(), gearAnim: meshGearAnim() } : {}) };
   } else {
     subject = { kind: 'building', m: modelOf(state.key), floors: state.floors, seed: state.seed,
       entrance: ENTRANCE_OF[state.E.join(',')] || 'south' };
