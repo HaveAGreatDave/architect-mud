@@ -892,7 +892,7 @@ self.onmessage = (e) => {
     else if (m.type === 'picDrop') PICS.drop(m.ids);
     // a WARDEN pole's alarm (foot-host.js footWardenAlarm): drawn here, heard on the page
     // (with the build on a third thread, RENDER_TUNE.splitHand 5, that thread poses the poles, so it's told too)
-    else if (m.type === 'warden') { if (BW) BW.postMessage(m); import('../warden-view.js').then((W) => { W.wardenAlarm(m.msg, { sound: false }); drawn = -1; }).catch(() => {}); }
+    else if (m.type === 'warden') { if (BW) BW.postMessage(m); import('../warden-alarms.js').then((W) => { W.wardenAlarm(m.msg, { sound: false }); drawn = -1; }).catch(() => {}); }
     // what the GL pass decided and drew on its last frame (windshield.js glDecision, gl/install.js glLastFrame)
     else if (m.type === 'debug') {
       const lf = GL?.glLastFrame?.() || null;

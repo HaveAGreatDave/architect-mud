@@ -37,6 +37,7 @@
     "content:lint": "node scripts/content/lint.mjs",
     "docs:lint": "node scripts/gates/run.mjs docs",
     "client:smoke": "node scripts/gates/run.mjs client",
+    "client:boot-graph": "node scripts/client/boot-graph.mjs --table",
     "client:bake-lazy": "node scripts/client/bake-lazy-view.mjs",
     "client:bake-lazy:check": "node scripts/client/bake-lazy-view.mjs --check",
     "imports:smoke": "node scripts/imports/smoke.mjs",

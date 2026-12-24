@@ -5,8 +5,6 @@ import { textRungCommand } from './panels/lazy-views.js';
 import { cityTuneFor } from './panels/gl/house-style.js';
 import { setFrameCap } from '/shared/frame-pace.js';
 import { keyFor, keyText, setKeyOverrides } from '/shared/keybinds.js';
-import { command as textAlarmCommand } from './panels/textalarm.js';
-import { command as textSynthCommand } from './panels/textsynth.js';
 import {
 	loadSettings,
 	saveSettings,
@@ -618,7 +616,7 @@ setWhoModalHandler(openWhoModal);
 // receive those words. Returns false when the board is shut, so the verbs stay
 // available to whatever else owns them.
 // The eight lazy rungs answer false until one is loaded (lazy-views.js).
-setMinigameCommandHandler((cmd) => textRungCommand(cmd) || textAlarmCommand(cmd) || textSynthCommand(cmd));
+setMinigameCommandHandler((cmd) => textRungCommand(cmd));
 
 // Auth form: fill in the remembered name. The password is never stored
 // (remember.js); a remembered browser signs in with a token instead.

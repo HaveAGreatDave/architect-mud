@@ -297,6 +297,8 @@ When you add a plugin or a verb, add `plugins/<name>/regress.js` (default export
 
 **`client:smoke`** ([scripts/client/parse-smoke.mjs](scripts/client/parse-smoke.mjs)) parses every file under `client/` (~270) with `node --check` on stdin with `--input-type=module`. Keep it that way: `node --check <path>` parses a `.js` file as CommonJS and passes files that break in the browser. The failure it exists for: client panels are large template literals, and a backtick in a comment inside one ends the string. A `` `horn` `` in `cab-view.js` once killed the whole client boot on prod. **Inside a template literal, quote identifiers with single quotes, never backticks.**
 
+**`boot-graph`** ([scripts/client/boot-graph.mjs](scripts/client/boot-graph.mjs)), in the `client` group, weighs what the server preloads on every cold load (main.js's static import graph, minified and brotli'd as served) against a ceiling, and on failure prints the import chain of each big module. A panel only a rare message opens goes behind `panels/lazy-views.js`, never in a static import from a core file. `npm run client:boot-graph` prints the table.
+
 **`bigscreen:smoke`** ([scripts/client/bigscreen-smoke.mjs](scripts/client/bigscreen-smoke.mjs)) checks big-screen mode for every windshield seat; details in [docs/reference/glass-notes.md](docs/reference/glass-notes.md).
 
 **`imports:smoke`** ([scripts/imports/smoke.mjs](scripts/imports/smoke.mjs)) checks that every named import across `server/`, `plugins/`, `client/`, `scripts/`, `tests/` and `tools/` exists as an export of its target. A missing export stops the whole module loading at link time.

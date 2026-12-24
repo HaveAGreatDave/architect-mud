@@ -117,6 +117,6 @@ self.onmessage = (e) => {
     else if (m.type === 'reset') { epoch = m.epoch; import('../gl/world.js').then((W) => W.handResetScenes()); }
     else if (m.type === 'stop') ready = false;
     // a WARDEN pole's alarm (foot-host.js footWardenAlarm, through the foot worker): the build poses the poles
-    else if (m.type === 'warden') import('../warden-view.js').then((W) => W.wardenAlarm(m.msg, { sound: false })).catch(() => {});
+    else if (m.type === 'warden') import('../warden-alarms.js').then((W) => W.wardenAlarm(m.msg, { sound: false })).catch(() => {});
   } catch (err) { self.postMessage({ type: 'failed', why: String(err?.stack || err) }); }
 };

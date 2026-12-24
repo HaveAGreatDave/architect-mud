@@ -435,7 +435,7 @@ function pageCaughtUp(st, h, view) {
 }
 
 // Where the worker last drew the enemies on foot, or null while the page paints (then windshield.js streetFoeSpots knows)
-// A WARDEN pole's alarm (warden-view.js wardenAlarm) to every street worker, whose own copy of the view draws the poles:
+// A WARDEN pole's alarm (warden-alarms.js wardenAlarm) to every street worker, whose own copy of the view draws the poles:
 // the page's copy only gets the server's message, so without this a pole on foot never went red.
 export function footWardenAlarm(msg) {
   for (const h of HOSTS.values()) { try { h.w?.postMessage({ type: 'warden', msg }); } catch { /* the worker's gone */ } }

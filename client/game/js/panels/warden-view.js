@@ -2,11 +2,13 @@
 // records for gl/street-beasts.js (the pieces are gl/warden-model.js). It scans from the clock (client/shared/warden.js),
 // follows the walker when its window says so, and on the server's `warden_alarm` locks on, flashes red and gives a
 // short whoop from the pole. Scanning, its amber lamp throws a patch of light on the pavement where it's looking.
+// The alarms themselves are warden-alarms.js's, which dispatch.js fills.
 import { WARDEN_SITES } from '../../../shared/warden-sites.js';
 import { WARDEN, wardenScan, wardenTrackWindow, wardenAim } from '../../../shared/warden.js';
 import { TILE_M } from '../../../shared/world-scale.js';
 import { WARDEN_DIM as D } from './gl/warden-model.js';
 import { seatSpot } from './seat-audio.js';
+import { wardenAlarms as alarms } from './warden-alarms.js';
 
 const VIEW_M = 100;          // poles further than this from the eye aren't drawn
 const LENS_M = 45;           // the lens is its own draw, so only near enough to see it move
@@ -14,20 +16,10 @@ const TRACK_NEAR_M = 22;     // a walker this close to a pole may be picked up
 const HEAR_M = 90;           // the alarm is heard this far
 const SPOT_M = 60;           // the scan's patch on the pavement is drawn this near
 const TURN = 3.2;            // how fast the head turns to a target, radians a second
-const alarms = new Map();    // site id -> { until (performance.now ms), px, py }
 const state = new Map();     // site id -> { pan, tilt, zoom, t, track: { win, from } | null, horn }
 
 const LAST = { n: 0, eye: null, at: 0 };
 if (typeof globalThis !== 'undefined') globalThis.__wardens = LAST;
-
-// plugins/patrol `warden_alarm`: { id, px, py, s }. On the page it also starts the whoop (hornLoop); the street on
-// foot is painted in a worker (glass/foot-worker.js), which gets the same message to draw it with `sound` false.
-export function wardenAlarm(msg, { sound = true } = {}) {
-  if (!msg?.id) return;
-  const a = alarms.get(msg.id) || {};
-  alarms.set(msg.id, { ...a, until: performance.now() + 1000 * (msg.s || WARDEN.ALARM_S), px: +msg.px, py: +msg.py });
-  if (sound) hornLoop();
-}
 
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 function ease(cur, want, k) { return cur + wrap(want - cur) * k; }
@@ -101,8 +93,9 @@ const HORN_CUE = {
 // The page plays it, never the paint: the street on foot paints in a worker, which has no audio, and a page that paints
 // as well would play it twice. Every HORN_MS while any alarm runs, each pole in hearing gets a whoop, placed where the
 // pole is through the seat's frame (seat-audio.js seatSpot); with no 3-D view up it's heard flat and quieter.
+// warden-alarms.js starts it when an alarm lands.
 let hornTimer = 0;
-function hornLoop() {
+export function hornLoop() {
   if (hornTimer || typeof window === 'undefined' || !window.AudioEngine) return;
   const tick = () => {
     const now = performance.now(), A = window.AudioEngine;
