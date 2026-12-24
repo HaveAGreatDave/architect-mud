@@ -53,7 +53,7 @@ function figureOf(look0) {
   const face = mesh.faceFor(look), fit = rig.figureFit(look), plain = PLAIN[look.role] || null, kit = look.kit || mesh.KITS[look.side === 'away' ? 'away' : 'home'];
   return {
     head: Math.max(0, mods.head.SCULPT_HEADS.indexOf(face.shape)),
-    build: fit.build, weight: fit.weight, age: 0,
+    build: fit.build, weight: fit.weight, muscle: 1, age: 0,
     // his own cut, worn under the park's cap or helmet: `ballcap` cuts the figure's locks back under the band, `skullhelm`
     // under a catcher's hockey-style shell
     // (figure.js FIGURE_HATS), so only what hangs below it shows

@@ -115,7 +115,7 @@ function figureOf(T, shirt, skin, kit, rgb) {
   const weight = Math.round(T.h4 * 5) / 5;
   const cut = kit ? kit.cut : T.h2 < 0.25 ? 'jacket' : T.cut < 0.45 ? 'tee' : T.cut < 0.7 ? 'hoodie' : T.cut < 0.85 ? 'longsleeve' : 'sweater';
   return {
-    head: woman ? 3 : Math.min(2, Math.floor(T.h3 * 3)), build: woman ? 'woman' : 'average', weight, age: 0, grit: 0.15,
+    head: woman ? 3 : Math.min(2, Math.floor(T.h3 * 3)), build: woman ? 'woman' : 'average', weight, muscle: 0.3, mass: 0.4, age: 0, grit: 0.15, // (one build of muscle for the lot, so they share meshes)
     // bald is the shortest crop in his skin's colour
     hair_style: hair === 2 ? 3 : (T.hg * 7) % 1 < 0.5 ? 0 : 1, hair: rgb(hair === 0 ? skin.map((v) => v * 0.85) : C.hair),
     hat: cap ? 'cap' : '', ...(cap ? { hat_col: rgb(C.cap) } : {}),

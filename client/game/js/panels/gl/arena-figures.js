@@ -57,7 +57,7 @@ export function rinkLook(W, b, level) {
   if (looks.size > 400) looks.clear();
   const fit = rinkFigureFit(b), s = b.seed >>> 0;
   const figure = {
-    head: s % 4, build: fit.build, weight: fit.weight, age: 0.1, cut: 'padded', gear: false, hat: 'shell',
+    head: s % 4, build: fit.build, weight: fit.weight, muscle: 1, age: 0.1, cut: 'padded', gear: false, hat: 'shell',
     hair_style: s % 2, facial: s % 3 ? 'clean' : 'trimmed', layout: 0,
     skin: hexRgb(b.skin), hair: hexRgb(b.hair), iris: [92, 110, 128],
     top: hexRgb(kit.jersey), legs: hexRgb(kit.pants), shoes: [26, 26, 30], shirt: hexRgb(kit.jersey), trim: hexRgb(kit.trim),

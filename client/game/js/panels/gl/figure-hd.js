@@ -1593,7 +1593,9 @@ void paintBody(int piece, vec3 r, inout vec3 base) {
       FQ(vec2(0.0, 1.29), vec2(0.0, 1.408), 0.0, 0.0012, 0.0, 0.8 * M);
     }
     // the abdominals: down the middle, the lines across, the outer edge with its shadow, the V into the hips
-    float Ma = M * 0.55 * (1.0 - 0.6 * uFaceV.w);   // the abdominals held back: a soft line, softer on a soft body
+    // the abdominals held back: a soft line, softer on a soft body, and gone on anybody who isn't well toned (most
+    // people have a stomach, not a six-pack: a faint one on every clerk read as the same body drawn lighter)
+    float Ma = M * 0.55 * (1.0 - 0.6 * uFaceV.w) * smoothstep(0.35, 0.75, uDef);
     FQ(vec2(0.0, 1.262), vec2(0.0, 1.03), 0.0, 0.0013, 0.0, 0.9 * Ma);
     for (int i = 0; i < 3; i++) { float y = 1.214 - float(i) * 0.054 - float(i * i) * 0.002; FQ(vec2(0.004, y), vec2(0.056, y + 0.012), -0.005, 0.0013, 0.0075, 0.9 * Ma); }
     FQ(vec2(0.05, 1.03), vec2(0.052, 1.262), 0.014, 0.0016, 0.02, Ma);

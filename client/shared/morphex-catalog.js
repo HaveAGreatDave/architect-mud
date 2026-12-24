@@ -186,8 +186,9 @@ export function bodyShape(shape = {}, sex = 'male') {
   // a woman's 0 is a middling bust; a man's is none, and only his + side gives him any
   if (boobs) out.bust = sex === 'female' ? r(0.5 + 0.1 * boobs) : boobs > 0 ? r(0.08 * boobs) : null;
   if (butt) out.butt = r((sex === 'female' ? 0.5 : 0.35) + 0.1 * butt);
-  // muscle is tone and amount together: `muscle` is the figure's definition (its key's def), `mass` how much there is
-  if (muscle) { out.muscle = r(0.5 + 0.1 * muscle); out.mass = r(0.5 + 0.1 * muscle); }
+  // muscle is tone and amount together: `muscle` is the figure's definition (its key's def), `mass` how much there is.
+  // Untouched is the middle of both, said outright: left out, it was full tone on a man, so one step up made him softer.
+  out.muscle = out.mass = r(0.5 + 0.1 * muscle);
   if (out.bust === null) delete out.bust;
   return out;
 }

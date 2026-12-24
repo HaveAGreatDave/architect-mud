@@ -12,7 +12,8 @@
 // object and the same person is dressed alike in the room, on the street and on the TV.
 
 import { summerLayers } from './summer-wear.js';
-import { wornLayers, dressedForWork, workFigure } from './work-wear.js';
+import { wornLayers, dressedForWork, workFigure, tradeOf } from './work-wear.js';
+import { physiqueOfWords, physiqueOfWork } from './physique.js';
 
 const COLOURS = [
   [/\bhi-?vis\b|\bfluorescent\b|\bsafety[- ]yellow\b/, [222, 232, 40]],
@@ -177,21 +178,34 @@ export function figureFromText(description = '', layers = null, sex = '') {
 // Kept per NPC until its text or its settled look changes, so the object (and gl/room-people.js's key off it)
 // is stable.
 const seen = new WeakMap();
+// How far from most people's build they stand (physique.js), off their words and then their work: the figure's
+// `physique`, which the client's roll of their muscle leans on. Kept per NPC, as this is asked on every send.
+const leans = new WeakMap();
+export function physiqueOf(npc) {
+  const desc = npc.description || '', trade = npc.flags?.cphl?.player ? 'hockey' : tradeOf(npc), hit = leans.get(npc);
+  if (hit && hit.desc === desc && hit.trade === trade) return hit.lean;
+  const lean = physiqueOfWords(desc) || physiqueOfWork(trade);
+  leans.set(npc, { desc, trade, lean });
+  return lean;
+}
 export function npcFigure(npc) {
   if (!npc) return null;
   const fl = npc.flags || {}, own = fl.figure || null;
   // on shift in the trade's clothes (work-wear.js): the table's look for them goes over everything, an authored one too
   const work = dressedForWork(npc) ? workFigure(npc) : null;
-  // an authored look stands alone unless it asks for the words under it
-  if (own && !own.text && !work) return own;
+  // (a look that names its own muscle has the last word on it)
+  const lean = own?.muscle != null || own?.physique ? null : physiqueOf(npc);
+  // an authored look stands alone unless it asks for the words under it; only their build's lean goes with it
+  if (own && !own.text && !work && !lean) return own;
   // what they've got on today: work clothes on shift, and on a warm day the coats and sweaters come off (summer-wear.js)
   const layers = summerLayers(npc, wornLayers(npc));
-  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '') + '|' + (work ? JSON.stringify(work) : '');
+  const sig = (npc.description || '') + '|' + JSON.stringify(layers || null) + '|' + (npc.sex || '') + '|' + (own ? JSON.stringify(own) : '') + '|' + (work ? JSON.stringify(work) : '') + '|' + (lean || '');
   const hit = seen.get(npc);
   if (hit && hit.sig === sig) return hit.fig;
   const words = own && !own.text ? null : figureFromText(npc.description, layers, npc.sex);
   const base = words && own ? { ...words, ...own } : words || own;
-  const fig = work ? { ...(base || { text: 1 }), ...work } : base;
+  const dressed = work ? { ...(base || { text: 1 }), ...work } : base;
+  const fig = lean ? { ...(dressed || { text: 1 }), physique: lean } : dressed;
   seen.set(npc, { sig, fig });
   return fig;
 }

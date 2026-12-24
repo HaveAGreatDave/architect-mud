@@ -375,7 +375,18 @@ How much muscle a person has is its own setting, `mass` (0 to 1 on the figure's 
 - the thighs and calves by 8%, eased out below the hip so the groin and the seat don't move;
 - on the fitted body, the pectorals (none at 0, twice at 1) and the trapezius (the reference's at 1, 3 cm down at 0).
 
-A MORPHEX character's muscle setting drives both: `bodyShape` writes `muscle` (tone) and `mass` (amount) from it, and room-people.js passes `body.mass` to the key as it does `body.muscle` to `def`. In the Figure Lab, **tone** is the old muscle slider and **muscle** is the new one.
+#### Each person's own muscle
+
+Until 2026-12-23 every man was drawn at full tone and every woman at half, so a clerk had a bodybuilder's chest and stomach. Now each person has their own of both, from [physique.js](../../client/shared/physique.js):
+
+- **The roll.** `physiqueRoll` gives most people low to middling tone (about 0.12 to 0.62 on a man, a little less on a woman) and muscle, off their id. About one in eight comes out athletic. The old have less, and past a middling weight the tone goes.
+- **What moves it.** `npcFigure` sends a `physique`, `[tone, amount]` from -1 to 1, read off the NPC's own words first (wiry, slab-armed, soft-bellied) and then their work (a docker up, a clerk down). To move somebody, write it in their description, or set `physique`, `muscle` or `mass` in `flags.figure`. A look that names only `muscle` keeps the amount its weight gives.
+- **The stomach.** The abdominals' lines fade out below a tone of about 0.75 and are gone at 0.35, so most people have a stomach and not a faint six-pack.
+- **Who doesn't roll.** The two sports' players keep full tone, a stand's fans share one build so they share meshes, and the bestiary's figures keep the tone they were shaped at. A new host that draws a lot of people with a `figure` should set `muscle` and `mass` for the same reason.
+
+`scripts/shapes/physique.mjs` checks the spread, what moves it, and that the room and the street agree.
+
+A MORPHEX character's muscle slider drives both: `bodyShape` writes `muscle` (tone) and `mass` (amount) from it, and an untouched slider is 0.5 of each, said outright. Left out, it had been full tone on a man, so one step up made him softer; and `mass` never reached the key, so the slider changed only how the muscles were drawn. In the Figure Lab, **tone** is the old muscle slider and **muscle** is the new one.
 
 The torso's top closes to just inside the neck by 1.49 m, under the neck's flare, as the old torso does. It used to reach the neck's size only at its top ring (1.51 m), so from 1.46 m up it stood 2 cm outside the neck: a collar with an inked shelf on top, which showed once the trapezius came down.
 
