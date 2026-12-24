@@ -14,7 +14,7 @@
 import { summerLayers } from './summer-wear.js';
 import { wornLayers, dressedForWork, workFigure, tradeOf } from './work-wear.js';
 import { physiqueOfWords, physiqueOfWork } from './physique.js';
-import { frameLean } from './frame.js';
+import { frameLean, stoopOfWords } from './frame.js';
 import { wearsOfWork, wearsOfWords } from './outfit-rules.js';
 
 const COLOURS = [
@@ -185,8 +185,12 @@ export function figureFromText(description = '', layers = null, sex = '') {
   if (/\b(?:very tall|towering|giant|huge man|huge woman)\b/.test(desc)) out.height = 1.95;
   else if (/\btall\b/.test(desc)) out.height = 1.87;
   else if (/\b(?:short|small|tiny|little|diminutive|squat)\s+(?:man|woman|person|fellow|figure|frame)\b|\b(?:very short|stunted)\b/.test(desc)) out.height = 1.6;
-  if (/\b(?:elderly|old (?:man|woman)|aged|in (?:his|her|their) (?:sixties|seventies|eighties|nineties)|wizened|ancient)\b/.test(desc)) out.age = 0.85;
-  else if (/\b(?:older|middle-aged|in (?:his|her|their) fifties|greying|graying|grizzled)\b/.test(desc)) out.age = 0.6;
+  // (a number of years says it as well as a decade does: 'a small, upright woman of about seventy')
+  if (/\b(?:very old|(?:about|nearly|past|over|almost) (?:eighty|ninety)|in (?:his|her|their) (?:eighties|nineties))\b/.test(desc)) out.age = 1;
+  else if (/\b(?:about|nearly|past|over|almost) seventy\b/.test(desc)) out.age = 0.85;
+  else if (/\b(?:about|nearly|past|over|almost) sixty\b/.test(desc)) out.age = 0.75;
+  else if (/\b(?:elderly|old (?:man|woman)|aged|in (?:his|her|their) (?:sixties|seventies|eighties|nineties)|wizened|ancient)\b/.test(desc)) out.age = 0.85;
+  else if (/\b(?:older|middle-aged|in (?:his|her|their) fifties|(?:about|nearly|past|over|almost) fifty|greying|graying|grizzled)\b/.test(desc)) out.age = 0.6;
   return Object.keys(out).length ? { text: 1, ...out } : null;
 }
 
@@ -206,6 +210,7 @@ export function physiqueOf(npc) {
 }
 // The sort of frame their words name, or the trade whose odds it rolls on (frame.js).
 export const frameOf = (npc) => frameLean(npc.description, npc.flags?.cphl?.player ? 'hockey' : tradeOf(npc), npc.sex === 'female');
+export const stoopOf = (npc) => stoopOfWords(npc.description);
 // The kind of work they dress for (outfit-rules.js WEARS), off their trade and then their name and words.
 export const wearsOf = (npc) => wearsOfWork(tradeOf(npc)) || wearsOfWords(`${npc.name || ''}. ${npc.description || ''}`);
 export function npcFigure(npc) {
@@ -229,8 +234,8 @@ export function npcFigure(npc) {
   // what's left to roll of their clothes goes by their work; a settled look has nothing left to roll
   const rolls = !built || !!built.text, wears = rolls ? wearsOf(npc) : null;
   // and so does the frame under them, unless their look names one (frame.js)
-  const frame = rolls && !own?.frame ? frameOf(npc) : null;
-  const fig = wears || frame ? { ...(built || { text: 1 }), ...(wears ? { wears } : {}), ...(frame ? { frame } : {}) } : built;
+  const frame = rolls && !own?.frame ? frameOf(npc) : null, stoop = rolls ? stoopOf(npc) : null;
+  const fig = wears || frame || stoop != null ? { ...(built || { text: 1 }), ...(wears ? { wears } : {}), ...(frame ? { frame } : {}), ...(stoop != null ? { stoop } : {}) } : built;
   seen.set(npc, { sig, fig });
   return fig;
 }

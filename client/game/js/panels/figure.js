@@ -27,7 +27,7 @@
 
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
-import { framedBuild } from '../../../shared/frame.js';
+import { framedBuild, framedPose } from '../../../shared/frame.js';
 import { formNormals, faceDesigned } from './form-normals.js';
 import { FIGURE_KITS, kitTab } from './figure-kits.js';
 import { footballRing, footballRed } from '../../../shared/football-helmet.js';
@@ -3320,16 +3320,18 @@ function eyeParts(fs) {
 }
 
 // ── The head (close-up only): actor-head.js's skin and shell, riding the head and neck bones ───────
-function headParts(style, lv, sculpt = false, fs = 'comic', neckK = 1) {
+function headParts(style, lv, sculpt = false, fs = 'comic', neckK = 1, slack = 0) {
   const out = [];
   const H = headMesh(lv, fs, true), Hs = newPart('head', FIG_SLOT.face);
   for (let i = 0; i < H.P.length / 3; i++) {
     const f = H.F[i], slot = f === 8 ? FIG_SLOT.ear : f === 12 ? FIG_SLOT.neck : FIG_SLOT.face, w = H.W[i];
     // a build's neck, round the neck's own axis
     const nk = f === 12 ? neckK : 1;
+    // slack skin (client/shared/frame.js `j`): the throat hung forward under the chin, down to the Adam's apple
+    const hang = slack && f === 12 ? 0.017 * slack * gx(H.P[i * 3 + 1] - 1.516, 0.016) * smooth(0.02, 0.05, H.P[i * 3 + 2]) * gx(H.P[i * 3], 0.03) : 0;
     // the fine head's face and neck carry 0.25 in their aux (still piece 0), which tells gl/figure-hd.js the geometry
     // holds the planes; its ears carry 2 plus their bowl's depth (actor-head.js addEarFine)
-    addV(Hs, [H.P[i * 3] * nk, H.P[i * 3 + 1], -0.016 + (H.P[i * 3 + 2] + 0.016) * nk], w >= 1 ? [[B.head, 1]] : [[B.head, w], [B.neck, 1 - w]], f === 8 ? H.X[i] : lv === 'hd' && (f === 7 || f === 12) ? 0.25 : H.E[i]);
+    addV(Hs, [H.P[i * 3] * nk, H.P[i * 3 + 1], -0.016 + (H.P[i * 3 + 2] + 0.016) * nk + hang], w >= 1 ? [[B.head, 1]] : [[B.head, w], [B.neck, 1 - w]], f === 8 ? H.X[i] : lv === 'hd' && (f === 7 || f === 12) ? 0.25 : H.E[i]);
     (Hs.S ||= []).push(slot);
   }
   Hs.I = Array.from(H.I);
@@ -5325,7 +5327,8 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   // three times as fine through the face
   const headLv = faceHd && sculpt && Lv.name === 'hd' ? 'hd' : Lv.head;
   if (Lv.head >= 0) {
-    parts.push(...headParts(style, headLv, sculpt, FS, NKb));
+    const slack = sculpt ? framedPose(frame)?.slack || 0 : 0;
+    parts.push(...headParts(style, headLv, sculpt, FS, NKb, slack));
     if (sculpt) { const l0 = hairLocks(Lv, style, FS, spikes, fan), l = FIGURE_HATS[hat]?.under || FIGURE_HATS[hat]?.fit ? compact(underCap(l0, FIGURE_HATS[hat].cut)) : l0; if (l.I.length) { orient(l); parts.push(l); } }
     if (sculpt && beard) { const l = beardLocks(Lv, beard, FS); orient(l); parts.push(l); }
     if (sculpt && Lv.name === 'hd') for (const l of eyeParts(FS)) { orient(l); parts.push(l); }
@@ -5338,7 +5341,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
     // a second head: the head again, as modelled, carried to the right shoulder by its own bone
     if (BD.head2) {
       const again = (p) => ({ ...p, name: p.name + '2', Wt: p.Wt.map(() => [[B.head2, 1]]) });
-      parts.push(...headParts(style, headLv, sculpt, FS, NKb).map(again));
+      parts.push(...headParts(style, headLv, sculpt, FS, NKb, slack).map(again));
       if (sculpt && Lv.name === 'hd') for (const l of eyeParts(FS)) { orient(l); parts.push(again(l)); }
     }
   }

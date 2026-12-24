@@ -406,9 +406,11 @@ Until 2026-12-23 every woman rolled one build, a strong hourglass, whatever she 
 - **What moves it.** `npcFigure` sends a `frame`: a sort their words name (broad-shouldered, an hourglass figure), or the trade whose odds they roll on.
 - **On the key.** It's a short string, `s:2,h:-3` (shoulders, ribs, waist, hips, thighs, arms, belly), and `framedBuild` lays it on the build in figure.js `partsFor`.
 - **In the pose.** The slope of the shoulders (`t`), the neck's length (`n`) and the head's size (`k`) move the posed bones, in room-people.js `stance`: the arms hang lower, and the head rides higher or is a little bigger. Everybody's head was one size, so the biggest men's read as a doll's; theirs now comes up with their muscle and weight.
+- **Age.** From their late forties on, by degrees: the limbs thin, the shoulders come in and down, the throat hangs (`j`, a little in the mesh and in cords and creases on the skin) and the back bends (`o`). How far the back bends is each person's own, so some of the old stand straight. "Stooped" and "upright" in a description settle it (`stoopOfWords`, sent as `stoop`), at any age.
+- **A build's `hunch` leans back.** `stance` turns the chest the wrong way for it, and nobody had noticed. A person with a frame bends forward by `o` instead. The six settled looks on a build with a `hunch` (Nguyen, Hughson, Malcolm, Jerome, Ferraro and McManistan) still lean back, as they did before.
 - **Who doesn't roll.** A settled look, a player, and any host whose people have a settled `figure` (the stands, the two sports, the bestiary) keep the body they had. A settled look can name a sort, `flags.figure.frame`.
 
-`scripts/shapes/variety.mjs` checks the spread and builds every sort at its far ends, to see that the arm still caps the shoulder and nothing stands out under the armpit.
+`scripts/shapes/variety.mjs` checks the spread, checks that age comes on by degrees and bends people forward, and builds every sort at its far ends, to see that the arm still caps the shoulder and nothing stands out under the armpit.
 
 #### Clothes that go together
 

@@ -8,6 +8,7 @@
 //
 //   frames (client/shared/frame.js)
 //   - every sort of figure turns up, the thin have fewer curves than the heavy, and no two sorts are one shape
+//   - age bends the back forward, thins the limbs and slackens the throat, by degrees, and their words can say stooped or not
 //   - words pick the sort and work leans on it; a settled look, a player and a crowd's shared body have no frame
 //   - built at the far end of every sort, light and heavy, the arm still caps the shoulder and no ledge stands out
 //     under the armpit (figure-fitted.mjs holds the same of the bodies nobody has a frame on)
@@ -16,13 +17,14 @@
 //
 // No DOM, no GL.
 import { readdirSync, readFileSync } from 'node:fs';
-import { figureLook, streetLook } from '../../client/game/js/panels/gl/room-people.js';
+import { figureLook, figurePeople, streetLook } from '../../client/game/js/panels/gl/room-people.js';
 import { FIG_SLOT, FIG_FABRIC, FIGURE_CUTS, FIGURE_BOTTOMS, FIGURE_HATS, FIGURE_SCARVES, figureGear, figureKey, buildFigure, SCULPT_BUILDS } from '../../client/game/js/panels/figure.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { outfitOf, outfitFaults, clash, wearsOfWords, wearsOfWork, WEARS, WEARS_TRADES } from '../../client/shared/outfit-rules.js';
 import { TRADES, setWorkWear } from '../../client/shared/work-wear.js';
-import { frameRoll, framedBuild, framedPose, frameOfWords, frameNamed, readFrame, FRAMES, FRAME_TRADES, FRAME_STEPS } from '../../client/shared/frame.js';
+import { frameRoll, framedBuild, framedPose, frameOfWords, stoopOfWords, frameNamed, readFrame, FRAMES, FRAME_TRADES, FRAME_STEPS } from '../../client/shared/frame.js';
 import { playerFigure } from '../../client/shared/player-figure.js';
+import { headMid } from '../../client/game/js/panels/seat-eye.js';
 import { token } from '../../server/engine/street-actors.js';
 
 let fails = 0, checks = 0;
@@ -148,6 +150,23 @@ for (const sex of ['female', 'male']) {
   }
   console.log(`  frames: ${framed} people in content/npcs`);
 }
+// ── age ─────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const at = (age, more = {}) => crowd({ weight: 0.4, age, ...more }).map((f) => readFrame(f.frame)), M = (l, k) => mean(l.map((o) => o[k]));
+  const A = [0, 0.6, 0.85, 1].map((a) => at(a)), up = (k, sign) => A.every((l, i) => !i || sign * (M(l, k) - M(A[i - 1], k)) > 0.1);
+  check(up('o', 1) && up('j', 1) && up('a', -1) && up('l', -1), 'the stoop, the slack throat and the thin limbs come on by degrees');
+  check(M(A[0], 'o') === 0 && M(A[0], 'j') === 0, "nobody young is stooped or slack");
+  const old = A[3].map((o) => o.o);
+  check(Math.min(...old) <= 1 && Math.max(...old) >= 4, 'some old people are straight and some bent');
+  check(at(1, { stoop: 0 }).every((o) => o.o === 0) && at(0, { stoop: 1 }).every((o) => o.o >= 3), 'the words decide the stoop');
+  for (const [words, want] of [['A tall, stooped man in a paper hat', 1], ['with a careful stoop from a lifetime of doorways', 1], ['A small, upright woman of about seventy', 0], ['a man who stands dead straight', 0], ['sat at an upright piano', null], ['standing on the stoop', null]]) check(stoopOfWords(words) === want, `"${words}" is read as ${stoopOfWords(words)}`);
+  for (const [words, age] of [['A narrow man of about sixty in a cardigan', 0.75], ['A tall, stooped man of about seventy', 0.85], ['somewhere past eighty in a quilted housecoat', 1], ['A lanky young man of about twenty', undefined]]) check(figureFromText(words)?.age === age, `"${words}" is aged ${figureFromText(words)?.age}`);
+  // and it bends them forward, not back: the head's middle against an upright man's, in front being +z
+  const L = { world: (a, b, h) => [a, h, b], r: [1, 0, 0], f: [0, 0, 1], baseAt: () => 0 };
+  const headZ = (stoop) => headMid(figurePeople(L, [{ id: 'bent', sculpt: true, sex: 'male', figure: { text: 1, stoop }, at: [0, 0], yaw: 0, pose: 'stand', clip: 'idle', phase: 0, snap: true }], 0, { level: 'lite' })[0].rows)[2];
+  const lean = headZ(1) - headZ(0);
+  check(lean > 0.02, `a stooped man's head is ${(lean * 100).toFixed(1)} cm further forward than an upright one's`);
+}
 // built at the far ends
 {
   const BARE = { top: false, legs: false, shoes: false };
@@ -163,7 +182,7 @@ for (const sex of ['female', 'male']) {
   let built = 0;
   for (const sex of ['female', 'male']) for (const sort of FRAMES[sex]) for (const [weight, end] of [[0, -1], [0.5, 1], [1, 1]]) {
     // the sort with its own roll all the way out
-    const { frame, bust, butt } = frameRoll((k) => (k >= 181 && k <= 187 ? (end > 0 ? 0.999 : 0) : 0.5), { female: sex === 'female', weight, lean: sort });
+    const { frame, bust, butt } = frameRoll((k) => (k >= 181 && k <= 187 ? (end > 0 ? 0.999 : 0) : 0.5), { female: sex === 'female', weight, lean: sort, age: end < 0 ? 1 : 0 }); // (the thin ones old)
     const F = buildFigure({ cut: 'tee', level: 'lite', sculpt: true, build: sex === 'female' ? 'woman' : 'average', weight, bust, butt, frame, wear: BARE, anat: 1 }), name = `${sort} ${sex} at ${weight} (${frame})`;
     built++;
     check(F.P.every(Number.isFinite), `${name}: a point that isn't a number`);

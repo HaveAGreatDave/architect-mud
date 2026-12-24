@@ -18,6 +18,7 @@
 
 import { buildFigure, FIGURE_KEEP, figureKey, fittedBody, hangFoldsOf, somaOf, FIG_SLOT, FIG_PIECE, FIGURE_BONES, FIGURE_BONE, FIGURE_BONE_COUNT, FIGURE_CUT_NAMES, FIGURE_CUTS, hairLoose, handScaleOf, HAND_PALM, HAND_PALM_WAS, HAND_FINGER_Z, fingerJointsOf, thumbJointsOf } from '../figure.js';
 import { SKIRTS } from '../../../../shared/outfit-rules.js';
+import { framedPose } from '../../../../shared/frame.js';
 import { paintTattooAtlas, TAT_CELL, TAT_COLS, TAT_ROWS } from '../../../../shared/tattoo-art.js';
 import { drawsFloat, filterBound, pictureTexture, texture2D } from './core/texture.js';
 import { anisoTop } from './core/texture-array.js';
@@ -888,6 +889,7 @@ vec3 lensGlass(vec2 uv, int eye, vec3 n, vec3 v, vec3 env, out vec3 glowOut) {
 uniform float uSculpt;       // the sculpted figure (docs/proposals/sculpted-figure.md): its paint, three tones and warm skin
 uniform vec4 uFaceV;         // its face: brow weight, mouth width, beard, soft
 uniform float uAge;          // how far its face has aged: 0 none, 1 old
+uniform float uSlack;        // slack skin down the throat, 0 to 1 (client/shared/frame.js framedPose)
 uniform float uBadge;        // what a cap carries on its crown's front (room-people.js HAT_BADGES): 0 nothing, 1 a bird
 uniform sampler2D uBadgeTex; // a club's crest for a cap (uBadge 9), painted from the league's drawing
 uniform vec3 uScarf;         // a scarf's own colour (flags.figure.scarf_col), x below 0 for the shirt slot's
@@ -3004,6 +3006,13 @@ void main() {
         gFaint = max(gFaint, env * (1.0 - nk) * mix(0.5, 1.0, hard) * (1.0 - smoothstep(0.0005, 0.0005 + nkPx * 1.2, abs(d - 0.17) * 0.05)));
       }
       deep(length(vec2(vRest.x / 0.016, (vRest.y - 1.445) / 0.012)) - 1.0, 0.5 * step(0.0, vRest.z) * (0.5 + 0.5 * nk), base);
+      // slack skin: two cords from under the chin that spread to the collarbones, and creases round the throat
+      if (uSlack > 0.0 && vRest.z > 0.0) {
+        float ty = clamp((1.522 - vRest.y) / 0.07, 0.0, 1.0), cx = mix(0.0085, 0.021, ty), wb = 0.0012 * (vn3(vRest * 260.0) - 0.5), in1 = smoothstep(0.0, 0.12, ty) * (1.0 - smoothstep(0.75, 1.0, ty)), ax1 = abs(vRest.x + wb);
+        base = mix(base, skin * vec3(0.5, 0.38, 0.35), 0.9 * uSlack * in1 * smoothstep(cx, cx + 0.0008, ax1) * (1.0 - smoothstep(cx + 0.004, cx + 0.0048, ax1)));
+        base = mix(base, skin * 0.25, uSlack * in1 * inkL(ax1 - cx, 0.0006));
+        for (int k = 0; k < 2; k++) base = mix(base, skin * 0.35, 0.9 * uSlack * inkL(vRest.y - (1.494 - 0.019 * float(k) - 5.0 * vRest.x * vRest.x + wb), 0.00045) * step(ax1, 0.026 + 0.006 * float(k)) * step(cx, ax1));
+      }
       vec2 ap = vec2(vRest.x / 0.011, (vRest.y - 1.505) / 0.014);
       base *= 1.0 + 0.1 * hard * step(0.0, vRest.z) * (1.0 - smoothstep(0.6, 1.0, length(ap - vec2(0.0, 0.35))));
       shape(length(ap - vec2(0.0, -0.55)) - 0.75, 0.35 * hard * step(0.0, vRest.z), base);
@@ -4378,7 +4387,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         gl.uniform1f(LIT.u('uWake'), r.wake ?? 1);
         if (r.lens?.g) { gl.uniform1fv(LIT.u('uLensG'), r.lens.g); gl.uniform1fv(LIT.u('uLensP'), r.lens.p); }
         { const fv = r.faceV || DEF_FACEV; gl.uniform4f(LIT.u('uFaceV'), portOn ? 0 : fv[0], fv[1], fv[2], fv[3]); }
-        gl.uniform1f(LIT.u('uAge'), r.age || 0);
+        gl.uniform1f(LIT.u('uAge'), r.age || 0); gl.uniform1f(LIT.u('uSlack'), framedPose(r.key?.frame)?.slack || 0);
         gl.uniform1f(LIT.u('uGrit'), r.grit || 0);
         gl.uniform1f(LIT.u('uSmile'), r.smile || 0);
         gl.uniform4fv(LIT.u('uExpr'), r.expr || NO_EXPR);

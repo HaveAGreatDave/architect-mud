@@ -13,7 +13,7 @@
 import { world, getZoneNpcs, updateNpc } from '../../server/engine/world.js';
 import { logActivity } from '../../server/models/db.js';
 import { syncEntityFile } from '../../server/api/content-sync.js';
-import { figureFromText, physiqueOf, wearsOf, frameOf } from '../../client/shared/figure-text.js';
+import { figureFromText, physiqueOf, wearsOf, frameOf, stoopOf } from '../../client/shared/figure-text.js';
 import { wornLayers } from '../../client/shared/work-wear.js';
 
 const RGB = 'rgb', UNIT = 'unit';
@@ -94,7 +94,7 @@ export function lookOf(npc) {
   const own = npc.flags?.figure || null;
   let base = null;
   if (!own || own.text) { try { base = figureFromText(npc.description || '', wornLayers(npc), npc.sex) || null; } catch { base = null; } }
-  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, physique: physiqueOf(npc), wears: wearsOf(npc), frame: frameOf(npc), zone: npc.zone_id || null };
+  return { id: npc.id, name: npc.name, sex: SEXES.includes(npc.sex) ? npc.sex : 'male', figure: own, base, physique: physiqueOf(npc), wears: wearsOf(npc), frame: frameOf(npc), stoop: stoopOf(npc), zone: npc.zone_id || null };
 }
 
 async function written(player, npc, cols, note) {

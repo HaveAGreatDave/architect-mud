@@ -15,8 +15,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // What each letter is a step of, and how far it goes either way.
 //   s the shoulders out or in, r the ribs' width, w the waist, h the hips, l the thighs, a the arms, b the belly
 //   t the shoulders' slope
-//   n the neck's length and k the head's size, which are set on the posed bones (gl/room-people.js stance)
-export const FRAME_STEPS = { s: 5, r: 5, w: 6, h: 6, l: 5, a: 5, b: 6, t: 5, n: 4, k: 5 };
+//   j slack skin under the chin and down the throat
+//   n the neck's length, k the head's size and o a stoop, which are set on the posed bones (gl/room-people.js stance)
+export const FRAME_STEPS = { s: 5, r: 5, w: 6, h: 6, l: 5, a: 5, b: 6, t: 5, j: 5, n: 4, k: 5, o: 7 };
 export function readFrame(s = '') {
   const o = {};
   for (const k of Object.keys(FRAME_STEPS)) o[k] = 0;
@@ -53,8 +54,20 @@ export function framedBuild(Bd, frame = '') {
 }
 
 // What the posed bones take from it, in metres and a scale: how far the arms hang lower than square and how far in
-// their joints come (`wide`), how much longer the neck stands, and the head's size.
-export const framedPose = (frame = '') => { if (!frame) return null; const o = readFrame(frame); return { drop: 0.0065 * o.t, wide: 0.003 * Math.min(0, o.s), neck: 0.004 * o.n, head: 1 + 0.012 * o.k }; };
+// their joints come (`wide`), how much longer the neck stands, the head's size and the whole of the stoop, in
+// radians (a build's `hunch` isn't used under a frame). `slack` is the throat's, 0 to 1, for the mesh and the skin's paint alike.
+const _posed = new Map();
+export function framedPose(frame = '') {
+  if (!frame) return null;
+  let p = _posed.get(frame);
+  if (!p) {
+    const o = readFrame(frame);
+    if (_posed.size > 2000) _posed.clear();
+    _posed.set(frame, p = { drop: 0.0065 * o.t, wide: 0.003 * Math.min(0, o.s), neck: 0.004 * o.n, head: 1 + 0.012 * o.k, stoop: STOOP * o.o, slack: Math.max(0, o.j) / 5 });
+  }
+  return p;
+}
+const STOOP = 0.045;
 
 // ── The sorts ───────────────────────────────────────────────────────────────────────────────────────
 // Each is the letters, the middle of its bust and seat (0 to 1, figure.js bustOf and buttOf), and its odds at a thin,
@@ -118,6 +131,12 @@ export function frameOfWords(description = '', female = false) {
   for (const [re, sort] of female ? WORDS_F : WORDS_M) if (re.test(s)) return sort;
   return null;
 }
+// How they hold themselves, when it's said: 1 stooped, 0 upright, null nothing.
+export function stoopOfWords(description = '') {
+  const s = String(description || '').toLowerCase();
+  if (/\b(?:ramrod|bolt upright|straight-backed|stands? dead straight|(?:small|tall|short|old|very),? upright(?! piano)|upright,? (?:old |very old )?(?:man|woman))\b/.test(s)) return 0;
+  return /\b(?:stooped|stoops|stooping|hunched|round-backed)\b|\b(?:a|slight|careful|permanent) stoop\b|\bbent (?:nearly |almost )?double\b/.test(s) ? 1 : null;
+}
 // What the work draws, as odds: `{ broad: 3 }` is three times as many. It only leans, since every trade has all sorts in it.
 const HEAVY_WORK = { broad: 3, flat: 0.4, block: 2, narrow: 0.4, potbelly: 0.7 };
 const WORK = { police: HEAVY_WORK, security: HEAVY_WORK, fire: HEAVY_WORK, dock: HEAVY_WORK, industrial: HEAVY_WORK, mechanic: HEAVY_WORK, hockey: HEAVY_WORK, deadball: HEAVY_WORK };
@@ -131,11 +150,12 @@ const tenth = (v) => Math.round(clamp(v, 0, 1) * 10) / 10;
 // their odds at a weight, between the three
 const oddsAt = (odds, w) => (w < 0.5 ? odds[0] + (odds[1] - odds[0]) * w * 2 : odds[1] + (odds[2] - odds[1]) * (w - 0.5) * 2);
 /**
- * Their frame: { frame, sort, bust, butt }, the last two a woman's. `R(slot)` is the person's own rand; slots 180 to 188 are this file's, and 70
+ * Their frame: { frame, sort, bust, butt }, the last two a woman's. `R(slot)` is the person's own rand; slots 180 to 190 are this file's, and 70
  * and 71 are where the bust and seat always rolled. `lean` is frameLean's; `weight` is 0 to 1 or null, and
- * `mass` is how muscled they are (physique.js).
+ * `mass` is how muscled they are (physique.js). `age` is 0 to 1 as the face has it, `stoop` is stoopOfWords' and `hunch` the
+ * build's own, in radians.
  */
-export function frameRoll(R, { lean = null, female = false, weight = null, mass = null } = {}) {
+export function frameRoll(R, { lean = null, female = false, weight = null, mass = null, age = 0, stoop = null, hunch = 0 } = {}) {
   const w = weight ?? 0.5, L = female ? WOMEN : MEN, work = WORK[lean] || null;
   let sort = L[lean] ? lean : null;
   if (!sort) {
@@ -151,6 +171,14 @@ export function frameRoll(R, { lean = null, female = false, weight = null, mass 
   // the head is one size whatever hangs under it, so on a wide enough man it read as a doll's: his comes up with him
   const big = Math.max(0, (mass ?? 0.4) - 0.45) * 11 + Math.max(0, w - 0.7) * 5;
   o.k = own(188, 1.4) + (female ? 0 : big);
+  // Age, by degrees: 0 up to their late forties and all of it in their eighties. The limbs thin (less on the heavy, and
+  // on a build that's old already), the shoulders come in and down, the throat goes slack and the back bends, some
+  // people's far more than others'.
+  const old = clamp((age - 0.45) / 0.55, 0, 1), thin = old * (1.3 - 0.6 * w) * (hunch ? 0.4 : 1);
+  o.a -= 2.6 * thin; o.l -= 2.6 * thin; o.h -= thin; o.s -= 1.2 * thin; o.r -= 0.8 * thin; o.t = (o.t || 0) + 1.5 * thin;
+  o.j = old * (5 + own(189, 1.5) + (w > 0.6 ? 1 : 0));
+  const bent = stoop === 0 ? 0 : stoop ? 4 + own(190, 1) + old : Math.max(hunch / STOOP, old * (0.6 + 4.4 * R(190)));
+  o.o = bent;
   if (!female) return { frame: writeFrame(o), sort, bust: null, butt: null };
   // (weight goes on the bust and the seat, and comes off them first)
   const fat = (w - 0.5) * 0.3;

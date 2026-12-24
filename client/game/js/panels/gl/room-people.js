@@ -188,7 +188,7 @@ function lookOf(id, level, dress = '', sculpt = false, sex = '', figure = null, 
   const roll = sculpt && (fg?.muscle == null || fg?.mass != null) ? physiqueRoll(R, { lean: fg?.physique, female: soft, age, weight }) : null;
   const tone = !sculpt ? null : fg?.muscle != null ? unit(fg.muscle) : roll.muscle, mass = !sculpt ? null : fg?.mass != null ? unit(fg.mass) : fg?.muscle != null ? null : roll.mass;
   // the frame under it (client/shared/frame.js): rolled for a look read from words, as named on a settled one
-  const fr0 = !sculpt || wild ? null : !fg || fg.text ? frameRoll(R, { lean: fg?.frame, female: soft, weight, mass }) : null, frame = fr0 ? fr0.frame : sculpt && fg?.frame ? frameNamed(fg.frame, soft) : '';
+  const fr0 = !sculpt || wild ? null : !fg || fg.text ? frameRoll(R, { lean: fg?.frame, female: soft, weight, mass, age, stoop: fg?.stoop ?? null, hunch: SCULPT_BUILDS[build]?.hunch || 0 }) : null, frame = fr0 ? fr0.frame : sculpt && fg?.frame ? frameNamed(fg.frame, soft) : '';
   // what each is made of (figure.js figureFabric), slots 60 to 62; a settled look may name them
   const fb = figureFabric([R(60), R(61), R(62)], f.cut, wild), g0 = figureGear(R), named = (k0) => k0 in ch || (!!fg && k0 in fg && fg[k0] != null);
   let fit = { fabric_top: fg?.fabric_top ?? fb.top, fabric_legs: fg?.fabric_legs ?? fb.legs, fabric_shoes: fg?.fabric_shoes ?? fb.shoes, shirt: fg?.shirt ?? pickOf(SHIRTS, 33), boots: fg?.boots,
@@ -1028,9 +1028,12 @@ function stance(S, key, armsOff = 1, how = 'stand') {
   // their own frame's part of the pose (client/shared/frame.js): the arms hung lower off sloping shoulders
   const Fr = framedPose(key.frame);
   if (Fr?.drop || Fr?.wide) ARM_BONES.forEach((i, j) => { const m = (M[i] = Float32Array.from(M[i])), C = M[BN.chest], x = j < 3 ? Fr.wide : -Fr.wide; for (let r = 0; r < 3; r++) m[12 + r] += x * C[r] - Fr.drop * C[4 + r]; });
-  if (Bd.hunch) {
-    turn(M, UPPER, 2, 1, Bd.hunch, at(M[BN.chest], JOINT.chest));
-    turn(M, [BN.head], 2, 1, -Bd.hunch * 0.75, at(M[BN.head], JOINT.head));
+  // somebody with a frame stoops by it, forward: less sat down and not at all lying. A build's own `hunch` tips the
+  // chest back, not forward, and the settled looks drawn with it are kept as they are.
+  const hunch = Fr ? -Fr.stoop * (how === 'lie' ? 0 : how === 'sit' ? 0.6 : 1) : Bd.hunch || 0;
+  if (hunch) {
+    turn(M, UPPER, 2, 1, hunch, at(M[BN.chest], JOINT.chest));
+    turn(M, [BN.head], 2, 1, -hunch * 0.75, at(M[BN.head], JOINT.head));
   }
   // the head sits lower on the neck: the sculpted figure's is too long otherwise
   const hd = (M[BN.head] = Float32Array.from(M[BN.head]));
