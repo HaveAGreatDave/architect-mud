@@ -27,6 +27,7 @@
 
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
+import { framedBuild, framedPose } from '../../../shared/frame.js';
 import { formNormals, faceDesigned } from './form-normals.js';
 import { FIGURE_KITS, kitTab } from './figure-kits.js';
 import { footballRing, footballRed } from '../../../shared/football-helmet.js';
@@ -3321,16 +3322,18 @@ function eyeParts(fs) {
 }
 
 // ── The head (close-up only): actor-head.js's skin and shell, riding the head and neck bones ───────
-function headParts(style, lv, sculpt = false, fs = 'comic', neckK = 1) {
+function headParts(style, lv, sculpt = false, fs = 'comic', neckK = 1, slack = 0) {
   const out = [];
   const H = headMesh(lv, fs, true), Hs = newPart('head', FIG_SLOT.face);
   for (let i = 0; i < H.P.length / 3; i++) {
     const f = H.F[i], slot = f === 8 ? FIG_SLOT.ear : f === 12 ? FIG_SLOT.neck : FIG_SLOT.face, w = H.W[i];
     // a build's neck, round the neck's own axis
     const nk = f === 12 ? neckK : 1;
+    // slack skin (client/shared/frame.js `j`): the throat hung forward under the chin, down to the Adam's apple
+    const hang = slack && f === 12 ? 0.017 * slack * gx(H.P[i * 3 + 1] - 1.516, 0.016) * smooth(0.02, 0.05, H.P[i * 3 + 2]) * gx(H.P[i * 3], 0.03) : 0;
     // the fine head's face and neck carry 0.25 in their aux (still piece 0), which tells gl/figure-hd.js the geometry
     // holds the planes; its ears carry 2 plus their bowl's depth (actor-head.js addEarFine)
-    addV(Hs, [H.P[i * 3] * nk, H.P[i * 3 + 1], -0.016 + (H.P[i * 3 + 2] + 0.016) * nk], w >= 1 ? [[B.head, 1]] : [[B.head, w], [B.neck, 1 - w]], f === 8 ? H.X[i] : lv === 'hd' && (f === 7 || f === 12) ? 0.25 : H.E[i]);
+    addV(Hs, [H.P[i * 3] * nk, H.P[i * 3 + 1], -0.016 + (H.P[i * 3 + 2] + 0.016) * nk + hang], w >= 1 ? [[B.head, 1]] : [[B.head, w], [B.neck, 1 - w]], f === 8 ? H.X[i] : lv === 'hd' && (f === 7 || f === 12) ? 0.25 : H.E[i]);
     (Hs.S ||= []).push(slot);
   }
   Hs.I = Array.from(H.I);
@@ -3632,19 +3635,19 @@ function heldParts(...a) {
   for (const [k, P] of Object.entries(partsFor(...a))) out[k] = { ...P, at: heldAt(P.at) };
   return out;
 }
-function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1, mass = null) {
+function partsFor(body, sculpt = false, build = 'average', weight = null, bust = null, butt = null, groin = '', domed = sculpt, def = null, shape = '', labiaK = 1, mass = null, frame = '') {
   let out = PARTS;
   if (sculpt) {
-    const Bd0 = shapedBuild(buildOf(build), shape), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, FEM = buildOf(build).bust > 0, seatK = (butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt)) - (anatomyOn() && FEM ? buttOf(0.5) : 0), W = weight === null ? null : somaParts(weight, FEM), S = W?.S, PS = W?.parts || (anatomyOn() ? refSomaParts(0.5, FEM).parts : PARTS), ANAT = anatomyOn();
+    const Bd0 = framedBuild(shapedBuild(buildOf(build), shape), frame), Bd = bust === null ? Bd0 : { ...Bd0, bust: bustOf(bust) }, FEM = buildOf(build).bust > 0, seatK = (butt === null ? (Bd0.hips > 1 ? buttOf(0.5) : 0) : buttOf(butt)) - (anatomyOn() && FEM ? buttOf(0.5) : 0), W = weight === null ? null : somaParts(weight, FEM), S = W?.S, PS = W?.parts || (anatomyOn() ? refSomaParts(0.5, FEM).parts : PARTS), ANAT = anatomyOn();
     // (the fitted woman's table is a woman already: her build's proportions go on as they stand against the woman
     // build's, and her seat, which the reference has, as it stands against the woman's own)
     // (the fitted woman's groin: the line, rising from the groin to the hip, where her thighs go in under her torso)
     const FEM_GROIN = ANAT ? (x, y) => y - ((FEM ? 0.83 : 0.815) + 0.55 * Math.max(0, Math.abs(x) - 0.03)) : null;
     const BF = ANAT && FEM ? SCULPT_BUILDS.woman : null, rel = (k, v) => (BF ? v / (BF[k] ?? 1) : v), relT = (v) => (BF ? v - (BF.thigh || 0) : v);
-    const waistK = 1 + (Bd.waist - 1) * (S ? S.waist : 1), bustK = S ? S.bust : 1;
+    const waistK = (1 + (Bd.waist - 1) * (S ? S.waist : 1)) * (Bd.wk ?? 1), bustK = S ? S.bust : 1;
     // the seat goes with the thighs: big thighs carry a big seat, slim ones a small one, so it runs into the leg
     const thighK = Math.max(0.45, Math.min(1.6, (Bd.leg || 1) * (1 + 6 * ((W?.S.thigh || 0) + (Bd.thigh || 0)))) ** 2);
-    const widthK = BF ? spline([[0.8, rel('hips', Bd.hips)], [0.93, rel('hips', Bd.hips)], [1.12, waistK / (BF.waist ?? 1)], [1.33, rel('chest', Bd.chest)], [1.46, 1 + (rel('chest', Bd.chest) - 1) * 0.5]]) : spline([[0.8, Bd.hips], [0.93, Bd.hips], [1.12, waistK], [1.33, Bd.chest], [1.46, 1 + (Bd.chest - 1) * 0.5]]);
+    const widthK = BF ? spline([[0.8, rel('hips', Bd.hips)], [0.93, rel('hips', Bd.hips)], [1.12, waistK / (BF.waist ?? 1)], [1.33, rel('chest', Bd.chest)], [1.46, 1 + (rel('chest', Bd.chestTop ?? Bd.chest) - 1) * 0.5]]) : spline([[0.8, Bd.hips], [0.93, Bd.hips], [1.12, waistK], [1.33, Bd.chest], [1.46, 1 + ((Bd.chestTop ?? Bd.chest) - 1) * 0.5]]);
     // the sculpted figure's proportions, on the same joints: the upper arm slimmed, but not the deltoid
     // over it, which comes back to full size above the armpit so it caps the torso's shoulder corner
     // and is the shoulder's outline, instead of a knob hung under a square shoulder
@@ -3746,7 +3749,7 @@ function partsFor(body, sculpt = false, build = 'average', weight = null, bust =
     const TRAP = 0.02 - (MK > 0 ? 0.02 : 0.012) * MK, trapY = (y) => (y <= 1.4 ? y : Math.min(PS.torso.hi, y + TRAP * smooth(1.4, 1.47, y) * (1 - smooth(PS.torso.hi - 0.05, PS.torso.hi, y))));
     const torso = { ...PS.torso,
       // only the chest is held in under the arms: an endomorph's belly goes out past them
-      at: ANAT ? (y) => { const S = PS.torso.at(trapY(y)), k = widthK(y), d = Math.sqrt(k); return { ...S, rx: S.rx * k, zf: S.zf * d, zb: S.zb * d * underSeat(y) }; } : (y) => { const S = PS.torso.at(y), k = widthK(y), d = Math.sqrt(k), rx = S.rx * (1 - 0.055 * gx(y - 1.4, 0.05)) * (1 - 0.02 * smooth(1.385, 1.435, y)) * (1 + (Bd.yokeW ?? Bd.yoke ?? 1) * (0.32 * smooth(1.4, 1.432, y) + 0.3 * smooth(1.45, 1.462, y))) * (1 - 0.09 * gx(y - 1.375, 0.04)) * k; return { ...S, rx: y > 1.3 || !W ? Math.min(rx, 0.205) : rx, zf: S.zf * d, zb: S.zb * d, nf: S.nf - 0.3 * gx(y - 1.39, 0.04), nb: S.nb - 0.25 * gx(y - 1.39, 0.04) }; },
+      at: ANAT ? (y) => { const S = PS.torso.at(trapY(y)), k = widthK(y) * (Bd.top ? 1 + (Bd.top - 1) * smooth(1.24, 1.36, y) * (1 - smooth(1.4, 1.445, y)) : 1), d = Math.sqrt(k); return { ...S, rx: S.rx * k, zf: S.zf * d, zb: S.zb * d * underSeat(y) }; } : (y) => { const S = PS.torso.at(y), k = widthK(y), d = Math.sqrt(k), rx = S.rx * (1 - 0.055 * gx(y - 1.4, 0.05)) * (1 - 0.02 * smooth(1.385, 1.435, y)) * (1 + (Bd.yokeW ?? Bd.yoke ?? 1) * (0.32 * smooth(1.4, 1.432, y) + 0.3 * smooth(1.45, 1.462, y))) * (1 - 0.09 * gx(y - 1.375, 0.04)) * k; return { ...S, rx: y > 1.3 || !W ? Math.min(rx, 0.205) : rx, zf: S.zf * d, zb: S.zb * d, nf: S.nf - 0.3 * gx(y - 1.39, 0.04), nb: S.nb - 0.25 * gx(y - 1.39, 0.04) }; },
       relief: (x, y, c, s) => { const F = smooth(0.12, 0.6, s), K = smooth(0.12, 0.6, -s), ax = Math.abs(x); return (ANAT ? anatomyTorsoRelief(x, y, c, s, FEM ? 0 : (W ? Math.min(1.3, W.S.muscle / SOMA.meso.muscle) : 1) * Math.max(0, 1 + MK)) * (0.4 + 0.6 * DEF) : (torsoRelief(x, y, c, s) * DEF + (1 - DEF) * seatRelief(x, y, s)) * (S ? S.muscle : 1)) + (S ? somaRelief(S, x, y, c, s) : 0) + (ANAT ? 0 : Bd.shFill ?? 0) * gx(y - 1.385, 0.045) * smooth(0.55, 0.9, Math.abs(c)) * (0.55 + 0.45 * smooth(0, 0.5, -s)) + F * ((Bd.belly || 0) * gx(x, 0.13) * gx(y - 1.09, 0.1) + (Bd.bust || 0) * Math.max(1, bustK) * bustDome(ax, y, Bd.bust || 0, bustK)) + K * seatK * thighK * bustK * seatDome(ax, y, bustK) + (groin === 'm' && !domed ? F * groinForm(x, y) : 0) + (groin === 'f' ? (F + K * smooth(0.836, 0.818, y)) * vulvaForm(x, y, labiaK) : 0) - K * cleftLine(ax, y) - (FEM_GROIN ? F * 0.012 * smooth(0.004, -0.014, FEM_GROIN(x, y)) * smooth(0.02, 0.05, ax) : 0); } };
     const legM = MK === 0 ? leg : (P) => { const L = leg(P); return { ...L, at: (y) => { const S = L.at(y), k = 1 + 0.08 * MK * smooth(0.1, 0.3, y) * (1 - smooth(0.72, 0.84, y)); return { ...S, rx: S.rx * k, zf: S.zf * k, zb: S.zb * k }; } }; }; // (`mass`: the thighs and calves, eased out below the hip so the groin and the seat don't move)
     out = { ...PARTS, torso, armL: domed ? dome(arm(PS.armL)) : arm(PS.armL), armR: domed ? dome(arm(PS.armR)) : arm(PS.armR), legL: legM(PS.legL), legR: legM(PS.legR) };
@@ -4817,7 +4820,7 @@ export function figureForget(k) { const key = figureKey(k); _cache.delete(key); 
 const GEAR_LETTER = { belt: 'b', strap: 's', pouch: 'p', pads: 'k' };
 const gearCode = (g) => Object.entries(GEAR_LETTER).map(([k, c]) => ((k === 'belt' ? g?.belt !== false : !!g?.[k]) ? c : '')).join('');
 // `sculpt` is the revised figure (docs/proposals/sculpted-figure.md), on the close-up levels only.
-export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null, kit = '' } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (mass === null ? '' : '|M' + mass) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && (anat ?? FIGURE_TUNE.anatomy) ? '|A' : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}${kit && FIGURE_KITS[kit] ? '|K' + kit : ''}`;
+export const figureKey = ({ cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', frame = '', tear = 0, anat = null, kit = '' } = {}) => `${cut}|${style}|${level}|${wear ? JSON.stringify(wear) : ''}|${gearCode(gear)}|${bodyCode(body)}${sculpt ? '|s' + head + build + (weight === null ? '' : '|w' + weight) + (beard ? '|b' + beard : '') + (prop ? '|p' + prop : '') + (bust === null ? '' : '|B' + bust) + (butt === null ? '' : '|T' + butt) + (def === null ? '' : '|D' + def) + (mass === null ? '' : '|M' + mass) + (groin ? '|g' + groin : '') + (spikes ? '|k' + spikes : '') : ''}${bottoms ? '|o' + bottoms : ''}${hat ? '|h' + hat : ''}${scarf ? '|f' + scarf : ''}${specs ? '|e' : ''}${chain ? '|c' : ''}${fan ? '|n' + fan : ''}${boots ? '|t' + boots : ''}${apron ? '|a' + apron : ''}${faceHd ? '|F' : ''}${sculpt && tune ? '|u' + tune : ''}${sculpt && (anat ?? FIGURE_TUNE.anatomy) ? '|A' : ''}${sculpt && mis ? '|x' + mis : ''}${sculpt && shape ? '|y' + shape : ''}${sculpt && frame ? '|q' + frame : ''}${slung ? '|W' + slung : ''}${tear ? '|r' + tear : ''}${kit && FIGURE_KITS[kit] ? '|K' + kit : ''}`;
 const SCULPT_DY = { hd: { torso: 0.018, arm: 0.02, leg: 0.024, foot: 0.016 }, lite: { torso: 0.023, arm: 0.025, leg: 0.03, foot: 0.024 } };
 // Whether a key is drawn on the fitted body: asked for (its own `anat`, else FIGURE_TUNE), sculpted, and a man's build
 export const fittedBody = (key) => !!((key?.anat ?? FIGURE_TUNE.anatomy) && key?.sculpt);
@@ -4829,8 +4832,8 @@ export function buildFigure(opts = {}) {
   FIGURE_TUNE.anatomy = a;
   try { return buildFigureNow({ ...opts, anat: a }); } finally { FIGURE_TUNE.anatomy = A0; }
 }
-function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', tear = 0, anat = null } = {}) {
-  const key = figureKey({ kit, cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, mass, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, tear, anat });
+function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear = null, gear = null, body = null, sculpt: sculptAsked = false, head = 0, build = 'average', weight = null, beard = '', prop = '', bust = null, butt = null, def = null, mass = null, groin = '', bottoms = '', hat = '', scarf = '', spikes = 0, specs = 0, chain = 0, fan = 0, boots = '', apron = '', faceHd = false, tune = '', mis = '', slung = '', shape = '', frame = '', tear = 0, anat = null } = {}) {
+  const key = figureKey({ kit, cut, style, level, wear, gear, body, sculpt: sculptAsked, head, build, weight, beard, prop, bust, butt, def, mass, groin, bottoms, hat, scarf, spikes, specs, chain, fan, boots, apron, faceHd, tune, mis, slung, shape, frame, tear, anat });
   const was = kept(key);
   if (was) return was;
   // a MORPHEX cut is drawn by the sculpted figure only; any other level draws the street style it's nearest
@@ -4858,7 +4861,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   const slide = boots === 'slide' && sculpt && !!Lv.fingers, flat = (boots === 'sandal_flat' || boots === 'slide') && sculpt && !!Lv.fingers, sandal = (boots === 'sandal' && sculpt && !!Lv.fingers) || flat;
   const TR = C.legs ? { ...TR0, ...C.legs } : BT ? { ...TR0, ...BT.legs } : TR0, legHem = over ? (low ? 0.072 : 0.085) : TR.hem, legWaist = TR.waist;
   // the street's levels have no sculpted head or paint, but they can take its body, for actor3d.js's body offsets
-  const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null), BD = Lv.skin ? body || {} : {};
+  const shaped = sculptAsked && !sculpt && weight !== null, PT = heldParts(body, sculpt || shaped, build, weight, sculpt ? bust : null, sculpt ? butt : null, sculpt ? groin : '', sculpt && level === 'hd', sculpt ? def : null, sculpt ? shape : '', sculpt && groin === 'f' ? misScales(mis).labia : 1, sculpt ? mass : null, sculpt ? frame : ''), BD = Lv.skin ? body || {} : {};
   SPINDLY = !!BD.spindly;
   const slotOf = (name, dflt) => (name === 'shirt' ? FIG_SLOT.shirt : name === 'cloak' ? FIG_SLOT.cloak : dflt);
   const parts = [];
@@ -5330,7 +5333,8 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   // three times as fine through the face
   const headLv = faceHd && sculpt && Lv.name === 'hd' ? 'hd' : Lv.head;
   if (Lv.head >= 0) {
-    parts.push(...headParts(style, headLv, sculpt, FS, NKb));
+    const slack = sculpt ? framedPose(frame)?.slack || 0 : 0;
+    parts.push(...headParts(style, headLv, sculpt, FS, NKb, slack));
     if (sculpt) { const l0 = hairLocks(Lv, style, FS, spikes, fan), l = FIGURE_HATS[hat]?.under || FIGURE_HATS[hat]?.fit ? compact(underCap(l0, FIGURE_HATS[hat].cut)) : l0; if (l.I.length) { orient(l); parts.push(l); } }
     if (sculpt && beard) { const l = beardLocks(Lv, beard, FS); orient(l); parts.push(l); }
     if (sculpt && Lv.name === 'hd') for (const l of eyeParts(FS)) { orient(l); parts.push(l); }
@@ -5343,7 +5347,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
     // a second head: the head again, as modelled, carried to the right shoulder by its own bone
     if (BD.head2) {
       const again = (p) => ({ ...p, name: p.name + '2', Wt: p.Wt.map(() => [[B.head2, 1]]) });
-      parts.push(...headParts(style, headLv, sculpt, FS, NKb).map(again));
+      parts.push(...headParts(style, headLv, sculpt, FS, NKb, slack).map(again));
       if (sculpt && Lv.name === 'hd') for (const l of eyeParts(FS)) { orient(l); parts.push(again(l)); }
     }
   }

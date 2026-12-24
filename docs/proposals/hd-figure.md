@@ -397,6 +397,34 @@ To look at it:
 
 [figure-fitted.mjs](../../scripts/shapes/figure-fitted.mjs) gates it, for each body. Every build at both ends of weight, dressed and bare, builds sound, and its key says it's fitted while the old key is untouched. The built torso stays within 1.5 cm of its own table below the armpit, and the man's front too. The torso stops inside the arm's deltoid. The glutes overhang the thigh. The torso's side doesn't step out more than 1.25 cm in a centimetre from 1.15 to 1.38 m at any weight; the lean woman's armpit is the closest, at 1.2. Both ends of `mass` build sound and keep the shoulder capped, and the key carries it.
 
+#### Each person's own frame
+
+Until 2026-12-23 every woman rolled one build, a strong hourglass, whatever she weighed, and every man the same square one. Now each person has a frame from [frame.js](../../client/shared/frame.js):
+
+- **The sorts.** A woman's are average, straight, broad (shouldered), flat, narrow (hipped), pear, hourglass and round. A man's are average, narrow (shouldered), sloping, lanky, potbelly, broad, block and barrel. Each is a few steps of the build's own numbers, with a middle for the bust and the seat.
+- **The roll.** `frameRoll` picks one off their id by odds that go with their weight: a thin woman is mostly flat or straight, a heavy one mostly pear or round, and a well muscled man is seldom narrow. A step or so of their own goes on each number, so two pears aren't one woman.
+- **What moves it.** `npcFigure` sends a `frame`: a sort their words name (broad-shouldered, an hourglass figure), or the trade whose odds they roll on.
+- **On the key.** It's a short string, `s:2,h:-3` (shoulders, ribs, waist, hips, thighs, arms, belly), and `framedBuild` lays it on the build in figure.js `partsFor`.
+- **In the pose.** The slope of the shoulders (`t`), the neck's length (`n`) and the head's size (`k`) move the posed bones, in room-people.js `stance`: the arms hang lower, and the head rides higher or is a little bigger. Everybody's head was one size, so the biggest men's read as a doll's; theirs now comes up with their muscle and weight.
+- **Age.** From their late forties on, by degrees: the limbs thin, the shoulders come in and down, the throat hangs (`j`, a little in the mesh and in cords and creases on the skin) and the back bends (`o`). How far the back bends is each person's own, so some of the old stand straight. "Stooped" and "upright" in a description settle it (`stoopOfWords`, sent as `stoop`), at any age.
+- **A build's `hunch` leans back.** `stance` turns the chest the wrong way for it, and nobody had noticed. A person with a frame bends forward by `o` instead. The six settled looks on a build with a `hunch` (Nguyen, Hughson, Malcolm, Jerome, Ferraro and McManistan) still lean back, as they did before.
+- **Who doesn't roll.** A settled look, a player, and any host whose people have a settled `figure` (the stands, the two sports, the bestiary) keep the body they had. A settled look can name a sort, `flags.figure.frame`.
+
+`scripts/shapes/variety.mjs` checks the spread, checks that age comes on by degrees and bends people forward, and builds every sort at its far ends, to see that the arm still caps the shoulder and nothing stands out under the armpit.
+
+#### Clothes that go together
+
+An NPC's words name some of what they wear and the rest rolls off their id. Until 2026-12-23 each piece rolled without the others, so an office worker had knee pads and plaid trousers with a plaid blazer. [outfit-rules.js](../../client/shared/outfit-rules.js) takes the whole rolled outfit (`outfitOf`, called by `lookOf`) and puts right what doesn't go:
+
+- **Cloth.** One pattern to an outfit (plaid, camouflage or patches). A suit's trousers are its jacket's cloth and colour, and a tailored top is never patched, camouflage or rubber.
+- **Legs.** No shorts, cut-offs or capris with a tailored top, a long coat or a trade that needs its knees covered. Nobody past middle age rolls a mini skirt.
+- **Gear.** Knee pads, a pouch and a strap go to people who work with tools, guards or people living rough. A few others still carry something over ordinary clothes, never over a jacket, and nobody has pads on bare legs. A belt no longer goes round the outside of a suit.
+- **Shoes, hats and colours.** Dress shoes with a suit, a hard hat only on site, and no two strong colours side by side.
+
+What's named always wins: when a named piece and a rolled one clash, the rolled one gives. A settled look, a player and a Wildblood don't go through it. What the drawing can't know is the kind of work somebody dresses for, so `npcFigure` sends that as `wears` (`tools`, `guard`, `rough`, `service` or `desk`), off their trade first and then their name and words. The words also give more than they did: shoes, trainers or boots, gloves, a tool belt, a satchel, and boxer shorts are no longer read as shorts.
+
+`scripts/shapes/variety.mjs` checks the rules and everybody in `content/npcs` (`outfitFaults` says what's wrong with an outfit).
+
 ### The seams, refined
 
 On 2026-12-14 David found the fitted bodies' joins worse than the old body's. Looked at plain-shaded beside the references, each had a cause:
