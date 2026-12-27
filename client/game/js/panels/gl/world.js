@@ -2051,12 +2051,16 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     reflTex, reflH, reflGain: mirrorGain, pudScale: opts.glPuddle, time: tNow, ripple: opts.glRipple, rain: opts.glRain > 0 ? opts.glRain : 0,
     glint: opts.glGlint,
     groundBias: opts.glGroundBias,
-    cloudShadow,
+    cloudShadow, sunGround: opts.glShadowGround > 0 ? 1 : 0,
     // RENDER_TUNE.glTaau: the size the ground draws at, which gl_FragCoord counts in
     vpW: drawOpts.taauIn ? drawOpts.taauIn[0] : g.canvas ? g.canvas.width : 0, vpH: drawOpts.taauIn ? drawOpts.taauIn[1] : g.canvas ? g.canvas.height : 0,
     // Linear light (gl/colour.js): at 2 the road shades in linear too, on the float target only.
     linear: drawOpts.linear,
   });
+  // The buildings' shadows on the floor and the road (gl/sunground.js), as dark as a hull was (drawBuildingShadow's alpha).
+  const sunGround = SUB || PLACE || !(opts.glShadowGround > 0) || !(opts.sun && opts.sun.alpha > 0) || !g.view.drawSunGround ? 0
+    : g.view.drawSunGround(camAt, cssH, { dark: Math.min(1, opts.glShadowGround * Math.min(0.4, opts.sun.alpha)), reach: drawOpts.hazeFar,
+      fog: opts.fogBand, gz: GZ, cloudShadow, bias: opts.glGroundBias });
   // ⚠ The far dissolve after floor, sea and roads: a translucent block drawn with the mass claimed
   // its whole silhouette in depth and left a dark cut-out. Before people, lights and signs.
   // Mount Cinder (gl/volcano.js), after the ground it stands on. Rides FLOOR_STATE ('volcano').
@@ -2214,7 +2218,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // `shadowSize`, `wet`, `hdr` and `mirror` are reported because each can be zero or absent for
   // several reasons that all draw a correct picture; the number says which.
   // `mass` only for a harness that sets globalThis.__massDebug (massKeep's check).
-  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, trees: g.view.treeCount ? g.view.treeCount() : 0, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, floor, fishShadows: fish, wet: opts.glWet || 0, rain: rainDrops, flakes: snowFlakes, fogVol, haze, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, probeFace, probePeak: probeFace >= 0 && g.view.carProbePeak ? (raw) => g.view.carProbePeak(raw) : null, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
+  return { interior, faces: g.faces || 0, massDrawn: g.view.massDrawn ? g.view.massDrawn() : null, builds, mass: globalThis.__massDebug && g.view.massDebug ? g.view.massDebug() : undefined, lights, lit: lightList || [], taa: taaDone ? (g.taaN % TAA_TUNE.samples) + 1 : 0, lightGrid: g.view.groundGrid ? g.view.groundGrid() : null, wallGrid: g.view.wallGrid ? g.view.wallGrid() : null, curtains, decals, decalBinds, strokes, scatter, solids, film, hazeFade, ship: (opts.ship || []).length, bay: (opts.bay || []).length, fauna: (opts.fauna || []).length, actors, trees: g.view.treeCount ? g.view.treeCount() : 0, bbTex: g.view.billboardTextures ? g.view.billboardTextures() : 0, ground, sunGround, floor, fishShadows: fish, wet: opts.glWet || 0, rain: rainDrops, flakes: snowFlakes, fogVol, haze, snow: opts.glSnow || 0, tracks: opts.tracks ? opts.tracks.n : 0, mirror: reflTex ? mirrorGain : 0, mirrorKept: mirrorStill, mirrorPeak: mirrorProbe, probeFace, probePeak: probeFace >= 0 && g.view.carProbePeak ? (raw) => g.view.carProbePeak(raw) : null, shadowSize: g.view.shadowSize || 0, propShadow: g.view.propShadow || null, lampShadow: g.view.lampShadow || null, hdr: graded, canvas: g.canvas,
     // Handed over only with the city's depth in the float target: the cloud deck goes back for it (blitOf).
     // `held` (windshield.js RENDER_TUNE.overGL): not handed over; the picture stays in the canvas for the layers over it,
     // and glOverPass or the cloud volume's pass hands it over. Only on the float path, where the depth is in the target.

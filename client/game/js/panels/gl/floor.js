@@ -75,6 +75,7 @@ ${PROP_SHADOW_GLSL}
 // the people near you on their own fine map (gl/figshadow.js); uFigGround is as dark as uPropGround
 uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
 uniform float uFigGround;
+uniform float uShadeLin;   // 1 when those two come off a display colour and the target is light: taken off in light, then
 ${FIG_SHADOW_GLSL}
 uniform float uDpr;        // gl_FragCoord is in device pixels; everything above is in CSS
 uniform float uViewH;
@@ -2075,7 +2076,8 @@ void main() {
   if (uPropOn > 0.0 || uFigOn > 0.0) {
     float shA = uPropOn > 0.0 ? propShadow(vec3(wx, wy, 0.0)) * uPropGround : 0.0;
     if (uFigOn > 0.0) shA = max(shA, figShadow(vec3(wx, wy, 0.0)) * uFigGround);
-    col *= lf(1.0 - shA);
+    // in light at level 1 too (ground.js says why); at level 2 'col' is light already and lf does it
+    col = uShadeLin > 0.5 ? glassSrgb(glassLin(col) * pow(1.0 - shA, 2.2)) : col * lf(1.0 - shA);
   }
   // N64 distance fog, last and uniformly over every material, so the far field recedes into the
   // sky. A squared ramp: a crisp foreground thickening into the far.
@@ -2176,7 +2178,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const vnoiseLoc = noiseTex ? gl.getUniformLocation(prog, 'uVNoise') : null;
 
   const U = (n) => gl.getUniformLocation(prog, n);
-  const PL = { propGround: U('uPropGround'), figGround: U('uFigGround') };
+  const PL = { propGround: U('uPropGround'), figGround: U('uFigGround'), shadeLin: U('uShadeLin') };
   for (const n of FIG_SHADOW_UNIFORMS) PL[n] = U(n);
   for (const n of PROP_SHADOW_UNIFORMS) PL[n] = U(n);
   const loc = {
@@ -2460,6 +2462,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     // Unit 9, clear of the LUTs (0-2) and the wild map (7). Every draw, on or off.
     bindPropShadow(gl, PL, 9, s.prop || null);
     gl.uniform1f(PL.propGround, s.prop ? s.prop.ground : 0);
+    gl.uniform1f(PL.shadeLin, LIN.out > 0 && !linIn ? 1 : 0);
     // Unit 10, past the prop map's 9. Every draw, on or off.
     bindFigShadow(gl, PL, 10, s.fig || null);
     if (PL.figGround) gl.uniform1f(PL.figGround, s.fig ? s.fig.ground : 0);

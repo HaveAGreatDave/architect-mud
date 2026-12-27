@@ -370,7 +370,7 @@ export function installGL(hostFor) {
       // `glShadow` is the strength the player set, `sun` is the frame's own light — the same two
       // numbers (`dir`, `len`) the ground hulls have always cast with, so the shadow on a wall and
       // the shadow on the pavement come from one source rather than two.
-      glShadow: opts.glShadow, glShadowNear: opts.glShadowNear, sun: opts.sun,
+      glShadow: opts.glShadow, glShadowNear: opts.glShadowNear, glShadowGround: opts.glShadowGround, sun: opts.sun,
       // What stands in the street, on its own near map (gl/propshadow.js). Dropped here it is off.
       glPropShadow: opts.glPropShadow, glFigShadow: opts.glFigShadow, glPropEvery: opts.glPropEvery, glLampEvery: opts.glLampEvery,
       glCloudShadow: opts.glCloudShadow,

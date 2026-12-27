@@ -32,6 +32,7 @@ import { vehicleLightOf, cabinComicOf } from './house-style.js';
 const INK_UNIT = 27;   // the ink lines' texture (gl/toon.js); clear of the cabin's 6 and 7 and the light grid's 8..10
 const KIT_SUN_UNIT = 19, KIT_SUN_N_UNIT = 16;   // and its near cascade (uKSunNT) on 16, which no other layer uses   // the city's sun map for the marks (uKSunT); no other layer uses 19
 const KIT_FIG_UNIT = 30;   // the people near you on their fine map (uFigMap, gl/figshadow.js); no other layer uses 30
+const KIT_PROP_UNIT = 17;   // what stands in the street, on its near map (uPropMap, gl/propshadow.js); the chrome figures' 17 is a cube in their own program
 const KIT_REFL_UNIT = 18;   // the street's reflection buffer, for the kit's puddles (uKitReflT); no other layer uses 18
 const ENV_UNIT = 20, PROBE_UNIT = 21;   // the sky cube (uEnvCube) and the own ship's street probe (uProbe): cube units of their own
 const SHIP_LIGHT_DEFAULT = [0.55, 0.95, 0.45];   // windshield.js shipLightOf
@@ -117,6 +118,7 @@ import { cabinTextures } from './core/detail/cabin-textures.js';
 const CAB_DET_UNIT = 24;   // the cabin's own program only, bound every draw it reads it
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
+import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 const VERT = `#version 300 es
 in vec3 aPos;
 in vec3 aColor;
@@ -305,8 +307,20 @@ float kitSunMap(highp sampler2D m, mat4 vp, vec3 k, vec3 wp, out float cover) {
 // The people near you (gl/figshadow.js): their bodies' shadows on the lane and walkways, which the city's map can't hold.
 uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
 ${FIG_SHADOW_GLSL}
-float kitSunVis(vec3 wp) {
+// What stands in the street (gl/propshadow.js): posts, bollards, benches, railings, the footbridges, parked vehicles and
+// everybody past the fine map's reach. The kit covers the road that used to read this map, so until this nothing on a kit
+// street but a building and the few people nearest you cast on it.
+// ⚠ OFF THE SURFACE BY A TEXEL AND A HALF ('n'). The kit's own faces are in this map, which the road's never were, so a face
+// would shade itself. Not the pavement: nothing under PROP_SHADOW_TUNE.flat (0.02) casts, and lifted that far off it a
+// bollard's shadow lost its first quarter metre, which is most of it.
+uniform highp sampler2D uPropMap; uniform mat4 uPropVP; uniform float uPropOn; uniform float uPropTexel; uniform float uPropBias;
+${PROP_SHADOW_GLSL}
+float kitPropVis(vec3 wp, vec3 n) {
+  return 1.0 - propShadow(wp + n * smoothstep(0.01, 0.02, wp.z) * 3.0 * uPropTexel / max(length(vec3(uPropVP[0][0], uPropVP[1][0], uPropVP[2][0])), 1e-6));
+}
+float kitSunVis(vec3 wp, vec3 n) {
   float fig = uFigOn > 0.0 ? 1.0 - figShadow(wp) : 1.0;
+  if (uPropOn > 0.0) fig = min(fig, kitPropVis(wp, n));   // the darkest of the maps, never the sum
   if (uKSun.x < 0.5) return fig;
   float cf, cn;
   float far = kitSunMap(uKSunT, uKSunVP, uKSun, wp, cf);
@@ -1032,7 +1046,7 @@ void main() {
     if (vTex >= -4) {
       float nl = max(0.0, dot(n, uMarkL)), sky = 0.5 + 0.5 * n.z;
       // the sun's strength here, through the city's shadow (kitSunVis): every sun term below, light, highlight and glint, takes it
-      float sunK = uMarkP.z * kitSunVis(vPos);
+      float sunK = uMarkP.z * kitSunVis(vPos, n);
       float k = (0.34 + 0.20 * sky) * mix(1.0, uMarkN.x, night) + 0.62 * nl * sunK;
       if (vTex == -2) k *= 1.0 - 0.22 * uMarkP.y;
       float spec = 0.0;
@@ -1894,7 +1908,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     markN: gl.getUniformLocation(prog, 'uMarkN'),
     markW: gl.getUniformLocation(prog, 'uMarkW'),
     kSunT: gl.getUniformLocation(prog, 'uKSunT'), kSunVP: gl.getUniformLocation(prog, 'uKSunVP'), kSun: gl.getUniformLocation(prog, 'uKSun'),
-    ...Object.fromEntries(FIG_SHADOW_UNIFORMS.map((n) => [n, gl.getUniformLocation(prog, n)])),
+    ...Object.fromEntries([...FIG_SHADOW_UNIFORMS, ...PROP_SHADOW_UNIFORMS].map((n) => [n, gl.getUniformLocation(prog, n)])),
     kSunNT: gl.getUniformLocation(prog, 'uKSunNT'), kSunNVP: gl.getUniformLocation(prog, 'uKSunNVP'), kSunN: gl.getUniformLocation(prog, 'uKSunN'),
     kitReflT: gl.getUniformLocation(prog, 'uKitReflT'), kitRefl: gl.getUniformLocation(prog, 'uKitRefl'), kitT: gl.getUniformLocation(prog, 'uKitT'),
     reflH: gl.getUniformLocation(prog, 'uReflH'), reflRe: gl.getUniformLocation(prog, 'uReflRe'),
@@ -2656,6 +2670,8 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     gl.uniform3f(loc.kSunN, KN ? 1 : 0, KN ? KN.texel || 0 : 0, KN ? KN.bias || 0 : 0);
     // the people's fine map, on its own unit and bound to null when there's none (M: the marks' pass only)
     bindFigShadow(gl, loc, KIT_FIG_UNIT, M && opts.kitFig && opts.kitFig.tex ? opts.kitFig : null);
+    // and what stands in the street, the same way
+    bindPropShadow(gl, loc, KIT_PROP_UNIT, M && opts.kitProp && opts.kitProp.tex ? opts.kitProp : null);
     // The sky cube (context.js `skyCube`, the frame's envcube.js texture) for every coat and metal, and the street
     // probe (gl/car-probe.js) for the own ship's alone. ⚠ Both bound on every draw, to a cube or to null, on units
     // of their own, for the reason over KIT_REFL_UNIT; and never the probe while it's the target (car-probe.js

@@ -416,6 +416,29 @@ export function createStreetBeasts(gl) {
       gl.disable(gl.BLEND);
       return n;
     },
+    // The same bodies as depth alone, through any matrix: their shadows (gl/propshadow.js, gl/lampshadow.js). In the pose
+    // they're drawn in, less whatever has come off them. No ink, or the shadow would be fatter than the beast.
+    drawDepth(VP, recs) {
+      if (!recs.length || !program()) return 0;
+      gl.useProgram(prog); applyLinOut(gl, prog);
+      gl.uniformMatrix4fv(u.uVP, false, new Float32Array(VP));
+      gl.uniform1i(u.uInkOn, 0); gl.uniform1f(u.uGhost, 0); gl.uniform1f(u.uA, 1);
+      const now = performance.now(), gore = XR ? XR.xrayGore() : 'off';
+      let n = 0;
+      for (const r of recs) {
+        const K = (r.a == null || r.a >= 0.5) && kind(r.tp);
+        if (!K) continue;
+        setCuts(gore === 'off' ? [] : (r.lost || []).filter(([, at]) => now >= at).map(([p]) => cutBox(K, p)), 0);
+        gl.uniformMatrix4fv(u.uModel, false, new Float32Array(modelOf(r, K)));
+        setRig(K, r.bones);
+        gl.bindVertexArray(K.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, K.n);
+        n++;
+      }
+      setCuts([], 0); setRig(null);
+      gl.bindVertexArray(null);
+      return n;
+    },
     // Batches made this frame (a figure's gear, skinned off its pose: gl/street-hd.js), each through its own model
     // matrix: [{ batch, M, lum, sun }]. Streamed into one buffer, drawn, and forgotten.
     drawBatches(list, VP) {

@@ -645,7 +645,7 @@ export function createFaunaLayer(gl) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const g = { vao, stream, tex, col, verts: bake.verts, rows: bake.rows, n: 0, list: [], cloudVao: null, key };
+    const g = { vao, stream, tex, col, verts: bake.verts, rows: bake.rows, n: 0, list: [], cloudVao: null, key, ground: kind === 'quadruped' };
     groups.set(key, g);
     return g;
   }
@@ -997,8 +997,27 @@ export function createFaunaLayer(gl) {
     hdSet = h.hd || null;
     if (hdSet) hdLayer().set(hdSet);
   }
+  // The dogs as depth alone, through any matrix: their shadows (context.js castExtra). Birds cast none: see there.
+  function drawDepth(vp) {
+    gl.useProgram(prog); applyLinOut(gl, prog);
+    gl.uniformMatrix4fv(loc.viewProj, false, vp);
+    gl.uniform1i(loc.pose, UNIT);
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0 + UNIT);
+    for (const g of live) {
+      if (!g.ground) continue;
+      gl.bindTexture(gl.TEXTURE_2D, g.tex);
+      gl.bindVertexArray(g.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, g.verts, g.n);
+    }
+    gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   return {
-    upload, draw, drawClouds, hand, take,
+    upload, draw, drawDepth, drawClouds, hand, take,
+    /** True when something this frame walks the ground and so casts (drawDepth). */
+    get casters() { return live.some((g) => g.ground); },
     get instances() { return instances; },
     get skipped() { return skipped; },
     get groups() { return groups.size; },

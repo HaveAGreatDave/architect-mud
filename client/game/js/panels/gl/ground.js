@@ -748,6 +748,7 @@ ${PROP_SHADOW_GLSL}
 // the people near you on their own fine map (gl/figshadow.js); uFigGround is as dark as uPropGround
 uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
 uniform float uFigGround;
+uniform float uShadeLin;   // 1 when those two come off a display colour and the target is light: taken off in light, then
 ${FIG_SHADOW_GLSL}
 // The weather's shadow (gl/cloudshadow.js, RENDER_TUNE.glCloudShadow); uCloudOn is as dark as a
 // hull gets, times the knob. uOver is 1 while the hulls themselves draw (range 3), which fade under
@@ -981,7 +982,9 @@ void main() {
   if (uSurface > 0.5 && (uPropOn > 0.0 || uFigOn > 0.0)) {
     float shA = uPropOn > 0.0 ? propShadow(vWorld) * uPropGround : 0.0;
     if (uFigOn > 0.0) shA = max(shA, figShadow(vWorld) * uFigGround);
-    surf *= 1.0 - shA;
+    // In light at either linear level, as the buildings' shade over this is (gl/sunground.js), which divides this back
+    // out: taken off the display value, a post's shadow on dark tarmac showed lighter than the building's it fell in.
+    surf = uShadeLin > 0.5 ? glassSrgb(glassLin(surf) * pow(1.0 - shA, 2.2)) : surf * (1.0 - shA);
   }
   // ⚠ NOT ON THE HULLS' OWN COLOUR (uOver): they fade below instead, or a building's shadow under a
   // cloud would be the cloud's darkness twice.
@@ -1840,6 +1843,7 @@ export function createGroundLayer(gl) {
   loc.propGround = gl.getUniformLocation(prog, 'uPropGround');
   for (const n of FIG_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   loc.figGround = gl.getUniformLocation(prog, 'uFigGround');
+  loc.shadeLin = gl.getUniformLocation(prog, 'uShadeLin');
   for (const n of CLOUD_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   loc.over = gl.getUniformLocation(prog, 'uOver');
   for (const n of LAMP_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
@@ -2095,6 +2099,7 @@ export function createGroundLayer(gl) {
     // Unit 6, past the light grid's 3 to 5. Every draw, on or off: a uniform holds its last value.
     bindPropShadow(gl, loc, 6, opts.prop || null);
     gl.uniform1f(loc.propGround, opts.prop ? opts.prop.ground : 0);
+    gl.uniform1f(loc.shadeLin, LIN.out > 0 ? 1 : 0);
     // Unit 13, past the relief's 12. Every draw, on or off.
     bindFigShadow(gl, loc, 13, opts.fig || null);
     if (loc.figGround) gl.uniform1f(loc.figGround, opts.fig ? opts.fig.ground : 0);
@@ -2146,7 +2151,8 @@ export function createGroundLayer(gl) {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     gl.uniform1f(loc.over, 1);
-    drawRange(3, splitB, count - splitB);
+    // the buildings' shadow hulls, unless the sun's own map is laying them (gl/sunground.js)
+    if (!opts.noHulls) drawRange(3, splitB, count - splitB);
     gl.uniform1f(loc.over, 0);
     gl.depthMask(true);
     gl.disable(gl.POLYGON_OFFSET_FILL);

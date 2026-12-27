@@ -46,6 +46,7 @@ import { createFloorLayer } from './floor.js';
 import { createWaterLayer } from './water.js';
 import { createSeabedLayer } from './seabed.js';
 import { createFishShadowLayer } from './fish-shadows.js';
+import { createSunGroundLayer } from './sunground.js';
 import { createCloudLayer } from './clouds.js';
 import { createCloudVolume } from './cloudvol.js';
 import { createShadowLayer, SHADOW_BIAS_TILES } from './shadow.js';
@@ -2392,7 +2393,20 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // clear), but EVERY frame it is asked for: what it holds moves. `propFrame` is this frame's answer,
   // kept for the ground, which draws later and reads the same map (drawGround). null is off.
   let propLayer = null, propTried = false, propFrame = null, propLast = null;
-  function propPass(opts) {
+  // WHAT CASTS FROM ANOTHER LAYER'S OWN BUFFERS: the tents, flags and socks (gl/cloth.js), the enemies that are beasts
+  // or machines (gl/street-beasts.js) and the dogs (gl/fauna.js). They come as one record each, with no faces for
+  // buildPropCasters to read, so until 2026-12-27 they cast nothing. Uploaded before this pass (world.js), so
+  // they're this frame's. The birds are left out: one aloft would be a speck, and there can be thousands.
+  function castExtra(cam) {
+    const dogs = faunaInst && faunaLayer().casters;
+    if (!clothInst && !beastRecs.length && !dogs) return null;
+    return (vp) => {
+      if (clothInst) clothLayer().drawDepth(vp, cam);
+      if (beastRecs.length) streetBeasts().drawDepth(vp, beastRecs);
+      if (dogs) faunaLayer().drawDepth(vp);
+    };
+  }
+  function propPass(opts, cam) {
     const P = opts.propShadow;
     // `reuse` (world.js propReuse, RENDER_TUNE.glPropEvery): last frame's map, read through its own matrix.
     if (P && P.reuse) { propFrame = propLast; return propFrame; }
@@ -2405,7 +2419,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!propLayer) return null;
     // the close-up people cast with their own bodies (gl/figshadow.js), here and on the fine map figPass draws
     const C = figCast;
-    const r = timed('propshadow', () => propLayer.render(P.sun, P.eye, P.fwd, C ? { ...P.casters, figs: C } : P.casters));
+    const r = timed('propshadow', () => propLayer.render(P.sun, P.eye, P.fwd, { ...P.casters, figs: C, extra: castExtra(cam) }));
     propFrame = r ? { ...r, wall: P.wall, ground: P.ground } : null;
     propLast = propFrame;
     return propFrame;
@@ -2442,7 +2456,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // ── AND UNDER THE STREET LAMPS ──────────────────────────────────────────────
   // gl/lampshadow.js, beside propPass for the same reasons. Only the road reads it (drawGround).
   let lampLayer = null, lampTried = false, lampFrame = null, lampLast = null;
-  function lampPass(opts) {
+  function lampPass(opts, cam) {
     const P = opts.lampShadow;
     // `reuse` (world.js lampReuse, RENDER_TUNE.glLampEvery): last frame's maps, lamps and matrices. The layer's
     // arrays are only written by a render, so what it handed back last frame still holds.
@@ -2455,7 +2469,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       try { lampLayer = unhanded(() => createLampShadowLayer(gl)); } catch { lampLayer = null; }
     }
     if (!lampLayer) return null;
-    lampFrame = timed('lampshadow', () => lampLayer.render(P.lamps, P.casters, P.k));
+    lampFrame = timed('lampshadow', () => lampLayer.render(P.lamps, { ...P.casters, extra: castExtra(cam) }, P.k));
     lampLast = lampFrame;
     return lampFrame;
   }
@@ -2593,11 +2607,11 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!into && !fade) worldSun = sun ? { tex: sun.tex, vp: new Float32Array(sunVP(opts)), texel: sun.texel, bias: opts.sunShadow.bias } : null;
     // Not skipped with the mass: the road reads it too. The mirror draws without it.
     if (!fade && !into) figCasters(opts);
-    const prop = fade ? fadeKept.prop : into ? null : propPass(opts);
+    const prop = fade ? fadeKept.prop : into ? null : propPass(opts, cam);
     if (!fade && !into) figPass(opts);
     // The weather's shadow; the mirror draws without it, as without the prop map.
     const cloudSh = fade ? fadeKept.cloudSh : into ? null : (opts.cloudShadow || null);
-    if (!fade && !into) lampPass(opts);
+    if (!fade && !into) lampPass(opts, cam);
     // the newest occlusion answer whose readback has landed, for the windshield to ask next frame (never waits)
     if (!fade && !into && occRB) occPublish(opts.occId, occRB.poll());
     // RENDER_TUNE.glTaau: the frame's own pass draws at `opts.taauIn` until the TAA split (RS above); the mirror and the
@@ -3524,8 +3538,18 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // a frame that only redraws (splitFrame) draws the build's upload
     if (!(REDRAW && upKeep.ground)) L.upload(quads);
     upKeep.ground = true;
-    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.fig = figFrame; opts.lamp = lampFrame; }
+    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.fig = figFrame; opts.lamp = lampFrame; opts.noHulls = opts.sunGround > 0 && !!worldSun; }
     return L.draw(cam, cssH || VH(), opts);
+  }
+  // The buildings' shadows on the ground (gl/sunground.js, RENDER_TUNE.glShadowGround), off the map this frame's sun pass
+  // drew. ⚠ After drawGround, and only with worldSun: without it drawGround draws the hulls instead.
+  let sgl = null;
+  function drawSunGround(cam, cssH, opts) {
+    const b = worldSun ? boundsInWindow() : null;
+    if (!b) return 0;
+    if (!sgl) sgl = unhanded(() => createSunGroundLayer(gl));
+    return sgl.draw(cam, cssH || VH(), { ...opts, bounds: b, sun: worldSun, prop: propFrame, fig: figFrame,
+      sunN: nearFrame ? { tex: nearFrame.tex, vp: new Float32Array(nearFrame.vp), texel: nearFrame.texel, bias: nearFrame.bias } : null });
   }
 
   // The vehicle you're in. ⚠ Uploaded once before the mirror prepass, drawn twice.
@@ -3743,6 +3767,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (opts.kitSun === undefined) opts.kitSun = worldSun;
     // and the people near you on their fine map (gl/figshadow.js), on the kit's lane and walkways
     if (opts.kitFig === undefined) opts.kitFig = figFrame;
+    // and everything else that stands in the street, on the near map the road reads (gl/propshadow.js, kitPropVis)
+    if (opts.kitProp === undefined) opts.kitProp = propFrame;
     // and the near cascade, where it ran this frame, so the shadow at your feet is the fine map's (kitSunMap)
     if (opts.kitSunN === undefined) opts.kitSunN = worldSun && nearFrame ? { tex: nearFrame.tex, vp: new Float32Array(nearFrame.vp), texel: nearFrame.texel, bias: nearFrame.bias } : null;
     // What the coats and metals reflect: the sky cube the main pass read, and for your own vehicle alone the street
@@ -3922,7 +3948,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawSunGround, drawVolcano, drawDrift, drawShoreKit, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3955,7 +3981,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'], ['drawSunGround', 'sunground'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

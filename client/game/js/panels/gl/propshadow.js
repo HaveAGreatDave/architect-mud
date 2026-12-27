@@ -1,13 +1,13 @@
 // THE SUN, ON WHAT STANDS IN THE STREET.
-// The city's sun map (gl/shadow.js) holds the building mass and nothing else, and the road never
-// samples it: a building's shadow on the ground is the footprint hull drawBuildingShadow lays down.
-// So a lamp post, a signal mast, a park bench, a depot shed or a person cast nothing at all by day.
+// The city's sun map (gl/shadow.js) holds the building mass and nothing else, so off that alone a lamp
+// post, a signal mast, a park bench, a depot shed or a person cast nothing at all by day.
 // This is a second, small depth map that holds only those, fitted to the ground in front of the
-// camera, and read by the walls (context.js) and the road (ground.js). RENDER_TUNE.glPropShadow.
+// camera, and read by the walls (context.js), the road (ground.js), the floor (floor.js) and the
+// street kit (solids.js). RENDER_TUNE.glPropShadow.
 // ⚠ A SECOND MAP, NOT MORE CASTERS IN THE FIRST. The mass map is drawn again only when the mesh or
 // the sun moves (sunKept in context.js); a person walking would redraw the whole city every frame.
-// And the road can't read the mass map: it already has the hulls, so every building would shade
-// the pavement twice. This map has no buildings in it, so the road reads it without counting any.
+// The buildings' shade goes on the ground after this one's (gl/sunground.js), which takes off only what
+// theirs is over this, so nothing is shaded twice. This map has no buildings in it.
 // ⚠ AND NEAR, NOT WHOLE. The mass map spans the window: 62 texels a tile from a cab and 28 from an
 // aircraft. A lamp column is 0.016 of a tile across, a quarter of a texel there, so it would cast
 // a dotted line or nothing. Over the ground in front of the eye the same 2048 gives about 100 from a cab.
@@ -16,6 +16,9 @@
 // of them the street kit's (see keptCasters). The solids and actors
 // layers' own VAOs can't be borrowed: an actor is skinned from a texture in its vertex shader, and
 // a stroke is expanded to a SCREEN width there, which from the sun is no width at all.
+// ⚠ A RECORD WITH NO FACES IS DRAWN BY ITS OWN LAYER, through this map's matrix: the close-up people
+// (`figs`), and the tents, flags, beasts and dogs (`extra`, context.js castExtra). A new kind of
+// record that stands in the street needs a depth draw there, or it casts nothing.
 import { lightMatrix } from './camera.js';
 import { compileShader } from './programs.js';
 import { createArena } from './retain.js';
@@ -26,7 +29,8 @@ export const PROP_SHADOW_SIZE = 2048;
 export const PROP_BIAS_TILES = 0.012;
 
 // What is drawn into the map, and how. `near` is the box's half-size from a seat at the ground, in
-// tiles; it grows with the eye's height, as a higher eye sees more ground (`perEye`) up to `far`.
+// tiles; it grows with the eye's height, as a higher eye sees more ground (`perEye`) up to `far`. It was 6, about
+// 17 cm a texel on foot; 4 is about 12 cm and still reaches 140 m ahead, past which a post's shadow is under a pixel.
 // `ahead` puts the box's centre that share of the half-size in front of the eye.
 // `wMin`/`wMax` clamp a stroke's world width: its pixel width over its depth gives the true width
 // for a lamp (emitWire's own sum, inverted), but a far wire is widened to a pixel on screen, and
@@ -35,7 +39,7 @@ export const PROP_BIAS_TILES = 0.012;
 // ceiling in tiles: anything higher clips out of the map (an aircraft overhead).
 // `keep`: how the street kit's kept sets get in. 2 keeps them on the GPU (keptGroupsIn), 1 copies
 // what they cast into the frame's buffer each frame (keptCasters), 0 walks them face by face.
-export const PROP_SHADOW_TUNE = { near: 6, perEye: 10, far: 18, ahead: 0.55, wMin: 0.002, wMax: 0.016, actorH: 1.75, actorW: 0.5, top: 1.4, flat: 0.02, keep: 2 };
+export const PROP_SHADOW_TUNE = { near: 4, perEye: 10, far: 18, ahead: 0.55, wMin: 0.002, wMax: 0.016, actorH: 1.75, actorW: 0.5, top: 1.4, flat: 0.02, keep: 2 };
 
 const VERT = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -45,7 +49,7 @@ const FRAG = `#version 300 es
 precision mediump float;
 void main() { }`;
 
-// The read, for any program that wants it. 'uPropOn' is the off switch: 0 skips the four taps.
+// The read, for any program that wants it. 'uPropOn' is the off switch: 0 skips the taps.
 // Outside the box is lit, never shadowed, for the reason sunShadow in context.js gives.
 // ⚠ NO SLOPE TERM. The receivers are the road, which faces up, and walls, which take the mass map's
 // slope bias already; a post's shadow climbing a wall is a few texels, and acne there is not seen.
@@ -60,11 +64,13 @@ float propShadow(vec3 wp) {
   float inside = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) ? 0.0 : 1.0;
   float r = clamp(p.z - uPropBias, 0.0, 1.0);
   vec2 uv = clamp(p.xy, 0.0, 1.0);
-  float t = uPropTexel;
-  float s = step(r, textureLod(uPropMap, uv + vec2(-0.5, -0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2( 0.5, -0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2(-0.5,  0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2( 0.5,  0.5) * t, 0.0).r);
+  // ⚠ A BOX TWO TEXELS WIDE, SLID SMOOTHLY OVER THE NINE ROUND THE POINT. Close up a texel here is dozens of pixels, and
+  // four hard taps drew a post's or a person's shadow as a staircase of them, in four pale steps.
+  float t = uPropTexel, s = 0.0;
+  vec2 x = uv / t, f = fract(x), b = (floor(x) + 0.5) * t;
+  vec3 wx = vec3(1.0 - f.x, 1.0, f.x), wy = vec3(1.0 - f.y, 1.0, f.y);
+  for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
+    s += wx[i] * wy[j] * step(r, textureLod(uPropMap, b + vec2(float(i - 1), float(j - 1)) * t, 0.0).r);
   // Faded over the box's last tenth, so a shadow leaving the near field thins out rather than
   // stopping on a straight line across the road.
   float edge = clamp(min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y)) * 10.0, 0.0, 1.0);
@@ -616,12 +622,14 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     const keep = PROP_SHADOW_TUNE.keep >= 2;
     // the close-up people, with their own bodies (street-hd.js shadowCasters), in place of their slabs
     const figs = casters.figs || null;
+    // and what other layers keep on the GPU: tents, flags, beasts, dogs (context.js castExtra)
+    const extra = casters.extra || null;
     const n = buildPropCasters(buf, box, { ...casters, kept: keep ? null : casters.kept, travel, figIds: figs ? figs.ids : null });
     if (keep) keptAnchor(arena, anchor, casters.wc);
     const runs = keep ? arena.retain(keptGroupsIn(casters.kept, box, PROP_SHADOW_TUNE, casters.wc, anchor)) : null;
     const kv = runs ? arena.verts : 0;
     last = { ...n, kept: kv, box };
-    if (!n.verts && !kv && !figs) return null;
+    if (!n.verts && !kv && !figs && !extra) return null;
     if (n.verts) {
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       const bytes = n.verts * 12;
@@ -651,6 +659,7 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     if (n.verts) { gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, n.verts); }
     gl.bindVertexArray(null);
     if (figs) { try { figs.draw(vp); } catch { /* a figure that can't draw casts nothing this frame */ } }
+    if (extra) { try { extra(vp); } catch { /* nor does anything here */ } }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
