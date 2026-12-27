@@ -9,9 +9,14 @@
 //   2. lampMatrix looks straight down: the lamp's foot is the map's centre, the ground out to
 //      `reach` lamp heights is on the map, and the lamp head itself is in front of the near plane;
 //   3. buildPropCasters with no light direction lays every slab as an X, so a post casts from
-//      any side.
+//      any side;
+//   4. a kept set casts what walking its records would;
+//   5. the two shaders that read the maps stay inside the sixteen samplers WebGL2 promises a fragment
+//      shader. A seventeenth links here and on a Mac and fails on Windows.
 import { pickShadowLamps, lampMatrix, LAMP_SHADOW_TUNE as T, LAMP_SHADOW_MAX } from '../../client/game/js/panels/gl/lampshadow.js';
 import { buildPropCasters, PROP_SHADOW_TUNE } from '../../client/game/js/panels/gl/propshadow.js';
+import { createSolidsLayer } from '../../client/game/js/panels/gl/solids.js';
+import { createGroundLayer } from '../../client/game/js/panels/gl/ground.js';
 
 const problems = [];
 const check = (cond, msg) => { if (!cond) problems.push(msg); };
@@ -88,6 +93,22 @@ const moved = { ...castBox, x0: castBox.x0 + 0.5, x1: castBox.x1 + 0.5 };
 const a0 = both(castBox), a1 = both(moved);
 check(a0.same && a1.same, 'a kept set cast something other than what walking its records casts');
 check(a0.verts > 0 && a0.verts !== a1.verts, 'the kept casters test never had a tile across the edge of the box');
+
+// 5. The samplers, off the sources each layer compiles. A stub GL: every call succeeds and answers nothing.
+const samplersOf = (create) => {
+  const srcs = [];
+  const gl = new Proxy({}, { get: (_, k) => k === 'shaderSource' ? (_s, src) => srcs.push(src)
+    : k === 'getShaderParameter' || k === 'getProgramParameter' ? () => true
+      : k === 'getParameter' ? () => 4096 : /^[A-Z0-9_]+$/.test(String(k)) ? 1 : () => ({}) });
+  create(gl);
+  return srcs.map((src) => (src.replace(/\/\/[^\n]*/g, '').match(/uniform\s+(?:(?:highp|mediump|lowp)\s+)?[ui]?sampler\w+\s+[^;]+;/g) || [])
+    .flatMap((d) => d.split(',')).length);
+};
+for (const [name, create] of [['solids.js', createSolidsLayer], ['ground.js', createGroundLayer]]) {
+  const most = Math.max(0, ...samplersOf(create));
+  check(most > 0, `${name}: found no samplers, so this check reads nothing`);
+  check(most <= 16, `${name} declares ${most} samplers; WebGL2 promises a fragment shader 16`);
+}
 
 if (problems.length) {
   console.error('✗ gl:lampshadow');

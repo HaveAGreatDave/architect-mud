@@ -762,10 +762,7 @@ uniform float uShaftOn;
 uniform float uOver;
 ${CLOUD_SHADOW_GLSL}
 // What stands under a street lamp, out of that lamp's pool (gl/lampshadow.js, RENDER_TUNE.glLampShadow).
-uniform highp sampler2D uLshMap0;
-uniform highp sampler2D uLshMap1;
-uniform highp sampler2D uLshMap2;
-uniform highp sampler2D uLshMap3;
+uniform highp sampler2D uLshMap;
 uniform mat4 uLshVP[4];
 uniform vec3 uLshP[4];
 uniform vec3 uLshC[4];

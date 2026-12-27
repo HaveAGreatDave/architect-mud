@@ -2454,7 +2454,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   }
 
   // ── AND UNDER THE STREET LAMPS ──────────────────────────────────────────────
-  // gl/lampshadow.js, beside propPass for the same reasons. Only the road reads it (drawGround).
+  // gl/lampshadow.js, beside propPass for the same reasons. The road reads it (drawGround) and the street kit (drawSolids).
   let lampLayer = null, lampTried = false, lampFrame = null, lampLast = null;
   function lampPass(opts, cam) {
     const P = opts.lampShadow;
@@ -3769,6 +3769,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (opts.kitFig === undefined) opts.kitFig = figFrame;
     // and everything else that stands in the street, on the near map the road reads (gl/propshadow.js, kitPropVis)
     if (opts.kitProp === undefined) opts.kitProp = propFrame;
+    // and the street lamps' maps, for the pools the kit lays itself (solids.js markPool)
+    if (opts.kitLamp === undefined) opts.kitLamp = lampFrame;
     // and the near cascade, where it ran this frame, so the shadow at your feet is the fine map's (kitSunMap)
     if (opts.kitSunN === undefined) opts.kitSunN = worldSun && nearFrame ? { tex: nearFrame.tex, vp: new Float32Array(nearFrame.vp), texel: nearFrame.texel, bias: nearFrame.bias } : null;
     // What the coats and metals reflect: the sky cube the main pass read, and for your own vehicle alone the street

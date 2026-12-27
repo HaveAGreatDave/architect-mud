@@ -1,8 +1,9 @@
 // THE STREET LAMPS, ON WHAT STANDS UNDER THEM. RENDER_TUNE.glLampShadow.
 // A lamp lays a pool on the road (poolLight in ground.js), and until this nothing stood in it: a
 // person under a lamp at night lit the tarmac at their feet as brightly as the empty kerb. This
-// draws a depth map straight down from each of the few strongest lamps near the eye, and the
-// ground takes the shadowed share of that lamp's pool back out.
+// draws a depth map straight down from each of the few strongest lamps near the eye, and whatever
+// lays the pool takes the shadowed share of that lamp's back out: the road (ground.js poolLight)
+// and the street kit that covers it on a rebuilt street (solids.js markPool).
 // ⚠ SUBTRACTED, NOT MASKED. The pool loop sums every light in the cell (the light grid) or the list,
 // and has no idea which of them has a map. So the shader adds every pool as it did, then takes away
 // (1 - lit) of each mapped lamp's own pool, worked out by the same poolLight. A lamp that isn't in
@@ -12,14 +13,16 @@
 // makes every draw of the host illegal unless a compare-mode texture sits on its own unit, on or
 // off (the ballpark keeps a 1x1 set for that). The road draws on every machine, phones included,
 // and with these off it samples nothing at all.
+// ⚠ FOUR LAMPS, ONE TEXTURE, a quarter each. Four samplers were four of the sixteen a fragment
+// shader is promised (all a Windows browser gives it), and the kit's shader already holds fourteen.
 // ⚠ ONE CASTER BUFFER FOR EVERY LAMP. buildPropCasters is run once with no light direction, so each
 // slab is an X and casts from any side; the maps differ only in their matrices.
 import { perspective, lookAt, multiply } from './core/mat4.js';
 import { buildPropCasters, keptArena, keptGroupsIn, keptAnchor, keptMatrix, PROP_SHADOW_TUNE } from './propshadow.js';
 import { compileShader } from './programs.js';
 
-// ⚠ Four, and the shader's if-chain below has exactly four arms: a sampler array can only be indexed
-// with a constant in GLSL ES 3.00.
+// ⚠ Four: the sheet is two maps by two, the read finds lamp i's quarter from i's two bits, and every
+// host declares its uniform arrays that long. SIZE is one lamp's quarter; the sheet is twice it a side.
 export const LAMP_SHADOW_MAX = 4;
 export const LAMP_SHADOW_SIZE = 1024;
 
@@ -112,35 +115,28 @@ void main() { }`;
 
 // The read. `lampShadow(i, p)` is 1 lit and 0 in shadow for map i at the world point p, 1 off the map.
 // ⚠ THE HOST DECLARES THE UNIFORMS, as for PROP_SHADOW_GLSL. Every host carries these lines:
-//   uniform highp sampler2D uLshMap0; uniform highp sampler2D uLshMap1;
-//   uniform highp sampler2D uLshMap2; uniform highp sampler2D uLshMap3;
+//   uniform highp sampler2D uLshMap;
 //   uniform mat4 uLshVP[4]; uniform vec3 uLshP[4]; uniform vec3 uLshC[4]; uniform float uLshW[4];
 //   uniform int uNLsh; uniform float uLshTexel; uniform float uLshBias;
 export const LAMP_SHADOW_GLSL = `
 const vec2 LSH_PD[8] = vec2[8](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
   vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893));
-float lshRead(highp sampler2D m, mat4 M, vec3 wp) {
-  vec4 c = M * vec4(wp, 1.0);
+float lampShadow(int i, vec3 wp) {
+  vec4 c = uLshVP[i] * vec4(wp, 1.0);
   if (c.w <= 0.0) return 1.0;
   vec3 q = c.xyz / c.w * 0.5 + 0.5;
   if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0 || q.z > 1.0) return 1.0;
   float r = q.z - uLshBias, s = 0.0;
-  for (int k = 0; k < 8; k++) s += step(r, textureLod(m, q.xy + LSH_PD[k] * uLshTexel, 0.0).r);
+  vec2 o = vec2(float(i & 1), float(i >> 1));   // this lamp's quarter; clamped, or the disc reads its neighbour's
+  for (int k = 0; k < 8; k++) s += step(r, textureLod(uLshMap, (o + clamp(q.xy + LSH_PD[k] * uLshTexel, 0.001, 0.999)) * 0.5, 0.0).r);
   return s * 0.125;
 }
-float lampShadow(int i, vec3 wp) {
-  if (i == 0) return lshRead(uLshMap0, uLshVP[0], wp);
-  if (i == 1) return lshRead(uLshMap1, uLshVP[1], wp);
-  if (i == 2) return lshRead(uLshMap2, uLshVP[2], wp);
-  if (i == 3) return lshRead(uLshMap3, uLshVP[3], wp);
-  return 1.0;
-}
 `;
-export const LAMP_SHADOW_UNIFORMS = ['uLshMap0', 'uLshMap1', 'uLshMap2', 'uLshMap3', 'uLshVP', 'uLshP', 'uLshC', 'uLshW', 'uNLsh', 'uLshTexel', 'uLshBias'];
+export const LAMP_SHADOW_UNIFORMS = ['uLshMap', 'uLshVP', 'uLshP', 'uLshC', 'uLshW', 'uNLsh', 'uLshTexel', 'uLshBias'];
 
 // Writes the read's uniforms from what render() returned, or null, which is the exact off switch
-// (uNLsh 0 and no sampling). The samplers are bound either way, to the maps or to nothing, on four
-// units from `unit`, so none is left pointing at a texture another pass is drawing into.
+// (uNLsh 0 and no sampling). The sampler is bound either way, to the sheet or to nothing, so it's
+// never left pointing at a texture another pass is drawing into.
 export function bindLampShadow(gl, loc, unit, F) {
   const n = F ? F.n : 0;
   gl.uniform1i(loc.uNLsh, n);
@@ -152,18 +148,16 @@ export function bindLampShadow(gl, loc, unit, F) {
     gl.uniform1f(loc.uLshTexel, F.texel);
     gl.uniform1f(loc.uLshBias, F.bias);
   }
-  for (let i = 0; i < LAMP_SHADOW_MAX; i++) {
-    gl.activeTexture(gl.TEXTURE0 + unit + i);
-    gl.bindTexture(gl.TEXTURE_2D, i < n ? F.tex[i] : null);
-    gl.uniform1i(loc['uLshMap' + i], unit + i);
-  }
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, n ? F.tex : null);
+  gl.uniform1i(loc.uLshMap, unit);
   gl.activeTexture(gl.TEXTURE0);
 }
 
 // ── THE MAPS ──────────────────────────────────────────────────────────────────
 // Every exit returns null, as in propshadow.js.
 export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
-  const dim = Math.min(size, gl.getParameter(gl.MAX_TEXTURE_SIZE) || size);
+  const dim = Math.min(size, (gl.getParameter(gl.MAX_TEXTURE_SIZE) || size * 2) >> 1);
   let vs, fs;
   try {
     vs = compileShader(gl, gl.VERTEX_SHADER, VERT, 'lamp shadow vertex');
@@ -175,32 +169,24 @@ export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
   const uLightVP = gl.getUniformLocation(prog, 'uLightVP');
 
-  const maps = [];
-  for (let i = 0; i < LAMP_SHADOW_MAX; i++) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, dim, dim, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-    // A plain depth read and NEAREST, for the ANGLE reason written in shadow.js.
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.NONE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
-    gl.drawBuffers([gl.NONE]);
-    gl.readBuffer(gl.NONE);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!ok) {
-      gl.deleteFramebuffer(fbo); gl.deleteTexture(tex);
-      for (const m of maps) { gl.deleteFramebuffer(m.fbo); gl.deleteTexture(m.tex); }
-      return null;
-    }
-    maps.push({ tex, fbo });
-  }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, dim * 2, dim * 2, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  // A plain depth read and NEAREST, for the ANGLE reason written in shadow.js.
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.NONE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+  gl.drawBuffers([gl.NONE]);
+  gl.readBuffer(gl.NONE);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (!ok) { gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); return null; }
 
   const vao = gl.createVertexArray();
   const vbo = gl.createBuffer();
@@ -214,12 +200,11 @@ export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
   const buf = { data: new Float32Array(1 << 14) };
   const VP = new Float32Array(16 * LAMP_SHADOW_MAX);
   const P = new Float32Array(3 * LAMP_SHADOW_MAX), C = new Float32Array(3 * LAMP_SHADOW_MAX), Wt = new Float32Array(LAMP_SHADOW_MAX);
-  const texs = maps.map((m) => m.tex);
   // The street kit's casters stay on the GPU, as in propshadow.js (keptGroupsIn).
   const arena = keptArena(gl), anchor = {}, vpK = new Float32Array(16);
   let last = null;
 
-  // Builds the casters once and draws one map per lamp. `lamps` is pickShadowLamps' answer, `k` the
+  // Builds the casters once and draws one map a lamp, each in its quarter of the sheet. `lamps` is pickShadowLamps' answer, `k` the
   // strength. Returns what the readers need, or null when there's nothing to draw. Leaves the
   // default framebuffer bound; the caller sets its own viewport after, as after propPass.
   function render(lamps, casters, k = 1) {
@@ -242,7 +227,6 @@ export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.data, 0, built.verts * 3);
       gl.bindBuffer(gl.ARRAY_BUFFER, null);
     }
-    gl.viewport(0, 0, dim, dim);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
@@ -251,10 +235,11 @@ export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.0, 2.0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     for (let i = 0; i < n; i++) {
       const l = lamps[i], m = lampMatrix(l.p);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, maps[i].fbo);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.viewport((i & 1) * dim, (i >> 1) * dim, dim, dim);
       gl.useProgram(prog);
       if (kv) {
         gl.uniformMatrix4fv(uLightVP, false, keptMatrix(m, anchor, vpK));
@@ -272,7 +257,7 @@ export function createLampShadowLayer(gl, size = LAMP_SHADOW_SIZE) {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { n, tex: texs, vp: VP, P, C, W: Wt, texel: LAMP_SHADOW_TUNE.soft / dim, bias: LAMP_SHADOW_TUNE.bias, size: dim, tris: (built.verts + kv) / 3 };
+    return { n, tex, vp: VP, P, C, W: Wt, texel: LAMP_SHADOW_TUNE.soft / dim, bias: LAMP_SHADOW_TUNE.bias, size: dim, tris: (built.verts + kv) / 3 };
   }
   return { render, size: dim, get last() { return last; } };
 }

@@ -10,12 +10,12 @@
   "figure-hd.js#5": 138456,
   "figure-hd.js#6": 24933,
   "floor.js#1": 79355,
-  "ground.js#1": 35338,
+  "ground.js#1": 35048,
   "interiors.js#1": 50961,
   "murmur-gpu.js#1": 20455,
   "room-renderer.js#1": 44093,
-  "solids.js#1": 31755,
-  "solids.js#2": 31787,
-  "solids.js#3": 31783,
+  "solids.js#1": 33016,
+  "solids.js#2": 33048,
+  "solids.js#3": 33044,
   "water.js#1": 54895
 }

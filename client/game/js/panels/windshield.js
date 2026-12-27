@@ -2266,7 +2266,7 @@ export const RENDER_TUNE = {
   glSunShafts: 1,
   // What stands under a street lamp, out of that lamp's pool on the road: up to four of the strongest
   // lamps near the eye each draw a depth map straight down (gl/lampshadow.js), from the casters the
-  // map above already collects, and the road takes the shadowed share of that lamp's pool back out.
+  // map above already collects, and the road and the street kit take the shadowed share of its pool back out.
   // Night only, as the pools are. 0 off, 1 full. Off on phones (PHONE_TIER). Measurements in
   // docs/reference/glass-notes.md, "Lamp shadows".
   glLampShadow: 1,
