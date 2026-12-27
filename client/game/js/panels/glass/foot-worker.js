@@ -21,6 +21,7 @@ import { startProgram, warmScenes } from '../gl/core/program.js';
 import { texture2D } from '../gl/core/texture.js';
 import { aPage, asElement } from './fake-page.js';
 import { createPicStore } from './room-carry.js';
+import { createCatStore } from './room-cats.js';
 
 const ID = 'gl-foot-canvas';
 
@@ -639,12 +640,14 @@ function topReport(ms) {
 // written onto this thread's rooms before each paint, so a room made again (makeRooms) has them back at once.
 const LIVE = new Map();   // room key -> { field: value or null }
 let FLAGS = {};   // the page window's switches as last sent, for a build worker started later
+const CATS = createCatStore(() => self.postMessage({ type: 'catLost' }));   // the cats' meshes, posed on the page (room-cats.js)
 const PICS = createPicStore();   // the page's canvases as bitmaps (room-carry.js): walls' paint, a set's picture, a monitor
 // what a room carries that isn't simply a field of it: its walls' paint and its set get their pictures put on them, and
 // a mesh with pieces left out of it (freelook-view.js: a cup in your hand, a fridge's doors) is asked of the room itself
 function putLive(r, k, v) {
   if (k === 'decals') { r.decals = PICS.decals(v); return; }
   if (k === 'screen') { r.screen = PICS.screen(v); return; }
+  if (k === 'catLive') { r.catLive = v && GW ? CATS.live(v, GW.glRoomCats(ID)) : null; return; }
   if (k === 'hideLive') { if (r.hidNow !== v) { r.hidNow = v; r.hideMesh?.(v?.ids || null, v?.busy ?? null, v?.swinging ?? null); } return; }
   if (r[k] !== v) r[k] = v;
 }
@@ -890,6 +893,8 @@ self.onmessage = (e) => {
     // the page window's own switches (foot-host.js WINDOW_FLAGS), here and in the build worker
     else if (m.type === 'flags') { FLAGS = { ...FLAGS, ...m.flags }; Object.assign(self, m.flags); drawn = -1; if (BW) BW.postMessage({ type: 'flags', flags: m.flags }); }
     else if (m.type === 'picDrop') PICS.drop(m.ids);
+    else if (m.type === 'cat') CATS.take(m.id, m.m);
+    else if (m.type === 'catDrop') CATS.drop(m.id);
     // a WARDEN pole's alarm (foot-host.js footWardenAlarm): drawn here, heard on the page
     // (with the build on a third thread, RENDER_TUNE.splitHand 5, that thread poses the poles, so it's told too)
     else if (m.type === 'warden') { if (BW) BW.postMessage(m); import('../warden-alarms.js').then((W) => { W.wardenAlarm(m.msg, { sound: false }); drawn = -1; }).catch(() => {}); }

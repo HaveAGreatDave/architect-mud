@@ -393,6 +393,11 @@ vec2 seaSlope(vec2 p, float t, float ph, float amp, float rollA, float windA, fl
   return vec2(du, dv);
 }
 
+`;
+
+// Its own block, because no layer calls it: in SEA_GLSL it was a thousand characters in the floor and every water shader.
+// A layer that wants a lamp's streak on the water includes this after SEA_GLSL.
+export const SEA_GLITTER_GLSL = `
 // ── THE CITY LYING ON THE WATER ────────────────────────────────────────────────────────────────
 //
 // A planar mirror gives the GEOMETRY of a reflection and on a choppy sea it gives very little of

@@ -179,6 +179,15 @@ ok(CAP < 0.5 && CAP2 < 0.5, `the height cap is ${CAP}/${CAP2}: at 0.5 a tile can
   });
 }
 
+// ── 6. THE SNOW'S SPARKLE ─────────────────────────────────────────────────────
+// Whole cells of a 19-a-tile grid were each brighter, for the raster's coarse rows: a pale square a metre wide on foot.
+{
+  const from = src.indexOf('// A dry sparkle'), snow = src.slice(from, src.indexOf('foam *= 1.0 - snowW', from));
+  const m = /vec2\(gwx, gwy\) \* ([\d.]+)/.exec(snow), dot = /smoothstep\(([\d.]+), ([\d.]+) \+ fpx/.exec(snow);
+  ok(from > 0 && m && dot, "the snow's sparkle isn't where this gate reads it, or it no longer keeps to the world when the window recentres.");
+  if (m && dot) ok(+dot[2] / +m[1] * 18 < 0.03 && /length\(fract\(q\) - 0\.5\)/.test(snow), `a glint on the snow is ${(+dot[2] / +m[1] * 18 * 100).toFixed(1)} cm across its half, or a whole cell: squares on the lawn.`);
+}
+
 if (problems.length) {
   console.error('✗ groundblend:\n  - ' + problems.join('\n  - '));
   process.exit(1);

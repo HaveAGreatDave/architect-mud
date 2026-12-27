@@ -28,6 +28,27 @@ vec2 coastPoint(vec2 w) {
 }
 `;
 
+// DRY LAND EASES OUT OF THE BEND BESIDE PAVING, WHERE A COAST CAN'T. coastPoint switches from one pixel to the next, and on
+// a lawn there's no waterline to hide it: every tile of turf has a tone of its own, so the switch drew a hard square on the
+// grass along every street. Where neither reading touches water this is coastField's point instead (the depth plane's green:
+// 1 within a tile of paving, 0 three off). The floor and the grass that stands on it (gl/ground-kit.js) both take it.
+// Wants uLut0, uMh, uR, COAST_GLSL and coastPaveAt(p). uLandEase 0 is coastPoint alone.
+export const COAST_LAND_GLSL = `
+uniform float uLandEase;
+bool coastDry(vec2 p) {
+  float s = 0.0;
+  for (int i = 0; i < 4; i++) s += texelFetch(uLut0, clamp(ivec2(floor(p + uR)) + ivec2(i & 1, i >> 1), ivec2(0), ivec2(uMh - 1)), 0).a;
+  return s < 0.004;
+}
+vec2 landPoint(vec2 w) {
+  vec2 c = coastPoint(w);
+  if (uLandEase < 0.5 || uCwarp <= 0.001) return c;
+  vec2 e = w + uCwarp * (1.0 - coastPaveAt(w)) * coastShift(w + uWc), d = abs(e - c);
+  if (d.x + d.y < 0.0005) return c;   // most of the ground: nothing paved near it
+  return coastDry(c) && coastDry(e) ? e : c;
+}
+`;
+
 // coastPoint again in JS, for the CPU to stand things on the same waterline (gl/shore-kit.js).
 // scripts/shapes/coastwarp.mjs holds it to the GLSL above. x, y in window tiles, wcx, wcy the window's
 // centre, paved(x, y) a tile's own answer.

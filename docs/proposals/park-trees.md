@@ -98,9 +98,12 @@ it, and `heroTreeRec` turns each one into a record. A tree within `heroTreeNear`
 near level, and one further out the far level. Past `heroTreeFar` the tile draws the old trees as before.
 The layer draws at most `NEAR_MAX` (24) near trees, the nearest, and the rest at the far level.
 
-Each record also carries `p`, a ten-sided disc at the crown, so the street-furniture shadow map
-([gl/propshadow.js](../../client/game/js/panels/gl/propshadow.js)) still puts the crown's shadow on
-the lawn. The tree layer ignores it.
+The street-furniture shadow map ([gl/propshadow.js](../../client/game/js/panels/gl/propshadow.js))
+puts a tree's shadow on the lawn from a stand-in shape, a trunk, boughs and bunches of leaf
+([gl/tree-shade.js](../../client/game/js/panels/gl/tree-shade.js)), since 2026-12-25. Each record also
+carries `p`, a ten-sided disc at the crown, which was all it cast before that and is still what the
+other readers of a solid's points see. See
+[glass-notes.md](../reference/glass-notes.md#grass-and-pebbles-and-the-shadows-on-them-render_tuneglgroundkit).
 
 `RENDER_TUNE.heroTrees` 0 turns the whole thing off and gives back the old trees exactly. It's 0 on
 `PHONE_TIER`.

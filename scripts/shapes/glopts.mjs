@@ -41,6 +41,7 @@ const NOT_SENT = {
   glPack: 'set by glWorldPass itself on the build scene of a split frame (RENDER_TUNE.splitHand), never by windshield.',
   takeFrom: 'set by glWorldPass itself: the build scene the drawn scene takes its hand from (splitHand 1 to 3).',
   handFrame: 'set by glWorldPass itself on a frame that takes a hand (splitHand), never by windshield.',
+  handDone: 'set by glWorldPass itself on a frame that takes a worker\'s hand: lets the hand\'s pictures and arrays go once taken.',
 };
 
 // The second object literal argument to glWorldPass(...): the first is the deps bundle.

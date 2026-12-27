@@ -309,6 +309,8 @@ export const GROUPS = [
       'scripts/shapes/snow.mjs',
       'scripts/shapes/footfall.mjs',
       'scripts/shapes/groundblend.mjs',      // where two natural grounds meet on the floor: the table, the plane, the shares and the switch
+      'scripts/shapes/groundkit.mjs',      // the grass and stones on it, and a tree's shade: what grows where, no blade cut short, the switch
+      'scripts/shapes/groundsun.mjs',      // a building's shadow on it: the sheet, the soft edge, the hulls or this, and a lawn with no hard line beside a street
       'scripts/shapes/rainbow.mjs',
       'scripts/shapes/trail.mjs',
       'scripts/shapes/glsl-smoke.mjs',

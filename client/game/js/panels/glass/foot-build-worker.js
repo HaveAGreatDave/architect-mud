@@ -87,14 +87,14 @@ async function build() {
     // `busy`: this thread's Lite was still fetching when it built, so the hand may hold buildings back (foot-host footReady)
     let busy = false; try { busy = (await import('../gl/lite.js')).liteBusy(); } catch { /* no bake */ }
     if (!out) { self.postMessage({ type: 'hand', seq, epoch: ep, busy, hand: null, why: Object.keys(globalThis.__split?.why || {}).join(', ') || 'no hand', ms: performance.now() - t0 }); return; }
-    // the images go as bitmaps, in the transfer list
+    // the images go as bitmaps, in the transfer list, and so do the arrays the hand gives away (gl/stream-tape.js handGives)
     const tImg = performance.now();
     const images = await Promise.all(out.imgs.map((im) => (typeof ImageBitmap === 'function' && im instanceof ImageBitmap ? im : createImageBitmap(im))));
     if (first) { first.images = out.imgs.length; first.img = Math.round(performance.now() - tImg); }
     // RENDER_TUNE.handTestNoL N (a test's): every Nth hand goes as one that can't be drawn from, as an unkept build's does
     if (G.RENDER_TUNE.handTestNoL > 0 && builds % G.RENDER_TUNE.handTestNoL === 0) out.L = null;
     if (!busy) self.__coldBuild = false;
-    self.postMessage({ type: 'hand', seq, epoch: ep, busy, hand: out.plain, L: out.L, why: out.L ? undefined : Object.keys(globalThis.__split?.why || {}).join(', ') || 'no frame', images, spots, lane, ms: performance.now() - t0, first }, images);
+    self.postMessage({ type: 'hand', seq, epoch: ep, busy, hand: out.plain, L: out.L, why: out.L ? undefined : Object.keys(globalThis.__split?.why || {}).join(', ') || 'no frame', images, stay: out.stay, spots, lane, ms: performance.now() - t0, first }, [...images, ...(G.RENDER_TUNE.handMove === 0 ? [] : out.bufs || [])]);
   } catch (err) {
     self.postMessage({ type: 'failed', why: String(err?.stack || err) });
   } finally {

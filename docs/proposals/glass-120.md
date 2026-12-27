@@ -906,7 +906,7 @@ Left for step 4: a body the worker hasn't built yet isn't drawn at all for a mom
 **Steps 3 and 4 built (2026-12-14), the switch off (`footWorkerInside` 0).**
 
 - *The live parts* (`footRoomLive`, on): foot-host.js `ROOM_LIVE` lists the plain fields glass/interiors-near.js `entryOf` reads off a room (the extra batches, the shutters, the glows and haloes, the poles and gantries, the vats' parts). Each goes by its room's key when its object or its `ver` changed, and a cleared one as null (`roomLiveOf`); the worker keeps the latest by key and writes them onto its own rooms before each paint (foot-worker.js `liveMerge`, `liveOnRooms`), so a room made again has them at once.
-- *The pieces only the page can draw* keep the page for the whole building (foot-host.js `roomPageWhy`): the cats, the vat hall, the void, a screen, the podium, wall decals (drawn from page canvases), a mirror's chrome pass, a rink's ice. The fps meter says which (`page paints: the room has ...`).
+- *The pieces only the page can draw* keep the page for the whole building (foot-host.js `roomPageWhy`): the cats (the worker's since 2026-12-25, "Memory, again"), the vat hall, the void, a screen, the podium, wall decals (drawn from page canvases), a mirror's chrome pass, a rink's ice. The fps meter says which (`page paints: the room has ...`).
 - *The crowd's body stands in* for whoever the worker's builders haven't made yet: the page also sends the room's crowd before its own close-up figures take theirs out (`roomPeopleAll`), and the worker takes out only whoever it draws close up itself (`roomPeopleNow`), telling the build worker its list.
 - *Indoors* (`footWorkerInside`): `footWorkerWanted` lets the worker paint inside a building when no room of it has a page-only piece.
 
@@ -1143,6 +1143,32 @@ Measured headless on the RTX 2070 SUPER (`mem-probe.mjs`) as a guest on Ironside
 - **The frame's tune was a copy of RENDER_TUNE** (`tuneProto` 1). `resolveTune` spread all 526 keys for a view with its own overrides, and the governor spread them again: 83 µs a copy on the street worker, and up to 170 on the page, where Node's 8 µs had hidden it. The frame's tune is made on RENDER_TUNE as its prototype now, holding only what it changes, and `tuneSig` hashes such a tune as its own keys after its prototype's number. `exact.mjs tuneProto 0 1` is identical. ⚠ So nothing may read the frame's tune with a spread, `Object.keys`, JSON or a postMessage: they see only the overrides.
 
 Not taken further: the people carried between hands (`splitLive`, about 1 ms in `hd:pose` while others walk past), which is animation the eye sees; and `drawGroundSurfaces` on a redraw (0.6 ms), whose mesh is thrown away there but which also fills the gully lids and the walkway generation the redraw reads. A profile's self time in `liveActors` (about 1 ms a frame) disagrees with its own `w:live` mark (0.2 to 0.3) and is the source map's attribution.
+
+### Memory, again (2026-12-25)
+
+A session ran this 16 GB PC out of memory with the game's tabs open. Measured headless on the RTX 2070 SUPER (`mem-probe.mjs`), a guest, in a Chrome started fresh for each: the private memory of the tab's own process and of Chrome's GPU process.
+
+| | tab | GPU process |
+|---|---|---|
+| the Clone Facility at 75 s, before | 3.4 GB | 2.6 GB |
+| the same, after | 2.7 to 2.9 GB | 2.5 to 2.7 GB |
+| Rusty O'Toole's, with Copper the cat and the page painting | 3.0 to 3.2 GB | 3.8 to 4.1 GB |
+| the same shop, painted by the worker, two to three minutes in | 2.6 to 2.8 GB | 2.3 to 2.5 GB |
+
+Readings move by a few hundred MB from run to run. The shop's first row already has the smaller fixes below in it. The worst seen there, after a cutscene and a long stay, was 3.6 GB and 5.5 GB.
+
+- **A cat brought a second city.** A room with a cat in it kept the page painting (`roomPageWhy`). Walk into one from the street and the page built a whole city beside the two workers', and held it for as long as you stayed: about 1.7 GB on the GPU. (Sign in inside one and the workers never start, so it costs no more than any room.) The worker draws cats now (`RENDER_TUNE.footRoomCats`, glass/room-cats.js): the page still poses him, and posts each of his meshes once and his bones each frame. When the page does take a room and gives it back, its city goes about 30 s later (`keepPageMs`).
+- **And the cat himself grew to 950 MB.** A pair of his eyes is 2.8 MB, one is made for every pupil and glance, and 48 were kept for each of eight poses. It's 24 in all now (gl/cat-gpu.js `EYES_KEEP`), which misses no more often. They also stayed on the GPU after he'd left the room, and don't now (freelook-view.js `owCatStop`).
+- **What still paints on the page still costs the same**: a cutscene, the photo camera, a fight's or a drain's shot, the spray can, arranging a room, your own vat, the void, a ballpark on a set, the podium, a ship. Most are over in seconds. A ship isn't.
+- **A painted canvas keeps the list of what was drawn on it.** A brick wall is thousands of rectangles, so the walls' small pictures were about 300 MB on the build worker. Each is copied onto a clean canvas when it's done (windshield.js `slimTex`), and the painted one is used again for the next.
+- **A hand is given, not copied** (`handMove`): its big arrays, up to 87 MB, go in the transfer list, and what the drawing thread has taken it lets go of at once (gl/stream-tape.js `handSpent`).
+- **A room on the GPU isn't kept beside it** (`INTERIOR_LIGHT.spend`).
+- **A face's few floats come out of a shared block** (gl/world.js `fewFloats`), in place of 270,000 arrays of their own.
+- **Sounds waited for the first click.** A page nobody had touched queued every cue it was asked for, 1,700 tones in a minute, and played them all at once on the first click. They're skipped until then (audio-engine.js `notYetHeard`).
+
+⚠ **Measure in a Chrome started for it.** Going from one build to the other in the same tab kept the first game whole in the back/forward cache, and the old build read 2 GB worse than it is. ⚠ And don't only stand still: the figure that mattered was one street away.
+
+Still held on the GPU's side, taken apart a kind at a time: about 670 MB of textures, 210 MB of programs and 850 MB that only goes with the street's context. A texture or a buffer costs its own size, no more, so less there means drawing less. On the build worker, about 250 MB is the faces of the tiles round you as small arrays (phase 3's typed arrays).
 
 ## Phase 6: the build in parallel (SharedArrayBuffer)
 

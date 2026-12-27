@@ -99,6 +99,33 @@ const PAL = {
  
 };
 
+// ── WHAT A SURFACE IS (RENDER_TUNE.kitTex; gl/core/glsl/street.js) ──
+//
+// The lane and the walkways' panels carry a local point a corner, which is how the solids shader knows to lay tar or
+// steel on them. z is the kind, and x and y say where the corner is on its own piece:
+//   LANE    x metres from the junction's box (LANE_RUN on a straight tile), y metres across from the centreline
+//   PANEL   x, y 0 to 1 across and along the panel; z adds 100 for each class (0 polished, 1 worn plate, 2 a patch of
+//           something else) and the panel's own number, 0 to 63
+//   WALK    a walkway drawn without its panels (the middle and far tiers), or a kerb's cap, with its class
+// ⚠ SHARED TABLES, NEVER A LIST A FACE. A near tile has a hundred panels and three faces to most of them.
+export const SURF = Object.freeze({ LANE: 1000, PANEL: 2000, WALK: 3000, CLASS: 100, IDS: 64 });
+const LANE_RUN = 50, LANE_M = K.LANE / 2, ARM_M = TILE_M / 2 - LANE_M;
+const surfLp = (pts, z) => Object.freeze(pts.map(([x, y]) => Object.freeze([x, y, z])));
+// in flatXY's order: (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+const LANE_LP = Object.freeze({
+  ns: surfLp([[LANE_RUN, -LANE_M], [LANE_RUN, LANE_M], [LANE_RUN, LANE_M], [LANE_RUN, -LANE_M]], SURF.LANE),
+  ew: surfLp([[LANE_RUN, -LANE_M], [LANE_RUN, -LANE_M], [LANE_RUN, LANE_M], [LANE_RUN, LANE_M]], SURF.LANE),
+  box: surfLp([[0, 0], [0, 0], [0, 0], [0, 0]], SURF.LANE),
+  n: surfLp([[ARM_M, -LANE_M], [ARM_M, LANE_M], [0, LANE_M], [0, -LANE_M]], SURF.LANE),
+  s: surfLp([[0, -LANE_M], [0, LANE_M], [ARM_M, LANE_M], [ARM_M, -LANE_M]], SURF.LANE),
+  w: surfLp([[ARM_M, -LANE_M], [0, -LANE_M], [0, LANE_M], [ARM_M, LANE_M]], SURF.LANE),
+  e: surfLp([[0, -LANE_M], [ARM_M, -LANE_M], [ARM_M, LANE_M], [0, LANE_M]], SURF.LANE),
+});
+const panelTable = (pts) => [0, 1, 2].map((cls) => Array.from({ length: SURF.IDS }, (_, id) => surfLp(pts, SURF.PANEL + cls * SURF.CLASS + id)));
+const PANEL_LP = panelTable([[0, 0], [1, 0], [1, 1], [0, 1]]);
+const COOL_LP = panelTable([[0.06, 1], [0.34, 1], [0.66, 0], [0.38, 0]]), GLINT_LP = panelTable([[0.55, 1], [0.6, 1], [0.91, 0], [0.86, 0]]);
+const WALK_LP = [0, 1, 2].map((cls) => surfLp([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], SURF.WALK + cls * SURF.CLASS));
+
 // ── THE CONDITION LADDER ─────────────────────────────────────────────────────
 //
 // One street, five states, from the brief's table and the preview's colours. The server's `sc` picks
@@ -420,7 +447,8 @@ export function kitDeck(P, lx, ly, h, now, riding = false, body = 0, key = null)
 //                 keeps it (KIT_SETS in windshield.js), so it may not read now, night or the camera
 //   near          true within arm's length: the small parts
 //   seed, now, night, alpha
-//   face(pts, rgb, a, n, mat)     one convex polygon; `n` and `mat` absent for a lit face
+//   face(pts, rgb, a, n, mat, lp) one convex polygon; `n` and `mat` absent for a lit face, `lp` for one with no
+//                                 surface of its own (SURF)
 //   light(x, y, z, rgb, s, a)     a glow
 //   text(quad, label, css, lit)   lettering on a quad wound TL, TR, BR, BL as it is read
 //   line(a, b)                    an ink line between two points; absent with the ink off. The city's
@@ -455,7 +483,7 @@ export function drawStreetKit(o) {
   // bollard falls over without a second copy of its geometry (see `tilted`).
   let xf = null;
   // On the GPU the shader turns the normal to the eye and shades, so the normal goes over as wound.
-  const face = (pts, base, mat, a = alpha) => {
+  const face = (pts, base, mat, a = alpha, lp) => {
     if (pts.length < 3) return;
     if (xf) pts = pts.map(xf);
     if (mat === 'lit') { o.face(pts, base, a); return; }
@@ -465,7 +493,7 @@ export function drawStreetKit(o) {
       nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
     }
     const nl = Math.hypot(nx, ny, nz); if (!(nl > 1e-12)) return;
-    o.face(pts, base, a, P3(nx / nl, ny / nl, nz / nl), mat || 'paint');
+    o.face(pts, base, a, P3(nx / nl, ny / nl, nz / nl), mat || 'paint', lp);
   };
   const pane = (pts, base, a) => face(pts, base, 'film', a * alpha);
   const write = o.text ? (quad, label, css, lit) => o.text(xf ? quad.map(xf) : quad, label, css, lit) : null;
@@ -485,15 +513,15 @@ export function drawStreetKit(o) {
   const T = (x, y, z) => P3(dx + x, dy + y, z);
   // An axis-aligned box in tile-local x, y. Five faces: nothing here is seen from underneath, except
   // what hangs over the lane, which asks for its bottom.
-  const boxXY = (x0, x1, y0, y1, z0, z1, base, mat, top = base, topMat = mat, under = false) => {
+  const boxXY = (x0, x1, y0, y1, z0, z1, base, mat, top = base, topMat = mat, under = false, topLp) => {
     const A = T(x0, y0, z0), B = T(x1, y0, z0), C = T(x1, y1, z0), D = T(x0, y1, z0);
     const A1 = T(x0, y0, z1), B1 = T(x1, y0, z1), C1 = T(x1, y1, z1), D1 = T(x0, y1, z1);
-    face(L4(A1, B1, C1, D1), top, topMat);
+    face(L4(A1, B1, C1, D1), top, topMat, alpha, topLp);
     face(L4(A, B, B1, A1), base, mat); face(L4(B, C, C1, B1), base, mat);
     face(L4(C, D, D1, C1), base, mat); face(L4(D, A, A1, D1), base, mat);
     if (under) face(L4(D, C, B, A), base, mat);
   };
-  const flatXY = (x0, x1, y0, y1, z, base, mat) => face([T(x0, y0, z), T(x1, y0, z), T(x1, y1, z), T(x0, y1, z)], base, mat);
+  const flatXY = (x0, x1, y0, y1, z, base, mat, lp) => face([T(x0, y0, z), T(x1, y0, z), T(x1, y1, z), T(x0, y1, z)], base, mat, alpha, lp);
   // A tapered upright drum with a lid, in tile-local x, y.
   const drum = (x, y, r0, r1, z0, z1, n, base, mat, lid = base, lidMat = mat) => {
     const ring = (r, z) => { const out = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * TAU; out.push(T(x + Math.cos(a) * r, y + Math.sin(a) * r, z)); } return out; };
@@ -637,11 +665,12 @@ export function drawStreetKit(o) {
     // gap between each, so the joints read as dark lines and each panel carries two bands of sheen. One
     // panel in sixteen is an inspection hatch: duller, bolted at the corners, with a status pip.
     // Down the ladder a panel is patched, dented, lifted, missing or a door somebody laid in the gap.
+    const surf = LV.marks === 'sheen' ? 0 : 1;   // SURF's class for this level's panels
     const walk = (x0, x1, y0, y1, alongX) => {
       if (!near) {
-        boxXY(x0, x1, y0, y1, 0, KERB_H, LV.slab, 'paint', LV.top, LV.topMat);
+        boxXY(x0, x1, y0, y1, 0, KERB_H, LV.slab, 'paint', LV.top, LV.topMat, false, WALK_LP[surf]);
         if (far || !LV.gone) return;
-      } else boxXY(x0, x1, y0, y1, 0, KERB_H - M(K.PANEL_H), LV.slab, 'paint');
+      } else boxXY(x0, x1, y0, y1, 0, KERB_H - M(K.PANEL_H), LV.slab, 'paint', LV.slab, 'paint', false, WALK_LP[2]);
       const W = alongX ? y1 - y0 : x1 - x0, L = alongX ? x1 - x0 : y1 - y0;
       const cols = Math.max(1, Math.round(W / M(K.PANEL_W))), rows = Math.max(1, Math.round(L / M(K.PANEL_L)));
       const cw = W / cols, rl = L / rows, g = M(K.PANEL_GAP) / 2;
@@ -657,7 +686,7 @@ export function drawStreetKit(o) {
         if (roll < LV.gone) {
           // From the middle distance a missing panel is a dark hole in the surface. Near to the slab
           // shows through anyway, and half the holes have something growing out of them.
-          if (!near) face([q(0, 0, KERB_H + M(0.004)), q(1, 0, KERB_H + M(0.004)), q(1, 1, KERB_H + M(0.004)), q(0, 1, KERB_H + M(0.004))], LV.slab, 'paint');
+          if (!near) face([q(0, 0, KERB_H + M(0.004)), q(1, 0, KERB_H + M(0.004)), q(1, 1, KERB_H + M(0.004)), q(0, 1, KERB_H + M(0.004))], LV.slab, 'paint', alpha, WALK_LP[2]);
           else if (LV.weeds && roll < LV.gone / 2) {
             const c = q(0.5, 0.5, KERB_H - M(K.PANEL_H));
             // The grid runs under the belt, and nothing grows up through a belt.
@@ -671,7 +700,7 @@ export function drawStreetKit(o) {
         // A lifted panel is a plane through its centre: the two slopes, and how high it sits.
         const lift = LV.tilt ? M(LV.tilt) : 0, sa = lift * (hash(o.seed, k + 503) - 0.5) * 2, sb = lift * (hash(o.seed, k + 504) - 0.5) * 2;
         const zOf = (a, b, up = 0) => KERB_H + up + sa * (a - 0.5) + sb * (b - 0.5);
-        const quad = (a0, a1, b0, b1, up, rgb, mat) => face([q(a0, b0, zOf(a0, b0, up)), q(a1, b0, zOf(a1, b0, up)), q(a1, b1, zOf(a1, b1, up)), q(a0, b1, zOf(a0, b1, up))], rgb, mat);
+        const quad = (a0, a1, b0, b1, up, rgb, mat, lp) => face([q(a0, b0, zOf(a0, b0, up)), q(a1, b0, zOf(a1, b0, up)), q(a1, b1, zOf(a1, b1, up)), q(a0, b1, zOf(a0, b1, up))], rgb, mat, alpha, lp);
         if (roll < LV.gone + LV.door) {
           // A door, brown, with its handle still on.
           quad(ga, 1 - ga, gb, 1 - gb, 0, [107, 74, 46], 'paint');
@@ -682,7 +711,8 @@ export function drawStreetKit(o) {
         const isHatch = hash(o.seed, k) < 1 / 16;
         const patched = LV.patch && hash(o.seed, k + 505) < LV.patch;
         const rgb = isHatch ? LV.hatch : patched ? LV.patches[Math.floor(hash(o.seed, k + 506) * LV.patches.length)] : LV.panels[Math.floor(hash(o.seed, k + 507) * LV.panels.length)];
-        quad(ga, 1 - ga, gb, 1 - gb, 0, rgb, patched ? 'paint' : LV.panelMat);
+        const own = Math.floor(hash(o.seed, k + 508) * SURF.IDS);
+        quad(ga, 1 - ga, gb, 1 - gb, 0, rgb, patched ? 'paint' : LV.panelMat, PANEL_LP[patched ? 2 : surf][own]);
         const zb = M(0.008);
         if (isHatch) {
           // Four bolts and a status pip, and no bands: a hatch is a lid, not a mirror.
@@ -701,8 +731,8 @@ export function drawStreetKit(o) {
           // runs through both. Black bands here read as a road marking, not a reflection. Every third
           // row has a lit seam across its end.
           const [r, gr, bl] = rgb, cool = [r * 0.74, gr * 0.81, bl * 0.9].map(Math.round), glint = [r, gr, bl].map((c) => Math.min(255, Math.round(c * 1.14)));
-          face([q(0.06, 1, KERB_H + zb), q(0.34, 1, KERB_H + zb), q(0.66, 0, KERB_H + zb), q(0.38, 0, KERB_H + zb)], cool, LV.panelMat);
-          face([q(0.55, 1, KERB_H + zb), q(0.6, 1, KERB_H + zb), q(0.91, 0, KERB_H + zb), q(0.86, 0, KERB_H + zb)], glint, LV.panelMat);
+          face([q(0.06, 1, KERB_H + zb), q(0.34, 1, KERB_H + zb), q(0.66, 0, KERB_H + zb), q(0.38, 0, KERB_H + zb)], cool, LV.panelMat, alpha, COOL_LP[surf][own]);
+          face([q(0.55, 1, KERB_H + zb), q(0.6, 1, KERB_H + zb), q(0.91, 0, KERB_H + zb), q(0.86, 0, KERB_H + zb)], glint, LV.panelMat, alpha, GLINT_LP[surf][own]);
           if (ri % 3 === 0) quad(ga, 1 - ga, gb, gb + M(0.035) / rl, M(0.012), LV.cyan, LV.cyanMat);
         } else {
           // Plate takes no reflection, only what's been done to it: a couple of scratches in ink.
@@ -722,7 +752,7 @@ export function drawStreetKit(o) {
       // ⚠ A hair proud of the slab across the street and a hair short of the tile's ends along it: flush,
       // the cap's sides shared the walkway slab's planes and z-fought it down every kerb in the city.
       const hx = ax ? -M(0.002) : M(0.002), hy = ax ? M(0.002) : -M(0.002);
-      boxXY(x0 - hx, x1 + hx, y0 - hy, y1 + hy, 0, KERB_H + M(0.015), LV.cap, LV.capMat);
+      boxXY(x0 - hx, x1 + hx, y0 - hy, y1 + hy, 0, KERB_H + M(0.015), LV.cap, LV.capMat, LV.cap, LV.capMat, false, WALK_LP[surf]);
       const zl0 = M(0.09), zl1 = M(0.14), zt = KERB_H + M(0.015);
       if (line) {
         // The edge the lane sees, at the top and the foot, and near to the edge the walkway sees.
@@ -775,8 +805,8 @@ export function drawStreetKit(o) {
     if (P.axis) {
       // A straight tile: the lane the full length, one walkway each side.
       const ns = P.axis === 'ns';
-      if (ns) { flatXY(-LANE_HW, LANE_HW, -0.5, 0.5, LANE_Z, LV.lane, 'paint'); cracks(-LANE_HW, LANE_HW, -0.5, 0.5); }
-      else { flatXY(-0.5, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint'); cracks(-0.5, 0.5, -LANE_HW, LANE_HW); }
+      if (ns) { flatXY(-LANE_HW, LANE_HW, -0.5, 0.5, LANE_Z, LV.lane, 'paint', LANE_LP.ns); cracks(-LANE_HW, LANE_HW, -0.5, 0.5); }
+      else { flatXY(-0.5, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.ew); cracks(-0.5, 0.5, -LANE_HW, LANE_HW); }
       for (const s of [-1, 1]) {
         const a = s * LANE_HW, b = s * (s === P.inner ? 0.5 : OUT), lo = Math.min(a, b), hi = Math.max(a, b);
         const c0 = s > 0 ? LANE_HW : -LANE_HW - CAP;
@@ -789,11 +819,11 @@ export function drawStreetKit(o) {
       // A junction, a corner or an end: the lane down every arm and across the box, a walkway in
       // each quadrant (out to the tile edge along an arm, to the frontage otherwise), a strip of
       // walkway along every side with no arm, and a guard rail at each corner where a kerb turns.
-      flatXY(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint');
-      if (has('n')) flatXY(-LANE_HW, LANE_HW, -0.5, -LANE_HW, LANE_Z, LV.lane, 'paint');
-      if (has('s')) flatXY(-LANE_HW, LANE_HW, LANE_HW, 0.5, LANE_Z, LV.lane, 'paint');
-      if (has('w')) flatXY(-0.5, -LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint');
-      if (has('e')) flatXY(LANE_HW, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint');
+      flatXY(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.box);
+      if (has('n')) flatXY(-LANE_HW, LANE_HW, -0.5, -LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.n);
+      if (has('s')) flatXY(-LANE_HW, LANE_HW, LANE_HW, 0.5, LANE_Z, LV.lane, 'paint', LANE_LP.s);
+      if (has('w')) flatXY(-0.5, -LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.w);
+      if (has('e')) flatXY(LANE_HW, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.e);
       cracks(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW);
       const RUN = M(K.RAIL_RUN), RIN = LANE_HW + M(0.3);
       const edge = (d) => ((P.seam || '').includes(d) ? 0.5 : OUT);   // a seam's walkway runs to the tile edge

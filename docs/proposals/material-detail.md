@@ -1,6 +1,6 @@
 # Material detail
 
-**Status: phases 1, 2 and 4 built, and phase 5 on facades (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades; 2026-12-06: grime, `glGrime`; 2026-12-22: the detail in rooms walked in GLASS, `INTERIOR_LIGHT.detail`, and the relief of their joints, `INTERIOR_LIGHT.relief`); phases 3 and 6, and grime in rooms, are design.**
+**Status: phases 1, 2 and 4 built, and phase 5 on facades (2026-11-28: `INTERIOR_LIGHT.tex`, and `RENDER_TUNE.glDetail` on facades; 2026-12-06: grime, `glGrime`; 2026-12-22: the detail in rooms walked in GLASS, `INTERIOR_LIGHT.detail`, and the relief of their joints, `INTERIOR_LIGHT.relief`; 2026-12-25: Coldwater's lane and walkways, `RENDER_TUNE.kitTex`, [notes](../reference/glass-notes.md#the-street-kit-up-close)); phases 3 and 6, and grime in rooms, are design.**
 
 How GLASS gets surfaces that hold up close, on a facade from the pavement and on a wall inside a room walked in GLASS, from one library of materials both read. It expands [gl-core.md](gl-core.md) phase 4, follows [glass-materials.md](glass-materials.md) (whose stage 4 built the surface page this reads), and is written for the [one-world conversion](one-world-interiors.md#the-conversion): no step here touches the Room Stage's renderer (`gl/room-renderer.js`), since it's retired on a desktop.
 

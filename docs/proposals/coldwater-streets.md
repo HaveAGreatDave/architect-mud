@@ -18,6 +18,7 @@ dirt of Old Coldwater, and four bridges stack over the street by class.
 | 2 | Footbridge 7 m | Built |
 | 2 | Service bridge 9 and 16 m, skybridge 12.5 m, executive bridge 24 m | Built |
 | 3 | The comic-ink pass and the other four condition levels | Built |
+| 3 | Surfaces up close: tar, steel, plate and concrete ([notes](../reference/glass-notes.md#the-street-kit-up-close)) | Built |
 | 4 | Metered strips, passing vehicles | Built, switch off |
 | 4 | Paid crossings and the licensed lane | Dropped: scenery only |
 | 4 | Cameras and the drone feeding the wanted system | Design |

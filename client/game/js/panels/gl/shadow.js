@@ -1,10 +1,9 @@
 // THE SUN, ON THE DEPTH BUFFER.
-// GLASS's only building shadow is 'drawBuildingShadow': footprint hull plus roof cast, flat on
-// z = 0. Nothing shades a neighbour's wall or itself, a setback casts nothing below, and past
-// 'shadowFar' there's nothing. Here the static mass buffer is drawn once more from the light into a
-// depth texture, and the shader does one comparison per fragment.
-// ⚠ IT IS ADDITIVE: the ground hulls stay, and this covers only walls and roofs, which had no
-// shadow to contradict. Both read the same sun: 'lightMatrix' in camera.js derives the direction
+// The static mass buffer is drawn once more from the light into a depth texture, and a wall or a roof
+// does one comparison per fragment. The street kit reads it too (gl/solids.js), and the open ground
+// through gl/ground-sun.js (RENDER_TUNE.glGroundSun).
+// ⚠ 'drawBuildingShadow' (windshield.js) is what the ground had before and has where this can't run: a
+// footprint hull plus a roof cast, flat on z = 0, and gone past 'shadowFar'. Both read the same sun: 'lightMatrix' in camera.js derives the direction
 // from 'dir' and 'len', not an elevation, so wall and ground shadows point the same way.
 // It's on: RENDER_TUNE.glShadow is 0.55 (windshield.js has the measurements), off on phones. Test
 // with npm run gl:shadow (headless, against drawBuildingShadow's sun) and __glShadow() in the

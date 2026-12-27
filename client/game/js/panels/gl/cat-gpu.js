@@ -199,19 +199,21 @@ export function catDrawer(R, o = {}) {
     if (!h) { h = R.catMesh(catBodyMesh(bake, { furBudget: bake.lite && o.liteFurBudget != null ? o.liteFurBudget : o.furBudget })); bodies.set(bake, h); }
     return h;
   }
-  // each part kept per value it's been at, the most recently used last; the eyes go through many (their pupil and
-  // where they look), so past EYES_KEEP of them the least recently used are let go
-  const EYES_KEEP = 48;
+  // each part kept per value it's been at; the eyes go through many (their pupil and where they look), so past
+  // EYES_KEEP of them the least recently used are let go
+  // ⚠ COUNTED OVER EVERY POSE, not a pose at a time: a pair of eyes is 2.8 MB, and 48 for each of a cat's eight carves
+  // grew to 950 MB on the GPU while he walked about (2026-12-25). 24 in all misses no more than 48 a pose did, over two
+  // minutes of him.
+  const EYES_KEEP = 24, eyes = new Map();   // handle -> [its part map, its key], the most recently used last
   function part(bake, name, key, mo) {
     let m = bits.get(bake);
     if (!m) bits.set(bake, (m = new Map()));
     const k = name + ':' + key;
     let h = m.get(k);
-    if (h) { m.delete(k); m.set(k, h); return h; }
-    h = R.catMesh(catBitsMesh(bake, mo, name)); m.set(k, h);
+    if (!h) { h = R.catMesh(catBitsMesh(bake, mo, name)); m.set(k, h); }
     if (name === 'eyes') {
-      const eyes = [...m.keys()].filter((x) => x.startsWith('eyes:'));
-      for (let i = 0; i < eyes.length - EYES_KEEP; i++) { R.freeCatMesh(m.get(eyes[i])); m.delete(eyes[i]); }
+      eyes.delete(h); eyes.set(h, [m, k]);
+      if (eyes.size > EYES_KEEP) { const [old, [om, ok]] = eyes.entries().next().value; R.freeCatMesh(old); om.delete(ok); eyes.delete(old); }
     }
     return h;
   }
@@ -232,7 +234,7 @@ export function catDrawer(R, o = {}) {
     },
     forget(bake) {
       R.freeCatMesh(bodies.get(bake)); bodies.delete(bake);
-      for (const h of bits.get(bake)?.values() || []) R.freeCatMesh(h);
+      for (const h of bits.get(bake)?.values() || []) { R.freeCatMesh(h); eyes.delete(h); }
       bits.delete(bake);
     },
     clear() { for (const b of [...bodies.keys(), ...bits.keys()]) this.forget(b); },

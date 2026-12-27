@@ -67,6 +67,7 @@ uniform float uBase;
 uniform float uTop;
 uniform float uTime;
 uniform vec2 uWind;
+uniform vec2 uDrift;            // how far the wind has carried the lumps, tiles
 uniform float uSheet;           // how much of a continuous stratus sheet the day's cloud floor is (floorSheet)
 // A change of sheet crosses the sky as a front (stepSkySheet in windshield.js): xy the downwind
 // axis, z the edge's distance along it from the camera. Downwind of the edge the sky is still
@@ -95,6 +96,15 @@ float lump(vec2 n, float k) { return mix(n.x, n.y, k * uBillow); }
 // as they were. Liquid heaps only; a sheet, rain and ice do fade at their edges. 0 is the deck as it was.
 uniform float uEdge;
 float firm(float b, float k) { return max(b, uEdge * k * smoothstep(0.0, 0.16, b)); }
+// ── A HEAPED CELL IS A GROUP OF CLOUDS (RENDER_TUNE.cloudVolForm, 2026-12-25) ────────────────────
+// A weather cell is an ellipse 15 tiles by 45, and at the low deck's cover the noise hardly cut into it, so a fair
+// day's cumulus was the ellipse: one smooth white cigar over the street, with nothing on it finer than 6 m. So a
+// heaped, dry cell keeps less of the noise and breaks into separate heaps, their near edges take a third octave
+// (lumps of 1.5 m up), and how much cloud stands over a point sets how much sky reaches it, which is what shows
+// lumps on an underside. 0 is the deck as it was. Stratus, rain and storm cells don't change.
+uniform float uForm;
+float gFine = 0.0;   // how much of the third octave the eye can hold here; 0 for the light and the shadow bake
+float gDeep = 0.0;   // left by density(): how much of the cloud is over this point, 0 (its rim or its top) to 1
 
 // ── DETAIL LOD (the moire fix, 2026-11-22) ───────────────────────────────────────────────────
 // The detail octaves repeat every 3 to 5 tiles. Far off, or on a shallow ray, the march steps and the
@@ -111,14 +121,24 @@ vec4 cover(vec3 p) {
 }
 
 // ── THE FLOW ─────────────────────────────────────────────────────────────────────────────────
-// Without this every sample slid with uWind * uTime and the sky moved as one painted sheet. A slow
+// Without this every sample slid with the wind and the sky moved as one painted sheet. A slow
 // low-frequency field displaces each deck's matter by its own amount, and the field itself evolves
 // (time runs through the noise's third axis), so parts of a cloud stretch, curl and roll against
 // their neighbours. Each z rate is a whole number of noise periods per 3600 s, so the uTime wrap is
 // seamless. 'hf' feeds the field, so decks at different heights churn independently.
 float evo(float r) { return uTime * (r / 3600.0); }
+// ⚠ A DECK MOVES AS ONE PIECE (2026-12-25). The drift was uWind * uTime * (1 + 2.2 * height), worked out at every
+// height of a cloud, so the top of one slid off its own base for as long as the page was open. After ten minutes
+// its insides were combed out flat and after an hour every cloud was a smooth white cigar. So the rate is taken once a
+// deck, at its middle ('mid'), and what changes with height is a fixed lean. The drift is added up from the wind
+// (uDrift, see draw), not wind times clock, or a change of wind threw the sky across by an hour's worth.
+// ⚠ AND IT'S TAKEN AWAY, NOT ADDED: a pattern read at p + d stands d upwind of where it was.
+vec2 slide(float hf, float mid) {
+  return uDrift * (1.0 + 2.2 * mid) + vec2(-uDrift.y, uDrift.x) * (0.9 * mid * mid) + uWind * 48.0 * (hf - mid);
+}
 vec2 flow(vec2 xy, float hf, float amp) {
-  vec3 q = vec3(xy * 0.011, hf * 0.7 + evo(1.0));
+  // (with uForm the field turns less from the base of a cloud to its top, so a heap is one heap all the way up)
+  vec3 q = vec3(xy * 0.011, hf * mix(0.7, 0.16, uForm) + evo(1.0));
   float a = texture(uNoise, q).r, b = texture(uNoise, q + vec3(0.37, 0.61, 0.29)).r;
   // Mostly a quarter-turn of the pair, so it swirls rather than only pushing apart.
   vec2 v = vec2(a, b) - 0.5;
@@ -137,19 +157,17 @@ vec2 eddy(vec2 xy, float hf, float amp) {
 // 'ice' comes back as the share of this sample that is ice crystal rather than droplet: the high
 // deck, the cirrostratus veil and a cumulonimbus's anvil. The march lights ice with its own phase.
 float density(vec3 p, vec4 cs, out float ice) {
-  ice = 0.0;
+  ice = 0.0; gDeep = 0.0;
   float cov = cs.x;
   if (cov < 0.01 && max(uSheet, uSheetOld) < 0.01 && uCirrus < 0.01 && uCirSheet < 0.01 && uAlto < 0.01 && uAltoSheet < 0.01) return 0.0;
   float hf = (p.z - uBase) / (uTop - uBase);
   if (hf < 0.0 || hf > 1.0) return 0.0;
   float heap = cs.z, cb = cs.y, rain = cs.w;
-  vec2 drift = uWind * uTime;
-  vec2 veer = vec2(-uWind.y, uWind.x) * uTime;
   // The overcast's footprint: a sheet across the bottom of the slab wherever the day's floor is high.
   // The front's edge is ragged: a coarse octave pushes it a few tiles either way, so the overcast
   // tears off in a broken line rather than a ruled one.
   float sAlong = dot(p.xy, uSheetFront.xy);
-  float rag = uSheetFront.z < -1e3 ? 0.0 : (texture(uNoise, vec3((p.xy + uOrigin + drift) * 0.03, 0.31)).r - 0.5) * 16.0;
+  float rag = uSheetFront.z < -1e3 ? 0.0 : (texture(uNoise, vec3((p.xy + uOrigin - uDrift) * 0.03, 0.31)).r - 0.5) * 16.0;
   float sheetHere = mix(uSheet, uSheetOld, smoothstep(uSheetFront.z - 6.0, uSheetFront.z + 6.0, sAlong + rag));
   float shF = sheetHere * smoothstep(0.0, 0.08, hf) * (1.0 - smoothstep(0.24, 0.46, hf));
 
@@ -159,8 +177,7 @@ float density(vec3 p, vec4 cs, out float ice) {
   // the deck gaps, which is what makes it read as a different animal from the layered sky around it.
   float dCb = 0.0, iCb = 0.0;
   if (cb * cov > 0.02) {
-    vec2 sh = drift * (1.0 + 2.2 * hf) + veer * (0.9 * hf * hf);
-    vec3 w = vec3(p.xy + uOrigin + sh + vec2(91.0, 377.0), p.z);
+    vec3 w = vec3(p.xy + uOrigin - slide(hf, 0.4) + vec2(91.0, 377.0), p.z);
     w.xy += flow(w.xy, hf, 10.0);
     float n = lump(texture(uNoise, w * vec3(0.032, 0.032, 0.05)).rg, 0.55);
     // The towers boil: the detail rides a finer eddy of its own, so it moves rather than fades.
@@ -194,43 +211,50 @@ float density(vec3 p, vec4 cs, out float ice) {
   // Three decks in one slab, each with its own seed, scale and wind: a deep low deck (0..0.58),
   // a middle deck (0.62..0.84) and a thin high one (0.87..1). The gaps between them are clear air,
   // so a deck's seed can jump there without a seam. The wind grows and veers with height, so towers
-  // lean downwind and the decks slide over each other at different rates.
+  // lean downwind and the decks slide over each other at different rates (slide()).
   float L = hf < 0.6 ? 0.0 : (hf < 0.855 ? 1.0 : 2.0);
   float lo = L == 0.0 ? 0.0 : (L == 1.0 ? 0.62 : 0.87);
   float hi = L == 0.0 ? 0.58 : (L == 1.0 ? 0.84 : 1.0);
   float dL = 0.0;
   if (hf >= lo && hf <= hi) {
     float lf = (hf - lo) / (hi - lo);
-    vec2 shear = drift * (1.0 + 2.2 * hf) + veer * (0.9 * hf * hf) + vec2(517.0, 263.0) * L;
-    vec3 w = vec3(p.xy + uOrigin + shear, p.z);
-    // Each deck churns with its own strength: the convective low deck most, the cirrus least.
-    w.xy += flow(w.xy + vec2(31.0, 7.0) * L, hf, L == 0.0 ? 12.0 : (L == 1.0 ? 7.0 : 4.0));
+    vec3 w = vec3(p.xy + uOrigin - slide(hf, 0.5 * (lo + hi)) + vec2(517.0, 263.0) * L, p.z);
+    // Each deck churns with its own strength: the convective low deck most, the cirrus least. A heap less than a
+    // flat deck (form): at full strength the field pulled its lumps out into streaks.
+    float calm = uForm * (1.0 - rain), form = calm * smoothstep(0.05, 0.6, heap);
+    w.xy += flow(w.xy + vec2(31.0, 7.0) * L, hf, L == 0.0 ? mix(12.0, 7.0, calm) : (L == 1.0 ? 7.0 : 4.0));
     if (L == 0.0) {
       // The low deck's genus is the cell's own: stratus (heap 0) is a flat low lid, stratocumulus
       // (about 0.5) is rolls and cells with gaps between, cumulus (1) is towers with flat bases.
       // A nimbus cell (rain) is a deep, featureless, ragged-based nimbostratus.
-      float n = lump(texture(uNoise, w * vec3(0.045, 0.045, 0.07)).rg, 0.6 * heap * (1.0 - rain));
+      float n = lump(texture(uNoise, w * vec3(0.045, 0.045, 0.07)).rg, mix(0.6 * heap, 0.9 * smoothstep(0.05, 0.6, heap), uForm) * (1.0 - rain));
       float topF = mix(0.3, 1.0, max(heap, rain * 0.85));
       float shape = smoothstep(0.0, mix(0.07, 0.02, rain), lf) * smoothstep(topF, topF * mix(0.8, 0.3, heap), lf);
-      float c = cov * (mix(1.15, 0.84, heap) + 0.35 * rain);
+      float scW = 1.0 - abs(heap - 0.5) * 2.0;   // how much of a stratocumulus this is
+      float c = cov * (mix(1.15, 0.84, heap) + 0.35 * rain) * (1.0 - 0.05 * form - 0.24 * calm * scW);
       float body = clamp((n - (1.0 - c)) / max(c, 0.05), 0.0, 1.0);
       // Moving edges, a still middle: the eddy that carries the detail is strong where the body is
       // thin (the rim) and weak in the core, so a cloud frays and curls at its edge and holds its
       // shape inside. Cumulus churns harder than stratus.
       float rim = 1.0 - smoothstep(0.25, 0.75, body);
-      float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, mix(1.5, 4.0, heap) * mix(0.25, 1.8, rim)), w.z) * vec3(0.19, 0.19, 0.24)).rg, heap * (1.0 - rain)));
+      float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, mix(1.5, 4.0, heap) * mix(0.25, 1.8, rim) * (1.0 - 0.78 * calm)), w.z) * vec3(0.19, 0.19, 0.24)).rg, heap * (1.0 - rain)));
       // Stratocumulus: the detail octave cuts the deck into cells, strongest at heap 0.5.
-      float scW = 1.0 - abs(heap - 0.5) * 2.0;
-      body *= mix(1.0, smoothstep(0.32, 0.6, d), scW * 0.75 * (1.0 - rain));
-      float bite = mix(0.22, 0.4, lf) * mix(0.15, 1.0, heap) + rain * 0.35 * (1.0 - smoothstep(0.0, 0.25, lf));
+      body *= mix(1.0, smoothstep(0.32, 0.6, d), scW * 0.75 * (1.0 - rain) * (1.0 - 0.85 * uForm));   // (the break-up above does it now, at a size that isn't lace)
+      float bite = mix(0.22, 0.4, lf) * mix(0.15, 1.0, heap) * (1.0 + 1.5 * form) + rain * 0.35 * (1.0 - smoothstep(0.0, 0.25, lf));
       body = clamp(body - (1.0 - d) * bite * (1.0 - body), 0.0, 1.0);
+      if (gFine * form > 0.02 && body > 0.0 && body < 0.5) {
+        float e = texture(uNoise, w * vec3(0.76, 0.76, 0.9) + d * 0.12).g;
+        body = max(0.0, body - (1.0 - e) * 0.34 * gFine * form * (1.0 - 2.0 * body));
+      }
+      gDeep = min(1.0, body * 1.6) * (1.0 - lf) * form;
       // Towers: in a cumulus a dense core climbs higher than a thin edge.
-      shape *= mix(1.0, smoothstep(lf * 0.85, lf * 0.85 + 0.25, body + 0.15), heap);
+      shape *= mix(1.0, smoothstep(lf * 0.85, lf * 0.85 + 0.25, body * (1.0 + 0.8 * form) + 0.15), heap);
       dL = firm(body * shape, mix(0.35, 1.0, heap) * (1.0 - rain)) * (2.6 + rain * 1.2);
     } else if (L == 1.0) {
       // Altocumulus: small regular heaps on a finer grid. Altostratus: a grey sheet, thinner in
-      // patches. Cells raise both, so the mid deck thickens ahead of the weather.
-      float c1 = max(cov * 0.55, uAlto + uAltoSheet * 0.6);
+      // patches. Cells raise both, so the mid deck thickens ahead of the weather (less over a broken cell, whose gaps
+      // showed it as crumbs).
+      float c1 = max(cov * mix(0.55, 0.3, form), uAlto + uAltoSheet * 0.6);
       float n = texture(uNoise, w * vec3(0.06, 0.06, 0.08) * 1.35).r;
       float d = det(lump(texture(uNoise, vec3(w.xy + eddy(w.xy, hf, 1.5), w.z) * vec3(0.3, 0.3, 0.3)).rg, 0.8));
       float shape = smoothstep(0.0, 0.18, lf) * smoothstep(1.0, 0.55, lf);
@@ -260,7 +284,7 @@ float density(vec3 p, vec4 cs, out float ice) {
   // has patches of sky rather than one unbroken lid (2026-11-22).
   float dS = 0.0;
   if (shF > 0.0) {
-    vec3 sp = vec3(p.xy + uOrigin + drift, p.z);
+    vec3 sp = vec3(p.xy + uOrigin - uDrift, p.z);
     float sn = texture(uNoise, sp * vec3(0.045, 0.045, 0.07)).r;
     float hole = texture(uNoise, vec3(sp.xy * 0.014, 0.77)).r;
     float thin = 1.0 - sheetHere;
@@ -463,8 +487,11 @@ void main() {
     // out of it as you flew in. It thins over the last 30% of the reach instead, which is the band
     // the dome sprites fade in over ('edge' in paintWindshieldFrame), so the two hand over rather than swap. The
     // light march below is left alone: a far cloud is fainter, not lit differently.
+    gFine = 1.0 - smoothstep(0.12, 0.42, max(dt, t * 2.4 / uRes.y));
     float dn = density(p, cs, ice) * (1.0 - smoothstep(uFar * 0.7, uFar, t));
     if (dn > 0.002) {
+      float deep = gDeep;
+      gFine = 0.0;
       // ── LIGHT MARCH ─────────────────────────────────────────────────────────────────────────
       // Six steps toward the sun, each longer than the last (9.4 tiles in all), so the top of a
       // tall cumulus shadows its own base. Four 0.45-tile steps reached 1.8 tiles and every base
@@ -516,7 +543,9 @@ void main() {
       // the lit tint. The sun then takes the colour toward its own tint (so a sunset reddens only
       // the side it reaches), and past full strength (the forward lobe) adds over it, clamped:
       // the target is 8-bit, so a silver lining is the rim going white against a darker body.
-      vec3 amb = mix(bc, mix(bc, lc, 0.45), hf);
+      // (with uForm, the sky a point gets is what the cloud over it leaves: thin rims light, the thick middle dark)
+      float open = mix(hf, exp(-3.2 * deep) * mix(0.7, 1.0, hf), uForm * smoothstep(0.05, 0.6, cs.z) * (1.0 - cs.w));
+      vec3 amb = mix(bc, mix(bc, lc, 0.45), open);
       vec3 sc = mix(uSunCol, uStormLit, grim);
       float f = sun * powder * uSunStr;
       vec3 col = min(mix(amb, sc, min(f, 1.0)) + sc * max(f - 1.0, 0.0) * mix(0.5, 0.85, uBillow), vec3(1.0));
@@ -593,6 +622,7 @@ uniform vec2 uLowRes;    // the march target
 uniform sampler2D uCol;
 uniform sampler2D uDist;
 uniform float uFar;
+uniform float uCrisp;    // how far a soft outline is firmed (vol.form)
 uniform float uFade;     // the crossfade with the card deck (st.volMix in windshield.js); 1 is all volume
 uniform float uSlice;    // this pass's place through the cloud, -1 (near) to 1 (far)
 uniform float uSlices;   // how many passes share the cloud's alpha
@@ -621,6 +651,20 @@ void main() {
       b += texture(uCol, uv + vec2(float(x), float(y)) * r) * w;
     }
     c = mix(c, b / 16.0, nearK);
+  }
+  // ⚠ A QUARTER-SIZE OUTLINE IS A SOFT ONE: six texels of ramp, 25 px at 1080p, however firm the cloud is (uEdge).
+  // Marching finer costs what it adds (0.375 is twice 0.25), so the ramp is steepened here: away from the average
+  // of a ring three texels out, held inside what the ring holds. ⚠ THE OPACITY ONLY, and the colour goes with it:
+  // sharpened as well, the colour went past the cloud's own and drew a bright line round the inside of every edge.
+  float k = uCrisp * (1.0 - nearK);
+  if (k > 0.01 && c.a > 0.003) {
+    vec2 r = 2.8 / uLowRes;
+    float lo = c.a, hi = c.a, m = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float e = texture(uCol, uv + r * vec2(i % 2 == 0 ? 1.0 : -1.0, i < 2 ? 1.0 : -1.0)).a;
+      lo = min(lo, e); hi = max(hi, e); m += e * 0.25;
+    }
+    c *= clamp(c.a + (c.a - m) * 1.6 * k * smoothstep(0.0, 0.5, hi - lo), lo, hi) / c.a;
   }
   c *= uFade;
   if (c.a < 0.003) discard;
@@ -721,13 +765,13 @@ export function createCloudVolume(gl) {
   const march = link(gl, MARCH_FS, 'march');
   const comp = link(gl, COMP_FS, 'composite');
   const U = (p, n) => gl.getUniformLocation(p, n);
-  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet'), billow: U(p, 'uBillow'), edge: U(p, 'uEdge') });
+  const upperU = (p) => ({ cirrus: U(p, 'uCirrus'), cirSheet: U(p, 'uCirSheet'), alto: U(p, 'uAlto'), altoSheet: U(p, 'uAltoSheet'), billow: U(p, 'uBillow'), edge: U(p, 'uEdge'), form: U(p, 'uForm'), drift: U(p, 'uDrift') });
   // The upper decks' genera (vol.upper, from CLOUD_UPPER in windshield.js): [cirrus, cirrostratus,
   // altocumulus, altostratus], each 0..1. A caller that sends none (the ballpark) gets a little cirrus.
   const setUpper = (u, vol) => {
     const g = vol.upper || [0.15, 0, 0.1, 0];
     gl.uniform1f(u.cirrus, g[0]); gl.uniform1f(u.cirSheet, g[1]); gl.uniform1f(u.alto, g[2]); gl.uniform1f(u.altoSheet, g[3]);
-    gl.uniform1f(u.billow, vol.billow || 0); gl.uniform1f(u.edge, vol.edge || 0);
+    gl.uniform1f(u.billow, vol.billow || 0); gl.uniform1f(u.edge, vol.edge || 0); gl.uniform1f(u.form, vol.form || 0); gl.uniform2f(u.drift, driftX, driftY);
   };
   const um = {
     invVP: U(march, 'uInvVP'), res: U(march, 'uRes'), noise: U(march, 'uNoise'), cover: U(march, 'uCover'), coverOff: U(march, 'uCoverOff'),
@@ -744,7 +788,7 @@ export function createCloudVolume(gl) {
   const uc = {
     invVP: U(comp, 'uInvVP'), vp: U(comp, 'uVP'), res: U(comp, 'uRes'), lowRes: U(comp, 'uLowRes'),
     col: U(comp, 'uCol'), dist: U(comp, 'uDist'), far: U(comp, 'uFar'), fade: U(comp, 'uFade'),
-    slice: U(comp, 'uSlice'), slices: U(comp, 'uSlices'), spread: U(comp, 'uSpread'),
+    slice: U(comp, 'uSlice'), crisp: U(comp, 'uCrisp'), slices: U(comp, 'uSlices'), spread: U(comp, 'uSpread'),
     blue: blueNoiseLocs(gl, comp),
   };
   um.blue = blueNoiseLocs(gl, march);
@@ -972,6 +1016,8 @@ export function createCloudVolume(gl) {
   }
 
   let frame = 0;
+  // How far the wind has carried the lumps (uDrift), tiles, and when that was last added to.
+  let driftX = 0, driftY = 0, driftAt = null;
   // The last coverage bake's inputs (see the ⚠ in draw), or null.
   let coverKept = null;
   // Draws into whatever framebuffer the caller has bound (the float target when HDR is live), on
@@ -1028,6 +1074,9 @@ export function createCloudVolume(gl) {
     const inv = invert4(vp);
     if (!inv) return 0;
     const far = Math.min(COVER_RANGE, vol.far || 48);
+
+    // A gap (a hidden tab, a pause) isn't made up: the clouds carry on from where they were.
+    { const w = vol.wind || [0.05, 0.02], t = opts.now || 0, sec = driftAt == null ? 0 : Math.max(0, Math.min(0.5, (t - driftAt) / 1000)); driftX += w[0] * sec; driftY += w[1] * sec; driftAt = t; }
 
     // Pass 0: the shadow bake (gl/cloudshadow.js), for the city's cloud shadows and the shafts.
     const s = vol.sun || [0.4, 0.2, 0.9];
@@ -1128,7 +1177,7 @@ export function createCloudVolume(gl) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // Four slices, near to far, through ±1.5 tiles of the hit (see COMP_FS).
     const SLICES = 4;
-    gl.uniform1f(uc.slices, SLICES);
+    gl.uniform1f(uc.slices, SLICES); gl.uniform1f(uc.crisp, opts.crisp == null ? vol.form || 0 : opts.crisp);
     gl.uniform1f(uc.spread, 1.5);
     for (let k = 0; k < SLICES; k++) {
       gl.uniform1f(uc.slice, -1 + (2 * k + 1) / SLICES);

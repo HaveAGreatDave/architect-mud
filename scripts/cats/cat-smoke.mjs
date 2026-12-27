@@ -146,6 +146,21 @@ for (const id of cats) {
     check(drift < 1e-5, `gpu/${p} skinned still is the carve (drift ${drift.toExponential(1)})`);
     for (const part of G.BIT_PARTS) check(G.catBitsMesh(b, K.STILL, part).verts > 0 || part === 'lids' || part === 'mouth', `gpu/${p} ${part} built`);
   }
+  // what the drawer keeps on the GPU: his eyes over every pose, not a pose at a time (950 MB of them once, 2026-12-25)
+  {
+    const live = new Set(), R = { catMesh: (m) => { const h = { m }; live.add(h); return h; }, freeCatMesh: (h) => { live.delete(h); } };
+    const D = G.catDrawer(R, { furBudget: 0 }), four = Object.values(bakes);
+    let gone = false;
+    for (let i = 0; i < 40; i++) {
+      const f = D.frame(four[i % 4], four[i % 4].pose, { ...K.STILL, pupil: 0.5, gaze: [(i % 20) / 10 - 1, i < 20 ? 0 : 0.5, 0] }, place);
+      if (f.meshes.some((h) => !live.has(h))) gone = true;
+    }
+    const held = [...live].filter((h) => h.m.verts > 0).length;
+    check(!gone, 'gpu: nothing a frame draws has been let go');
+    check(held <= 24 + 4 * 4, `gpu: his eyes are kept 24 in all, over every pose (${held} meshes held)`);
+    D.clear();
+    check(live.size === 0, `gpu: leaving lets go of every mesh (${live.size} left)`);
+  }
   // one fur-less body and its rest skin per base pose, shared by the clips carved off it
   const bodies = new Map();
   const bodyOf = (base) => {

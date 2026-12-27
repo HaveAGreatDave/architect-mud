@@ -17,8 +17,13 @@
 //   - easeLook doesn't end where it's going, or lookGap says two different looks are the same
 //   - the near deck's second noise channel stops having the first one's histogram, which is what lets
 //     cloudBillow change a cloud's shape and not how much cloud there is
+//   - an eye put down a district away is taken for one that flew there (the old clouds hung over it, smeared), or
+//     one that flew, or a tab hidden for a minute, is taken for a jump
+//   - the bank's pictures are shifted by a texel's own distance again, which tears every cloud's edge
+//   - the near deck's drift depends on height within a cloud, or is the wind times the clock, or goes upwind: the
+//     first two combed every cloud out into a smooth streak the longer the page was open
 import { readFileSync } from 'node:fs';
-import { bankLook, easeLook, lookGap, bankPlace, BANK_WX, BANK_GLSL, KM_PER_TILE } from '../../client/game/js/panels/gl/cloudbank.js';
+import { bankLook, easeLook, lookGap, bankPlace, bankJumped, BANK_WX, BANK_GLSL, KM_PER_TILE } from '../../client/game/js/panels/gl/cloudbank.js';
 import { cloudSkyLight } from '../../client/game/js/panels/gl/night-sky.js';
 import { skyAt } from '../../client/shared/sky-keys.js';
 
@@ -79,6 +84,11 @@ for (let i = 0; i < 400; i++) {
   if (Math.hypot(near(c[0] - a[0]), near(c[1] - a[1])) > 0.05) { fail('the wind jumped at ' + sec); break; }
 }
 
+// Put somewhere else, or went there.
+for (const [dx, sec, want, what] of [[1.6, 1 / 60, false, 'a jet at 100 tiles a second'], [6, 0.1, false, 'a jet through a dropped frame'], [0, 60, false, 'a tab hidden for a minute'], [0, 1500, false, 'a tab hidden for twenty-five minutes'],
+  [40, 1 / 60, true, 'a respawn 40 tiles away'], [-40, 1 / 60, true, 'a respawn 40 tiles west']])
+  for (const sec0 of [1.79e9, 1.79e9 + 777777.7]) if (bankJumped(bankPlace(900, 900, 0.1, sec0), bankPlace(900 + dx, 900, 0.1, sec0 + sec), sec) !== want) fail(what + (want ? ' is not' : ' is') + ' taken for a jump');
+
 // Every noise frequency has to be whole over the wrap. The march's, read out of its own source, and the cirrus's.
 const src = readFileSync(new URL('../../client/game/js/panels/gl/cloudbank.js', import.meta.url), 'utf8');
 const whole = (f) => Math.abs(f * 9216 - Math.round(f * 9216)) < 1e-6;
@@ -100,6 +110,13 @@ if (lookGap(noon, noon) !== 0) fail('a look differs from itself');
 // The near deck's two channels, off its own bake.
 const vol = readFileSync(new URL('../../client/game/js/panels/gl/cloudvol.js', import.meta.url), 'utf8');
 const from = vol.indexOf('let NOISE_DATA'), to = vol.indexOf('export function createCloudVolume');
+// The drift: one rate a deck, added up from the wind, and taken away from the place the pattern is read at.
+const glsl = vol.replace(/\/\/.*$/gm, ''), slid = (glsl.match(/vec2 slide\(float hf, float mid\) \{\s*return ([^;]+);/) || [])[1];
+if (!slid) fail('could not find slide() in cloudvol.js');
+else if (!/uDrift/.test(slid) || slid.split(/\+(?![^(]*\))/).some((t) => /uDrift/.test(t) && /\bhf\b/.test(t))) fail('a cloud\'s top drifts at another rate than its base: ' + slid);
+if (/uWind\b[^;]*\*\s*uTime|uTime\s*\*[^;]*\buWind/.test(glsl)) fail('the near deck\'s drift is the wind times the clock again');
+if (/uOrigin\s*\+\s*(?:slide|uDrift|drift|shear|sh)\b/.test(glsl) || (glsl.match(/uOrigin - (?:slide|uDrift)/g) || []).length < 4) fail('the near deck\'s pattern goes upwind');
+if (/bkInv/.test(BANK_GLSL) === false || /texture\(meta/.test(BANK_GLSL)) fail('the bank reads how far to shift off the texel, not the mips');
 if (from < 0 || to < from) fail('could not find the near deck\'s noise bake');
 else {
   const d = new Function('NOISE_N', vol.slice(from, to) + '; return bakeNoise();')(64), a = new Uint32Array(256), b = new Uint32Array(256);

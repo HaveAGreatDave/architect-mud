@@ -48,7 +48,7 @@ import { endCineIntro } from './cine-intro.js';import { claimSeatKeyboard, endSe
 import { setSprayStage, clearSprayStage } from './spray-aim.js';
 import { footDockHTML, bindFootDock } from './foot-dock.js';
 import { floorZAt } from './seabed-scene.js';
-import { paintFoot, disposeFoot, footLastFrame, footWorkerStats, footReady, footWorkerWanted, footFoeSpots, footCalmFor } from './glass/foot-host.js';   // the street painted on its own thread (RENDER_TUNE.footWorker, glass-worker.md)
+import { paintFoot, disposeFoot, footLastFrame, footWorkerStats, footReady, footWorkerWanted, footFoeSpots, footCalmFor, footRoomCats } from './glass/foot-host.js';   // the street painted on its own thread (RENDER_TUNE.footWorker, glass-worker.md)
 import { interiorRoomsOf, placeOnVessel, doorOpen } from './room-interiors.js';
 import { setVesselCut } from './gl/solids.js';
 import { setGlassFocus } from './gl/glass-dof.js';   // the lens held on the X-90 while it's the subject (owHeldPodium)   // her storey cut out of her hull while you stand in it (owVesselTick)
@@ -7513,7 +7513,8 @@ function owChromeSelf(s, r, rp, fa, t) {
 // ear oneworld-sound.js sets). Beats (greet, petted, cross) come on the beasts from room_view and room_people.
 let catMods = null;
 const OW_CAT_REACH_M = 1.5, OW_PET_MS = 1100;
-function owCatStop(s) { if (s.owCat) { s.owCat.voice.stop(); s.owCat = null; } }
+// (his meshes go too: a new drawer sends its own, and the last one's stayed on the GPU with nothing to draw them)
+function owCatStop(s) { if (s.owCat) { s.owCat.voice.stop(); try { s.owCat.drawer.clear(); } catch { /* its context has gone */ } s.owCat = null; } }
 // THE ROOM'S OTHER ANIMALS (phase C): the Stage's own beasts batch (gl/room-beasts.js beastsBatch), each standing its
 // ground and turned to face you, hung on the room ('beastExtra', gl/interiors.js drawExtra). Built again only when they
 // change, the room does or you've moved half a metre, as room-stage.js drawBeasts has it. A cat isn't in it (owCatTick).
@@ -7912,7 +7913,8 @@ function owCatTick(s, now, hour) {
   if (!r || !(I.beasts || []).some((b) => b?.cat)) { if (r) r.catLive = null; owCatStop(s); return; }
   if (!catMods) { catMods = Promise.all([import('./gl/room-beasts.js'), import('./gl/cat-gpu.js'), import('./room-cat-sound.js'), import('./gl/world.js')]).then(([b, g, v, w]) => { catMods = { b, g, v, w }; }).catch((e) => { console.warn('[one-world] no cats:', e?.message); catMods = null; }); return; }
   if (catMods instanceof Promise) return;
-  const { b, g, v, w } = catMods, R = w.glRoomCats(s.id);
+  // drawn by whichever thread is painting: the street's worker, sent his meshes and bones (glass/room-cats.js), or the page
+  const { b, g, v, w } = catMods, R = footRoomCats(s.id) || w.glRoomCats(s.id);
   if (!R) return;
   // the coat: 480k shell triangles close up on a desktop; the coarse carve (a phone, or a cat past CAT_FAR_M) 60k on a
   // phone (docs/proposals/pets.md) and 160k on a desktop, about four layers on the long fur where it's a few pixels deep
@@ -7927,7 +7929,7 @@ function owCatTick(s, now, hour) {
   const h = Number.isFinite(hour) ? hour : 12, day = h > 6.5 && h < 19 ? 1 : 0.2;
   const light = Math.min(1, 0.8 * (r.lamp ? 1 : 0) + 0.6 * day);
   const f = b.catsFrame(r.L, I.beasts, { now: Date.now(), hour: h, whereIs, folk, lowOf: () => 1, drawer: C.drawer, lite: phone, eye: me, light, mouth: C.voice.mouth });
-  r.catLive = { cats: f.cats, lamps: (r.lampsNow?.() || []).map((l) => ({ p: l.p, k: (l.k ?? 1) * 0.6 })), amb: null };
+  r.catLive = { cats: f.cats, lamps: (r.lampsNow?.() || []).map((l) => ({ p: l.p, k: (l.k ?? 1) * 0.6 })), amb: null, by: R };
   C.voice.tick(f.voices);
   C.b = b;
 }

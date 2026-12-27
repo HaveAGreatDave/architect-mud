@@ -21,11 +21,11 @@
 import { GROUND_LAYERS } from '../../../../../../shared/ground-palette.js';
 
 // The layers, in the order they sit in the texture arrays.
-export const DETAIL_FAMILIES = ['brick', 'stone', 'concrete', 'render', 'metal', 'plate', 'timber', 'tile', 'gravel'];
+export const DETAIL_FAMILIES = ['brick', 'stone', 'concrete', 'render', 'metal', 'plate', 'timber', 'tile', 'gravel', 'asphalt'];
 
 // How many metres one repeat covers. The shader works in GLASS tiles, so `detailRepeats` turns this into a whole
 // number of repeats a tile: the window moves in whole tiles, and a whole number keeps the grain still as it does.
-export const DETAIL_METRES = { brick: 1.2, stone: 2.2, concrete: 1.8, render: 1.5, metal: 1.0, plate: 1.5, timber: 1.2, tile: 0.9, gravel: 1.0 };
+export const DETAIL_METRES = { brick: 1.2, stone: 2.2, concrete: 1.8, render: 1.5, metal: 1.0, plate: 1.5, timber: 1.2, tile: 0.9, gravel: 1.0, asphalt: 1.0 };
 
 // GLASS's material families (windshield.js MAT_BRDF) to a detail family, or null for none. Every MAT_BRDF row needs an
 // entry here, null on purpose where it has none; the gate fails a row that's missing.
@@ -139,6 +139,13 @@ const PAINT = {
   gravel: { bump: 6.0, at(u, v) {
     const w = worley(u, v, 40, 91), stone = 1 - Math.min(1, w.d / 0.62);
     return { h: 0.2 + 0.7 * stone * stone, c: 1 + 0.3 * (w.id - 0.5) - 0.25 * (1 - stone) };
+  } },
+  // a road's wearing course: broken stone of two sizes rolled into tar, each its own grey, the tar dark between them.
+  // Only the street kit's lane reads it (gl/core/glsl/street.js)
+  asphalt: { bump: 2.4, at(u, v) {
+    const A = shards(u, v, 46, 191, 0.55, 0.10, 0.36), B = shards(u, v, 82, 192, 0.80, 0.08, 0.32), tar = fbm(u, v, 9, 3, 193) - 0.5;
+    const S = A.k > 0 ? A : B, up = S === A ? 0.62 : 0.46;
+    return { h: (0.24 + 0.16 * tar) * (1 - S.k) + S.k * (up + 0.26 * S.top), c: (0.70 + 0.30 * tar) * (1 - S.k) + S.k * (0.88 + 0.52 * S.id + 0.16 * (S.top - 0.5)) };
   } },
 };
 

@@ -2143,9 +2143,15 @@
     try { return fn(); } finally { spatialBind(s, _dopSink); _dopSink = prev; }
   }
 
+  // ⚠ NOTHING CAN BE HEARD BEFORE THE FIRST CLICK OR KEY. The browser holds the clock at 0 till then, so a sound started
+  // never ends: a page left to load by itself had 1,700 tones and 600 panners waiting in a minute, and played every one
+  // of them at once on the first click (2026-12-25). A held sound is still made, so a bed is there when it's let go.
+  const notYetHeard = (c) => c.state === 'suspended' && typeof navigator !== 'undefined' && !!navigator.userActivation && !navigator.userActivation.hasBeenActive;
+
   function playSfx(def, gainMultiplier = 1, opts = {}) {
     const c = init();
     if (!c || !def?.config) return null;
+    if (opts.sustain !== true && notYetHeard(c)) return null;
     if (_tvMute && (opts.tv || _isTvCat(def.category))) return null;
     // a fresh draw of the cue's `vary` on every play (none without it)
     if (def.config.vary) { const v = varyConfig(def.config); def = { ...def, config: v.config }; gainMultiplier *= v.gain; }

@@ -11,7 +11,7 @@ import { skyStripFromCanvas } from './sky-strip.js';
 import { setHostSource } from './core/host.js';
 import { groundHeightAt } from './ground-height.js';   // the scatter's lift, the JS twin of the floor's height
 import { createGLView, MAX_LIGHTS } from './context.js';
-import { makePackGL, glLimits, handClone, handPlain, handBack } from './stream-tape.js';
+import { makePackGL, glLimits, handClone, handPlain, handBack, handSpent } from './stream-tape.js';
 import { planeHomography, MIRROR_SCALE } from './mirror.js';
 import { buildAtlas, atlasJob, growAtlas, faceUVs } from './atlas.js';
 import { buildLayers, addLayers } from './atlas-array.js';
@@ -654,7 +654,7 @@ function propShadowFor(cam, camAt, cssH, dpr, opts) {
     sun, eye: e, fwd: [camAt.sinh || 0, -(camAt.cosh == null ? 1 : camAt.cosh)],
     casters: propCasters(cam, camAt, cssH, dpr, opts),
     wall: Math.min(1, k * (opts.glShadow > 0 ? opts.glShadow : 0.55)),
-    ground: Math.min(1, k * Math.min(0.4, sun.alpha)),
+    ground: Math.min(1, k * Math.min(0.4, sun.alpha) * (sun.hard ?? 1)),   // less of it under cloud (windshield.js hardSun)
   };
 }
 // What the people's fine map gets (gl/figshadow.js, RENDER_TUNE.glFigShadow), or null when off: the sun, the eye
@@ -662,7 +662,7 @@ function propShadowFor(cam, camAt, cssH, dpr, opts) {
 function figShadowFor(camAt, opts) {
   const k = opts.glFigShadow || 0, sun = opts.sun;
   if (!(k > 0) || !sun || !(sun.len > 0) || !(sun.castDir || sun.dir) || !(sun.alpha > 0)) return null;
-  return { sun, eye: eyePos(camAt), ground: Math.min(1, k * Math.min(0.4, sun.alpha)) };
+  return { sun, eye: eyePos(camAt), ground: Math.min(1, k * Math.min(0.4, sun.alpha) * (sun.hard ?? 1)) };
 }
 // `glPropEvery` N redraws the street-furniture map one frame in N and reuses it in between (sixty-fps.md:
 // on Marrow on foot the casters and the map were 0.4 to 2.5 ms of `world:gl` a frame). The reuse is a
@@ -771,7 +771,7 @@ export function bakeFaceAO(faces, solid) {
     const tl = Math.hypot(tx[0], tx[1], tx[2]) || 1;
     tx = [tx[0] / tl, tx[1] / tl, tx[2] / tl];
     const ty = [n[1] * tx[2] - n[2] * tx[1], n[2] * tx[0] - n[0] * tx[2], n[0] * tx[1] - n[1] * tx[0]];
-    const ao = new Float32Array(f.p.length);
+    const ao = fewFloats(f.p.length);
     for (let v = 0; v < f.p.length; v++) {
       const q = f.p[v];
       let hits = 0, taken = 0;
@@ -790,6 +790,15 @@ export function bakeFaceAO(faces, solid) {
     }
     f.ao = ao;
   }
+}
+
+// A FACE'S FEW FLOATS OUT OF A SHARED BLOCK (2026-12-25). A Float32Array of its own is an ArrayBuffer of its own, and
+// the city's faces had 270,000 of them, more bookkeeping than numbers: 150,000 of 16 floats are 63 MB so and 34 MB out
+// of blocks, and quicker made. ⚠ Never post one of these to a thread: a clone takes its whole block with it.
+let FLOATS = null, floatsAt = 0;
+function fewFloats(n) {
+  if (!FLOATS || floatsAt + n > FLOATS.length) { FLOATS = new Float32Array(Math.max(n, 16384)); floatsAt = 0; }
+  return FLOATS.subarray(floatsAt, floatsAt += n);
 }
 
 // Shading bevel as a distance field: normals tilt near a face's edges, no vertex moves, so CFIT,
@@ -832,7 +841,7 @@ export function faceEdges(face) {
   }
   const box = (u1 - u0) * (v1 - v0);
   if (!(Math.abs(box - area) <= box * 1e-4)) return null;
-  const out = new Float32Array(16);
+  const out = fewFloats(16);
   for (let i = 0; i < 4; i++) {
     out[i * 4] = u[i] - u0;       // toward -T
     out[i * 4 + 1] = u1 - u[i];   // toward +T
@@ -1240,7 +1249,7 @@ export function glWorldPass(id, host, cells, cam, deps, opts = {}) {
   // 5, the drawing side of it (foot-worker.js): every frame a redraw from the posted hand it's given (`remote`), taken
   // when it's new (`handIn`, its images put back), with no lists and no cells of its own
   if (opts.splitHand === 5 && opts.remote) {
-    const o = opts.handIn && opts.handIn.length ? { ...opts, handFrame: 1, handIn: opts.handIn.map((x) => handBack(x.hand, x.images || [])) } : { ...opts, handIn: null };
+    const o = opts.handIn && opts.handIn.length ? { ...opts, handFrame: 1, handIn: opts.handIn.map((x) => handBack(x.hand, x.images || [])), handDone: () => { for (const x of opts.handIn) handSpent(x.hand, x.images, x.stay); } } : { ...opts, handIn: null };
     return worldPassIn(id, host, [], cam, deps, bare(o));
   }
   if (!(opts.splitHand > 0 && opts.splitHand < 4 && opts.splitFrame === 'build' && D?.view)) {
@@ -1346,7 +1355,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // a hand posted from the build worker (splitHand 5), plain already and its images back in it
   if (g && g.view && opts.handIn) {
     const t0 = performance.now();
-    cpuMark('w:take', () => { for (const h of opts.handIn) { g.view.take(h.view); for (const k of G_HAND) g[k] = h.g[k]; } g.handed = true; });
+    cpuMark('w:take', () => { for (const h of opts.handIn) { g.view.take(h.view); for (const k of G_HAND) g[k] = h.g[k]; } g.handed = true; opts.handDone?.(); });
     handStats.takes++; handStats.ms = performance.now() - t0;
   }
   // The plane the city's depth was written with, for the passes that test against it later in the
@@ -2051,6 +2060,8 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     reflTex, reflH, reflGain: mirrorGain, pudScale: opts.glPuddle, time: tNow, ripple: opts.glRipple, rain: opts.glRain > 0 ? opts.glRain : 0,
     glint: opts.glGlint,
     groundBias: opts.glGroundBias,
+    // how dark a building's shadow is (gl/ground-sun.js, next): its hulls stay out of this pass while that draws
+    sunGround: opts.floor ? opts.floor.sunGround : 0,
     cloudShadow,
     // RENDER_TUNE.glTaau: the size the ground draws at, which gl_FragCoord counts in
     vpW: drawOpts.taauIn ? drawOpts.taauIn[0] : g.canvas ? g.canvas.width : 0, vpH: drawOpts.taauIn ? drawOpts.taauIn[1] : g.canvas ? g.canvas.height : 0,
@@ -2060,7 +2071,10 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // ⚠ The far dissolve after floor, sea and roads: a translucent block drawn with the mass claimed
   // its whole silhouette in depth and left a dark cut-out. Before people, lights and signs.
   // Mount Cinder (gl/volcano.js), after the ground it stands on. Rides FLOOR_STATE ('volcano').
+  // What the buildings throw on it (gl/ground-sun.js), before the grass, which works out its own shade. Rides FLOOR_STATE ('sunGround').
+  if (!SUB && !PLACE && opts.floor && opts.floor.sunGround && g.view.drawGroundSun) g.view.drawGroundSun(camAt, opts.floor, cssH, { eye: eyePos(camAt), gz: GZ, fogHScale: FOG_H_SCALE, cloud: cloudShadow, light: opts.sun, far: drawOpts.hazeFar, near: drawOpts.hazeNear, groundBias: opts.glGroundBias });
   cutOff();
+  if (!SUB && !PLACE && opts.floor && opts.floor.groundKit && g.view.drawGroundKit) g.view.drawGroundKit(camAt, opts.floor, cssH, { eye: eyePos(camAt), gz: GZ, fogHScale: FOG_H_SCALE, ink: opts.glInk || 0 });
   if (!SUB && !PLACE && opts.floor && opts.floor.volcano && g.view.drawVolcano) g.view.drawVolcano(camAt, opts.floor.volcano, cssH, { fog: opts.fogBand, gz: GZ });
   // Tumbleweeds and dust (gl/drift.js). Rides FLOOR_STATE ('drift').
   if (!SUB && !PLACE && opts.floor && opts.floor.drift && g.view.drawDrift) g.view.drawDrift(camAt, opts.floor.drift, cssH, { fog: opts.fogBand, gz: GZ });

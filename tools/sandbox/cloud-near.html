@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>near deck lab</title>
+<style>body{background:#222;color:#ccc;font:12px sans-serif;margin:8px}canvas{display:block}td{padding:2px;vertical-align:top}</style>
+<!-- The near deck (gl/cloudvol.js) as the game hands it over: its height, depth, cell size, colours and quarter
+     resolution, with no game. One row a view, one column a setting. Serve the repo root.
+     ?cols=[{},{"day":{"base":[0.6,0.64,0.7]}}]   what a column changes: anything on `vol`, or `opts`/`day` inside it
+     A column's `t0` is how long the page has been up, seconds: ?cols=[{"t0":5},{"t0":3000}]
+     ?rows=over,ahead   which views; ?wx=cloudy   ?w=640&h=360   ?frames=16   ?ms=1 times each with a GPU query
+     One WebGL context for the page, copied out a panel at a time, so it's light on a shared card. -->
+<table id="t"></table><pre id="log"></pre>
+<script type="module">
+import { createCloudVolume } from '/client/game/js/panels/gl/cloudvol.js';
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+window.onerror = (m) => log('ERR ' + m);
+const Q = new URLSearchParams(location.search), rad = Math.PI / 180;
+const W = +(Q.get('w') || 640), H = +(Q.get('h') || 360), WX = Q.get('wx') || 'clear', FRAMES = +(Q.get('frames') || 16);
+const cols = Q.get('cols') ? JSON.parse(Q.get('cols')) : [{}];
+const persp = (fov, a, n, f) => { const t = 1 / Math.tan(fov / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
+// The eye at height z, looking `az` degrees round from north and `el` up. x east, y south, z up, in tiles.
+const eyeAt = (z, az, el) => {
+  const f = [Math.sin(az * rad) * Math.cos(el * rad), -Math.cos(az * rad) * Math.cos(el * rad), Math.sin(el * rad)], b = f.map((v) => -v);
+  const x = [Math.cos(az * rad), Math.sin(az * rad), 0], y = [x[1] * b[2] - x[2] * b[1], x[2] * b[0] - x[0] * b[2], x[0] * b[1] - x[1] * b[0]];   // (y is south, so the frame is left-handed)
+  const e = [0, 0, z], d = (p) => -(p[0] * e[0] + p[1] * e[1] + p[2] * e[2]);
+  return [x[0], y[0], b[0], 0, x[1], y[1], b[1], 0, x[2], y[2], b[2], 0, d(x), d(y), d(b), 1];
+};
+const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = v; } return o; };
+const sunAt = (az, el) => [Math.sin(az * rad) * Math.cos(el * rad), -Math.cos(az * rad) * Math.cos(el * rad), Math.sin(el * rad)];
+// windshield.js at ten in the morning: cloudBaseZ, cloudThick, CLOUD_CUMULUS, and the two tints with nothing on them.
+const CUM = { clear: 1, cloudy: 0.35, overcast: 0.15, rain: 0.45 }[WX] ?? 0.5, BASE = 80 * 0.196, TOP = BASE + 3.6 * (0.6 + 0.9 * CUM);
+const DAY = WX === 'clear' ? { base: [0.88, 0.917, 0.957], lit: [1, 0.99, 0.955], stormBase: [0.6, 0.63, 0.66], stormLit: [0.78, 0.78, 0.78] }
+  : { base: [0.58, 0.61, 0.65], lit: [0.745, 0.77, 0.8], stormBase: [0.443, 0.47, 0.51], stormLit: [0.647, 0.67, 0.7] };
+const cell = (x, y, r, i, h) => ({ x, y, r, i, storm: false, cb: 0, heap: Math.max(0, Math.min(1, CUM + (h - 0.5) * 0.5)), rain: 0 });
+const cells = [cell(-6, -14, 13, 0.9, 0.7), cell(22, -34, 9, 0.8, 0.4), cell(-30, -44, 11, 0.85, 0.9), cell(8, -62, 13, 0.9, 0.5), cell(34, 6, 8, 0.7, 0.3)];
+const VIEWS = {
+  over: ['overhead, sun to the side', 0.1, -14, 42, sunAt(90, 50)],
+  ahead: ['ahead, low sun behind you', 0.1, 8, 24, sunAt(170, 25)],
+  into: ['into the sun', 0.1, -8, 34, sunAt(-4, 30)],
+  pad: ['from a roof', 11, 0, 14, sunAt(90, 45)],
+  above: ['from above', 27, 0, -24, sunAt(90, 45)],
+};
+const rows = (Q.get('rows') || 'over,ahead,into,above').split(',');
+const g3 = document.createElement('canvas'); g3.width = W; g3.height = H;
+const gl = g3.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false }), tq = Q.get('ms') ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+const tbl = document.getElementById('t'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  for (const id of rows) {
+    const [name, z, az, el, sun] = VIEWS[id], tr = tbl.insertRow(), vp = mul(persp(60 * rad, W / H, 0.02, 200), eyeAt(z, az, el));
+    for (const c of cols) {
+      const td = tr.insertCell(), cv = document.createElement('canvas'); cv.width = W; cv.height = H; td.append(name + ' · ' + JSON.stringify(c), cv);
+      try {
+        const v = createCloudVolume(gl), { opts, day, t0 = 500, ...on } = c, D = { ...DAY, ...(day || {}) };
+        const vol = { cells, base: BASE, top: TOP, cum: CUM, ox: 893, oy: 926, far: 76, sunStr: 1, wind: [0.04, 0.03], upper: WX === 'clear' ? [0.1, 0, 0.05, 0] : [0.1, 0.05, 0.3, 0.2], billow: 1, edge: 0.5, sun, ...on };
+        const o = { vp, over: true, fb: null, linOut: 0, res: 0.25, steps: 64, temporal: 0.85, ...D, sunCol: D.lit, powder: [0.6, 5], phase: 0.6, ms: 3, ...(opts || {}) };
+        const times = [];
+        for (let f = 0; f < FRAMES; f++) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.22, 0.47, 0.68, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          const q = tq && f > 3 ? gl.createQuery() : null; if (q) gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+          v.draw(null, W, H, H, vol, { ...o, now: t0 * 1000 + f * 16 });
+          if (q) { gl.endQuery(tq.TIME_ELAPSED_EXT); times.push(q); }
+        }
+        cv.getContext('2d').drawImage(g3, 0, 0);
+        const e = gl.getError(); if (e) log(name + ' glError ' + e);
+        if (times.length) {
+          await wait(60); for (let k = 0; k < 40 && !gl.getQueryParameter(times[times.length - 1], gl.QUERY_RESULT_AVAILABLE); k++) await wait(25);
+          const ms = times.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).sort((a, b) => a - b); td.append(' ' + ms[ms.length >> 1].toFixed(2) + ' ms'); log(id + ' ' + JSON.stringify(c).slice(0, 90) + ' ' + ms[ms.length >> 1].toFixed(2) + ' ms, best ' + ms[0].toFixed(2));
+        }
+      } catch (e) { log(name + ' threw ' + e.message); }
+      await wait(20);
+    }
+  }
+  window.__done = true; log('done');
+})();
+</script>

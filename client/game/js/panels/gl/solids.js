@@ -114,6 +114,8 @@ function putVertex(d, o, v, nn, L, tx, C, n1, R, E, ei) {
 
 import { CABIN_MAT_GLSL, cabinMatTable } from './core/glsl/cabin-material.js';
 import { cabinTextures } from './core/detail/cabin-textures.js';
+import { detailTextures, DETAIL_UNIT } from './core/detail/detail.js';
+import { STREET_GLSL } from './core/glsl/street.js';
 const CAB_DET_UNIT = 24;   // the cabin's own program only, bound every draw it reads it
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
@@ -945,6 +947,10 @@ vec3 cabinShade(vec3 base) {
   if (mat) lit = kind == 1.0 ? cabTop(lit * mix(1.0, cdMul, 0.85) * 0.76) : cabGloss(lit, base, n, vv, gloss, MB, sunVis, day);
   return lit;
 }
+#elif defined(WORLD)
+// The walls' detail layers, for the street kit's lane and panels (RENDER_TUNE.kitTex), and how strongly; 0 until painted.
+uniform highp sampler2DArray uDet; uniform float uStreetK;
+${STREET_GLSL}
 #endif
 // One lamp's pool on a mark, ground.js's poolLum and poolLight: white lamps only, since neon shows on
 // a road by reflection, and inverse square above a lamp head so a tower beacon doesn't light the street.
@@ -1017,7 +1023,7 @@ void main() {
     // a zero vLocal is the signal mast and takes none. Three octaves of noise projected on the face's
     // main axis break up the flat colour: weathering on stone, the light through a leaf mass, the
     // grain of a slat. Each octave fades out before it's finer than a pixel, or it shimmers.
-    if (vTex == -2 && dot(vLocal, vLocal) > 0.0) {
+    if (vTex == -2 && dot(vLocal, vLocal) > 0.0 && vLocal.z < 900.0) {
       vec3 an = abs(n);
       vec2 gp = an.z > max(an.x, an.y) ? vLocal.xy : (an.x > an.y ? vLocal.yz : vLocal.xz);
       float gpx = max(length(fwidth(vLocal)), 1e-4);
@@ -1029,6 +1035,11 @@ void main() {
       }
       c *= 1.0 + 0.42 * g / gw;
     }
+    vec3 st = vec3(1.0, 0.0, 0.0);
+    if (uStreetK > 0.0 && vLocal.z > 900.0) {
+      streetSurface(vLocal, vPos.xy, vPos.xy + uMarkW.xy, wpX.xy, wpY.xy, uStreetK, c, n, st);
+      mkAlb = c;   // the lamps light the stones too
+    }
     if (vTex >= -4) {
       float nl = max(0.0, dot(n, uMarkL)), sky = 0.5 + 0.5 * n.z;
       // the sun's strength here, through the city's shadow (kitSunVis): every sun term below, light, highlight and glint, takes it
@@ -1038,8 +1049,8 @@ void main() {
       float spec = 0.0;
       if (vTex != -2) {
         float nh = max(0.0, dot(n, normalize(uMarkL + v)));
-        spec = pow(nh, vTex == -4 ? 40.0 : 18.0) * (vTex == -4 ? 0.9 : 0.42 + 0.4 * uMarkP.y) * sunK;
-      }
+        spec = pow(nh, vTex == -4 ? 40.0 : 18.0) * (vTex == -4 ? 0.9 : 0.42 + 0.4 * uMarkP.y) * sunK * st.x;
+      } else if (st.z > 0.0) spec = pow(max(0.0, dot(n, normalize(uMarkL + v))), 14.0) * 0.16 * st.z * sunK;
       float nb = night * 0.32;
       c = clamp(c * k * (1.0 - nb) + vec3(30.0, 38.0, 58.0) / 255.0 * nb + spec, 0.0, 1.0);
       // ── THE STREET KIT IN THE RAIN (uMarkW.z) ──
@@ -1052,10 +1063,10 @@ void main() {
         float fres = pow(1.0 - nv, 4.0);
         if (vTex == -3) {
           float mx = max(max(c.r, c.g), max(c.b, 1.0 / 255.0));
-          float r = clamp((0.30 + 0.45 * fres) * (1.0 + 0.9 * wet) * uMarkW.z, 0.0, 0.88);
+          float r = clamp((0.30 + 0.45 * fres) * (1.0 + 0.9 * wet) * uMarkW.z * st.x, 0.0, 0.88);
           c = mix(c, env * (0.55 + 0.45 * c / mx), r);
-          c += pow(max(0.0, dot(R, uMarkL)), 60.0 + 200.0 * wet) * (0.5 + 0.9 * wet) * sunK;
-        }
+          c += pow(max(0.0, dot(R, uMarkL)), 60.0 + 200.0 * wet) * (0.5 + 0.9 * wet) * sunK * st.x;
+        } else c = mix(c, env, st.y * pow(1.0 - nv, 3.0));   // tar seen low shows a little of the sky
         if (wet > 0.02 && vPos.z < 0.006) {
           vec2 pw = (vPos.xy + uMarkW.xy) * 4.0;
           float f = vnoise(pw) * 0.62 + vnoise(pw * 2.7 + 17.0) * 0.38;
@@ -1880,7 +1891,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     sunK: gl.getUniformLocation(prog, 'uSunK'),
     waterZ: gl.getUniformLocation(prog, 'uWaterZ'),
     waterT: gl.getUniformLocation(prog, 'uWaterT'),
-    kitFade: gl.getUniformLocation(prog, 'uKitFade'),
+    kitFade: gl.getUniformLocation(prog, 'uKitFade'), det: gl.getUniformLocation(prog, 'uDet'), streetK: gl.getUniformLocation(prog, 'uStreetK'),
     retShift: gl.getUniformLocation(prog, 'uRetShift'),
     groupM: gl.getUniformLocation(prog, 'uGroupM'),
     under: gl.getUniformLocation(prog, 'uUnder'),
@@ -2626,6 +2637,13 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     } else {
       gl.uniform3f(loc.markL, 0, 0, 1); gl.uniform3f(loc.markL2, 0, 0, 1); gl.uniform4f(loc.markP, 0, 0, 0, 0); gl.uniform2f(loc.markN, 1, 0); gl.uniform4f(loc.markW, 0, 0, 0, 0);
       gl.uniform3f(loc.markHor, 0, 0, 0); gl.uniform3f(loc.markTop, 0, 0, 0); gl.uniform3f(loc.markG, 0, 0, 0);
+    }
+    // The street kit's surfaces (RENDER_TUNE.kitTex, on the marks' frame): the array the walls have on the same unit.
+    // ⚠ THE UNIT IS SET ON OR OFF: two samplers of different types left on one unit fail the draw.
+    if (loc.det) {
+      const kt = M && M.w && M.w[3] > 0 ? M.w[3] : 0, D = kt ? detailTextures(gl) : null, dOn = !!D && D.ready();
+      if (dOn) D.bind(DETAIL_UNIT);
+      gl.uniform1i(loc.det, DETAIL_UNIT); gl.uniform1f(loc.streetK, dOn ? kt : 0);
     }
     // The kit's puddles read the street's reflection buffer (world.js 'kitRefl', the main pass only, so the mirror
     // pass never reads the buffer it's drawing into). ⚠ ITS OWN UNIT, BOUND TO NULL WHEN OFF: a sampler left on a

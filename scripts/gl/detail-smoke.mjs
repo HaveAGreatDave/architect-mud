@@ -13,17 +13,30 @@
 //   - a room material with joints paints no relief (gl/room-relief.js), one without paints some, or laying it changes a
 //     draw of the picture; or a baked joint doesn't lean down into itself from both sides, evenly
 //   - the GLSL chunk reads its arrays with texture( rather than textureGrad(
+//   - the street's (gl/core/glsl/street.js) does, reads a layer that isn't there, or is called from more than one place
 import { readFileSync } from 'node:fs';
 import { DETAIL_FAMILIES, DETAIL_METRES, GLASS_DETAIL, paintFamily } from '../../client/game/js/panels/gl/core/detail/families.js';
 import { CABIN_FAMILIES, CABIN_MATS, CABIN_KINDS, paintCabin } from '../../client/game/js/panels/gl/core/detail/cabin-families.js';
 import { TEX_KINDS, TEX_PLAIN } from '../../client/shared/interior-kit.js';
 import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
+import { STREET_GLSL } from '../../client/game/js/panels/gl/core/glsl/street.js';
 import { ROOM_TEXTURES, ROOM_DETAIL, paintRoomTexture, roomReliefFor } from '../../client/game/js/panels/gl/room-mesh.js';
 import { createRelief } from '../../client/game/js/panels/gl/room-relief.js';
 
 let fails = 0;
 const fail = (m) => { fails++; console.log('  ✗ ' + m); };
 const N = 64;
+
+{
+  if (/\btexture\(/.test(STREET_GLSL)) fail('the street samples with texture(, which has no derivatives inside a branch');
+  // each surface is a vec2 of its layer and its repeats a tile
+  const lays = [...STREET_GLSL.matchAll(/vec2\((-?\d+)\.0, (\d+)\.0\)/g)].filter((m) => +m[2] > 0);
+  if (lays.length < 4) fail('the street lays ' + lays.length + ' surfaces, not a lane and three walkways');
+  for (const m of lays) if (+m[1] < 0 || +m[1] >= DETAIL_FAMILIES.length) fail('the street lays layer ' + m[1] + ', which is not in the array');
+  if (/undefined|NaN/.test(STREET_GLSL)) fail('the street shader has an undefined in it');
+  const calls = readFileSync(new URL('../../client/game/js/panels/gl/solids.js', import.meta.url), 'utf8').match(/\bstreetSurface\(/g) || [];
+  if (calls.length !== 1) fail('streetSurface is called ' + calls.length + ' times in gl/solids.js; Direct3D inlines it at each');
+}
 
 for (const f of DETAIL_FAMILIES) {
   if (!(DETAIL_METRES[f] > 0)) fail(f + ': no DETAIL_METRES');

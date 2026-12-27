@@ -73,6 +73,7 @@ import { buildCone, buildRange, buildFlows, buildCamp } from './gl/volcano.js';
 import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
 import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt, cloudSkyLight, toSrgb } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
 import { bankLook, bankPlace, KM_PER_TILE } from './gl/cloudbank.js';
+import { groundKitMask, groundKitFeet, EYE_MAX as GROUND_KIT_EYE } from './gl/ground-kit.js';   // grass and stones on open ground near the eye (groundKitFrame)
 import { shoreKitBuild, KIT_R } from './gl/shore-kit.js';   // coping, reeds and boulders at the water's edge (shoreKitFrame)
 import { SHORE_D0, SHORE_DQ, SHORE_W, shorePhaseAt } from './gl/shore-glsl.js';   // how the shore's distance is packed (seabedDepthBytes)
 import { groundHeightAt } from './gl/ground-height.js';   // the ground's height as the eye sees it, the JS twin of the GLSL   // the relief's bilinear cell read, for groundHeightTex's planes   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
@@ -1195,6 +1196,13 @@ export const RENDER_TUNE = {
   // each ground's is in GROUND_BLEND), lit by the sun across its bumps, in place of the floor's finest noise. The number
   // is how strong. 0 is the floor as it was.
   glGroundTex: 1,
+  // glGroundKit: blades of grass and stones standing on open ground near the eye (gl/ground-kit.js), as each ground grows
+  // them (GROUND_GROWS there). 0 is the flat ground.
+  glGroundKit: 1,
+  // glGroundSun: a building's shadow on the ground is its true outline, off the sun's own map of the city (gl/ground-sun.js),
+  // for a baked building as for one whose arm ran. The number is how strong: over 1, so that
+  // the ground in a tower's shade is as dark as the street kit in it. 0 is the old hulls, which a baked building never had.
+  glGroundSun: 1.25,
   // And the same seam for the CLOCK. null follows the game, a number 0-24 pins it. The sibling of
   // wetForce and for the same reason: half of what this renderer draws is a function of the hour —
   // the sky, the horizon haze a puddle mirrors, whether the lamps are lit — so a report that says
@@ -1314,6 +1322,7 @@ export const RENDER_TUNE = {
   aaGPU: 1,
   aaEyeFree: 1,  // an AA battery is kept near the eye too (markKept's eyeFree): its static pass reads no eye on the GPU; 0 runs it live near you  // an AA battery's guns and radar are drawn once at rest and moved on the GPU by a matrix each (drawAAMark, bayGroup xf); 0 streams them every frame
   kitWet: 1,  // the street kit's chrome mirrors the sky (more when wet) and its lane holds world-fixed puddles in rain, in the solids shader's mark branch (uMarkW); 0 is the kit as it was
+  kitTex: 1,  // the street kit's lane and walkway panels take the walls' detail layers up close: stone in tar, brushed or pitted steel, with tyre bands, oil, scuffs and dirt in the joints (gl/core/glsl/street.js); 0 is each one flat colour
   streetKit: 1,  // Coldwater Streets: on a road tile whose district sets a street condition (`sc`), the 4 m lane, the raised walkways, their furniture and the bridges are drawn over the road as a mark, at that condition (glass/street-kit.js, drawStreetKitPass; docs/proposals/coldwater-streets.md). Needs marksGPU
   armNearWire: 1,   // a kept building with a stroke that crosses emitWire's near plane this frame runs live for the frame (armNearWire), as the live arm cuts that stroke at the plane; 0 replays the stroke whole, which the strokes shader draws with a wrong width once an end is behind the eye
   armFace3: 1,   // slumFaceK's eye test is recorded in a kept set (faceAway3) and asked again on replay, so a slum building's sheets change tone when the eye crosses them; 0 tests it unrecorded and a kept set keeps the tone it was probed with
@@ -1532,6 +1541,9 @@ export const RENDER_TUNE = {
   // postMessage would, and counts what won't go (world.js handStats.why); 3 also hands the drawn scene empty lists and
   // no cells, as a render worker would have them, so anything it still reads of a build shows in the picture.
   splitHand: 0,
+  // 1 gives a hand's big arrays to the drawing thread; 0 copies them there, and both threads hold up to 87 MB of the same
+  // numbers till a collection (glass/foot-build-worker.js, gl/stream-tape.js handGives; glass-120.md "Memory, again").
+  handMove: 1,
   // The split in the street's worker alone (glass-120.md phase 5): it draws redraw-only frames from a build worker's
   // hands, as splitFrame 1 with splitHand 5, while neither is set here. The page's own paint never splits. 0 is off.
   footSplit: 1,
@@ -1557,8 +1569,11 @@ export const RENDER_TUNE = {
   footRoomFigs: 1,
   // the rooms' live parts (foot-host.js ROOM_LIVE: a vehicle on its stand, a lock's leaves, shutters, glows) to the worker
   footRoomLive: 1,
+  // a room's cats drawn by the street's worker, from the meshes and bones the page sends (glass/room-cats.js). 0 keeps the
+  // page painting any room with a cat in it, and a second city on the GPU with it: about 1.7 GB more (2026-12-25)
+  footRoomCats: 1,
   // inside a building, the street's worker paints too, unless the room has a part only the page can draw (foot-host.js
-  // roomPageWhy: a cat, your own vat as you come out of it, the void, a ballpark on its set, the podium, a mirror's
+  // roomPageWhy: your own vat as you come out of it, the void, a ballpark on its set, the podium, a mirror's
   // chrome, a rink, a ship, a mesh of its own); 0 keeps the page indoors. On since 2026-12-15
   footWorkerInside: 1,
   footPaceFloor: 55,
@@ -1719,6 +1734,7 @@ export const RENDER_TUNE = {
   cloudVolPhase: 0.6,  // forward-scatter eccentricity: how hard a cloud brightens toward the sun (the silver lining); 0 is the old view-blind light
   cloudVolMs: 3,       // scattering octaves: 1 is single scattering (dark cores), 3 keeps a thick body bright inside
   cloudVolEdge: 0.5,   // how firm a heaped cloud's outline is: the share of full density it reaches just inside it (gl/cloudvol.js firm). 0 = the thin rim of before 2026-12-24
+  cloudVolForm: 1,     // a heaped weather cell as a group of separate, lumpy clouds with shaded undersides (gl/cloudvol.js uForm). 0 = one smooth ellipse a cell
   cloudVolPowder: 0.6, // how far a thin sample's sunlight is dimmed (Schneider's powder). 1 = as before, when a rim went grey as well as thin
   cloudVolGlow: 0,     // city underglow on the volume's base at night (cityGlowPts); off: the deck sits too high for street light to reach it
   cloudFloor: 1,      // 1: from under the deck, the part of a cloud card below the base never covers a bird (gl/clouds.js uFloorZ); 0 is the deck as it shipped
@@ -2910,7 +2926,7 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glFigShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, vehicleRelief: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, cabDetail: 1, glGrime: 0, glCurtain: 0, glGroundBlend: 0, glGroundTex: 0, glShoreKit: 0, glSeaFine: 0, glSeaCaustic: 0,
+  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, vehicleRelief: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, kitTex: 0, cabDetail: 1, glGrime: 0, glCurtain: 0, glGroundBlend: 0, glGroundTex: 0, glGroundKit: 0, glGroundSun: 0, glShoreKit: 0, glSeaFine: 0, glSeaCaustic: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
@@ -5369,11 +5385,15 @@ function paintWindshieldFrame(id, view) {
   const moonLit = moonIllum(moonPh);
   const moonCastW = (RENDER_TUNE.moonShadow && !sunUp && mArc.up) ? moonLit * mArc.elev : 0;
   const moonCasts = moonCastW > (RENDER_TUNE.moonShadowMin ?? 0.02);
+  const sunCloud = wx === 'overcast' ? 0.95 : wx === 'cloudy' ? 0.6 : wx === 'ion_storm' ? 0.97 : wx === 'storm' ? 0.85 : wx === 'fog' ? 0.82 : (wx === 'rain' || wx === 'snow') ? 0.7 : 0;
   const sunFx = {
     elev: sunElev, night: sky.night,
     // How much cloud is between the sun and a vehicle: the own ship's light (shipLightOf) goes flat
     // under it, the way the world does.
-    cloud: wx === 'overcast' ? 0.95 : wx === 'cloudy' ? 0.6 : wx === 'ion_storm' ? 0.97 : wx === 'storm' ? 0.85 : wx === 'fog' ? 0.82 : (wx === 'rain' || wx === 'snow') ? 0.7 : 0,
+    cloud: sunCloud,
+    // And how much of a shadow that leaves on the ground (hardSun): a building's, a tree's, a post's, a person's. A vehicle's
+    // own keeps `alpha`: it's how you judge your height.
+    hard: hardSun(sunCloud),
     dir: [Math.cos(sunAng), Math.sin(sunAng)],               // toward the sun (world dx,dy)
     castDir: sunUp || !moonCasts ? [Math.cos(sunAng), Math.sin(sunAng)] : mArc.dir,
     shadowDir: sunUp || !moonCasts
@@ -6847,9 +6867,9 @@ function paintWindshieldFrame(id, view) {
             // Sun shafts on the sky (gl/cloudvol.js uShOn): the haze is a floor of clear air plus the fog.
             CLOUD_VOL.shaft = (TUNE.glSunShafts || 0) * ss3(-0.05, 0.08, ce);
             CLOUD_VOL.air = 0.015 + fogGround() * 0.5;
-            CLOUD_VOL.billow = TUNE.cloudBillow; CLOUD_VOL.edge = TUNE.cloudVolEdge;
+            CLOUD_VOL.billow = TUNE.cloudBillow; CLOUD_VOL.edge = TUNE.cloudVolEdge; CLOUD_VOL.form = TUNE.cloudVolForm;
             const out = GL_CLOUD_VOL_HOOK(cam, CLOUD_VOL, {
-              id: GL_ID, cssH: _frameH, base: CS.base, lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
+              id: GL_ID, cssH: _frameH, base: deckShade(CS.base, TUNE.cloudVolForm * (1 - sky.night)), lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
               res: CLOUD_VOL_CHEAP ? 0.125 : TUNE.cloudVolRes, steps: CLOUD_VOL_CHEAP ? 16 : TUNE.cloudVolSteps,
               temporal: TUNE.cloudVolTemporal, now, fade: volMix, blue: TUNE.glBlueNoise > 0 ? 1 : 0, coverFast: RENDER_TUNE.cloudCoverFast,
               phase: TUNE.cloudVolPhase, ms: CLOUD_VOL_CHEAP ? 1 : TUNE.cloudVolMs, powder: TUNE.cloudVolPowder >= 1 ? null : [TUNE.cloudVolPowder, 5],
@@ -11597,7 +11617,7 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm, sheenK: NIGHT_SKY_K,
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
-      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), shoreKit: shoreKitFrame(v, LUT, mh, map, lutBytes.lut2, wcx, wcy, cwarpOn ? cwarp : 0, sun, sky, nm, now, eyeZ, ax, ay), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 80, rock: cliffRockFrame(sun), gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
+      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), groundKit: groundKitFrame(v, LUT, mh, map, wcx, wcy, sun, sky, eyeZ, ax, ay), sunGround: RENDER_TUNE.glGroundSun > 0 && sun && sun.len > 0 ? clamp(sun.alpha || 0, 0, 0.4) * (sun.hard ?? 1) * RENDER_TUNE.glGroundSun : 0, shoreKit: shoreKitFrame(v, LUT, mh, map, lutBytes.lut2, wcx, wcy, cwarpOn ? cwarp : 0, sun, sky, nm, now, eyeZ, ax, ay), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 80, rock: cliffRockFrame(sun), gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
       wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1, blend: TUNE.glGroundBlend ?? 1, gtex: TUNE.glGroundTex ?? 1,
       roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB,
       // The N64 fog band is the BUILDING pass's own, shared here so the ground and the skyline
@@ -11794,6 +11814,13 @@ function cellGenus(c, wx, cumF, sheet) {
   if (c.type === 'precip') return cumF > 0.6 ? { cb: 0.35 * h, heap: 0.85, rain: 0.8 } : { cb: 0, heap: 0.08 + 0.15 * h, rain: 1 };
   if (c.floor) return { cb: 0, heap: clamp((1 - sheet) * 0.6 + (h - 0.5) * 0.2, 0, 1), rain: 0 };
   return { cb: 0, heap: clamp(cumF + (h - 0.5) * 0.5, 0, 1), rain: 0 };
+}
+// The volume's shade tone. A fair day's base tint is nearly white, for the cards it was picked for, which left the
+// volume nothing to shade with: an underside at 0.92 beside a sunlit side at 1. Only a light tint is brought
+// down, to the bank's own shade; a grey sky's is grey already, and after dark the city lights the base.
+function deckShade(c, k) {
+  const t = clamp((0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2] - 0.6) / 0.2, 0, 1) * k;
+  return t > 0 ? [c[0] * (1 - 0.43 * t), c[1] * (1 - 0.38 * t), c[2] * (1 - 0.32 * t)] : c;
 }
 const CLOUD_CUMULUS = { clear: 1.0, cloudy: 0.35, overcast: 0.15, rain: 0.45, storm: 1.0, snow: 0.3, fog: 0.12, ash: 0.55, dust: 0.45, ion_storm: 0.9 };
 // A memoised value-noise tile, stamped over the larger cloud cards in 'overlay' blend so the
@@ -12510,6 +12537,35 @@ const CONE_ASH = [96, 90, 84], CONE_ROCK = [52, 50, 56], CONE_CRATER = [38, 30, 
 // ── WHAT THE WIND MOVES (gl/drift.js) ─────────────────────────────────────────────────────────────
 // Off the wall clock, so every client sees the same weed in the same place; the time is taken modulo
 // a day so it stays exact as a float in the shader.
+// What grows and lies on open ground near the eye (gl/ground-kit.js): which tiles may carry it, kept while the window
+// holds still, with the wind, the sun and how dark a building's shadow is on the ground.
+// Whose feet bend it: yours (`v.walker`, the street view on foot) and whoever stands on the ground nearest, where they were
+// last drawn. A walkway is above the ground and paving grows nothing, so neither needs asking about.
+let _groundKit = null;
+const GROUND_TRAILS = new Map();   // groundKitFeet's own
+function groundKitFolk(v, x, y) {
+  const near = [];
+  for (const [t, h] of ACTORS) {
+    if (h.gone || h.dpx == null || !(h.dz < 0.005)) continue;
+    const d = Math.hypot(h.dpx - x, h.dpy - y);
+    if (d < 0.8) near.push({ t, x: h.dpx, y: h.dpy, d });
+  }
+  near.sort((a, b) => a.d - b.d);
+  if (v.walker && Number.isFinite(v.walker.x) && Number.isFinite(v.walker.y)) near.unshift({ t: '@own', x: v.walker.x, y: v.walker.y });
+  return near;
+}
+function groundKitFrame(v, LUT, n, map, wcx, wcy, sun, sky, eyeZ, ax, ay) {
+  if (!(RENDER_TUNE.glGroundKit > 0) || !(TUNE.gl && GL_HOOK)) return null;
+  const raised = RENDER_TUNE.groundZ > 0 && RENDER_TUNE.relief !== 0, slopes = raised && !(groundFlatRadius(ax + wcx, ay + wcy) > 2.5), hills = slopes ? groundHeightTex() : null;
+  const under = hills ? groundHeightAt(hills, ax + wcx, ay + wcy, RENDER_TUNE.groundZScale ?? 1, RENDER_TUNE.groundCliff ?? 1, CLIFF_TIER) : 0, up0 = eyeZ - under;
+  if (up0 > GROUND_KIT_EYE) return null;
+  if (!_groundKit || _groundKit.lut !== LUT || _groundKit.raised !== raised) _groundKit = { lut: LUT, raised, mask: groundKitMask(map, n, wcx, wcy, parkVariant, tileSeed, raised) };
+  const el = Math.max(0, sun ? sun.elev || 0 : 0), up = Math.sqrt(Math.max(0, 1 - el * el)), sd = sun && sun.dir ? sun.dir : [0, 0], w = treeWind(v);
+  return {
+    n, wcx, wcy, mask: _groundKit.mask, under, slopes, feet: groundKitFeet(GROUND_TRAILS, groundKitFolk(v, ax + wcx, ay + wcy), performance.now(), wcx, wcy), stand: 1 - smoothstep01((up0 - 0.4) / 0.8), wind: [w.dx, w.dy, Math.max(0.08, w.s), w.t], sun: [sd[0] * up, sd[1] * up, el],
+    day: smoothstep01(el / 0.15) * (1 - clamp(sky && sky.night || 0, 0, 1)), shade: sun ? clamp(sun.alpha || 0, 0, 0.4) * (sun.hard ?? 1) : 0,
+  };
+}
 // What stands at the water's edge for this window (gl/shore-kit.js): built when the exact ground table
 // arrives and kept until the next, its tiles kept longer than that. Null where there's no shore near.
 let _shoreKit = null;
@@ -12819,13 +12875,37 @@ export function roofMaterialId(key) {
     : 'gravel';
   return _matId.get(name) ?? 0;
 }
-function getTex(key, gen) { let t = _tex.get(key); if (!t) { t = gen(); _tex.set(key, t); } return t; }
+function getTex(key, gen) { let t = _tex.get(key); if (!t) { t = slimTex(gen()); _tex.set(key, t); } return t; }
+// ⚠ A PAINTED CANVAS KEEPS THE LIST OF WHAT WAS DRAWN ON IT, for as long as it lives (2026-12-25). A wall is thousands
+// of small rectangles, so a picture of 32 KB held half a megabyte: 600 of them were 19 MB of pixels and 510 MB of
+// memory, and the city's were about 300 MB on the street's build worker. The finished picture is copied onto a clean
+// canvas, whose list is that one copy: 37 ms for the 600. The painted one is what texCanvas gives the next picture
+// (`_texSpare`), not left for a collection: the browser doesn't know what the lists weigh, and never came for them.
+// ⚠ So a painter has to return a canvas of its own. One already finished (`_texDone`) is handed back as it is.
+const _texSpare = [], _texDone = new WeakSet();
+function slimTex(c) {
+  if (!c || _texDone.has(c) || !(c.width > 0) || !(c.height > 0) || c.width * c.height > TEX_CPU_PX || typeof c.getContext !== 'function') return c;
+  const d = document.createElement('canvas'); d.width = c.width; d.height = c.height;
+  const g = d.getContext('2d', { willReadFrequently: true });
+  if (!g || typeof g.drawImage !== 'function') return c;
+  g.globalCompositeOperation = 'copy';
+  g.drawImage(c, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  if (_texSpare.length < 4) _texSpare.push(c);
+  _texDone.add(d);
+  return d;
+}
 // ⚠ A SMALL PICTURE IS PAINTED BY THE CPU ('willReadFrequently'). These are grain and brick, a rectangle a pixel or
 // two across, thousands to a tile: a login's walls are about a million of them in three seconds. Sent to the GPU as
 // canvas drawing, the browser's one GPU process was still working through them half a minute later, with every WebGL
 // call on the page waiting behind it (docs/proposals/glass-120.md, "The browser's 2-D canvases").
 const TEX_CPU_PX = 256 * 256;
-function texCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; if (w * h <= TEX_CPU_PX) c.getContext('2d', { willReadFrequently: true }); return c; }
+function texCanvas(w, h) {
+  const small = w * h <= TEX_CPU_PX, c = (small && _texSpare.pop()) || document.createElement('canvas');
+  c.width = w; c.height = h;   // (setting a size clears a canvas and its state, the spare one's too)
+  if (small) c.getContext('2d', { willReadFrequently: true });
+  return c;
+}
 
 const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56, 66], marquee: [56, 40, 66], freight: [62, 66, 74], industrial: [78, 66, 54], infra: [64, 68, 78], ruins: [56, 52, 44], oldcoldwater: [52, 48, 44], docks: [58, 66, 74], __nofly: [120, 40, 40],
   // Per-building / per-type palettes for the dedicated named-building models (NAMED_MODELS,
@@ -20689,6 +20769,9 @@ function seaBreakAt(u, v, t, kt, roll, wind, windDx, windDy) {
   return wvF > th ? clamp((wvF - th) * 9, 0, 1) : 0;
 }
 const smoothstep01 = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
+// Under cloud the light comes from all of the sky, so a shadow on the ground goes soft and all but away: about half of it is
+// left on a cloudy day, a quarter in rain or snow, an eighth under an overcast.
+export const hardSun = (cloud) => 1 - 0.85 * smoothstep01(((cloud || 0) - 0.3) / 0.5);
 // A stable per-site hash, so a crest's burst is in the same phase for everyone looking at it.
 const sprayHash = (a, b) => {
   const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -35821,13 +35904,13 @@ function kitL4(a, b, c, d) {
   return l;
 }
 function kitRec() {
-  const P = KIT_POOL, q = P.recs[P.nr] || (P.recs[P.nr] = { p: null, rgb: null, a: 0.5, n: null, amb: false, tex: 0, film: false });
+  const P = KIT_POOL, q = P.recs[P.nr] || (P.recs[P.nr] = { p: null, rgb: null, a: 0.5, n: null, amb: false, tex: 0, film: false, lp: undefined });
   P.nr++;
   return q;
 }
-function kitFacePooled(pts, rgb, a, n, mat) {
+function kitFacePooled(pts, rgb, a, n, mat, lp) {
   const q = kitRec();
-  q.p = pts; q.rgb = rgb; q.a = a; q.n = n || null; q.amb = !!n; q.film = mat === 'film';
+  q.p = pts; q.rgb = rgb; q.a = a; q.n = n || null; q.amb = !!n; q.film = mat === 'film'; q.lp = lp;
   q.tex = !n ? 0 : mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2;
   BAY_SINK.push(q);
 }
@@ -35837,13 +35920,13 @@ function kitFadeFaces(faces, alpha) {
   const P = KIT_POOL;
   for (let i = 0; i < faces.length; i++) {
     const s = faces[i], q = kitRec();
-    q.p = s.p; q.rgb = s.rgb; q.a = s.a * alpha; q.n = s.n || null; q.amb = !!s.amb; q.tex = s.tex || 0; q.film = false;
+    q.p = s.p; q.rgb = s.rgb; q.a = s.a * alpha; q.n = s.n || null; q.amb = !!s.amb; q.tex = s.tex || 0; q.film = false; q.lp = s.lp;
     P.fade[P.nf++] = q;
   }
 }
-function kitFace(pts, rgb, a, n, mat) {
+function kitFace(pts, rgb, a, n, mat, lp) {
   if (!n) { KIT_TO.faces.push({ p: pts, rgb, a }); return; }
-  const q = { p: pts, rgb, a, n, amb: true, tex: mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2 };
+  const q = { p: pts, rgb, a, n, amb: true, tex: mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2, lp };
   if (mat === 'film') { q.film = true; KIT_TO.film.push(q); } else KIT_TO.faces.push(q);
 }
 const kitLine = (A, B) => { KIT_TO.lines.push(A, B); };
@@ -36110,8 +36193,8 @@ function kitBeatSplitOf(D) {
 }
 // The old way, for armKeep 0: every pass live through markKept, with the camera's own sinks.
 function kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, night, now) {
-  const face = (pts, rgb, a, n, mat) => {
-    if (n) { markFaceGL(pts, cam, rgb, a, n, mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2); if (mat === 'film') BAY_SINK[BAY_SINK.length - 1].film = true; return; }
+  const face = (pts, rgb, a, n, mat, lp) => {
+    if (n) { markFaceGL(pts, cam, rgb, a, n, mat === 'metal' ? -3 : mat === 'glass' || mat === 'film' ? -4 : -2, lp); if (mat === 'film') BAY_SINK[BAY_SINK.length - 1].film = true; return; }
     BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a });
   };
   const text = (a) => (quad, label, css, lit) => {
@@ -36245,7 +36328,7 @@ function drawStreetKitPass(ctx, cam, v, map, R, wcx, wcy, night, now, FAR, sun, 
     // street hidden, which dropped the kit under their feet and showed the bare ground's green through it
     if ((GPU_ANS || APER) && RENDER_TUNE.gpuOccKit !== 0 && (cam.EH || 0) <= GPU_KIT_EH && range >= GPU_KIT_NEAR && gpuHidden(wx, wy, c, GPU_H_POST, GPU_KIT_HALF)) continue;
     if (WARM && warmSkip('k' + wx + ',' + wy)) continue;
-    if (!envSet) { const E = markEnvFrame(night, sun, sky); E.w[0] = wcx; E.w[1] = wcy; E.w[2] = RENDER_TUNE.kitWet ?? 1; envSet = true; }
+    if (!envSet) { const E = markEnvFrame(night, sun, sky); E.w[0] = wcx; E.w[1] = wcy; E.w[2] = RENDER_TUNE.kitWet ?? 1; E.w[3] = RENDER_TUNE.kitTex ?? 1; envSet = true; }
     if (!keep) kitLive(ctx, cam, c, place, dx, dy, f, s0, seed, near, far, alpha, night, now);
     else kitDraw(ctx, cam, c, place, rx - R, ry - R, dx, dy, f, s0, seed, near, far, alpha, night, now);
   }
@@ -57084,7 +57167,7 @@ function armFadeKept(ctx, cam, it, fh, now, run, e, ox, oy, pose) {
 // entry of its own, so a mark is filed under a stand-in object per cell (MARK_CELL).
 let ARM_MARK = false;
 const MARK_IT = { c: null, dx: 0, dy: 0, alpha: 1 }, MARK_FACE = [0, 0], MARK_CELL = new WeakMap();
-const MARK_ENV = { L: [0.35, -0.5, 0.79], L2: [0, 0, 1], p: [0, 0, 0, 0], n: [1, 0], hor: [0, 0, 0], top: [0, 0, 0], g1: [0, 0, 0], w: [0, 0, 0] };
+const MARK_ENV = { L: [0.35, -0.5, 0.79], L2: [0, 0, 1], p: [0, 0, 0, 0], n: [1, 0], hor: [0, 0, 0], top: [0, 0, 0], g1: [0, 0, 0], w: [0, 0, 0, 0] };
 let MARK_ENV_AT = -1;
 let MARK_METAL_ENV = null;   // this frame's sky for the marks' metals (markEnvFrame)
 // The frame's MARK_ENV, from the values each mark's own shading read: makeShade's (glass/aa-emplacement.js,
@@ -57100,7 +57183,7 @@ function markEnvFrame(night, sun, sky) {
   if (sun) { E.L2[0] = sun.dir[0] * f2; E.L2[1] = sun.dir[1] * f2; E.L2[2] = s2; } else { E.L2[0] = 0; E.L2[1] = 0; E.L2[2] = 1; }
   E.p[0] = nt; E.p[1] = wet; E.p[2] = sun ? clamp(se * 4, 0, 1) * day : day; E.p[3] = sun && s2 > 0.02 ? 1 : 0;
   E.n[0] = RENDER_TUNE.markNight ?? 0.5; E.n[1] = RENDER_TUNE.markPool ?? 0;
-  E.w[2] = 0;   // off unless the street kit's pass turns it on for this frame (drawStreetKitPass)
+  E.w[2] = 0; E.w[3] = 0;   // off unless the street kit's pass turns them on for this frame (drawStreetKitPass)
   // The sky the marks' metals reflect, built as drawSouthLock builds its own: kept metals (markMetalKeep) bring none
   // on the stream, so armReplay hands this to the solids layer on the list (metalEnv).
   let toSun = null, sunK = 0;
@@ -57117,8 +57200,8 @@ function markEnvFrame(night, sun, sky) {
 }
 const STATUE_SKY = { top: [26, 108, 166], hor: [156, 196, 216], g1: [56, 72, 42] };
 // A mark face for the GPU: the base colour, the normal as wound and the material code.
-function markFaceGL(pts, cam, rgb, a, n, tex) {
-  BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a, n, amb: true, tex });
+function markFaceGL(pts, cam, rgb, a, n, tex, lp) {
+  BAY_SINK.push({ p: camShiftPts(pts, cam), rgb, a, n, amb: true, tex, lp });
 }
 // The two passes of a mark: the static one kept as a building's arm is, then the dynamic one.
 // `draw(t, a, part)` draws the mark at clock `t`, alpha `a`, and `part` 'static' or 'dynamic'.
@@ -58952,7 +59035,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // before, textures made included; thrown away, every later hand referred to what it made ("texOf: no texture 542"
       // in David's game, 2026-12-15) and each fresh start cost seconds of the worker building every frame itself. The
       // street worker takes it in with the next hand that can be drawn (handIn).
-      if (out && out.handOnly) { HAND_OUT = out.hand ? { plain: out.hand.plain, imgs: out.hand.imgs, L: SPLIT_LAST ? splitPlain(SPLIT_LAST) : null } : null; SPLIT_LAST = null; }
+      if (out && out.handOnly) { HAND_OUT = out.hand ? { plain: out.hand.plain, imgs: out.hand.imgs, bufs: out.hand.bufs, stay: out.hand.stay, L: SPLIT_LAST ? splitPlain(SPLIT_LAST) : null } : null; SPLIT_LAST = null; }
       pEnd();                  // ── end gl:hook ──
       if (!(out && out.handOnly)) glWorldOut(ctx, out);
     }
@@ -59133,7 +59216,7 @@ export function handWindow() { const L = HAND_IN?.L; return L ? { x: L.wcx, y: L
 let HAND_RESET = false;
 export function handIn(m) {
   if (!(m && m.hand)) { HAND_IN = null; HAND_CARRY.length = 0; return; }
-  const h = { hand: m.hand, images: m.images || [] };
+  const h = { hand: m.hand, images: m.images || [], stay: m.stay };
   // a hand with no frame to draw it from (its build couldn't be kept, splitKeep): taken in with the next one that has
   if (!m.L) { if (HAND_IN) HAND_IN.pend.push(h); else HAND_CARRY.push(h); return; }
   if (HAND_IN) { HAND_IN.L = m.L; HAND_IN.pend.push(h); HAND_IN.seq = m.seq; }

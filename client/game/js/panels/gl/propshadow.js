@@ -1,12 +1,12 @@
 // THE SUN, ON WHAT STANDS IN THE STREET.
 // The city's sun map (gl/shadow.js) holds the building mass and nothing else, and the road never
-// samples it: a building's shadow on the ground is the footprint hull drawBuildingShadow lays down.
+// samples it: a building's shadow on the ground is laid over the road afterwards (gl/ground-sun.js).
 // So a lamp post, a signal mast, a park bench, a depot shed or a person cast nothing at all by day.
 // This is a second, small depth map that holds only those, fitted to the ground in front of the
 // camera, and read by the walls (context.js) and the road (ground.js). RENDER_TUNE.glPropShadow.
 // ⚠ A SECOND MAP, NOT MORE CASTERS IN THE FIRST. The mass map is drawn again only when the mesh or
 // the sun moves (sunKept in context.js); a person walking would redraw the whole city every frame.
-// And the road can't read the mass map: it already has the hulls, so every building would shade
+// And the road doesn't read the mass map: gl/ground-sun.js shades it, so every building would shade
 // the pavement twice. This map has no buildings in it, so the road reads it without counting any.
 // ⚠ AND NEAR, NOT WHOLE. The mass map spans the window: 62 texels a tile from a cab and 28 from an
 // aircraft. A lamp column is 0.016 of a tile across, a quarter of a texel there, so it would cast
@@ -19,6 +19,7 @@
 import { lightMatrix } from './camera.js';
 import { compileShader } from './programs.js';
 import { createArena } from './retain.js';
+import { treeShade, shadeVariant } from './tree-shade.js';
 
 export const PROP_SHADOW_SIZE = 2048;
 // Tiles of slack on the depth comparison, as SHADOW_BIAS_TILES. Smaller than the mass map's,
@@ -35,7 +36,8 @@ export const PROP_BIAS_TILES = 0.012;
 // ceiling in tiles: anything higher clips out of the map (an aircraft overhead).
 // `keep`: how the street kit's kept sets get in. 2 keeps them on the GPU (keptGroupsIn), 1 copies
 // what they cast into the frame's buffer each frame (keptCasters), 0 walks them face by face.
-export const PROP_SHADOW_TUNE = { near: 6, perEye: 10, far: 18, ahead: 0.55, wMin: 0.002, wMax: 0.016, actorH: 1.75, actorW: 0.5, top: 1.4, flat: 0.02, keep: 2 };
+// `shadeNear`: a tree this near the eye, in tiles, casts its crown leaf by leaf (gl/tree-shade.js), past it by the bunch.
+export const PROP_SHADOW_TUNE = { near: 6, perEye: 10, far: 18, ahead: 0.55, wMin: 0.002, wMax: 0.016, actorH: 1.75, actorW: 0.5, top: 1.4, flat: 0.02, keep: 2, shadeNear: 2 };
 
 const VERT = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -45,7 +47,10 @@ const FRAG = `#version 300 es
 precision mediump float;
 void main() { }`;
 
-// The read, for any program that wants it. 'uPropOn' is the off switch: 0 skips the four taps.
+// The read, for any program that wants it. 'uPropOn' is the off switch: 0 skips the taps.
+// ⚠ EACH TEXEL IS WEIGHTED BY HOW MUCH OF IT LIES IN A BOX TWO TEXELS WIDE ROUND THE POINT, over the 3 by 3 the box can
+// touch. It was four hard taps half a texel out, and a texel is 11 cm of ground seen from 1.8 m up: every shadow on the
+// grass and the road had a staircase for an edge. The street kit had the same fault (gl/solids.js kitPcf).
 // Outside the box is lit, never shadowed, for the reason sunShadow in context.js gives.
 // ⚠ NO SLOPE TERM. The receivers are the road, which faces up, and walls, which take the mass map's
 // slope bias already; a post's shadow climbing a wall is a few texels, and acne there is not seen.
@@ -61,10 +66,11 @@ float propShadow(vec3 wp) {
   float r = clamp(p.z - uPropBias, 0.0, 1.0);
   vec2 uv = clamp(p.xy, 0.0, 1.0);
   float t = uPropTexel;
-  float s = step(r, textureLod(uPropMap, uv + vec2(-0.5, -0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2( 0.5, -0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2(-0.5,  0.5) * t, 0.0).r)
-          + step(r, textureLod(uPropMap, uv + vec2( 0.5,  0.5) * t, 0.0).r);
+  vec2 c = uv / t - 1.0, b = floor(c), f = c - b;
+  vec3 wx = vec3(1.0 - f.x, 1.0, f.x), wy = vec3(1.0 - f.y, 1.0, f.y);
+  float s = 0.0;
+  for (int i = 0; i < 9; i++)
+    s += wx[i % 3] * wy[i / 3] * step(r, textureLod(uPropMap, (b + vec2(i % 3, i / 3) + 0.5) * t, 0.0).r);
   // Faded over the box's last tenth, so a shadow leaving the near field thins out rather than
   // stopping on a straight line across the road.
   float edge = clamp(min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y)) * 10.0, 0.0, 1.0);
@@ -397,7 +403,9 @@ export function bayCasterSplit(bay) {
 //   travel:  the light's travel direction, world, unit. null for a lamp (gl/lampshadow.js): one buffer
 //            serves several lamps on every side of a caster, so a slab is laid as an X of two, each
 //            square to the segment, and casts near its full width from any side.
-export function buildPropCasters(buf, box, { solids, kept, strokes, travel, figIds }, T = PROP_SHADOW_TUNE) {
+//   trees:   what createTreeCasters made, which takes the grown trees and draws them itself. Without it their triangles
+//            go into `buf` with the rest, which is right but is thousands of floats a tree.
+export function buildPropCasters(buf, box, { solids, kept, strokes, travel, figIds, trees }, T = PROP_SHADOW_TUNE) {
   let d = buf.data, o = 0;
   const need = (n) => {
     if (o + n <= d.length) return;
@@ -457,6 +465,17 @@ export function buildPropCasters(buf, box, { solids, kept, strokes, travel, figI
     o = placeSoupCut(d, o, S, M, box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, T.flat);
     nSolid += CUT_N;
   };
+  // A grown tree casts its stand-in (gl/tree-shade.js), turned and sized as gl/park-trees.js draws the tree itself.
+  const tree = (q) => {
+    if (trees) { trees.add(q, !(q.d < T.shadeNear)); nSolid++; return; }
+    const S = treeShade(shadeVariant(q), !(q.d < T.shadeNear)), n = S.length, k = q.s, c = Math.cos(q.h || 0) * k, w = Math.sin(q.h || 0) * k;
+    need(n);
+    for (let i = 0; i < n; i += 3) {
+      const x = S[i], y = S[i + 1];
+      d[o + i] = q.x + x * c - y * w; d[o + i + 1] = q.y + x * w + y * c; d[o + i + 2] = (q.z || 0) + S[i + 2] * k;
+    }
+    o += n; nSolid++;
+  };
   const walk = (L) => {
     for (let i = 0; i < L.length; i++) {
       const q = L[i];
@@ -472,6 +491,7 @@ export function buildPropCasters(buf, box, { solids, kept, strokes, travel, figI
         nActor++;
         continue;
       }
+      if (q.tree) { if (!(q.a < 0.5) && inBox(box, q.x, q.y)) tree(q); continue; }
       if (!castable(q)) continue;
       const P = q.p, p0 = P[0];
       if (!inBox(box, p0[0], p0[1]) || !offGround(P, T)) continue;
@@ -551,6 +571,91 @@ export function strokeRuns(list, ox, oy) {
   return runs;
 }
 
+// ── THE TREES ─────────────────────────────────────────────────────────────────
+// The grown trees' stand-ins (gl/tree-shade.js), each shape put on the GPU once and drawn an instance a tree.
+// ⚠ THEY WERE COPIED INTO THE FRAME'S BUFFER, a tree at a time, turned and sized on the CPU: 3,500 to 5,700 floats for one
+// near the eye. A walk on Marrow Street wrote 12% more a frame for it (scripts/perf/footwork.mjs, 2026-12-25). A tree is
+// six floats now. `add` is buildPropCasters' `trees`; `begin` empties it, `send` uploads, `draw` leaves its own program bound.
+const TREE_VERT = `#version 300 es
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 iAt;
+layout(location = 2) in vec2 iTurn;
+uniform mat4 uLightVP;
+void main() {
+  vec3 p = vec3(aPos.x * iTurn.x - aPos.y * iTurn.y, aPos.x * iTurn.y + aPos.y * iTurn.x, aPos.z) * iAt.w;
+  gl_Position = uLightVP * vec4(iAt.xyz + p, 1.0);
+}`;
+const TREE_FLOATS = 6;
+export function createTreeCasters(gl) {
+  let vs, fs;
+  try {
+    vs = compileShader(gl, gl.VERTEX_SHADER, TREE_VERT, 'tree shadow vertex');
+    fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG, 'tree shadow fragment');
+  } catch { return null; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  const uVP = gl.getUniformLocation(prog, 'uLightVP');
+  const inst = gl.createBuffer();
+  const kinds = new Map();   // variant and lod -> { vao, verts, at: [six floats a tree], first }
+  let data = new Float32Array(64 * TREE_FLOATS), cap = 0, n = 0, verts = 0;
+  const kindOf = (v, far) => {
+    const id = v * 2 + (far ? 1 : 0);
+    let k = kinds.get(id);
+    if (k) return k;
+    const S = treeShade(v, far), vao = gl.createVertexArray(), vbo = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, S, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    for (const l of [1, 2]) { gl.enableVertexAttribArray(l); gl.vertexAttribDivisor(l, 1); }
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    kinds.set(id, k = { vao, verts: S.length / 3, at: [], first: 0 });
+    return k;
+  };
+  return {
+    begin() { for (const k of kinds.values()) k.at.length = 0; n = 0; verts = 0; },
+    add(q, far) {
+      const k = kindOf(shadeVariant(q), far), h = q.h || 0;
+      k.at.push(q.x, q.y, q.z || 0, q.s, Math.cos(h), Math.sin(h));
+      n++; verts += k.verts;
+    },
+    get verts() { return verts; },
+    send() {
+      if (!n) return;
+      if (data.length < n * TREE_FLOATS) data = new Float32Array(n * TREE_FLOATS * 2);
+      let o = 0;
+      for (const k of kinds.values()) { k.first = o; for (let i = 0; i < k.at.length; i++) data[o++] = k.at[i]; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+      if (o * 4 > cap) { cap = data.byteLength; gl.bufferData(gl.ARRAY_BUFFER, cap, gl.DYNAMIC_DRAW); }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, o);
+      // no base instance in WebGL2, so each kind points at its own stretch of the buffer
+      for (const k of kinds.values()) {
+        if (!k.at.length) continue;
+        gl.bindVertexArray(k.vao);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, TREE_FLOATS * 4, k.first * 4);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, TREE_FLOATS * 4, k.first * 4 + 16);
+      }
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    },
+    draw(vp) {
+      if (!n) return;
+      gl.useProgram(prog);
+      gl.uniformMatrix4fv(uVP, false, vp);
+      for (const k of kinds.values()) {
+        if (!k.at.length) continue;
+        gl.bindVertexArray(k.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, k.verts, k.at.length / TREE_FLOATS);
+      }
+      gl.bindVertexArray(null);
+    },
+  };
+}
+
 // ── THE MAP ───────────────────────────────────────────────────────────────────
 // Every exit returns null, as in shadow.js: a map that half-exists samples undefined, which is a
 // shadow everywhere.
@@ -598,10 +703,11 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
   const buf = { data: new Float32Array(1 << 14) };
   const vp32 = new Float32Array(16);
   const arena = keptArena(gl), anchor = {}, vpK = new Float32Array(16);
+  const trees = createTreeCasters(gl);   // null when it can't be made, and then they go in the frame's buffer
   let last = null;
 
   // Builds and draws the map. Returns what the readers need, or null when nothing in the box casts
-  // (and then the readers' four taps are skipped: an empty map would answer lit everywhere anyway).
+  // (and then the readers' taps are skipped: an empty map would answer lit everywhere anyway).
   // Leaves the default framebuffer bound; the caller sets its own viewport after, as after sunPass.
   function render(sun, eye, fwd, casters) {
     const box = propBox(eye, fwd);
@@ -616,12 +722,15 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     const keep = PROP_SHADOW_TUNE.keep >= 2;
     // the close-up people, with their own bodies (street-hd.js shadowCasters), in place of their slabs
     const figs = casters.figs || null;
-    const n = buildPropCasters(buf, box, { ...casters, kept: keep ? null : casters.kept, travel, figIds: figs ? figs.ids : null });
+    if (trees) trees.begin();
+    const n = buildPropCasters(buf, box, { ...casters, kept: keep ? null : casters.kept, travel, figIds: figs ? figs.ids : null, trees });
+    const tv = trees ? trees.verts : 0;
     if (keep) keptAnchor(arena, anchor, casters.wc);
     const runs = keep ? arena.retain(keptGroupsIn(casters.kept, box, PROP_SHADOW_TUNE, casters.wc, anchor)) : null;
     const kv = runs ? arena.verts : 0;
-    last = { ...n, kept: kv, box };
-    if (!n.verts && !kv && !figs) return null;
+    last = { ...n, kept: kv, trees: tv, box };
+    if (!n.verts && !kv && !tv && !figs) return null;
+    if (tv) trees.send();
     if (n.verts) {
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       const bytes = n.verts * 12;
@@ -650,6 +759,7 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     }
     if (n.verts) { gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, n.verts); }
     gl.bindVertexArray(null);
+    if (tv) trees.draw(vp);
     if (figs) { try { figs.draw(vp); } catch { /* a figure that can't draw casts nothing this frame */ } }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0, 0);
@@ -657,7 +767,7 @@ export function createPropShadowLayer(gl, size = PROP_SHADOW_SIZE) {
     for (let i = 0; i < 16; i++) vp32[i] = vp[i];
     // The bias in this box's depth range, as sunShadowFor converts the mass map's.
     const span = Math.max(1, Math.hypot(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0));
-    return { tex, vp32, texel: 1 / dim, bias: PROP_BIAS_TILES / span, size: dim, tris: (n.verts + kv) / 3 };
+    return { tex, vp32, texel: 1 / dim, bias: PROP_BIAS_TILES / span, size: dim, tris: (n.verts + kv + tv) / 3 };
   }
   return { render, size: dim, get last() { return last; } };
 }

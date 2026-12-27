@@ -201,6 +201,24 @@ function bytesOf(m) {
   return n;
 }
 const drop = (k) => { builtBytes -= sizes.get(k) || 0; sizes.delete(k); built.delete(k); };
+// ⚠ A ROOM ON THE GPU ISN'T KEPT HERE AS WELL (INTERIOR_LIGHT.spend, 2026-12-25). Its vertices are read once, to be sent,
+// and the 24 rooms round the Clone Facility were 160 MB here beside the 45 MB on the card. So the layer says when a room
+// is all up (gl/interiors.js isUp) and its arrays go; its lamps, windows and the rest stay. When the layer lets go of its
+// copy the room is dropped here too, so meshReady asks the worker for it again and it's a box meanwhile, as a room you
+// come to is. Another view on this thread that wants one already spent builds it on the spot (`parts`), which is rare:
+// a new view (a cockpit left for the street) is the only one. With no worker (the gates) both copies stay.
+const NOTHING = new Float32Array(0);
+function spend(k, m) {
+  if (built.get(k) !== m || m.spent || !workerUp()) return;
+  m.spent = true;
+  const mine = [m.solid, m.screen, m.glass, ...(m.textured ? m.textured.values() : [])].filter((b) => b && ArrayBuffer.isView(b.data) && b.data.length);
+  for (const b of mine) b.data = NOTHING;
+  const n = bytesOf(m);
+  builtBytes += n - (sizes.get(k) || 0); sizes.set(k, n);
+}
+// what's kept, for a harness: [key, MB, on the GPU only, seconds since it was last wanted]
+export const builtStats = () => [...built.keys()].map((k) => [k.split('|')[0], +((sizes.get(k) || 0) / 1048576).toFixed(1), !!built.get(k)?.spent, Math.round((performance.now() - (asked.get(k) || 0)) / 1000)]);
+const letGone = (k, m) => { if (m.spent && built.get(k) === m) drop(k); };
 // the oldest nobody has wanted lately, or null when they're all in use
 function spare() {
   const t = performance.now() - USED_MS;
@@ -381,12 +399,14 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) }))];
         const k = cur();
         let m = built.get(k);
-        if (!m) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
+        if (!m || m.spent) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
         // a vat hall's glass is drawn after the fluid (`glass`), less each vat's own static fill while the fluid layer runs (`cut`)
         // every other room's panes go too, for the shutters and blinds (gl/interiors.js draws glass parts only under them,
         // so bare glass still shows the view): without them a panel's shutters printed their line and nothing came down
         const glass = !m.glass?.n ? [] : vatRoom ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [{ batch: m.glass, glass: true }];
-        return [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) })), ...glass];
+        const out = [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) })), ...glass];
+        out.up = () => spend(k, m); out.gone = () => letGone(k, m);
+        return out;
       },
     });
     if (V) placeOnVessel(out[out.length - 1]);

@@ -202,6 +202,7 @@ export function handOut(...a) { return (_m || _cold('handOut')).handOut(...a); }
 export function handReset(...a) { return (_m || _cold('handReset')).handReset(...a); }
 export function handWindow(...a) { return (_m || _cold('handWindow')).handWindow(...a); }
 export function hangarFit(...a) { return (_m || _cold('hangarFit')).hangarFit(...a); }
+export function hardSun(...a) { return (_m || _cold('hardSun')).hardSun(...a); }
 export function hullSeaGains(...a) { return (_m || _cold('hullSeaGains')).hullSeaGains(...a); }
 export function hullSeaWarp(...a) { return (_m || _cold('hullSeaWarp')).hullSeaWarp(...a); }
 export function hullSurfGain(...a) { return (_m || _cold('hullSurfGain')).hullSurfGain(...a); }

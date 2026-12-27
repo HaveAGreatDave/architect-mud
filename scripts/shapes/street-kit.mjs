@@ -15,7 +15,7 @@
 // street goes over the bridge or the zebra and never through the lane, and on the dirt walks across.
 //
 // It reads the faces, not a picture, so it needs no DOM, no rasteriser and no GPU.
-import { drawStreetKit, kitCell, kitDeck, kitLiftCall, kitLiftKey, kitMoves, kitPaved, kitPlace, kitTowerV, KIT, KIT_M, LEVEL, M } from '../../client/game/js/panels/glass/street-kit.js';
+import { drawStreetKit, kitCell, kitDeck, kitLiftCall, kitLiftKey, kitMoves, kitPaved, kitPlace, kitTowerV, KIT, KIT_M, LEVEL, M, SURF } from '../../client/game/js/panels/glass/street-kit.js';
 import { KIT_SPANS, SPAN, SPAN_M } from '../../client/game/js/panels/glass/street-kit-spans.js';
 import { kitRoute, kitWalk } from '../../client/game/js/panels/glass/street-kit-walk.js';
 import { BIRD_M_PER_TILE as TILE_M } from '../../client/shared/birds.js';
@@ -30,7 +30,7 @@ function run(o) {
   drawStreetKit({
     dx: 0, dy: 0, seed: 7, now: 1000, night: 0.8, alpha: 1, ...o,
     // A lit face comes over with no normal and no material, as the renderer's sink takes it.
-    face: (pts, rgb, a, n, mat) => faces.push({ pts, rgb, a, n, mat: n ? mat : 'lit', given: mat }),
+    face: (pts, rgb, a, n, mat, lp) => faces.push({ pts, rgb, a, n, mat: n ? mat : 'lit', given: mat, lp }),
     light: (...args) => lights.push(args),
     text: (quad, label, css, lit) => words.push({ quad, label, css, lit }),
     line: o.line === null ? undefined : (a, b) => lines.push([a, b]),
@@ -496,6 +496,44 @@ check(kitRoute(win, null, null, true) === null, 'a route with no ends');
   const at = memo((x, y) => (x === 2 && y >= 0 && y <= 5 ? { road: 1, rd: 'ns', sc: y < 3 ? 3 : 4 } : null));
   const pa = kitPlace(at, 2, 1, () => false), pb = kitPlace(at, 2, 4, () => false);
   check(pa.run.n === 3 && pb.run.n === 3 && !pb.cross && !pb.bridge, `a block ran through the dirt line: ${pa.run.n}, ${pb.run.n}`);
+}
+
+// ── WHAT EACH SURFACE SAYS IT IS (SURF, read by gl/core/glsl/street.js) ──
+// The solids shader lays tar or steel on a face by its local point, so a lane or a panel without one is a flat colour
+// again, and one whose metres don't match where its corners are puts the tyre bands in the wrong place.
+{
+  const LANE_M = KIT_M.LANE / 2, kindOf = (f) => (f.lp ? Math.floor(f.lp[0][2] / 1000) * 1000 : 0);
+  const junction = { axis: null, arms: 'nesw', level: 0 };
+  for (const [what, place] of [['ns', straight('ns', 1, 3)], ['ew', straight('ew', 1, 3)], ['a junction', junction]]) {
+    for (const [tier, o] of [['near', { near: true }], ['middle', {}], ['far', { far: true }]]) {
+      const { faces } = run({ place, ...o }), said = faces.filter((f) => f.lp), name = what + ' ' + tier;
+      for (const f of said) {
+        if (f.lp.length !== f.pts.length) { check(false, name + ': a face has ' + f.pts.length + ' corners and ' + f.lp.length + ' local points'); break; }
+        if (!Object.isFrozen(f.lp)) { check(false, name + ": a surface's local points are a list of its own, not a shared table"); break; }
+      }
+      const lanes = said.filter((f) => kindOf(f) === SURF.LANE);
+      check(lanes.length === (what === 'a junction' ? 5 : 1), name + ': ' + lanes.length + ' lane faces say so');
+      for (const f of lanes) f.pts.forEach((p, i) => {
+        const [along, across] = f.lp[i];
+        if (!along && !across) return;   // the junction's box
+        const ax = Math.abs(p[0]), ay = Math.abs(p[1]), byX = near(ax, KIT.LANE_HW) && near(across, m(p[0]), 1e-6);
+        const byY = near(ay, KIT.LANE_HW) && near(across, m(p[1]), 1e-6);
+        check(byX || byY, name + ': a lane corner at ' + m(p[0]).toFixed(2) + ', ' + m(p[1]).toFixed(2) + ' m says ' + across + ' m across');
+        if (what === 'a junction') check(near(along, m(Math.max(ax, ay)) - LANE_M, 1e-6), name + ': a lane corner says it is ' + along + ' m from the box');
+      });
+      const panels = said.filter((f) => kindOf(f) === SURF.PANEL), walks = said.filter((f) => kindOf(f) === SURF.WALK);
+      // the panel itself, corner to corner; its bands of sheen carry a part of it
+      const whole = panels.filter((f) => f.lp[0][0] === 0 && f.lp[2][0] === 1 && f.lp[2][1] === 1).length;
+      check(tier === 'near' ? whole > 40 : whole === 0, name + ': ' + whole + ' panels say so');
+      check(walks.length > 0, name + ': no walkway says what it is');
+      for (const f of [...panels, ...walks]) {
+        const z = f.lp[0][2] % 1000, cls = Math.floor(z / SURF.CLASS), id = z % SURF.CLASS;
+        if (cls > 2 || id >= SURF.IDS || f.lp.some((l) => l[2] !== f.lp[0][2])) { check(false, name + ': a panel with class ' + cls + ' and number ' + id); break; }
+      }
+    }
+  }
+  const dirt = run({ place: atLevel(4), near: true }).faces.filter((f) => f.lp);
+  check(!dirt.length, 'the dirt says it is paved');
 }
 
 if (process.argv.includes('--report')) {

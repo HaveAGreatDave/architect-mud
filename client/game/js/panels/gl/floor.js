@@ -21,12 +21,11 @@
 // standing on it and nothing in the picture says why.
 import { NEAR, zRow, JITTER } from './camera.js';
 import { HEIGHT_FOG_GLSL } from './fog.js';
-import { seaSlopeVariance } from '../../../../shared/sea-swell.js';
 import { declareProgram, layerProgram } from './programs.js';
 import { VNOISE_T_GLSL, bindValueNoise } from './core/valuenoise.js';
 import { groundTextures } from './core/detail/detail.js';
 import { SEA_GLSL } from './sea-glsl.js';
-import { COAST_GLSL } from './coast-glsl.js';
+import { COAST_GLSL, COAST_LAND_GLSL } from './coast-glsl.js';
 import { SHORE_GLSL, SHORE_WASH_GLSL } from './shore-glsl.js';
 import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js';   // the ONE GLSL copy of the swell — water.js includes the same string, and client/shared/sea-swell.js is the JS original
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
@@ -36,6 +35,30 @@ import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { CLIFF_ROCK_GLSL } from './cliff-rock.js';
 import { ASH_COVER_GLSL } from './ash-cover.js';
+
+// Which of two natural grounds shows at a point; the notes are where the floor uses it. The grass and stones that stand
+// on the ground ask it too (gl/ground-kit.js), so both stop at one line. ⚠ It stays in this file: scripts/shapes/groundblend.mjs reads it here.
+// Two noise fields, and each ground breaks up along its own direction through the pair: one field between them would
+// cancel wherever two grounds rose together. An octave goes when its wavelength nears the pixel.
+export const GROUND_SHARES_GLSL = `vec4 groundShares(vec4 w, vec4 id, vec4 rise, vec4 soft, vec4 th, vec2 p, float fp) {
+  vec4 W = vec4(dot(w, vec4(equal(id, id.xxxx))), dot(w, vec4(equal(id, id.yyyy))),
+                dot(w, vec4(equal(id, id.zzzz))), dot(w, vec4(equal(id, id.wwww))));
+  if (max(max(W.x, W.y), max(W.z, W.w)) > 0.999) return w;   // one ground: its own tiles blend smoothly, and no noise is read
+  vec2 n = vec2(0.0);
+  float f = 1.3, a = 1.0;
+  for (int i = 0; i < 5; i++) {
+    float k = a * clamp((0.25 - fp * f) / 0.15, 0.0, 1.0);
+    if (k <= 0.0) break;
+    n += k * (vec2(vnoiseT(p.x * f + 3.1, p.y * f - 7.9), vnoiseT(p.x * f - 41.7, p.y * f + 19.3)) - 0.5);
+    f *= 3.1; a *= 0.62;
+  }
+  vec4 an = id * 2.39996;
+  vec4 h = (rise * 255.0 - 128.0) / 127.0 + 1.05 * (n.x * cos(an) + n.y * sin(an)) + th;
+  vec4 s = W + clamp(h, -0.42, 0.42) * min(W * 3.0, 1.0);
+  float give = 0.012 + dot(w, soft) * 0.55 + fp * 3.0;
+  vec4 b = max(s - (max(max(s.x, s.y), max(s.z, s.w)) - give), 0.0) * w / max(W, vec4(1e-4));
+  return b / max(dot(b, vec4(1.0)), 1e-5);
+}`;
 
 // A screen-filling triangle rather than a quad: no diagonal seam, one fewer vertex, and the
 // interpolators do not care. The vertex shader synthesises it from gl_VertexID, so there is no
@@ -92,6 +115,7 @@ uniform sampler2D uLut4;
 uniform float uBlend;      // RENDER_TUNE.glGroundBlend; 0 is the seams as they were
 uniform highp sampler2DArray uGTex;   // the six grounds up close (gl/core/detail/families.js GROUND)
 uniform float uGTexK;      // RENDER_TUNE.glGroundTex; 0 is the ground as it was, and nothing is read
+uniform float uStand;      // blades stand here (gl/ground-kit.js)
 uniform float uWear;       // RENDER_TUNE.glWear; 0 is the ground as it was
 uniform float uGrain;      // RENDER_TUNE.glGrain; 0 is the material as it was
 uniform float uMud;        // the ground's pond level, 0-1: puddles in the mud grow with it
@@ -207,8 +231,6 @@ uniform int   uNeonN;
 uniform vec4  uNeonP[NEON_MAX];   // xyz = ground point and height, w = reach in tiles
 uniform vec3  uNeonC[NEON_MAX];
 uniform float uNeonGain;
-uniform vec2  uSig2;              // slope variance: x along the wind, y across it
-uniform vec2  uSeaWindDir;        // the axis the glitter stretches along
 uniform float uHeliDown;   // downwash strength; 0 for anything that is not a heli in ground effect
 uniform float uRotor;
 uniform vec2  uDC;         // the craft's ground point, for the downwash disc
@@ -448,8 +470,10 @@ ivec2 worldCell(vec2 w, float n) {
 // early; on the GPU a term only has to go once its own wavelength nears the pixel, so the fine
 // grain goes first and the broad patches carry on to the horizon. glGrain blends from the old ramp
 // to this one, so 0 is the floor as it was.
+// 1 while a term's wavelength is well over a pixel, 0 once it nears one; q is the pixel times the frequency.
+float bandK(float q) { return clamp((0.25 - q) / 0.15, 0.0, 1.0); }
 float ldet(float f, float fp, float det) {
-  return mix(det, clamp((0.25 - fp * f) / 0.15, 0.0, 1.0), uGrain);
+  return mix(det, bandK(fp * f), uGrain);
 }
 float segDist(vec2 p, vec2 a, vec2 b) {
   vec2 ab = b - a, pa = p - a;
@@ -501,27 +525,7 @@ ${VNOISE_T_GLSL}
 // ⚠ A TAP WITH NO WEIGHT MUST GET NO SHARE, whatever its height, or the ground jumps where the four taps change: the
 // height is taken off as W goes to 0, and it never passes 0.42, so a tile always owns its own middle.
 // 'th' is how high each tap's own texture stands here, about 0, so turf closes over the hollows between real stones.
-vec4 groundShares(vec4 w, vec4 id, vec4 rise, vec4 soft, vec4 th, vec2 p, float fp) {
-  vec4 W = vec4(dot(w, vec4(equal(id, id.xxxx))), dot(w, vec4(equal(id, id.yyyy))),
-                dot(w, vec4(equal(id, id.zzzz))), dot(w, vec4(equal(id, id.wwww))));
-  if (max(max(W.x, W.y), max(W.z, W.w)) > 0.999) return w;   // one ground: its own tiles blend smoothly, and no noise is read
-  // Two fields, and each ground breaks up along its own direction through the pair: one field between them would
-  // cancel wherever two grounds rose together. An octave goes when its wavelength nears the pixel.
-  vec2 n = vec2(0.0);
-  float f = 1.3, a = 1.0;
-  for (int i = 0; i < 5; i++) {
-    float k = a * clamp((0.25 - fp * f) / 0.15, 0.0, 1.0);
-    if (k <= 0.0) break;
-    n += k * (vec2(vnoiseT(p.x * f + 3.1, p.y * f - 7.9), vnoiseT(p.x * f - 41.7, p.y * f + 19.3)) - 0.5);
-    f *= 3.1; a *= 0.62;
-  }
-  vec4 an = id * 2.39996;
-  vec4 h = (rise * 255.0 - 128.0) / 127.0 + 1.05 * (n.x * cos(an) + n.y * sin(an)) + th;
-  vec4 s = W + clamp(h, -0.42, 0.42) * min(W * 3.0, 1.0);
-  float give = 0.012 + dot(w, soft) * 0.55 + fp * 3.0;
-  vec4 b = max(s - (max(max(s.x, s.y), max(s.z, s.w)) - give), 0.0) * w / max(W, vec4(1e-4));
-  return b / max(dot(b, vec4(1.0)), 1e-5);
-}
+${GROUND_SHARES_GLSL}
 
 // ── A GROUND'S OWN TEXTURE ───────────────────────────────────────────────────────────────────
 //
@@ -551,7 +555,7 @@ float ashDrift(vec2 p, float fp) {
   float w = vnoiseT(q.x * 0.9 + 3.1, q.y * 0.45 - 7.7) - 0.5;
   q.y += w * 1.4;
   float a = vnoiseT(q.x, q.y) - 0.5, b = vnoiseT(q.x * 1.9 + 9.2, q.y * 3.1 - 1.6) - 0.5, c = vnoiseT(q.x * 3.7 - 5.0, q.y * 9.7 + 4.4) - 0.5, e = vnoiseT(q.x * 11.0 + 2.0, q.y * 27.0 - 3.3) - 0.5;
-  return 0.5 + a * 0.55 + b * 0.50 * clamp((0.25 - fp * 5.5) / 0.15, 0.0, 1.0) + c * 0.38 * clamp((0.25 - fp * 17.0) / 0.15, 0.0, 1.0) + e * 0.20 * clamp((0.25 - fp * 48.0) / 0.15, 0.0, 1.0);
+  return 0.5 + a * 0.55 + b * 0.50 * bandK(fp * 5.5) + c * 0.38 * bandK(fp * 17.0) + e * 0.20 * bandK(fp * 48.0);
 }
 
 // ── THE GROUND PAST THE MAP WINDOW ───────────────────────────────────────
@@ -710,6 +714,8 @@ vec4 shoreAt(vec2 f) {
   return mix(mix(texelFetch(uShoreT, clamp(i, ivec2(0), m), 0), texelFetch(uShoreT, clamp(i + ivec2(1, 0), ivec2(0), m), 0), fr.x),
              mix(texelFetch(uShoreT, clamp(i + ivec2(0, 1), ivec2(0), m), 0), texelFetch(uShoreT, clamp(i + ivec2(1), ivec2(0), m), 0), fr.x), fr.y);
 }
+float coastPaveAt(vec2 p) { return shoreAt(p + uR).g; }
+${COAST_LAND_GLSL}
 void main() {
   // CSS pixel coordinates, which is the frame drawMode7Floor works in.
   // ⚠ LESS THE TAA JITTER, OR THE ROAD FLICKERS. The floor casts its own ray from the pixel and writes
@@ -881,7 +887,8 @@ void main() {
   //
   // ⚠ THE BEND IS STATED ONCE, in gl/coast-glsl.js, which the sea mesh, its foam and its curling lip
   // include too, so the land and the water have one coast. scripts/shapes/coastwarp.mjs checks it.
-  vec2 wp = coastPoint(vec2(wx, wy));
+  // Dry land beside paving eases out of it instead (landPoint).
+  vec2 wp = landPoint(vec2(wx, wy));
   float wpx = wp.x, wpy = wp.y;
 
   float fx = uR + wpx, fy = uR + wpy;
@@ -1042,7 +1049,8 @@ void main() {
         float k1 = dot(sh, m1), k2 = 1.0 - k1;
         gt = t1 * k1 + t2 * k2;
         gtc = GTINT[int(clamp(l1, 0.0, 5.0))] * (t1.w * k1) + GTINT[int(clamp(l2, 0.0, 5.0))] * (t2.w * k2);
-        gt *= natK * gfade * uGTexK; gtc *= natK * gfade * uGTexK;
+        float stand = uStand * grassW * (1.0 - smoothstep(0.35, 1.1, d)), tk = natK * gfade * uGTexK * (1.0 - 0.7 * stand);
+        gt *= tk; gtc *= tk; base *= 1.0 - 0.10 * stand;
       }
       // Its drifts and its char, near and far. The clinker's own height frays the powder's edge, which has a lit lip and a
       // dark foot, so a drift lies on the ground instead of being painted on it; the scorched ground between runs brown.
@@ -1721,8 +1729,8 @@ void main() {
   float nearK = clamp((0.55 - d) / 0.55, 0.0, 1.0);
   // With glGrain the land's grit isn't held to the near rows: the GPU has no near smear to hide,
   // so it runs as far as the pixel can hold it. The water keeps its own ramp.
-  float grit1 = max(nearK, uGrain * clamp((0.25 - fpx * 14.7) / 0.15, 0.0, 1.0));
-  float grit2 = max(nearK, uGrain * clamp((0.25 - fpx * 31.0) / 0.15, 0.0, 1.0));
+  float grit1 = max(nearK, uGrain * bandK(fpx * 14.7));
+  float grit2 = max(nearK, uGrain * bandK(fpx * 31.0));
   if (nearK > 0.01 || (grit1 > 0.01 && waterW <= 0.002)) {
     if (waterW > 0.002) {
       float nwx = wx, nwy = wy;
@@ -1739,7 +1747,7 @@ void main() {
       float n2 = vnoiseT(wx * 31.0 + 7.0, wy * 31.0 - 4.0) - 0.5;
       tex *= 1.0 + (n1 * 0.16 * grit1 + n2 * 0.09 * grit2) * (1.0 - gtK);
       // And one finer, near to: at a walker's eye the coarser two are a hand's width across.
-      if (uGrain > 0.001) tex *= 1.0 + (vnoiseT(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * (1.0 - gtK) * clamp((0.25 - fpx * 83.0) / 0.15, 0.0, 1.0);
+      if (uGrain > 0.001) tex *= 1.0 + (vnoiseT(wx * 83.0 + 1.0, wy * 83.0 - 3.0) - 0.5) * 0.12 * uGrain * (1.0 - gtK) * bandK(fpx * 83.0);
       }
     }
   }
@@ -1883,13 +1891,12 @@ void main() {
     snowCol *= (1.0 - 0.13 * pm.x) * (1.0 + pm.y);
     base = mix(base, snowCol, snowW);
     tex = mix(tex, shadeW, snowW);
-    // A fine dry sparkle, near field only — the one thing that stops a big even area of snow
-    // reading as paper. Same grain frequency the near-camera term uses, because it is the same
-    // problem: a flat surface with no world-space texture in it flattens into a hole.
-    if (nearK > 0.01) {
-      int sx0 = int(floor(wx * 19.0)), sy0 = int(floor(wy * 19.0));
-      tex *= 1.0 + (vn2h(sx0, sy0) > 0.93 ? 0.16 : 0.0) * nearK * snowW;
-    }
+    // A dry sparkle, near field only, or a big even area of snow reads as paper: one cell in
+    // fourteen holds a glint a centimetre across. ⚠ A DOT IN ITS CELL, NEVER THE CELL ITSELF. It
+    // was whole cells at 19 a tile, sized for the raster's coarse rows, and on foot each was a
+    // pale square a metre wide (scripts/shapes/groundblend.mjs holds it).
+    vec2 q = vec2(gwx, gwy) * 96.0;
+    if (vn2h(int(floor(q.x)), int(floor(q.y))) > 0.93) tex *= 1.0 + 0.4 * (1.0 - smoothstep(0.04, 0.06 + fpx * 96.0, length(fract(q) - 0.5))) * nearK * snowW;
     // Snow smothers the shoreline surf and the wet-sand band under it: both are specular adds that
     // belong to a wet beach, and a beach under snow is not one.
     foam *= 1.0 - snowW; cr *= 1.0 - snowW;
@@ -2182,10 +2189,10 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const loc = {
     EH: U('uEH'), pitch: U('uPitch'), horizonY: U('uHorizonY'), depth: U('uDepth'), cx: U('uCx'), halfW: U('uHalfW'),
     LAT: U('uLAT'), sinh: U('uSinh'), cosh: U('uCosh'), A: U('uA'), dpr: U('uDpr'), viewH: U('uViewH'), jitPx: U('uJitPx'),
-    lut0: U('uLut0'), lut1: U('uLut1'), lut3: U('uLut3'), lut4: U('uLut4'), blend: U('uBlend'), gtex: U('uGTex'), gtexK: U('uGTexK'), mh: U('uMh'), R: U('uR'),
+    lut0: U('uLut0'), lut1: U('uLut1'), lut3: U('uLut3'), lut4: U('uLut4'), blend: U('uBlend'), gtex: U('uGTex'), gtexK: U('uGTexK'), stand: U('uStand'), mh: U('uMh'), R: U('uR'),
     wear: U('uWear'), grain: U('uGrain'), toon: U('uToon'), toonBands: U('uToonBands'), mud: U('uMud'),
     hor: U('uHor'), hz: U('uHz'), hazeMax: U('uHazeMax'), nm: U('uNm'), sheenK: U('uSheenK'),
-    freq: U('uFreq'), cwarp: U('uCwarp'), shoreWet: U('uShoreWet'), shoreWash: U('uShoreWash'), shoreKinds: U('uShoreKinds'), shoreT: U('uShoreT'), wc: U('uWc'), seamEB: U('uSeamEB'),
+    freq: U('uFreq'), cwarp: U('uCwarp'), shoreWet: U('uShoreWet'), shoreWash: U('uShoreWash'), shoreKinds: U('uShoreKinds'), shoreT: U('uShoreT'), landEase: U('uLandEase'), wc: U('uWc'), seamEB: U('uSeamEB'),
     hole: U('uHole'), holeN: U('uHoleN'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
     wild: U('uWild'), wildRect: U('uWildRect'), wildOn: U('uWildOn'),
@@ -2201,7 +2208,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     nWet: U('uNWet'), wetP: U('uWetP'), wetC: U('uWetC'), wetR: U('uWetR'), wet: U('uWet'),
     neonN: U('uNeonN'), neonP: U('uNeonP'), neonC: U('uNeonC'), neonGain: U('uNeonGain'),
     seaDetail: U('uSeaDetail'), seaDetailAmt: U('uSeaDetailAmt'),
-    sig2: U('uSig2'), seaWindDir: U('uSeaWindDir'),
+   
     snow: U('uSnow'), linIn: U('uLinIn'),
     nTrack: U('uNTrack'), track: U('uTrack'), trackHalf: U('uTrackHalf'),
     trackW: U('uTrackW'), trackBox: U('uTrackBox'),
@@ -2265,6 +2272,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     // the LUT's 2-D one fails the draw (core/detail/detail.js). Until they're painted, the ground is as it was.
     const GT = s.gtex > 0 && s.lut4 ? groundTextures(gl) : null, gtOn = GT && GT.ready();
     gl.uniform1i(loc.gtex, GROUND_TEX_UNIT); gl.uniform1f(loc.gtexK, gtOn ? s.gtex : 0);
+    gl.uniform1f(loc.stand, s.groundKit ? s.groundKit.stand : 0);
     if (gtOn) GT.bind(GROUND_TEX_UNIT);
     gl.uniform1f(loc.toon, s.toon > 0 ? Math.min(1, s.toon) : 0);
     gl.uniform1f(loc.toonBands, s.toonBands > 0 ? s.toonBands : 3);
@@ -2284,7 +2292,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1f(loc.sheenK, s.sheenK || 0);
     gl.uniform1f(loc.freq, s.freq); gl.uniform1f(loc.cwarp, s.cwarp); gl.uniform1f(loc.shoreWet, s.shoreWet || 0);
     // The depth plane, on unit 6 (the sea's own unit for it). With none built there's no kind of shore to draw.
-    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, t2); gl.uniform1i(loc.shoreT, 6); gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, t2); gl.uniform1i(loc.shoreT, 6); gl.uniform1f(loc.landEase, s.lut2 ? 1 : 0); gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(loc.shoreWash, s.lut2 ? s.shoreWash || 0 : 0); gl.uniform1f(loc.shoreKinds, s.lut2 ? s.shoreKinds || 0 : 0);
     gl.uniform2f(loc.wc, s.wcx, s.wcy); gl.uniform1f(loc.seamEB, s.seamEB);
     // Written every frame, so a well that has closed isn't left cut out of the ground.
@@ -2443,10 +2451,6 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1i(loc.neonN, nn);
     if (nn > 0) { gl.uniform4fv(loc.neonP, NEON_P); gl.uniform3fv(loc.neonC, NEON_C); }
     gl.uniform1f(loc.neonGain, nn > 0 ? (s.seaNeon || 0) : 0);
-    const sv = seaSlopeVariance(s.seaKt || 0);
-    gl.uniform2f(loc.sig2, sv.u, sv.c);
-    const swd = s.seaWindDir || [1, 0];
-    gl.uniform2f(loc.seaWindDir, swd[0], swd[1]);
 
     const zr = zRow(near);
     gl.uniform1f(loc.zA, zr[0]);
@@ -2479,7 +2483,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   // ⚠ BOTH PLANES, because the water mesh needs the SHELTER in uLut1.a as well as the waterness in
   // uLut0.a — and a getter that hands over only the first is a mesh that samples shelter from the
   // tile COLOUR, which is a number between 0 and 1 that varies plausibly and is not shelter.
-  return { draw, noiseTex, dispose() { gl.deleteProgram(prog); }, get lut() { return t0 ? { tex: t0, tex1: t1, tex2: t2, mh: lutN } : null; } };
+  return { draw, noiseTex, dispose() { gl.deleteProgram(prog); }, get lut() { return t0 ? { tex: t0, tex1: t1, tex2: t2, tex3: t3, tex4: t4, mh: lutN } : null; } };
 }
 
 declareProgram(VERT, FRAG);

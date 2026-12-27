@@ -11,7 +11,7 @@
 // they've gone since. That's what lets a picture two seconds old stand still in a fast aircraft.
 //
 //   colour   RGBA8   premultiplied DISPLAY values (the sky's own range), already toned; alpha after haze
-//   meta     RG8     nearest distance over the cloud's distance, and its opacity before haze
+//   meta     RG8     nearest distance over the cloud's distance, times its opacity before haze, and that opacity
 //   rays     R8      how much of the arc from here to the sun is open: the shafts between the clouds
 //
 // ⚠ HAZE IS ALPHA. Distance takes a cloud's opacity off instead of mixing it with a sky colour, so what
@@ -48,6 +48,7 @@ const DRIFT = [0.0150, -0.0055];
 export const BANK_TUNE = { light: 0.66, amb: 0.68, ext: 15, gp: 0.86, steps: 0.0065, rays: 1, cut: [1.9, 1.02, 0.55, 0.30], soft: [0.26, 0.5, 1.6, 0.45],
   snap: 0 };   // 1 takes a change of weather at once, for a bench
 if (typeof globalThis !== 'undefined') globalThis.__bankTune = BANK_TUNE;
+const JUMP_KM = 0.25;                // an eye that goes this far between two frames has been put somewhere else
 const BOIL = 0.00045;               // how fast the lumps turn over, noise lengths a second
 
 const VERT = `#version 300 es
@@ -255,7 +256,7 @@ void main() {
   float t0 = zb > 0.0 ? -b + sqrt(b * b + 2.0 * R * zb) : 0.0;
   float t1 = min(-b + sqrt(b * b + 2.0 * R * max(uTop - uOff.z, 0.1)), FAR);
   t0 = max(t0 * 0.98, ${NEAR_KM}.0);
-  outMeta = vec4(${NEAR_KM}.0 / clamp(t0 * 1.6, ${NEAR_KM}.0, FAR), 0.0, 0.0, 1.0);   // where there's no cloud, about where one would be
+  outMeta = vec4(0.0, 0.0, 0.0, 1.0);
   if (t1 <= t0) return;
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uJit);
   float mu = dot(rd, uSun), k = 1.0;
@@ -263,9 +264,11 @@ void main() {
   for (int i = 0; i < 4; i++) { ph[i] = mie(mu, k); k *= 0.55; }
   float t = t0 + clamp(t0 * uSteps, 0.05, 0.32) * ign, T = 1.0, dw = 0.0, ww = 0.0;
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 220; i++) {
+  int fine = -1;       // short steps left, or -1 before the ray has met a cloud
+  for (int i = 0; i < 230; i++) {
     if (t > t1 || T < 0.015) break;
     float st = clamp(t * uSteps, 0.05, 0.32);            // a step is an angle, so far cloud is no coarser on screen
+    if (fine > 0) { st *= 0.3; fine--; }
     vec3 p = rd * t;
     p.z += uOff.z + t * t * (1.0 - rd.z * rd.z) / (2.0 * R);
     vec4 c = coverAt(p.xy);
@@ -273,6 +276,9 @@ void main() {
     float lod = clamp(log2(t / 22.0), 0.0, 3.0);
     vec2 d = dens(p, c, lod, uSoft.x, 1.0);
     if (d.x <= 0.0005) { t += st * 1.4; continue; }
+    // ⚠ THE FIRST HIT IS LOOKED FOR AGAIN IN SHORT STEPS. The start is jittered by a whole step, 50 to 300 m, so
+    // neighbouring rays met a cloud's face at as many depths and its shaded side came out as a mesh of dots.
+    if (fine < 0) { fine = 6; t = max(t - st * 1.3, t0); continue; }
     // Six looks toward the light and two straight up, one loop so the density is compiled once here.
     // ⚠ THEY LOOK AT A SOFTER CLOUD THAN THE EYE DOES. Two looks at a cloud that's all or nothing give three
     // greys, and the shaded side came out in flat patches with hard edges.
@@ -303,7 +309,7 @@ void main() {
   float n = fract(ign * 7.13 + 0.31) - 0.5;              // half a level of noise: a long soft gradient bands at 8 bits
   float al = clamp(A * clear + n / 255.0, 0.0, 1.0);
   outColor = vec4(clamp(tone(acc / A) * al + n / 255.0, 0.0, 1.0), al);
-  outMeta = vec4(${NEAR_KM}.0 / clamp(far, ${NEAR_KM}.0, FAR), A, 0.0, 1.0);
+  outMeta = vec4(A * ${NEAR_KM}.0 / clamp(far, ${NEAR_KM}.0, FAR), A, 0.0, 1.0);
 }`;
 
 // How open the arc from each direction to the sun is. The air this side of the bank glows where the sun
@@ -320,7 +326,7 @@ void main() {
   float s = 0.0, w = 0.0;
   for (int i = 0; i < 28; i++) {
     float u = (float(i) + ign) / 28.0, k = 0.35 + u;     // the end near the sun counts for more
-    s += k * (1.0 - texture(uMeta, bkUV(normalize(mix(d, uSun, u)))).g);
+    s += k * (1.0 - textureLod(uMeta, bkUV(normalize(mix(d, uSun, u))), 0.0).g);
     w += k;
   }
   outColor = vec4(s / w, 0.0, 0.0, 1.0);
@@ -338,10 +344,11 @@ void main() {
   float s = 0.0;
   for (int i = 0; i < 16; i++) {
     float a = float(i) * 2.39996, r = 0.009 * sqrt((float(i) + 0.5) / 16.0);
-    s += texture(uMeta, bkUV(normalize(uSun + vec3(-uSun.y * cos(a), uSun.x * cos(a), sin(a)) * r))).g;
+    s += textureLod(uMeta, bkUV(normalize(uSun + vec3(-uSun.y * cos(a), uSun.x * cos(a), sin(a)) * r)), 0.0).g;
   }
   vec2 c = gl_FragCoord.xy / vec2(${EYE_W}.0, ${EYE_H}.0), q = 0.25 / vec2(${EYE_W}.0, ${EYE_H}.0);
-  float o = texture(uMeta, c + vec2(q.x, q.y)).g + texture(uMeta, c + vec2(-q.x, q.y)).g + texture(uMeta, c + vec2(q.x, -q.y)).g + texture(uMeta, c - q).g;
+  float o = 0.0;
+  for (int i = 0; i < 4; i++) o += textureLod(uMeta, c + q * vec2(i % 2 == 0 ? 1.0 : -1.0, i < 2 ? 1.0 : -1.0), 0.0).g;
   outColor = vec4(1.0 - s / 16.0, o * 0.25, 0.0, 1.0);
 }`;
 
@@ -363,13 +370,18 @@ uniform vec3 uBkIce;       // its colour away from the light
 uniform vec3 uBkLight;     // the light's colour, sun or moon
 uniform vec3 uBkDir;       // and direction
 ${MAP_GLSL}
+// ⚠ HOW FAR TO SHIFT IS READ OFF THE MIPS, never off the texel (2026-12-25). A cloud's distance stops dead at its
+// outline, so a shift by the texel's own jumped there, and a few hundred metres of flying tore every edge into
+// scraps. Distance times opacity over opacity, blurred, is the cloud's own distance carried out past its edge.
+float bkInv(sampler2D meta, vec2 uv) {
+  vec2 m = textureLod(meta, uv, 3.0).rg + textureLod(meta, uv, 5.5).rg * 0.06;
+  return m.x / max(m.y, 1e-4) / ${NEAR_KM}.0;
+}
 vec4 bkOne(sampler2D col, sampler2D meta, vec3 d, vec3 shift, out float op) {
   // (twice: once from here, and once from where that lands, which settles it at a cloud's edge)
-  float inv = texture(meta, bkUV(d)).r / ${NEAR_KM}.0;
-  vec2 uv = bkUV(normalize(d + shift * inv));
-  inv = texture(meta, uv).r / ${NEAR_KM}.0;
-  uv = bkUV(normalize(d + shift * inv));
-  op = texture(meta, uv).g;
+  vec2 uv = bkUV(normalize(d + shift * bkInv(meta, bkUV(d))));
+  uv = bkUV(normalize(d + shift * bkInv(meta, uv)));
+  op = textureLod(meta, uv, 0.0).g;
   return texture(col, uv);
 }
 vec4 bkRead(vec3 d, out float op) {
@@ -490,6 +502,11 @@ export function lookGap(a, b) {
 const wrap = (v) => ((v % WRAP_KM) + WRAP_KM) % WRAP_KM;
 const near = (d) => d - WRAP_KM * Math.round(d / WRAP_KM);      // the short way round the wrap
 // Where the eye is over the clouds: its own place less how far they've drifted. `sec` is the wall clock.
+// Whether an eye at `was` that's at `at` `sec` seconds on was put there rather than went. The wind's share is taken
+// off first: a tab hidden for a minute comes back a kilometre downwind, and that's a shift like any other.
+export function bankJumped(was, at, sec) {
+  return Math.hypot(near(at[0] - was[0] + DRIFT[0] * sec), near(at[1] - was[1] + DRIFT[1] * sec)) > JUMP_KM;
+}
 export function bankPlace(xTiles, yTiles, zTiles, sec) {
   return [wrap(xTiles * KM_PER_TILE - DRIFT[0] * (sec % 1e7)), wrap(yTiles * KM_PER_TILE - DRIFT[1] * (sec % 1e7)),
     Math.max(0, Math.min(1.0, zTiles * KM_PER_TILE))];
@@ -507,7 +524,7 @@ function createBank(gl, W, H) {
   const vao = gl.createVertexArray(), fbo = gl.createFramebuffer(), fboP = gl.createFramebuffer();
   let ready = false, noise = null, noiseZ = 0, cov = null, iceTex = null, eyeTex = null, ring = null, dead = false;
   let work = null, slice = 0, fadeAt = 0, fadeMs = 1, look = null, lastMs = 0, runs = 0, burst = true, sunVis = 1, sunWant = 1;
-  let pbo = null, fence = null, fenceAt = 0;
+  let pbo = null, fence = null, fenceAt = 0, wasAt = null, wasSec = 0;
   const px = new Uint8Array(EYE_W * EYE_H * 4);
 
   const use = (n) => {
@@ -539,7 +556,7 @@ function createBank(gl, W, H) {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, px.length, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     ring = [0, 1, 2].map(() => {
       const col = texture2D(gl, { w: W, h: H }); round();
-      const meta = texture2D(gl, { w: W, h: H, format: gl.RG8, base: gl.RG }); round();
+      const meta = texture2D(gl, { w: W, h: H, format: gl.RG8, base: gl.RG }); round(); filterBound(gl, { mip: true }); gl.generateMipmap(gl.TEXTURE_2D);
       const rays = texture2D(gl, { w: RAY_W, h: RAY_H, format: gl.R8, base: gl.RED }); round();
       return { col, meta, rays, at: [0, 0, 0], look: null };
     });
@@ -610,7 +627,7 @@ function createBank(gl, W, H) {
   function finish(now) {
     const d = work.look.dir;
     let u = use('rays');
-    target(work.rays, RAY_W, RAY_H); bind(0, gl.TEXTURE_2D, work.meta);
+    target(work.rays, RAY_W, RAY_H); bind(0, gl.TEXTURE_2D, work.meta); gl.generateMipmap(gl.TEXTURE_2D);   // for bkInv
     gl.uniform1i(u.uMeta, 0); gl.uniform3fv(u.uSun, d);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!fence) {
@@ -647,6 +664,11 @@ function createBank(gl, W, H) {
     if (!noise) { setup(); if (dead) return false; }
     if (noiseZ < NOISE_N) { bakeNoise(s.rate > 4 ? NOISE_N : 6); return false; }
     const dt = Math.min(0.25, Math.max(0, (s.now - lastMs) / 1000)); lastMs = s.now;
+    // ⚠ SOMEWHERE ELSE IN ONE STEP (a respawn, a lift, a seat a district away) and the pictures here are of other
+    // clouds. Under 4 km they used to be shifted across, and hung over the player smeared for two seconds. They're
+    // put down instead, and the new one fades in as the first ever does. No aircraft does 250 m a frame.
+    if (wasAt && bankJumped(wasAt, s.at, s.sec - wasSec)) { for (const r of ring) r.look = null; work = null; burst = true; }
+    wasAt = s.at; wasSec = s.sec;
     // A jump (a new day set, a flight somewhere else) is taken at once; weather comes over in half a minute.
     const B = ring[1], far = B.look ? Math.hypot(near(s.at[0] - B.at[0]), near(s.at[1] - B.at[1])) : 0;
     const turn = look ? Math.acos(Math.max(-1, Math.min(1, look.dir[0] * s.look.dir[0] + look.dir[1] * s.look.dir[1] + look.dir[2] * s.look.dir[2]))) : 9;

@@ -2145,9 +2145,12 @@ export function createGroundLayer(gl) {
       gl.uniform1f(loc.surface, 1);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
-    gl.uniform1f(loc.over, 1);
-    drawRange(3, splitB, count - splitB);
-    gl.uniform1f(loc.over, 0);
+    // The buildings' shadow hulls, unless their real shadows are about to be laid (gl/ground-sun.js).
+    if (!opts.noHulls) {
+      gl.uniform1f(loc.over, 1);
+      drawRange(3, splitB, count - splitB);
+      gl.uniform1f(loc.over, 0);
+    }
     gl.depthMask(true);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindVertexArray(null);

@@ -85,7 +85,7 @@ check('the hand-back inside is on by default', HAND_BACK > 0, String(HAND_BACK))
 {
   const wsSrc = read('client/game/js/panels/windshield.js');
   check("a build that can't be drawn from is still handed over, and taken in with the next",
-    /HAND_OUT = out\.hand \? \{ plain: out\.hand\.plain, imgs: out\.hand\.imgs, L: SPLIT_LAST \? splitPlain\(SPLIT_LAST\) : null \}/.test(wsSrc)
+    /HAND_OUT = out\.hand \? \{ plain: out\.hand\.plain, imgs: out\.hand\.imgs, bufs: out\.hand\.bufs, stay: out\.hand\.stay, L: SPLIT_LAST \? splitPlain\(SPLIT_LAST\) : null \}/.test(wsSrc)
     && /if \(!m\.L\) \{ if \(HAND_IN\) HAND_IN\.pend\.push\(h\); else HAND_CARRY\.push\(h\); return; \}/.test(wsSrc)
     && /pend: \[\.\.\.HAND_CARRY\.splice\(0\), h\]/.test(wsSrc));
 }
@@ -163,8 +163,8 @@ check('a dropped key is said once', WARN.slice(warns).filter((s) => /onPick/.tes
 check('and listed in the stats', H.footWorkerStats(ID).dropped.includes('onPick'));
 
 // ── the page takes the street back ───────────────────────────────────────────────────────────────────────
-// (indoors with a cat about: a room the page still keeps, foot-host.js roomPageWhy)
-const CAT_ROOM = { inside: { zone: 'x', room: { ...room, catLive: { cats: [] } } } };
+// (indoors in the void: a room the page still keeps, foot-host.js roomPageWhy)
+const PAGE_ROOM = { inside: { zone: 'x', room: { ...room, voidNow: true } } };
 const back = (name, v, stx = {}) => {
   Object.assign(st, stx);
   const b = w.posted.length;
@@ -182,7 +182,7 @@ const back = (name, v, stx = {}) => {
 back('a room on a vessel', { interiorRooms: [{ ...room, vessel: true }] });
 back('a room with no source', { interiorRooms: [{ ...room, key: 'zone_smoke_unknown' }] });
 back("a body in a zone's skin", { self: { ...self(look2), skin: 'outline' } });
-back('indoors with a cat', {}, CAT_ROOM);
+back('indoors in the void', {}, PAGE_ROOM);
 back('the star chart up', {}, { chartOn: true });
 back('a scene', {}, { sceneNow: {} });
 check('still one worker', WORKERS.length === 1);
@@ -275,8 +275,40 @@ check('still one worker', WORKERS.length === 1);
   W.RENDER_TUNE.footWorkerInside = 1;
   st.inside = { zone: 'zone_smoke_lobby', room, gx: fx.gx, gy: fx.gy };
   check('indoors with footWorkerInside: the worker paints', paint({ ...view, freeCam: camAt(-0.5), interiorRooms: [room] }) === true);
-  room.catLive = { cats: [] };
-  check('a room with a cat keeps the page', paint({ ...view, freeCam: camAt(-0.5), interiorRooms: [room] }) === false && st.workerWhy === 'cats');
+  // A CAT'S IS THE WORKER'S TOO (glass/room-cats.js, 2026-12-25): his meshes go once each, given away, and his bones a frame
+  {
+    const CL = await import('../../client/game/js/panels/glass/room-cats.js');
+    const R = H.footRoomCats(ID), b = w.posted.length;
+    const frameAfter = (n) => w.posted.slice(n).filter((m) => m.type === 'frame').pop();
+    check('while the worker paints, a cat is posed for it', !!R && R === H.footRoomCats(ID));
+    const mesh = () => ({ data: new Float32Array(22), verts: 1, index: new Uint32Array(3), fur: [{ index: new Uint32Array(3), layers: 2 }] });
+    const h1 = R.catMesh(mesh()), h2 = R.catMesh(mesh()), sent = w.posted.slice(b).filter((m) => m.type === 'cat');
+    check('each of his meshes is posted, with a number of its own', sent.length === 2 && sent[0].id === h1.cat && sent[1].id === h2.cat && h1.cat !== h2.cat);
+    room.catLive = { cats: [{ meshes: [h1, h2], rows: new Float32Array(4), breath: 0.1 }], lamps: [], amb: null, by: R };
+    const b2 = w.posted.length, took = paint({ ...view, freeCam: camAt(-0.52), interiorRooms: [room] });
+    const got = frameAfter(b2)?.view.roomLive?.zone_smoke_lobby?.catLive;
+    check('a room with a cat is the worker\'s', took === true && got?.cats[0].ids.join() === [h1.cat, h2.cat].join(), st.workerWhy);
+    room.catLive = { ...room.catLive, by: {} };
+    const b3 = w.posted.length;
+    paint({ ...view, freeCam: camAt(-0.53), interiorRooms: [room] });
+    check('one posed for another renderer (the page\'s, whose meshes can\'t be posted) goes as none', frameAfter(b3)?.view.roomLive?.zone_smoke_lobby?.catLive === null);
+    // the worker's half: up once each onto its layer, put back on the bones, freed by number, and asked for again on a new layer
+    let lost = 0;
+    const S = CL.createCatStore(() => lost++), layer = () => { const L = { up: 0, freed: 0, catMesh: (m) => (L.up++, { m }), freeCatMesh: () => L.freed++ }; return L; }, A = layer(), V = { cats: [{ ids: [h1.cat, h2.cat], rows: 1, breath: 2 }], lamps: [], amb: null };
+    for (const m of sent) S.take(m.id, m.m);
+    check('till the layer has loaded there\'s no cat', S.live(V, null) === null);
+    const d = S.live(V, A); S.live(V, A);
+    check('then his meshes go up once each', A.up === 2 && d.cats[0].meshes.length === 2 && d.cats[0].rows === 1);
+    S.drop(h1.cat);
+    check('one let go is freed', A.freed === 1 && S.size === 1 && S.live(V, A).cats[0].meshes.length === 1);
+    check('and on another layer they\'re asked for again', S.live(V, layer()) === null && lost === 1 && S.size === 0);
+    w.answer({ type: 'catLost' });
+    check('which the page answers with a new renderer, so he\'s sent whole', H.footRoomCats(ID) !== R);
+    W.RENDER_TUNE.footRoomCats = 0;
+    room.catLive = { cats: [] };
+    check('footRoomCats 0: a room with a cat keeps the page', paint({ ...view, freeCam: camAt(-0.5), interiorRooms: [room] }) === false && st.workerWhy === 'cats' && H.footRoomCats(ID) === null);
+    W.RENDER_TUNE.footRoomCats = 1;
+  }
   room.catLive = null;
   check('and the worker takes it back once the cat goes', paint({ ...view, freeCam: camAt(-0.5), interiorRooms: [room] }) === true);
   W.RENDER_TUNE.footWorkerInside = 0;
@@ -325,7 +357,7 @@ check('still one worker', WORKERS.length === 1);
   const vp = Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1));
   w.answer({ type: 'frame', seq: 1, ms: 8, gl: true, ready: true, ivp: { vp, o: [0, 0] } });
   check('the worker\'s own matrix places what\'s laid over a room', REMOTE_VP.get(ID)?.vp === vp);
-  R2.catLive = { cats: [] }; go();
+  R2.voidNow = true; go();
   check('and the page\'s does once the page paints', !REMOTE_VP.has(ID));
   delete st.inside;
   paint({ ...view, freeCam: camAt(-0.5), self: self(look2), interiorRooms: [room] });
@@ -401,10 +433,10 @@ check("the page's scene is kept as the worker takes over", H.FOOT_TUNE.keepPageM
   check('and let go once the worker has painted keepPageMs', H.footWorkerStats(ID).pageKept === false);
   const keep = H.FOOT_TUNE.keepPageMs;
   H.FOOT_TUNE.keepPageMs = 0;
-  back('keepPageMs 0', {}, CAT_ROOM);
+  back('keepPageMs 0', {}, PAGE_ROOM);
   check('at 0 it goes at once, as before', H.footWorkerStats(ID).pageKept === false);
   H.FOOT_TUNE.keepPageMs = keep;
-  back('kept again', {}, CAT_ROOM);
+  back('kept again', {}, PAGE_ROOM);
   check('back on, a swap keeps it again', H.footWorkerStats(ID).pageKept === true);
 }
 

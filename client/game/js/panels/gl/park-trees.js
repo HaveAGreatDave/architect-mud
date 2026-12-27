@@ -4,8 +4,8 @@
 // parkSolidsGL sends a record per tree on a park tile near the eye ({ tree: 1, x, y, z, s, h, ph,
 // leaf, dim, a, lod, v }) into the bay sink in place of the old tree's faces, and context.js splits
 // them out to here. grownTreesGL sends the same for the trees on grass, in a forest and on open city ground,
-// a woodland conifer among them (r.con). Each record also carries `p`, a disc at the crown, so the street-furniture
-// shadow map (gl/propshadow.js) still lays the crown's shadow on the lawn; this layer ignores it.
+// a woodland conifer among them (r.con). Each record also carries `p`, a disc at the crown, for whatever
+// reads a solid's points; this layer ignores it, and the shadow map (gl/propshadow.js) casts gl/tree-shade.js instead.
 //
 //   · ONE MESH PER VARIANT AND LEVEL, a static buffer, and one instanced draw each. Nothing about a
 //     tree is uploaded per frame but its instance: where it stands, its turn and size, its leaf

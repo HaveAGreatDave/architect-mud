@@ -11,6 +11,13 @@
 // plays them. On one thread, `globalThis.__solidsTape = true` sends the solids through a tape and plays it at once,
 // which `scripts/perf/hand-check.mjs` checks is exact. A layer made on `makePackGL` is the build's half (see below).
 
+// ⚠ WHAT A HAND GIVES AWAY (2026-12-25). An array marked here is a copy made for the hand and kept by nobody, so the
+// build worker can put it in the message's transfer list. Cloned instead, one new layout of the city was 76 MB four
+// times over: the builder's, a message Chrome grew to 153 MB, and the drawing thread's copy, all waiting for a
+// collection. An array the build still reads must never be marked: a transfer empties it.
+const GIVEN = new WeakSet();
+export function handGives(a) { if (ArrayBuffer.isView(a) && a.byteLength === a.buffer.byteLength) GIVEN.add(a); return a; }
+
 /**
  * @param {number} cap    the stream's capacity in floats now (`stream.capacity`), so the tape refuses as it would
  * @param {number} floor  the stream's floor (`stream.floor`), for its growth rule
@@ -20,7 +27,7 @@ export function makeStreamTape(cap, floor, keep = true) {
   const ops = [];
   // the floats this tape copied, for the bench
   let floats = 0;
-  const copy = (data, src, n) => { floats += n; return data.slice(src, src + n); };
+  const copy = (data, src, n) => { floats += n; return handGives(data.slice(src, src + n)); };
   return {
     tape: true,
     ops,
@@ -202,19 +209,23 @@ export function handClone(h, why = null) {
   handStatsClone.imgs = P.imgs.length;
   return handBack(c, P.imgs);
 }
-// The hand made plain for a postMessage: `{ plain, imgs }`, the images out by place (`{ __img: k }`), or null with
-// `why` filled when something in it won't go (a function or a class instance).
+// The hand made plain for a postMessage: `{ plain, imgs, bufs, stay }`, the images out by place (`{ __img: k }`), or null
+// with `why` filled when something in it won't go (a function or a class instance). `bufs` are the arrays it gives away
+// (handGives), for the transfer list. `stay` numbers the images found anywhere but in an upload: the rest are finished
+// with once the hand is taken, and handSpent closes them.
 // ⚠ THE PATH IS A STACK OF STEPS, MADE INTO A STRING ONLY FOR A NOTE (2026-12-18). It was a new string at every value
 // (`p + '[]'`, `p + '.' + k`), and an array's elements were walked by Object.keys, a string for every index: with the
 // copy itself, 15 MB of garbage a second in the street's build worker. The notes read as they did.
 export function handPlain(h, why = null) {
-  const imgs = [], at = new Map(), seen = new Map(), path = [];
+  const imgs = [], at = new Map(), seen = new Map(), path = [], bufs = new Set(), stay = new Set();
   let bad = false;
+  // a view's own calls (hand.view.calls), or a layer's recorded texture work (hand.view.decals.tx.imgs): sent to GL as taken
+  const uploaded = () => path[3] === 'calls' || (path[5] === 'tx' && path[7] === 'imgs');
   const note = (what) => { bad = true; if (why) { const p = 'hand' + path.join('') + what; why[p] = (why[p] || 0) + 1; } };
   const out = (v) => {
     if (v == null || typeof v !== 'object') { if (typeof v === 'function') note(' (a function)'); return v; }
-    if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) return v;
-    if (isImg(v)) { let k = at.get(v); if (k == null) { at.set(v, k = imgs.length); imgs.push(v); } return { __img: k }; }
+    if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) { if (GIVEN.has(v)) bufs.add(v.buffer); return v; }
+    if (isImg(v)) { let k = at.get(v); if (k == null) { at.set(v, k = imgs.length); imgs.push(v); } if (!uploaded()) stay.add(k); return { __img: k }; }
     if (seen.has(v)) return seen.get(v);
     if (v instanceof Map) { const m = new Map(); seen.set(v, m); path.push('{}'); for (const [k, x] of v) m.set(k, out(x)); path.pop(); return m; }
     if (v instanceof Set) { const m = new Set(); seen.set(v, m); path.push('{}'); for (const x of v) m.add(out(x)); path.pop(); return m; }
@@ -238,7 +249,20 @@ export function handPlain(h, why = null) {
     return o;
   };
   const plain = out(h);
-  return bad ? null : { plain, imgs };
+  return bad ? null : { plain, imgs, bufs: [...bufs], stay: [...stay] };
+}
+// A posted hand that's been taken: its uploads are on the GPU, so its pictures are closed and its big arrays freed here
+// and now. Left for a collection they piled up, twenty 8 MB wall pages at a time and 76 MB for each layout of the city.
+// ⚠ ONLY FOR A HAND THAT CAME IN A MESSAGE. On one thread the images are the build's own canvases and the arrays its own.
+const SPENT_BYTES = 1 << 18;
+const letGo = (a) => { if (ArrayBuffer.isView(a) && a.buffer.byteLength >= SPENT_BYTES) { try { a.buffer.transfer?.(0); } catch { /* somebody else's to free */ } } };
+export function handSpent(h, images, stay = []) {
+  const keep = new Set(stay);
+  images?.forEach((im, k) => { if (!keep.has(k)) im?.close?.(); });
+  const V = h?.view;
+  if (!V) return;
+  for (const op of V.mass?.ops || []) if (op[0] === 'L') letGo(op[1]); else if (op[0] === 'S') letGo(op[2]);
+  for (const L of [V.solids, V.vehicles]) for (const ops of [L?.tapes?.ret, L?.tapes?.main]) for (const op of ops || []) if (op[0] === 'w' || op[0] === 'a') letGo(op[1]);
 }
 // A posted hand with its images put back (`imgs[k]` for each `{ __img: k }`), in place.
 export function handBack(c, imgs) {

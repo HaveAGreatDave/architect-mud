@@ -2,7 +2,7 @@
 //
 // ⚠ It owns no geometry and no palette. Vertices come from `captureModelMesh` and colours from the
 // caller (`WALL_COL`); two definitions of what a building looks like is the failure to avoid.
-import { handCaptureId, handCapture } from './stream-tape.js';
+import { handCaptureId, handCapture, handGives } from './stream-tape.js';
 import { trackGl } from './core/track.js';
 import { viewProjMatrix, mat4f } from './camera.js';
 import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
@@ -29,6 +29,8 @@ import { createGroundLayer } from './ground.js';
 import { createVolcanoLayer } from './volcano.js';
 import { createDriftLayer } from './drift.js';
 import { createShoreKitLayer } from './shore-kit.js';
+import { createGroundKitLayer } from './ground-kit.js';
+import { createGroundSunLayer } from './ground-sun.js';
 import { createSolidsLayer, solidsProgram } from './solids.js';
 import { createVehicleInkLayer } from './vehicle-ink.js';
 import { comicOn } from './house-style.js';
@@ -1872,7 +1874,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // `to` (glBakeBudget's spread, world.js): fill layers from..to only, with their own mips (mipLayers). The arrays
   // are made on the first call and kept by the next, as an append is.
   function setAtlasLayers(st, from = 0, atlas = null, to = Infinity) {
-    if (VLOG) VLOG.push(['setAtlasLayers', [st, from, atlas, to]]);
+    // (what the drawing half reads of them: a tile's own canvases aren't, and each one sent was a bitmap made for nothing,
+    // about 1,200 for a new page of walls)
+    if (VLOG) VLOG.push(['setAtlasLayers', [st && { w: st.w, h: st.h, sizes: st.sizes, tiles: st.tiles.map((t) => ({ key: t.key })) }, from,
+      atlas && { size: atlas.size, rect: atlas.rect, canvas: !!atlas.canvas, nightCanvas: !!atlas.nightCanvas, matCanvas: !!atlas.matCanvas, surfCanvas: !!atlas.surfCanvas }, to]]);
     if (!ARR) return false;
     if (!st || !atlas) { hasAtlas = hasMatPage = hasNightPage = hasSurfPage = false; atlasW = atlasH = 0; return !st; }
     const t0 = performance.now();
@@ -2039,7 +2044,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function massLayout(data, usage) {
     // A packing view (glass-120.md phase 5 step 5) records the write for massHand; the drawing view plays it here.
     // (the array goes as it is when nothing here keeps it: a packing view's kept mass has no copy, see uploadKept)
-    if (PACKV) { massOps.push(['L', kept && kept.data === data ? data.slice() : data, usage === gl.STATIC_DRAW ? 0 : 1]); return; }
+    if (PACKV) { const own = kept && kept.data === data ? data.slice() : data; massOps.push(['L', own === dbgData ? own : handGives(own), usage === gl.STATIC_DRAW ? 0 : 1]); return; }
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, massStatic ? gl.STATIC_DRAW : usage);
@@ -3514,9 +3519,21 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // What stands at the water's edge (gl/shore-kit.js): coping and fenders, reeds, boulders.
   let shk = null;
   function drawShoreKit(cam, d, cssH, opts) { return d ? (shk || (shk = createShoreKitLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
+  // What grows and lies on open ground near the eye (gl/ground-kit.js). It reads the floor's tables and the city's sun maps.
+  let gkt = null;
+  function drawGroundKit(cam, s, cssH, opts) {
+    return s && s.groundKit ? (gkt || (gkt = createGroundKitLayer(gl))).draw(cam, s.groundKit, s, cssH || VH(), { ...opts, lut: flr && flr.lut, prop: propFrame, fig: figFrame, sun: worldSun, sunN: nearFrame }) : 0;
+  }
   // What the wind moves (gl/drift.js): tumbleweeds, dust sheets, dust devils.
   let dft = null;
   function drawDrift(cam, d, cssH, opts) { return d && d.n ? (dft || (dft = createDriftLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
+  // The buildings' shadows on the ground off the city's sun maps (gl/ground-sun.js), over the road and its paint. While it
+  // draws, drawGround leaves out the hulls it stands in for.
+  let gsn = null;
+  const sunOnGround = (k) => !!(k > 0 && worldSun && worldSun.tex && flr && flr.lut);
+  function drawGroundSun(cam, s, cssH, opts) {
+    return s && sunOnGround(s.sunGround) ? (gsn || (gsn = createGroundSunLayer(gl))).draw(cam, s.sunGround, s, cssH || VH(), { ...opts, lut: flr.lut, prop: propFrame, fig: figFrame, sun: worldSun, sunN: nearFrame, box: boundsInWindow() }) : 0;
+  }
   function drawGround(cam, quads, cssH, opts) {
     lens.ground = quads ? quads.length : 0;
     if (!lens.ground && !(REDRAW && handLens && handLens.ground)) return 0;
@@ -3524,7 +3541,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // a frame that only redraws (splitFrame) draws the build's upload
     if (!(REDRAW && upKeep.ground)) L.upload(quads);
     upKeep.ground = true;
-    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.fig = figFrame; opts.lamp = lampFrame; }
+    if (opts) { opts.skyTex = uploadSkyStrip(opts.skyStrip); opts.prop = propFrame; opts.fig = figFrame; opts.lamp = lampFrame; opts.noHulls = sunOnGround(opts.sunGround); }
     return L.draw(cam, cssH || VH(), opts);
   }
 
@@ -3922,7 +3939,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, drawGroundKit, drawGroundSun, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3955,7 +3972,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawGroundKit', 'groundkit'], ['drawGroundSun', 'groundsun'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

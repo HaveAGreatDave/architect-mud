@@ -20,6 +20,7 @@
 import { paintWindshield, warmWindshield, disposeWindshield, RENDER_TUNE, GL_TIER } from '../windshield-lazy.js';
 import { veilHold, veilPainted } from '../glass-veil.js';
 import { createPicHost, decalsOut, screenOut, slimBatch } from './room-carry.js';
+import { createCatHost, catsOut } from './room-cats.js';
 import { REMOTE_VP } from '../gl/remote-vp.js';
 import { STRIDE } from '../gl/ballpark-mesh.js';
 import { setLanePeople } from '../sky-feed.js';
@@ -135,7 +136,8 @@ function startHost(st) {
   HOSTS.set(st.id, h);
   const w = new Worker(new URL('./foot-worker.js', import.meta.url), { type: 'module' });
   h.w = w;
-  h.pics = createPicHost((m, t) => { try { w.postMessage(m, t || []); } catch { /* the worker's gone */ } });
+  h.post = (m, t) => { try { w.postMessage(m, t || []); } catch { /* the worker's gone */ } };
+  h.pics = createPicHost(h.post);
   w.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'ready') { h.ready = true; forwardTools(m.tools || []); }
@@ -170,6 +172,8 @@ function startHost(st) {
     // the GPU dropped the worker's context: its GL pass holds the last frame and rebuilds (foot-worker.js), so this is
     // only kept for the console, as the page's own losses are on window.__glLosses
     else if (m.type === 'lost') { (h.losses ||= []).push(m.what); console.warn('[foot-worker] lost the WebGL context; it rebuilds', m.what); }
+    // its cat layer is a new one, so the cats' meshes are asked for again: another host is another renderer (footRoomCats)
+    else if (m.type === 'catLost') h.cats = null;
     else if (m.type === 'grabbed') { h.grabbing = false; if (m.id === h.grabId) shown(h, m.bitmap); else m.bitmap?.close?.(); }
     else if (m.type === 'failed') { failHost(st.id, h, m.why); console.error('[foot-worker] painting failed; the page paints again:', m.why); }
   };
@@ -277,7 +281,7 @@ function toWorker(st) {
 }
 
 // ── STARTED WHILE YOU'RE STILL INSIDE (FOOT_TUNE.warmInsideMs, 0 never) ──
-// ⚠ IN A ROOM THE PAGE PAINTS (cats, your vat), NOTHING STARTED THE WORKER TILL YOU WERE OUTDOORS, so its modules, its
+// ⚠ IN A ROOM THE PAGE PAINTS (your vat; cats too, then), NOTHING STARTED THE WORKER TILL YOU WERE OUTDOORS, so its modules, its
 // programs and its first build all ran beside the page painting the street: 14 s at about 10 fps (2026-12-16, in the
 // game). So once the page has painted a room that long and it's whole, the worker is started and sent a view every
 // WARM_EVERY ms until its street is in, drawn on its hidden canvas, and then stopped. The walk out is the warm hand-over.
@@ -419,7 +423,7 @@ function stallPage() { const ms = RENDER_TUNE.footStall; if (!(ms > 0)) return; 
 
 // The street view's paint. Returns true when the worker took the frame.
 // ── HANDING BACK TO THE PAGE INSIDE (FOOT_TUNE.handBackMs; glass-120.md "No black at a door") ──
-// Walking into a room the page has to paint (vats, a cat), the page's scene may be cold (released after keepPageMs on
+// Walking into a room the page has to paint (vats), the page's scene may be cold (released after keepPageMs on
 // the worker), and its first frames had no walls. So the worker goes on painting the room, all but the page-only
 // parts, over the page while the page builds under it, and the page is shown once it has painted a few frames with the
 // rooms round you built (st.pageReady, freelook-view.js worldReady), or after handBackMs whatever it has.
@@ -544,9 +548,16 @@ export const ROOM_LIVE = ['extra', 'lockExtra', 'vendExtra', 'cookExtra', 'beast
 // (not `bentNow`, `gantriesNow` or `vatsNow`: those are the room's own methods, which the worker's rooms have, and a
 // function can't be posted, which dropped the whole `roomLive` key for good. Nor `displayExtra`: it's a getter the worker's
 // own rooms answer, and writing to it threw, which stopped the street's worker beside Higher Purchase)
+// The renderer a room's cats are posed for while the worker paints this view (freelook-view.js owCatTick), or null while
+// the page does: it makes no mesh of its own, it posts them (room-cats.js).
+export function footRoomCats(id) {
+  const h = HOSTS.get(id);
+  if (!h || !h.on || h.priming || h.warming || h.failed || !(RENDER_TUNE.footRoomCats > 0) || !(RENDER_TUNE.footRoomLive > 0)) return null;
+  return h.cats || (h.cats = createCatHost(h.post));
+}
 export function roomPageWhy(r) {
   if (!r) return null;
-  if (r.catLive) return 'cats';
+  if (r.catLive && !(RENDER_TUNE.footRoomCats > 0 && RENDER_TUNE.footRoomLive > 0)) return 'cats';
   // your own arrival in a vat: its camera, its lens and what's on your eyes are the page's (freelook-view.js owVatTick)
   // and the hall it's in while it builds under the pipe slide (vatSoon), or the page builds it again when you land
   if (r.vatCam || r.vatSoon) return 'your vat';
@@ -583,6 +594,7 @@ function roomLiveOf(h, list) {
     put('screen', screenOut(r.screen, h.pics, was?.get('screen')?.v, now));
     const V = r.vatLive;
     put('vatLive', V ? { scene: V.scene, levels: V.levels, gain: V.gain } : null);
+    put('catLive', catsOut(r.catLive, h.cats));
     for (const f of ROOM_LIVE) {
       const v0 = r[f] ?? null, v = typeof v0 === 'function' ? null : v0, w = was?.get(f);
       if (v === null && !w) continue;

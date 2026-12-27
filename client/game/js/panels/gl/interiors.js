@@ -597,7 +597,7 @@ declareProgram(VS, FS_PLAIN);
 // 'probe' bakes a lit room's chrome a cube of it (at 'probeSize'); 'mirror' draws the mirror most in view in a room you're inside.
 // 'tex' draws a textured material with its painted picture rather than its mean colour (docs/proposals/material-detail.md
 // phase 1); 'texUp' is how many new pictures go up to the GPU a frame, about a millisecond each with their mips.
-export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 0.4, winBounce: 0.1, winCap: 3, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5, detail: 0.45, detailFade: [6, 14], relief: 2.5 };
+export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, spend: 1, keepMB: 128, upMB: 1, tex: 1, texUp: 2, room: 1, lampK: 0.6, amb: [0.05, 0.05, 0.055], ink: 1, ao: 1, aoR: 0.4, lift: 1.2, probe: 1, probeSize: 128, mirror: 1, dof: 0.6, probeEvery: 1500, wins: 0.4, winBounce: 0.1, winCap: 3, people: 1, annex: 1, flame: 0.7, shutters: 1, mirrorRes: 0.5, detail: 0.45, detailFade: [6, 14], relief: 2.5 };
 // 'relief' how far a painted material's joints, grout and seams lean the light (gl/room-relief.js), 1 their true depth, 0
 // the picture alone; off wherever RENDER_TUNE.glDetail is, so off on a phone. Pushed past true: at 1 a 2.5 mm grout line,
 // two texels wide and lit from all over a room, didn't show from standing height
@@ -608,6 +608,7 @@ export const INTERIOR_LIGHT = { measureKeep: 1, staticUp: 1, keepMB: 128, upMB: 
 // 'measureKeep' a room's probe and mirror measures kept on its batches (measuresOf); 0 measures every upload
 // 'staticUp' a room's part sent in one bufferData with its data (part); 0 sizes the buffer and then fills it
 // 'keepMB' the GPU memory the rooms held may take before the longest unseen go (keepWithin); 0 drops after KEEP_FRAMES
+// 'spend' lets a room's vertices in memory go once they're on the GPU (room-interiors.js); 0 keeps both copies
 // 'upMB' the most of a room's mesh sent to the GPU a frame (pump), a bigger part going up in slices behind its box and
 //   rooms walked toward sent ahead; 0 sends a room whole the frame it's wanted
 // 'mirrorRes' the mirror's picture as a share of the frame's size (0.25 to 1)
@@ -842,6 +843,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
   // is in loses its `pend` and is drawn from the next sync. Returns the floats sent.
   const UP_STATS = { slices: 0, floats: 0, rooms: 0, ms: 0, worst: 0 };   // globalThis.__roomUp
   globalThis.__roomUp = UP_STATS;
+  const isUp = (h) => { const f = h.up; h.up = null; if (f && INTERIOR_LIGHT.spend !== 0) f(); };
   function pump(hs) {
     let left = INTERIOR_LIGHT.upMB * 262144, sent = 0;
     const t0 = performance.now();
@@ -857,7 +859,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
         P.at += n; left -= n; sent += n; UP_STATS.slices++;
         if (P.at >= P.end) p.pend = null;
       }
-      if (!h.parts.some((p) => p.pend)) { h.pend = false; UP_STATS.rooms++; }
+      if (!h.parts.some((p) => p.pend)) { h.pend = false; UP_STATS.rooms++; isUp(h); }
     }
     UP_STATS.floats += sent;
     const dt = performance.now() - t0;
@@ -1144,6 +1146,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
     for (const p of h.parts) { gl.deleteVertexArray(p.vao); gl.deleteBuffer(p.st.buf); }
     dropProbe(key);
     held.delete(key);
+    h.gone?.();
   };
 
   // ⚠ STATE THE FUNCTIONS BELOW THE RETURN USE IS DECLARED HERE, ABOVE IT. Functions hoist past a return; a let or
@@ -1209,7 +1212,7 @@ export function createInteriorLayer(gl, prebuilt = null) {
         let h;
         try {
           const IB = globalThis.__intBuild, tb = IB ? performance.now() : 0;
-          const bs = r.parts().filter((p) => p.batch && p.batch.n > 0), solid = bs.filter((p) => !p.screen && !p.glass).map((p) => p.batch);
+          const all = r.parts(), bs = all.filter((p) => p.batch && p.batch.n > 0), solid = bs.filter((p) => !p.screen && !p.glass).map((p) => p.batch);
           const t0 = IB ? performance.now() : 0;
           h = { parts: bs.map((p) => part(p.batch, p.tint, p.screen, p.glass, p.cut, p.pic, p.det)), seen: frame };
           const t1 = IB ? performance.now() : 0;
@@ -1221,7 +1224,9 @@ export function createInteriorLayer(gl, prebuilt = null) {
             (IB.each = IB.each || []).push([r.key, Math.round(t0 - tb), Math.round(t1 - t0), Math.round(t2 - t1), vn]);
           }
           h.pend = h.parts.some((p) => p.pend);
+          h.up = all.up || null; h.gone = all.gone || null;   // (room-interiors.js spend: the mesh's own copy goes once it's all here)
           held.set(r.key, h);
+          if (!h.pend) isUp(h);
         }
         catch (e) { console.warn('[interiors] a room would not build:', r.key, e?.message); held.set(r.key, h = { parts: [], seen: frame }); }
         return h;

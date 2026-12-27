@@ -72,6 +72,8 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Trodden ground and ground grain (`RENDER_TUNE.glWear`, `glGrain`)](#trodden-ground-and-ground-grain-render_tuneglwear-glgrain)
 - [Where two grounds meet (`RENDER_TUNE.glGroundBlend`)](#where-two-grounds-meet-render_tuneglgroundblend)
 - [The grounds up close (`RENDER_TUNE.glGroundTex`)](#the-grounds-up-close-render_tuneglgroundtex)
+- [Grass and pebbles, and the shadows on them (`RENDER_TUNE.glGroundKit`)](#grass-and-pebbles-and-the-shadows-on-them-render_tuneglgroundkit)
+- [Building shadows on the ground (`RENDER_TUNE.glGroundSun`)](#building-shadows-on-the-ground-render_tuneglgroundsun)
 - [Plinth and crown bands](#plinth-and-crown-bands)
 - [Sign stand-off](#sign-stand-off)
 - [Clear wall band for a name](#clear-wall-band-for-a-name)
@@ -137,6 +139,7 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Glow radius floor and lamp halos](#glow-radius-floor-and-lamp-halos)
 - [Ground shader lights on dry nights](#ground-shader-lights-on-dry-nights)
 - [The street kit's night](#the-street-kits-night)
+- [The street kit up close](#the-street-kit-up-close)
 - [Measuring the pools](#measuring-the-pools)
 - [Lightning channel](#lightning-channel)
 - [Lightning draw order](#lightning-draw-order)
@@ -645,7 +648,7 @@ On the street on foot the world is built on a worker, 3 to 10 times a second, an
 On foot, indoors and out, the worker paints and the page doesn't, unless `roomPageWhy` (glass/foot-host.js) names a part of the room only the page can draw; the fps meter says which. [glass-120.md](../proposals/glass-120.md) ("Rooms on the worker, on by default") has the numbers. Four things to know before adding to a room:
 
 - ⚠ **A switch on `window` doesn't reach the worker.** Its window is its own. A renderer switch read as `window.__something` has to be in `WINDOW_FLAGS` (glass/foot-host.js), or the worker draws without it: the street lost its comic ink whenever the worker painted it.
-- ⚠ **A new live field on a room has to be carried.** Plain data goes in `ROOM_LIVE`; something drawn from a canvas goes through glass/room-carry.js, by number. Anything else needs a line in `roomPageWhy`, or the part is missing with nothing to say so.
+- ⚠ **A new live field on a room has to be carried.** Plain data goes in `ROOM_LIVE`; something drawn from a canvas goes through glass/room-carry.js, by number. A mesh with bones goes as the cats do (glass/room-cats.js): the mesh once, the bones each frame. Anything else needs a line in `roomPageWhy`, or the part is missing with nothing to say so. That line is dear: the page then builds a second city, about 1.7 GB on the GPU, for as long as you're in the room.
 - ⚠ **Place what's laid over the picture with `glInteriorProject` or `glInteriorVP`.** They answer with the worker's matrix while it paints (gl/remote-vp.js). The page's own is stale by then.
 - ⚠ **A room's copy on the graphics card is filed under its mesh, not its name** (`meshTag`, room-interiors.js). Copies are kept after they stop being drawn, so a key that doesn't change with the mesh brings the old room back.
 
@@ -704,11 +707,11 @@ Trap: a hidden Browser pane runs rAF at about 1 Hz, so the bench times out (it r
 
 ## Prop shadows (`RENDER_TUNE.glPropShadow`)
 
-Until 2026-10-20 only buildings cast in GLASS 2. The sun map ([gl/shadow.js](../../client/game/js/panels/gl/shadow.js)) holds the mass VAO and nothing else, and only walls read it; a building's shadow on the road is the footprint hull `drawBuildingShadow` lays into the ground mesh. So lamp posts, signal masts, wires, park and shed solids and people cast nothing.
+Until 2026-10-20 only buildings cast in GLASS 2. The sun map ([gl/shadow.js](../../client/game/js/panels/gl/shadow.js)) holds the mass VAO and nothing else, and only walls read it; a building's shadow on the road was the footprint hull `drawBuildingShadow` lays into the ground mesh (since 2026-12-25 it's [read off the sun map](#building-shadows-on-the-ground-render_tuneglgroundsun)). So lamp posts, signal masts, wires, park and shed solids and people cast nothing.
 
 They now cast from a second depth map, [gl/propshadow.js](../../client/game/js/panels/gl/propshadow.js), read by the walls (context.js), the ground mesh (ground.js) and the tarmac the floor paints (floor.js).
 
-- **Why a second map.** The mass map is drawn again only when the mesh or the sun moves (`sunKept`); a walking person in it would redraw the city every frame. The road can't read the mass map either, because the hulls already shade it and every building would darken the pavement twice. The prop map has no buildings in it.
+- **Why a second map.** The mass map is drawn again only when the mesh or the sun moves (`sunKept`); a walking person in it would redraw the city every frame. The road doesn't read the mass map either: the building shadows are laid over it afterwards, and it would darken the pavement twice. The prop map has no buildings in it.
 - **Why near.** The mass map spans the window: 62 texels a tile from a cab, 28 from an aircraft. A lamp column is 0.016 of a tile across, under a texel. The prop map is fitted to the ground in front of the eye (`propBox`: half-size `near + eyeH·perEye`, centre `ahead` of the eye), so a 2048 map gives 102 texels a tile from a cab, 81 from a free camera at 0.3 and 66 from an aircraft. Fitting the light box to a square of ground spends texels on its diagonal: the first fit (half-size 9 + 14·eyeH) gave a cab only 68. Shadows fade over the box's last tenth rather than stopping on a line.
 - **What casts.** Built on the CPU from records the frame already has: solid `p` fans from `bay` and `fauna`, strokes as slabs turned square to the light, people as a 1.75 m × 0.5 m slab. A stroke's world width is its pixel width times its depth over the focal length (emitWire's own sum, inverted), clamped to 0.002–0.016 tiles; a wire drawn at the 1-px floor would otherwise be a plank. The own ship is left out: it has its contact shadow (`OWN_SHADOWS`).
 - **The street kit's casters stay on the GPU** (`PROP_SHADOW_TUNE.keep` 2, since 2026-11-11). A kit tile's faces are one array until the tile changes, and what they cast was already worked out once per array (`keptCasters`), but it was still copied into the frame's buffer and sent every frame: 1.4 MB a frame of the prop map's 1.5 MB on a civic street from a cab. `keptGroupsIn` hands the sets that reach the box to a position-only arena (gl/retain.js) instead, each whole, and only the people, wires and loose solids are built and sent. A set across the box's edge now casts whole rather than face by face; the extra faces are clipped or genuinely shade into the box. Civic cab: the prop map's upload 1,424 → 322 KB a frame, the lamp maps' 647 → 300 KB at night. Frames match to 8/255 at noon, morning and night, against a control where the prop shadow moves 822 pixels and the lamp shadow 64 (Halcyon, 23:00). Main-thread CPU barely changes (inside the noise at noon, about 1 ms at night): what goes is bus bandwidth, which an integrated GPU would feel and the reference machine doesn't. `keep` 1 is the old copy and 0 the face-by-face walk.
@@ -1273,6 +1276,56 @@ Built 2026-12-22. On by default, 0 on the phone tier, and 0 gives the floor as i
 
 Gate: [scripts/shapes/groundblend.mjs](../../scripts/shapes/groundblend.mjs), as above. Look at 878,911 (turf over scrub), 753,963 (clay), 751,961 and 806,983 (cinder) and 809,973 (rock into ash) with `__street`, each at z 0.1 on foot and at 0.8 for a low flight, which is where a repeat shows.
 
+## Grass and pebbles, and the shadows on them (`RENDER_TUNE.glGroundKit`)
+
+Built 2026-12-25. On by default, 0 on the phone tier, and 0 gives the painted floor alone. Nothing stood up off the open ground, so on foot a lawn was a green sheet. Now blades of grass and loose stones stand on it near the eye: 7.5 cm on a mown park, 16 cm on parkland, 32 cm in a marsh, and dry wisps and pebbles on scrub.
+
+- **What grows where** is `GROUND_GROWS` in [gl/ground-kit.js](../../client/game/js/panels/gl/ground-kit.js): blade height, how thick, how stony and how dry, one row for each row of `GROUND_BLEND`.
+- **The GPU places every blade.** One mesh holds a quarter-tile patch, and the CPU sends only which patches are in view. The vertex shader works each blade out from its place in the world, so a recentre or a new map costs nothing and every client sees the same blade.
+- **It asks the floor's own question.** `GROUND_SHARES_GLSL` is one string in gl/floor.js that both shaders take, with the same bend of the coast and the same four taps. A second copy would grow grass on bare soil along every seam.
+- **Where nothing may grow** is `groundKitMask`: buildings, roads, marks, and a park's paving, fountain or walk with its tree pit. The shapes are the ones windshield.js draws, so move a walk or a pit there and the mask has to follow. The gate reads both.
+- **It thins by blade and never switches.** Each blade has a rank, the mesh is in rank order, and a further patch draws only the front of it. The shader has already shrunk a blade away before the mesh stops drawing it. Grass reaches 1.9 tiles (34 m) and stones 1. Past 9 m a blade is one triangle.
+- **Trap: thin by the blade, not the tuft.** By the tuft, a lawn broke up into clumps with bare gaps.
+- **Trap: distance is measured from the ground under the eye.** Measured from zero height, a walker on a hill was "far away" and the grass thinned out round their feet.
+- **Trap: far tips take the ground's colour.** Kept their own, single blades flickered as yellow sparks a few tiles out.
+- **In snow** most blades are buried and the rest are frosted. Left green, they were black specks on white.
+- **The painted turf quietens** under the blades (`uStand` in gl/floor.js), or the two patterns fight.
+- **It's drawn after the ground pass**, which lays shadow and paint without writing depth, so each blade works out its own shade at its root from the three sun maps. drawFloor gets a copy of the frame, so context.js passes the maps in.
+- **It bends where people walk.** `groundKitFeet` hands the shader up to eight pairs of feet (`FEET`), yours first and then the nearest people within 0.8 of a tile, each with the end of a trail that follows them (`TRAIL`: 1.5 s behind, 2 m at most). A blade near that line lies over, away from it, showing its paler back, and stands up again toward the trail's end. Somebody who jumps (a lift, a recentre onto a new map) starts a new trail, or a track is drawn across the whole lawn.
+- **The comic line is on a few tufts, never on every blade.** `uLine` is `INK_PX` where the look asks for ink (`glInk`), 0 otherwise. On turf it's 3 to 11 tufts in a hundred, more in the thick patches, and more along the edge of a walk, a road, a bed or a tree's pit; on bare ground it's every wisp and stone, as the city's own props have. A tuft with the line is one fanned clump, broader and brighter. It fades out between 3 and 7.5 m.
+- **Trap: the line is held to a share of the blade.** At a fixed width, a thin blade was all line, and a lawn was black scratches.
+- **Trap: in the shade a tip falls to the ground's colour, never under it.** A darker blade was a black speck on a sunny lawn wherever the ground under it had no shadow. The ground and the blades now read the same sun maps, so a blade takes the ground's own darkness (`sunGround`); with `glGroundSun` 0 the ground has the old hulls and a blade takes just over half of a building's shade.
+- **Trap: the shiver is slow on purpose.** The scene is drawn smaller and rebuilt over several frames (`glTaau`), and a tip that crosses more than a pixel or two a frame comes out dotted.
+- **Trap: a Modelshop picture needs `RENDER_TUNE.lutSpread` 0.** `__street` hands over a new map array every call, so the spread ground table never finishes and its stand-in is drawn for good: bare soil where there's a meadow.
+
+**The shadows.** A grown tree used to cast the flat disc its record carries, so its shadow was a plain oval joined to nothing, with stair-stepped edges. Now it casts a stand-in from [gl/tree-shade.js](../../client/game/js/panels/gl/tree-shade.js): a trunk that meets the ground, a few boughs, and the crown as bunches of leaf with gaps between them. The mesh itself can't cast, because it's bent in its own vertex shader and runs to 137,000 corners. Within `PROP_SHADOW_TUNE.shadeNear` tiles a tree casts 388 to 628 triangles, and past it 32 to 56. Each shape is put on the GPU once and drawn an instance a tree (`createTreeCasters` in `gl/propshadow.js`, for the sun's map and the street lamps'), so a frame sends six floats a tree. Until later the same day they were copied into the frame's buffer, which was 12% of all a walk on Marrow Street wrote and failed `footwork`. The map is also read with nine weighted taps, which took the steps out of every prop shadow's edge.
+
+- **Trap: change a tree and its shade has to follow.** `TREE_SHADE` states each kind's height, reach and form, and the gate grows every kind and compares the area each one shades.
+
+**Cost**, on an RTX 2070 SUPER at 1080p, 2026-12-25: the grass is 0.4 to 0.5 ms of GPU with a lawn filling the frame (253,000 triangles) and the floor pass didn't change. With the line and the feet in, the same day: 0.28 ms at the default upscaling, and drawn at every pixel 0.33 on a lawn and 0.37 in a marsh. The line and feet add 0.01 on the lawn; the marsh with them read 0.39 at best and 0.56 in the middle of a noisy run, so time that one again. The tree shade is 0.02 ms of CPU for a dozen trees and 0.4 ms for 260 firs. No change to the frame's CPU showed over the noise.
+
+**What it doesn't do.** Only people bend it, not vehicles or animals. It draws nothing with the eye more than 1.5 tiles up.
+
+**Flicker**, from the Modelshop at a steady 60 frames a second, walking at 1.5 m a second: pixels in a thousand that jump by more than 40 levels and back between frames. Lawn 19 with the grass and 105 with paint alone, scrub 52 and 40, marsh 99 and 66, and a Coldwater street 1.7 with `kitTex` and 3 without. Standing still, the marsh is 0.6 and the scrub 0.03, so the blades don't crawl; the rest is the ground going by. The live game got as far as Ironside Street and no frame rate was taken: the page needs about 5 GB, and the machine kept running out.
+
+**The snow's sparkle** is in gl/floor.js, and was whole cells of a 19-a-tile grid, each 16% brighter: made for the raster's coarse rows, and on foot a pale square a metre wide on every field of snow. It's a dot of about 2 cm now, on a 96-a-tile grid that keeps to the world. The gate is in groundblend.mjs.
+
+Gate: [scripts/shapes/groundkit.mjs](../../scripts/shapes/groundkit.mjs). Look at 893,926 (a tree's shadow on turf), 878,911 (marsh), 878,925 (forest) and 890,902 (a lawn meeting a road), each at z 0.1.
+
+## Building shadows on the ground (`RENDER_TUNE.glGroundSun`)
+
+Built 2026-12-25. 1.25 by default (the strength), 0 on the phone tier, and 0 gives the old hulls. A building's shadow on open ground used to be a hull: its footprint and roof slid along the sun, wrapped in one flat outline and cut off at 3.5 tiles. A baked building laid none, so on GLASS Lite, which most players are on, a tower stood on sunny grass casting nothing. Now one sheet over the ground ([gl/ground-sun.js](../../client/game/js/panels/gl/ground-sun.js)) reads the city's own sun maps, the same ones the walls and the street kit read, so a shadow has the building's true outline whether the building is baked or not.
+
+- **It's the hulls or this, never both.** `drawGround` leaves the hulls out (`opts.noHulls`) when the sheet will draw. They still draw where there's no sun map: `glShadow` 0, a phone, or a driver that refused the map.
+- **It's a sheet because the floor and the road have no room.** Those two programs are near WebGL2's 16 samplers. It draws after the ground pass and before the grass, and each blade of grass takes the same darkness (`sunGround`).
+- **It softens with distance**, as the sun's own half degree does: sharp at the foot of a wall and about a metre wide at the end of a tower's shadow. In the comic look the edge is hard.
+- **It only makes up the difference** where a lamp post or a person already shades the ground, so nothing is shaded twice.
+- **It fades where the city does.** `world.js` passes the mass's own `hazeNear` and `hazeFar` out of `drawOpts`; `opts.far` isn't handed that far, and glopts fails if you ask for it.
+- **`hardSun(cloud)`** (windshield.js) fades every ground shadow, buildings', trees' and posts', as the sky closes over. Without it, rain and snow had crisp shadows under a black sky.
+- **Trap: the darkness is capped at 0.95.** Over 1, the shader raised a negative number to a power, and bloom spread the result across the picture as green blocks.
+- **Trap: past the far map's depth is still an answer.** A tower at the map's edge lost its shadow when the sheet read that as "not covered", so `cityDark` takes `whole`.
+- **Cost:** 0.07 to 0.08 ms of GPU at 1080p. `groundsun` checks the sheet's reach, the softness, the hulls-or-this wiring and the switch.
+
 ## Plinth and crown bands
 
 `models:quality`'s worst score is "more than one wall palette", failed by 22 of 173 with 26 more at two mass segments or fewer. Voltage's authoring note names the fix ("the crown takes a different palette so the silhouette carries a light value"). `parapet` already draws a band and was only used at the roof edge, so a plinth at the pavement and a crown course a storey below the top needed no new kind, painter or schema change. Measured: 2.82% of pixels at night, 3.60% by day for +4.8% faces (the two rich-kit phases moved 0.5–2% each for +35%).
@@ -1399,6 +1452,9 @@ Cumulus at true size round the whole horizon: a base at 1.1 km, tops from 2 to 5
 
 - **It's a panorama, drawn a slice a frame.** 4096 by 512 texels in 64 slices, so a new picture takes about a second at 60 fps. Three are kept (going out, coming in, being drawn) and they crossfade, so nothing pops. A new one starts only when the eye or the wind has gone 60 m or the light has changed.
 - **A picture a second old stands still in a fast aircraft.** Each keeps where the eye was and how far off its cloud is, and the sky shifts the lookup by how far the eye has gone since. Checked by freezing the picture and moving 500 m: every cloud lands where a fresh one puts it.
+- ⚠ **How far to shift is read off the mips, never off the texel** (`bkInv`, 2026-12-25). A cloud's distance stops dead at its outline, so a shift by the texel's own jumped there, and 400 m of flying tore every edge into scraps. `meta` holds distance times opacity and opacity; blurred, the one over the other is the cloud's own distance carried out past its edge.
+- ⚠ **An eye put somewhere else drops the pictures** (`bankJumped`, over 250 m between two frames with the wind's share taken off). A respawn or a lift used to drag the old place's clouds across, smeared, for two seconds.
+- **The first hit is looked for again in short steps**, or neighbouring rays, each starting a different part of a step in, met a cloud's face at as many depths and its shaded side came out as a mesh of dots. A redraw costs about 8% more on a clear day, spread over 64 frames.
 - ⚠ **The eye is the free camera, not `acX`.** On foot `acX` is the middle tile of the window and the walker is `freeCam` off it, so reading `acX` would jump the bank half a degree at each recentre.
 - ⚠ **Haze is alpha.** Distance takes a cloud's opacity off instead of mixing in a sky colour, so it fades into the sky that's really behind it.
 - ⚠ **Every noise frequency times `WRAP_KM` is a whole number.** The clouds ride a constant wind off the wall clock (every player sees the same sky) and the place wraps at 9,216 km, about once a week. A frequency that doesn't divide it jumps the sky then. `cloud-bank-smoke` checks them.
@@ -1424,6 +1480,18 @@ A storm is the dearest, since most rays meet cloud. If the slice is ever too muc
 ### The near deck's lumps (`RENDER_TUNE.cloudBillow`)
 
 The deck's noise has a second channel, Worley the right way up, which gives heaped cloud round lumps in place of soft blobs, with a brighter rim toward the sun. Its values are put in rank order onto the first channel's, so both have one histogram and going from one to the other changes a cloud's shape, not how much cloud or shadow there is. 0 is the deck as it was. Sheets, nimbus and ice don't use it, and at the deck's resolution the difference is slight.
+
+### The near deck's shapes (`RENDER_TUNE.cloudVolForm`)
+
+Until 2026-12-25 a fair day's cumulus overhead was a smooth white cigar, for three reasons.
+
+- ⚠ **The drift combed it out.** The pattern slid by wind times clock times `1 + 2.2 * height`, so a cloud's top left its own base behind for as long as the page was open: after ten minutes its insides were streaks, and after an hour there was nothing in it. It also went upwind. Now a deck moves as one piece with a fixed lean (`slide` in `gl/cloudvol.js`), and `draw` adds the drift up from the wind (`uDrift`), so a change of wind can't throw the sky across. This part has no switch. `cloud-bank-smoke` fails if height or the clock gets back into it.
+- **A weather cell was one ellipse,** 15 tiles by 45, which the noise hardly cut into. A heaped, dry cell now breaks into separate heaps with lumps down to 1.5 m near the eye. Stratocumulus breaks up the same way. Stratus, rain and storm cells keep their lid.
+- **It had nothing to shade with.** By day the shade tint was 0.9 beside a lit side at 1. `deckShade` in `windshield.js` brings a light tint down to the bank's own shade, by day only, and a point under thick cloud gets less of the sky, so an underside is grey with a light rim.
+
+The deck is marched at a quarter of the frame's size, so an outline was about 25 px of ramp at 1080p. The composite steepens it (`uCrisp`), on the opacity only: with the colour sharpened too, every edge had a bright line inside it. `cloudVolForm` 0 puts back all of this but the drift. **Cost:** none that shows. 4.3 ms of GPU time at 1080p with the sky filling the frame, the same as before, on a shared RTX 2070 Super.
+
+⚠ Under load the governor takes the near deck off, so a bench on a busy machine can show a sky with only the bank in it. Force it with `glCloudVol` 1 before judging a picture. `tools/sandbox/cloud-near.html` draws the deck by itself at the game's height, size and colours; `cols` sets what each column changes, and `t0` how long the page has been open.
 
 ## Cloud deck on the depth buffer (`RENDER_TUNE.glClouds`)
 
@@ -1765,10 +1833,11 @@ The water already had three phase-modulated sine trains, whitecaps, sun glitter,
 
 The floor bends the point it reads its tiles at, so a coast meanders instead of turning square corners. Until 2026-12-22 only the floor did, and the sea read the same tiles straight, so the land and the water had two coasts up to a tile apart. The bend is now stated once, in `gl/coast-glsl.js`, and the floor, the sea mesh, its foam and its curling lip include it. `scripts/shapes/coastwarp.mjs` fails if it folds, or if a layer grows its own copy.
 
-There are two reads, and they aren't interchangeable:
+There are three reads, and they aren't interchangeable:
 
 - `coastPoint` is the floor's exact rule, switch and all: no bend beside paving. It decides what is water and what is land, once per pixel.
 - `coastField` is the same bend eased out over two tiles near paving (the depth plane's green, `coastPaveFill`). Depth, shelter and surf read it, because a switch there is a torn step in the sea's surface. Gradients taken at its point are multiplied by its Jacobian.
+- `landPoint` is what the floor and the grass on it use. Where neither reading touches water it eases like `coastField`; anywhere else it's `coastPoint`. A lawn has no waterline to hide the switch and every tile of turf has its own tone, so the switch drew hard square lines on the grass along every street.
 
 Each switch below is a `RENDER_TUNE` key, and 0 is the sea as it was:
 
@@ -2787,9 +2856,20 @@ gl/fog-vol.js marches every pixel's ray to the first thing it hits, in 20 steps,
 
 To judge it in the Modelshop: `__street({ x: 917, y: 909, heading: 90, seat: 'free', weather: 'fog' })`, painted a dozen times so the shaders finish compiling.
 
+## The street kit up close
+
+`RENDER_TUNE.kitTex` (1 on, 0 the flat colours, off on phones) gives the kit's lane and walkways the walls' detail layers. The lane is broken stone in tar, with the bands the tyres have polished, oil between them and dust in the gutters. A panel is brushed steel on the good streets and pitted, rusted plate on the worn ones; a patch and the bare slab under a missing panel are cast concrete; and dirt sits in the joints.
+
+- **The kit says what a face is** in its local point (`SURF` in glass/street-kit.js): the kind in z, and in x and y where the corner is on its own piece. The solids shader (`streetSurface` in gl/core/glsl/street.js) does the rest. A face without one keeps its flat colour, and the park's grain, which reads the same field, skips anything with z over 900.
+- **The local points are shared tables**, never a list a face, since a near tile has a few hundred faces. The vertex always had room for them, so they cost no memory on the GPU.
+- **The lane's colour is mixed, not multiplied.** At 5% grey a multiplier shows nothing. The mean rises a little and it's still near-black.
+- **The array is the walls' own**, on `DETAIL_UNIT`, bound for each of the world's solids draws. The unit is set whether it's on or off, or two samplers of different types share unit 0 and the draw fails.
+- **Cost:** 0.15 to 0.2 ms of GPU at 1080p with the street filling the frame (the solids pass, 24 interleaved runs, 2026-12-25). Switching it is one uniform, so nothing is rebuilt.
+- `street-kit` checks that each surface says what it is and that its metres match where its corners are; `detail-smoke` checks the layers and that the shader has one call site.
+
 ## Building shadows on the street kit
 
-The kit's lane and walkways are drawn by the solids layer, in the marks' branch, which read no shadow map, and the ground's shadow hulls are drawn under the kit and hidden by it, so until 2026-11-30 a Coldwater street had no building shadow on it at all. Now the marks read the city's sun map (`kitSunVis` in gl/solids.js, `kitSun` and `kitSunN` from context.js drawSolids: worldSun and the near cascade), eight taps over a texel and a half, and every sun term in the branch (light, highlight, puddle glint) goes through it. Open: in the Modelshop's street the edge still shows the far map's 0.9 m texels, so the near cascade isn't taking over there; check in the game before tuning the filter.
+The kit's lane and walkways are drawn by the solids layer, in the marks' branch, which read no shadow map, and the ground's own building shadows (hulls then, [a sheet now](#building-shadows-on-the-ground-render_tuneglgroundsun)) are drawn under the kit and hidden by it, so until 2026-11-30 a Coldwater street had no building shadow on it at all. Now the marks read the city's sun map (`kitSunVis` in gl/solids.js, `kitSun` and `kitSunN` from context.js drawSolids: worldSun and the near cascade), eight taps over a texel and a half, and every sun term in the branch (light, highlight, puddle glint) goes through it. Open: in the Modelshop's street the edge still shows the far map's 0.9 m texels, so the near cascade isn't taking over there; check in the game before tuning the filter.
 
 ## Rain on the sea
 
