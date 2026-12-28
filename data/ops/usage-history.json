@@ -2835,10 +2835,34 @@
       "band": "WATCH",
       "bootPayloadBytes": 4104973,
       "loadsPerDay": 5.76444091297834
+    },
+    {
+      "at": "2026-12-28T19:05:57.713Z",
+      "cycleStart": "2026-12-01T00:00:00.000Z",
+      "elapsed": 0.8966,
+      "used": {
+        "neon.transfer": 357679750,
+        "neon.compute": 13.93361111111111,
+        "neon.storage": 0,
+        "neon.branches": 8,
+        "render.bandwidth": 631332235.9510006,
+        "render.buildMinutes": 23.518966666666667
+      },
+      "ratios": {
+        "neon.transfer": 0.0743,
+        "neon.compute": 0.1554,
+        "neon.storage": 0,
+        "neon.branches": 0.8,
+        "render.bandwidth": 0.0066,
+        "render.buildMinutes": 0.0525
+      },
+      "band": "WATCH",
+      "bootPayloadBytes": 4104973,
+      "loadsPerDay": 4.645530062037765
     }
   ],
   "lastAlert": {
-    "at": "2026-12-27T15:23:01.376Z",
+    "at": "2026-12-28T19:05:57.713Z",
     "band": "WATCH"
   }
 }
