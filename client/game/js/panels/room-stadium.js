@@ -129,7 +129,7 @@ export function createRoomStadium({ R, host }) {
       else if (p.form === 'cashcage') put(`sign:${p.id}`, p, -hw + 0.08, hw - 0.08, h - 0.3, h - 0.05, hd - 0.014, { kind: 'gilt', text: p.label || 'Cashier', sub: p.sub || '' });
       else if (p.form === 'smokebooth') put(`sign:${p.id}`, p, -hw + 0.04, hw - 0.04, h - 0.4, h - 0.12, hd + 0.012, { kind: 'lightbox', text: p.label || 'Tobacco', sub: p.sub || '' });
       else if (p.form === 'packs') put(`sign:${p.id}`, p, -hw + 0.04, hw - 0.04, h - 0.27, h - 0.05, hd + 0.003, { kind: 'neon', text: p.label || 'Cards' });
-      else if (p.form === 'trophy') { const { ph } = trophyCup(p); put(`sign:${p.id}`, p, -0.3, 0.3, ph * 0.5, ph * 0.5 + 0.16, hd - 0.035, { kind: 'gilt', text: p.label || 'The Cup', sub: p.sub || '' }); }
+      else if (p.form === 'trophy' && p.label) { const { ph } = trophyCup(p); put(`sign:${p.id}`, p, -0.3, 0.3, ph * 0.5, ph * 0.5 + 0.16, hd - 0.035, { kind: 'gilt', text: p.label, sub: p.sub || '' }); }
       else if (p.form === 'champion') put(`sign:${p.id}`, p, -0.3, 0.3, 0.12, 0.26, hd + 0.002, { kind: 'gilt', text: p.champ?.name ? 'Champions' : 'Awaiting a champion', sub: p.champ?.season ? `Season ${p.champ.season}` : '' });
     }
     // the room's own: { wall, at, y, w, h, text, sub, kind, tint }

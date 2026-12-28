@@ -74,6 +74,10 @@
         "going": 0.22,
         "w": 0.9
       },
+      "stairwell": {
+        "at": 5.29,
+        "wall": "front"
+      },
       "street_door": {
         "cx": 0.1,
         "dark": true,

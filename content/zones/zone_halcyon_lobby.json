@@ -28,6 +28,11 @@
         "front"
       ],
       "h": 4.2,
+      "stairwell": {
+        "at": -6.41,
+        "finish": "bronze",
+        "wall": "back"
+      },
       "street_door": {
         "kind": "sliding",
         "w": 2.4

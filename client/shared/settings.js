@@ -56,7 +56,7 @@ export const A11Y_OPTIONS = [
 
   {
     key: 'logVoice', label: 'Read Aloud', verb: 'read',
-    why: 'Speaks each new line of the log. OFF BY DEFAULT, and leave it off if you already use a screen reader. The log is a live region, so your screen reader is reading it too, and both at once is unusable. Natural uses your device\'s own voice and is the one to pick if you just want the game read to you. In-world uses the game\'s own synthetic voice, the one the broadcasts use: it fits the fiction and is harder work to listen to for a long session. Escape stops it, and entering a command interrupts it.',
+    why: 'Speaks each new line of the log. OFF BY DEFAULT, and leave it off if you already use a screen reader. The log is a live region, so your screen reader is reading it too, and both at once is unusable. Natural uses your device\'s own voice and is the one to pick if you just want the game read to you. In-world uses the game\'s own voice, the one the broadcasts and the people around you have. Escape stops it, and entering a command interrupts it.',
     opts: [{ v: 'off', t: 'Off' }, { v: 'natural', t: 'Natural' }, { v: 'world', t: 'In-world' }],
   },
   {

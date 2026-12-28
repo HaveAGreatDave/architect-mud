@@ -9,6 +9,7 @@ import { makeVertexStream } from './stream.js';
 import { createArena } from './retain.js';
 import { HEIGHT_FOG_GLSL, LIGHT_SHAFT_GLSL } from './fog.js';
 import { declareProgram, layerProgram } from './programs.js';
+import { lampGlsl, LAMP_GROUND_UNIFORMS, bindLampGround } from './lamp-ground.js';
 import { linearOut, applyLinOut, LIN, LIN_IN_GLSL } from './colour.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
@@ -924,6 +925,8 @@ void wetLight(vec3 P, vec3 C, float R, float sw, float sk, float gw, float gk, i
 // (LIGHT_TUNE.srcGate) and neon only when saturated, so saturation tells them apart. Neon shows on
 // the road through its reflections alone; its own glow is enough. POOL_NEON 1 gives it a pool back.
 const float POOL_NEON = 0.0;
+uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
+${lampGlsl('e', 'ground', 'grey')}
 float poolLum(vec3 c) {
   float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
   float sat = mx > 1e-5 ? (mx - mn) / mx : 0.0;
@@ -974,9 +977,20 @@ void main() {
     // The light is in the vertex colour already, so it's read back off it: how bright this is against its own rock.
     if (ash > 0.01) surf = ashCover(surf, dot(surf, vec3(1.0)) / max(dot(bare, vec3(1.0)), 1e-3), vec3(dot(bare, vec3(0.299, 0.587, 0.114)) / mix(0.36, mix(0.235, 0.305, max(apron, smoothstep(0.5, 0.8, rn.z))), ash)), rp, rn, rpx, ash, apron);
   }
-  if (uSurface > 0.5) surf *= uNightDim;
-  // Greyer as well as darker after dark, as the walls are (context.js); the pools add colour back.
-  if (uSurface > 0.5) surf = mix(surf, vec3(dot(surf, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNightDim) * 1.1, 0.0, 0.85));
+  // The night, and the street lamps in it: the grass beside the road asks the same map (gl/lamp-ground.js). What stands under
+  // a lamp takes its share of that lamp out, as it did of the pool below. A massif keeps the walls' plain dark.
+  float gk = uNightDim;
+  if (uLampK.w > 0.5 && uSurface > 0.5 && vRoad > -0.5) {
+    float less = 0.0;
+    for (int j = 0; j < 4; j++) {
+      if (j >= uNLsh) break;
+      if (uLshW[j] > 0.0) less += lampE(uLshP[j], vWorld.xy) * (1.0 - lampShadow(j, vWorld)) * uLshW[j];
+    }
+    gk = lampGround(vWorld.xy, less, 1.0);
+  }
+  if (uSurface > 0.5) surf *= gk;
+  // Greyer as well as darker after dark, as the walls are (context.js); the lamps give the colour back.
+  if (uSurface > 0.5) surf = lampGrey(surf, gk);
   // the darker of the two, never both: the prop map holds the same people at its own coarse texel
   if (uSurface > 0.5 && (uPropOn > 0.0 || uFigOn > 0.0)) {
     float shA = uPropOn > 0.0 ? propShadow(vWorld) * uPropGround : 0.0;
@@ -1624,6 +1638,7 @@ void main() {
   // end of a road that has already dissolved.
   if (snowW > 0.001) {
     vec3 sc = uSnowCol * (1.0 - 0.13 * pm.x) * (1.0 + pm.y);
+    if (uLampK.w > 0.5) sc *= gk / max(uLampD.y, 0.02);   // 'uSnowCol' comes with the country's dark in it
     c = mix(c, mix(sc, uFog, gfog), snowW);
   }
   // ── AND THE POOL A LAMP THROWS ON IT ───────────────────────────────────────
@@ -1660,7 +1675,8 @@ void main() {
   // stands VERGE (0.38 tiles) off its own tile centre, so what reaches the next tile is a seventh
   // of the peak; if that ever reads as an edge, the fix is to hand the floor the same list under
   // its own name — 'seaLights' is the precedent — and not to widen anything here.
-  if (uPool > 0.001 && (uNPool > 0 || uLGOn == 1) && uNight > 0.01 && uSurface > 0.5) {
+  // ⚠ WITH THE LAMP MAP ON (RENDER_TUNE.lampGround) THE LAMPS ARE IN 'gk' ALREADY and none of this runs.
+  if (uPool > 0.001 && uLampK.w < 0.5 && (uNPool > 0 || uLGOn == 1) && uNight > 0.01 && uSurface > 0.5) {
     vec3 pool = vec3(0.0);
     if (uLGOn == 1) {
       uvec2 hc = lgCell(vWorld.xy);
@@ -1836,6 +1852,7 @@ export function createGroundLayer(gl) {
   let count = 0, splitA = 0, splitP = 0, splitB = 0;
   // The light grid's textures and buffers. Its extent is the bounds of the uploaded quads.
   for (const n of LIGHTGRID_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
+  for (const n of LAMP_GROUND_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   for (const n of PROP_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
   loc.propGround = gl.getUniformLocation(prog, 'uPropGround');
   for (const n of FIG_SHADOW_UNIFORMS) loc[n] = gl.getUniformLocation(prog, n);
@@ -1876,7 +1893,10 @@ export function createGroundLayer(gl) {
     for (const q of quads) {
       if (q.gblk) {
         const F = blockFloats(q);
-        if (keepOn) {
+        // A block at an alpha of its own (`ka`: a park tile in the haze, windshield.js parkGroundKept) is streamed with its
+        // alphas scaled; at 1 it's kept like any other.
+        const ka = q.ka == null ? 1 : q.ka;
+        if (keepOn && ka === 1) {
           // One group per range, made once and kept on the block: the group is its own key.
           const G = q._g || (q._g = F.f.map((src) => { const g = { key: null, floats: src.length, write: (d, o) => { d.set(src, o); return o + src.length; } }; g.key = g; return g; }));
           for (let k = 0; k < 4; k++) if (F.n[k]) groupsK[k].push(G[k]);
@@ -1884,7 +1904,7 @@ export function createGroundLayer(gl) {
           if (F.bb[1] < by0) by0 = F.bb[1]; if (F.bb[3] > by1) by1 = F.bb[3];
           continue;
         }
-        for (let k = 0; k < 4; k++) if (F.n[k]) L4[k].push({ gblk: true, _B: q, _k: k, _f: q._f });
+        for (let k = 0; k < 4; k++) if (F.n[k]) L4[k].push({ gblk: true, _B: q, _k: k, _f: q._f, _ka: ka });
         continue;
       }
       L4[rangeOf(q)].push(q);
@@ -1901,7 +1921,9 @@ export function createGroundLayer(gl) {
       const q = list[qi];
       if (q.gblk) {
         const F = q._f, src = F.f[q._k];
-        d.set(src, o); o += src.length;
+        d.set(src, o);
+        if (q._ka !== 1) for (let j = o + 6, e = o + src.length; j < e; j += STRIDE) d[j] *= q._ka;   // (6: the alpha, see STRIDE)
+        o += src.length;
         if (F.bb[0] < bx0) bx0 = F.bb[0]; if (F.bb[2] > bx1) bx1 = F.bb[2];
         if (F.bb[1] < by0) by0 = F.bb[1]; if (F.bb[3] > by1) by1 = F.bb[3];
         continue;
@@ -2079,7 +2101,7 @@ export function createGroundLayer(gl) {
     let grid = null;
     if (lgTex && opts.gridLights && opts.gridLights.length && bx1 >= bx0) {
       const night = Math.min(1, Math.max(0, opts.night || 0));
-      const poolGain = opts.pool > 0 && night > 0.01 ? opts.pool * night : 0;
+      const poolGain = opts.pool > 0 && night > 0.01 && !opts.lampGround ? opts.pool * night : 0;
       const wet = opts.wet > 0 ? opts.wet : 0;
       if (wet > 0 || poolGain > 0) {
         // Footprints are sized by the gains the uniforms below get (see gl/lightgrid.js).
@@ -2098,6 +2120,8 @@ export function createGroundLayer(gl) {
     // Unit 13, past the relief's 12. Every draw, on or off.
     bindFigShadow(gl, loc, 13, opts.fig || null);
     if (loc.figGround) gl.uniform1f(loc.figGround, opts.fig ? opts.fig.ground : 0);
+    // Unit 15, past the value noise's 14.
+    bindLampGround(gl, loc, 15, opts.lampGround || null);
     // Units 7 to 10. Every draw, on or off, for the prop map's reason.
     bindLampShadow(gl, loc, 7, opts.lamp || null);
     // Unit 11, past the lamp maps' 7 to 10.

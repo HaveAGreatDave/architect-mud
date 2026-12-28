@@ -187,6 +187,8 @@ const COMPASS = { north: [0, 1], east: [1, 0], south: [0, -1], west: [-1, 0] };
 const SIDE = { 0: 'north', 90: 'east', 180: 'south', 270: 'west' };
 const norm = (a) => ((Math.round(a) % 360) + 360) % 360;
 const r2 = (n) => Math.round(n * 1000) / 1000;
+// A room's own name without its building's: "Corbett Mansions, Fourth Floor Landing" is "Fourth Floor Landing".
+export const placeName = (name) => { const s = String(name || '').split(/, | [—–-] |: /).pop().trim(); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
 
 // Which way a room's front wall faces, as the Room Stage works it out, or null when the zone doesn't say.
 export function faceOf(zone) {
@@ -196,18 +198,29 @@ export function faceOf(zone) {
   return null;
 }
 
+// Where a room's stairs door is on the plan's floor, [x, z], or null: for the floor-plan map's stair mark
+export function stairDoorOn(plan, id) {
+  const R = plan.rooms[id], q = R?.stairwell;
+  if (!q) return null;
+  return toPlan(R, q.wall === 'front' ? [q.at, 0] : q.wall === 'back' ? [q.at, R.d] : q.wall === 'left' ? [-R.w / 2, q.at] : [R.w / 2, q.at]);
+}
+
 // One room's openings, for its spec (roomLayout cuts and walks them): { wall, a, b, kind, dir, to }
 // on the room's own walls. `dir` is the exit this room takes through it, so walking through sends
 // `move <dir>`; a one-way door seen from the side it doesn't open from has none, and stays shut.
 // A stair with a flight (`flags.room.stair` on the room below) is `kind: 'stair'` on both rooms, the flight in
-// each one's own frame (room-layout.js stairsOf); one without a flight has no opening, and stays text.
+// each one's own frame (room-layout.js stairsOf); one without a flight goes by the room's stairs door, below.
 //
 // A lift car (`plan.lifts`) has one doorway per stop, all on the wall the upper floors meet it by.
 // Its openings depend on where the car is standing (`parked`, the stop's zone; the ground floor when
 // null): that stop's doorway is open and leaves by `out`, the rest are shut, and only one of them is
 // kept so the wall holds one pair of doors. A stop's landing always sees its own lift door open.
+//
+// A ROOM WITH A STAIRS DOOR (`flags.room.stairwell`, room-layout.js stairwellSpecOf) has its ways up and down that no flight
+// draws behind it: one `kind: 'stairwell'` opening each, all on the door's own stretch of wall, with `name` the room the
+// way leads to. The door is one leaf on the wall and nothing is cut, so nothing is seen or walked through it.
 export function roomOpenings(b, plan, zoneId, parked = null) {
-  const out = [], lift = plan.lifts?.[zoneId];
+  const out = [], lift = plan.lifts?.[zoneId], sw = plan.rooms[zoneId]?.stairwell || null;
   const here = lift && parked && lift.stops.some((s) => s.zone === parked) ? parked : null;
   let rear = false;
   for (const d of plan.doors) {
@@ -218,6 +231,12 @@ export function roomOpenings(b, plan, zoneId, parked = null) {
       const dir = d.from === zoneId ? d.dir : (b.doors.find((x) => x.from === zoneId && x.to === other)?.dir ?? null);
       const { foot, head, ...rest } = F;
       out.push({ kind: 'stair', wall: side.wall, dir, to: other, ...rest, foot: toRoom(R, foot), climb: toRoom(R, F.climb, true), y0: low ? 0 : -F.rise });
+      continue;
+    }
+    if (side && sw && (side.wall === 'floor' || side.wall === 'ceiling') && d.kind !== 'lift') {
+      const mine = d.from === zoneId, other = mine ? d.to : d.from;
+      const dir = mine ? d.dir : (b.doors.find((x) => x.from === zoneId && x.to === other)?.dir ?? null);
+      if (dir === 'up' || dir === 'down') out.push({ kind: 'stairwell', wall: sw.wall, a: r2(sw.at - sw.w / 2), b: r2(sw.at + sw.w / 2), dir, to: other, ...(d.names?.[other] ? { name: d.names[other] } : {}) });
       continue;
     }
     if (!side || side.wall === 'floor' || side.wall === 'ceiling') continue;
@@ -238,7 +257,7 @@ export function roomOpenings(b, plan, zoneId, parked = null) {
     const dir = mine ? d.dir : (b.doors.find((x) => x.from === zoneId && x.to === other)?.dir ?? null);
     // the ground floor's way into the car is a plain door in the plan; its landing gets the bronze doors too
     const landing = !lift && !!plan.lifts?.[other] && d.kind === 'door';
-    out.push({ wall: side.wall, a: side.a, b: side.b, kind: d.kind === 'door' && !dir ? 'shut' : d.kind, dir, to: other, ...deep, ...(d.slide || landing ? { slide: true } : {}), ...(d.swing ? { swing: true } : {}), ...(d.hand ? { hand: true } : {}), ...(d.dark ? { dark: true } : {}), ...(d.glass ? { glass: d.glass } : {}), ...(d.door ? { door: d.door } : {}), ...(d.keypad ? { keypad: true } : {}), ...(d.crest ? { crest: d.crest } : {}), ...(landing ? { lift: true } : {}), ...(d.whole ? { whole: true } : {}) });
+    out.push({ wall: side.wall, a: side.a, b: side.b, kind: d.kind === 'door' && !dir ? 'shut' : d.kind, dir, to: other, ...(d.next ? { next: d.next } : {}), ...deep, ...(d.slide || landing ? { slide: true } : {}), ...(d.swing ? { swing: true } : {}), ...(d.hand ? { hand: true } : {}), ...(d.dark ? { dark: true } : {}), ...(d.glass ? { glass: d.glass } : {}), ...(d.door ? { door: d.door } : {}), ...(d.keypad ? { keypad: true } : {}), ...(d.crest ? { crest: d.crest } : {}), ...(landing ? { lift: true } : {}), ...(d.whole ? { whole: true } : {}) });
   }
   return out;
 }
@@ -426,6 +445,7 @@ export function buildingLayout(b, { zones, specOf }) {
     R.at = [r2(cx + Math.sin(f) * s.d / 2), r2(cz + Math.cos(f) * s.d / 2)];
     R.deep = deepOf(id);
     R.foot = footOf(R, s);
+    if (s.stairwell) R.stairwell = s.stairwell;
     return R;
   };
   const faceFor = (id, from) => {
@@ -479,7 +499,7 @@ export function buildingLayout(b, { zones, specOf }) {
   };
 
   const recorded = new Set();
-  const record = (kind, from, dir, to) => {
+  const record = (kind, from, dir, to, next = null) => {
     const key = [from, to].sort().join('|') + '|' + kind;
     if (to && recorded.has(key)) return;
     if (to) recorded.add(key);
@@ -490,13 +510,15 @@ export function buildingLayout(b, { zones, specOf }) {
       const sides = { [from]: { wall: dir === 'up' ? 'ceiling' : 'floor' } };
       if (rooms[to]) sides[to] = { wall: dir === 'up' ? 'floor' : 'ceiling' };
       const flight = kind === 'door' && rooms[to] ? (dir === 'up' ? flightIn(from, to) : flightIn(to, from)) : null;
-      doors.push({ kind: kind === 'door' ? 'stairs' : kind, from, dir, to, at, sides, ...(flight ? { flight } : {}) });
+      // (what each room is called, for the line on a stairs door's card: a room with no plan has no other way to say)
+      const names = !flight && (rooms[from]?.stairwell || rooms[to]?.stairwell) ? { [from]: placeName(Z.get(from)?.name), [to]: placeName(Z.get(to)?.name) } : null;
+      doors.push({ kind: kind === 'door' ? 'stairs' : kind, from, dir, to, at, sides, ...(flight ? { flight } : {}), ...(names ? { names } : {}) });
       return;
     }
     const side = sideOf(A, dir);
     if (!side) { problems.push({ kind: 'diagonal', zone: from, dir, to }); return; }
     // a street door can be a pair of automatic glass doors, as wide as it says (flags.room.street_door)
-    const sd = kind === 'front' ? streetDoorOf(from) : null, dw = sd ? sd.w : kind === 'door' ? Math.max(doorWOf(from, dir), doorWOf(to, OPPOSITE[dir])) : DOOR_W;
+    const sd = kind === 'front' ? streetDoorOf(from) : null, dw = sd ? sd.w : kind === 'door' ? Math.max(doorWOf(from, dir), doorWOf(to, OPPOSITE[dir])) : kind === 'link' ? doorWOf(from, dir) : DOOR_W;
     const [nx, nz] = COMPASS[side], aDeep = side === backOf(A.face) ? A.deep : 0;
     if (kind === 'door' && rooms[to] && !aDeep && (wholeOf(from, dir) || wholeOf(to, OPPOSITE[dir]))) {
       // the stretch of wall the two rooms share, along the axis the wall runs
@@ -518,7 +540,7 @@ export function buildingLayout(b, { zones, specOf }) {
       opening(to, B, bSide, offAt(to, B.face, OPPOSITE[dir], from), dw);
       sides[to] = { ...onWalls(B, [at[0] + nx * g, at[1], at[2] + nz * g], dw), ...(bDeep ? { deep: bDeep } : {}) };
     }
-    doors.push({ kind, from, dir, to, at, sides, ...(sd ? { slide: true } : {}), ...(sd?.swing ? { swing: true } : {}), ...(sd?.hand ? { hand: true } : {}), ...(sd?.dark ? { dark: true } : {}), ...(sd?.glass ? { glass: sd.glass } : {}), ...(sd && sd.kind !== 'sliding' && sd.kind !== 'swing' ? { door: sd.kind } : {}), ...(sd?.keypad ? { keypad: true } : {}), ...(sd?.crest ? { crest: sd.crest } : {}) });
+    doors.push({ kind, from, dir, to, at, sides, ...(next ? { next } : {}), ...(sd ? { slide: true } : {}), ...(sd?.swing ? { swing: true } : {}), ...(sd?.hand ? { hand: true } : {}), ...(sd?.dark ? { dark: true } : {}), ...(sd?.glass ? { glass: sd.glass } : {}), ...(sd && sd.kind !== 'sliding' && sd.kind !== 'swing' ? { door: sd.kind } : {}), ...(sd?.keypad ? { keypad: true } : {}), ...(sd?.crest ? { crest: sd.crest } : {}) });
   };
 
   const entry = b.entry, f0 = faceFor(entry, null);
@@ -572,7 +594,10 @@ export function buildingLayout(b, { zones, specOf }) {
       //    thick the roof is in the model (Higher Purchase's Sky Pad, 0.54 m); 0.2 is the slab room-mesh.js lays.
       const top = Math.max(...Object.values(rooms).map((R) => R.box[3]));
       const land = Z.get(st.zone)?.flags?.room, slab = land?.open ? (Number(land.slab) || 0.2) : 0;
-      const y = r2(Math.max((st.n - 1) * LIFT_STOREY, top + slab));
+      // A landing can say its own height (`flags.room.floor_m`, as a room up a typed move does): the parking garages'
+      // decks are 2.2 m apart, so floor 6 by its number stood 7 m over the roof. Never into what's under it.
+      const own = land?.floor_m == null ? NaN : Number(land.floor_m);
+      const y = r2(Math.max(Number.isFinite(own) ? own : (st.n - 1) * LIFT_STOREY, top + slab));
       const face = faceFor(st.zone, K.face);
       if (face === null) continue;
       const side = SIDE[norm(face)], s = specOf(Z.get(st.zone));
@@ -607,7 +632,9 @@ export function buildingLayout(b, { zones, specOf }) {
     if (Math.abs(off) + s.w / 2 > A.w / 2 + EPS) problems.push({ kind: 'behind_off_wall', zone: id, to: bh.room });
   }
   for (const f of b.front) if (rooms[f.from]) record('front', f.from, f.dir, f.to || null);
-  for (const l of b.links) if (rooms[l.from]) record('link', l.from, l.dir, null);
+  // a way into another building: nothing is drawn through it (`to` stays null), and `next` is the room it goes to, as wide
+  // as either side says, so it can be walked where the room has a door on the wall for it (room-layout.js linkDoorsOf)
+  for (const l of b.links) if (rooms[l.from]) record('link', l.from, l.dir, null, l.to);
 
   // two rooms overlap when what they cover does: the floor, and the en-suite, hall and balcony past it (footOf)
   const ids = Object.keys(rooms).sort();

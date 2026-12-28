@@ -5,8 +5,8 @@
 // at them. It brings its own: the bright stars of fourteen constellations by right ascension (hours) and declination
 // (degrees), turned to the sky over the Basin for the game's hour and the day of the year, and placed through the
 // last frame's own sky camera (windshield.js skyProjectNow), so they sit where that camera would draw them.
-import { skyProjectNow, skyHeadingNow, skyMoonNow } from './windshield.js';
-import { drawMoonDetail } from './moon-detail.js';   // the moon up close, always at a telescope
+import { skyProjectNow, skyHeadingNow } from './windshield.js';
+import { scopeLens } from './gl/scope-lens.js';   // the telescope's glass, so the overlay bends with the sky under it
 
 const LAT = 43;   // degrees north: the Basin's latitude, as London, Ontario's
 const MIN_ALT = 3;   // degrees: lower than this a star is behind the hills on the horizon
@@ -65,33 +65,30 @@ export function createStarChart(host) {
       cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
       host.appendChild(cv);
     }
-    if (ref && (cv.width !== ref.width || cv.height !== ref.height)) { cv.width = ref.width; cv.height = ref.height; }
+    // (with no `ref` the worker paints, and the page's own canvas is an idle 300 by 150: the chart is the glass's size)
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const w = ref ? ref.width : Math.round(host.clientWidth * dpr), h = ref ? ref.height : Math.round(host.clientHeight * dpr);
+    if (w > 0 && h > 0 && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
     return cv;
   };
   return {
     // `on` whether C is held, `hour` the game's, `ref` the view's own canvas (the chart is laid on in its pixels)
-    // The moon is drawn close up whenever it's up at night, C or not: through a telescope you zoom in on it, and
-    // GLASS's own is a sprite for a small disc (moon-detail.js). It goes on last, over the chart's dimming.
-    // `scope` whether this is a telescope: only one zooms in on the moon
-    draw(on, hour, scope, ref) {
-      const moon = scope ? skyMoonNow() : null;
-      if (!on && !moon) { if (cv) cv.style.display = 'none'; return; }
+    // `lens` the frame's own `scopeLens`, or null: the overlay goes through the same glass as the picture did
+    draw(on, hour, ref, lens = null) {
+      if (!on) { if (cv) cv.style.display = 'none'; return; }
       const c = ensure(ref), g = c.getContext('2d');
       c.style.display = '';
       g.clearRect(0, 0, c.width, c.height);
       if (!skyProjectNow(0, 45)) return;
-      if (on) chart(c, g, hour);
-      if (moon) {
-        const p = skyProjectNow(moon.az, moon.el);
-        if (p && p.front) drawMoonDetail(g, p.sx * c.width / p.W, p.sy * c.height / p.H, moon.R * c.width / p.W, moon.phase, moon.tilt);
-      }
+      chart(c, g, hour, !!lens);
+      if (lens) scopeLens(g, c, c.width, c.height, lens, true);
     },
     remove() { cv?.remove(); cv = null; },
   };
 }
 
 // the constellations, over a dimming of the whole view
-function chart(c, g, hour) {
+function chart(c, g, hour, round = false) {
       const doy = doyNow(), k = c.width / 1100;
       // a dimming over the whole view, so the lines read over the city's lights
       g.fillStyle = 'rgba(2,6,18,0.42)';
@@ -140,7 +137,7 @@ function chart(c, g, hour) {
       }
       if (hour >= 6.5 && hour <= 18.5) {
         g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `${Math.round(13 * k)}px sans-serif`; g.textAlign = 'center';
-        g.fillText('The chart shows where they are. Come back after dark to see them.', c.width / 2, c.height - 40 * k);
+        g.fillText('The chart shows where they are. Come back after dark to see them.', c.width / 2, round ? c.height * 0.8 : c.height - 40 * k);
         g.textAlign = 'left';
       }
 }

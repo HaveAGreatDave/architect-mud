@@ -62,6 +62,10 @@ export function footPivot(K) {
   return ankleAt;
 }
 
+// What the body balances over on a foot, metres in front of the ankle: between the heel and the ball. (scripts/mocap/bake.mjs
+// measures a captured idle's hips from here too, or it stands this much too far forward.)
+export const MID = 0.03;
+
 // K = actor3d.js's own skeleton helpers, so this file has no copy of the rig.
 export function planter(K) {
   const { fk, B, BONES, setR, zeroR, DEG } = K;
@@ -77,8 +81,6 @@ export function planter(K) {
   // for heel `e` and heading `h`.
   const flatAt = (f, h) => (f.ball ? [f.x - Math.sin(h) * ankleAt.pad, f.z - Math.cos(h) * ankleAt.pad] : [f.x, f.z]);
   const ankleFor = (f, e, h) => { const [ay, dz] = ankleAt(e), [x, z] = flatAt(f, h); return [x + Math.sin(h) * dz, ay + (f.lift || 0), z + Math.cos(h) * dz]; };
-  // what the body balances over on a foot: a little in front of the ankle, between the heel and the ball
-  const MID = 0.03;
   const midOf = (f, h) => { const [x, z] = flatAt(f, h); return [x + Math.sin(h) * MID, z + Math.cos(h) * MID]; };
 
   // 3×3 rotations, row-major, as fk builds them (local Rz·Rx·Ry)
@@ -121,7 +123,7 @@ export function planter(K) {
 
   // feet: { L, R }, each { x, z, turn = 6, heel = 0, ball, lift, air } (turn and heel in degrees; `lift` raises the
   // foot straight up off its foothold, metres, so a foot leaving the floor goes up rather than along it)
-  // o: { weight = 0.5 (share on the left), shift = 0.8, dx = 0, dz = 0, sink = 0, give = 0.997, y }, `y` the root's
+  // o: { weight = 0.5 (share on the left), shift = 0.8, dx = 0, dz = 0, sink = 0, give = 0.997, soft = 0.01, y }, `y` the root's
   // height when the clip knows it (kneeling: the hips over knees on the floor), instead of what the legs reach;
   // `heels` with it lets a foot the hips leave behind go up on its ball, as it does without
   function plant(P, feet, o = {}) {
@@ -150,7 +152,8 @@ export function planter(K) {
       const { f, h, e, w, F } = Q[s], T = ankleFor(f, e, h), dx = T[0] - F[12], dz = T[2] - F[14], reach = LEG * give;
       return T[1] + Math.sqrt(Math.max(0.0025, reach * reach - dx * dx - dz * dz)) - F[13] + (1 - w) * 0.07;
     });
-    const kk = 0.01, lo = needs.length > 1 ? -kk * Math.log(needs.reduce((x, n) => x + Math.exp(-n / kk), 0)) : needs[0];
+    // (`soft`, metres: how far that eases. At 0.01 two legs sharing the weight stand 7 mm low, which bends a straight knee 13 degrees)
+    const kk = o.soft ?? 0.01, lo = needs.length > 1 ? -kk * Math.log(needs.reduce((x, n) => x + Math.exp(-n / kk), 0)) : needs[0];
     const dy = o.y != null ? o.y : lo - (o.sink || 0);
     P.root[1] = dy;
     for (const s of sides) Q[s].F[13] += dy;

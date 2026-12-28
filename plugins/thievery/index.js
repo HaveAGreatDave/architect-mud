@@ -9,7 +9,8 @@
 //   verbs (the documented SIFT replay trap).
 
 import { query } from '../../server/models/db.js';
-import { getZonePlayers } from '../../server/engine/world.js';
+import { getZonePlayers, bodyZoneOf } from '../../server/engine/world.js';
+import { isAway } from '../../server/engine/away.js';
 import { skillCheck, awardSkillUse } from '../../server/engine/skills.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
@@ -23,7 +24,7 @@ const STEAL_COOLDOWN_MS = 60000;
 async function stealFrom(target, player, broadcast) {
 	// Same protection law as attack/loot/shove — a shielded zone blocks reach.
 	// (Previously a gap: steal ignored forcefields; proposal discovery log.)
-	if (getZoneProtection(target.current_zone || player.current_zone)) {
+	if (getZoneProtection(bodyZoneOf(target) || player.current_zone)) {
 		return { type: "error", message: `A quantum forcefield crackles between you and ${target.handle}. You can't reach them.` };
 	}
 	await setFlag('player', 'steal_cooldown_until', Date.now() + STEAL_COOLDOWN_MS, player);
@@ -41,6 +42,7 @@ async function stealFrom(target, player, broadcast) {
 			player.id,
 		);
 		emit('theft.caught', { player, zoneId: player.current_zone });
+		if (isAway(target)) return { type: "error", message: `You go for ${target.handle}'s pocket. ${target.handle} doesn't notice. Everybody else does.` };
 		return { type: "error", message: `You go for ${target.handle}'s pocket. They notice immediately. Everyone noticed, actually.` };
 	}
 

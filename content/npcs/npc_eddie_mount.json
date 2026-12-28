@@ -6,7 +6,7 @@
     "wipes a smear off the Swift's screen with the hem of his T-shirt",
     "\"Don't touch the screen. Everybody touches the screen.\"",
     "checks his time on his tablet, frowns, and checks it again",
-    "\"They want a photo for the window. I keep telling them the bike is the photo.\""
+    "\"The dealer wants a photo for the window. I keep telling them the bike is the photo.\""
   ],
   "description": "A stocky man in an orange T-shirt and dark cargo trousers, leaning on a red hover bike as if somebody might take it. His gloves stay on. He races, and he'll tell you his best time before you ask.",
   "dialogue_tree": {
@@ -38,7 +38,7 @@
           "next": "bye"
         }
       ],
-      "text": "\"Time trials. Out over the Basin to the edge and back, against the clock.\" He shrugs. \"The dealer lets me have the pad for nothing. They like a bike out front.\""
+      "text": "\"Time trials. Out over the Basin to the edge and back, against the clock.\" He shrugs. \"I keep her on the quay. It's flat, it's free and there's nothing in the way.\""
     },
     "root": {
       "options": [
@@ -129,8 +129,8 @@
     "personality": "chatty",
     "sky_rider": {
       "lane": "eddie_run",
-      "off": "{name} pulls {his} helmet on, swings a leg over the {bike} and lifts off the pad. He's over the rooftops before the dust settles.",
-      "on": "The {bike} drops out of the sky onto its pad. {name} pulls {his} helmet off and checks {his} time.",
+      "off": "{name} pulls {his} helmet on, swings a leg over the {bike} and lifts off the quay. He's out over the Basin before the dust settles.",
+      "on": "The {bike} drops out of the sky onto the quay. {name} pulls {his} helmet off and checks {his} time.",
       "ride": {
         "hat": "moto",
         "hat_col": [
@@ -142,7 +142,7 @@
     }
   },
   "home_activities": [],
-  "home_zone": "zone_district_912_909",
+  "home_zone": "zone_district_910_904",
   "hp": 30,
   "hp_max": 30,
   "id": "npc_eddie_mount",

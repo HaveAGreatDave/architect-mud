@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_corbett_shop_back_east",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

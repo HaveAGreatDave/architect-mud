@@ -75,11 +75,19 @@ export function preprocessed(src) {
   return out.join('\n');
 }
 
+// WHAT THE LOADING SCREEN WAITS FOR. It stays up till every one of the city's programs that isn't declared `late` has
+// compiled (core/program.js warmScenes), so a big one the first picture can do without holds up every sign-in: the
+// vehicles' and Mount Cinder's were 6.5 of the 7.5 s of compiling it waited for on a return visit (2026-12-27).
+const WAITED = new Set(['context.js#1', 'floor.js#1', 'water.js#1', 'ground.js#1', 'solids.js#1', 'interiors.js#1', 'murmur-gpu.js#1',
+  'ground-kit.js#1', 'fauna.js#2', 'fauna.js#3', 'fauna.js#4', 'decals.js#1']);
+const waits = [];
+
 const sizes = {};
 for (const p of core.declaredPrograms()) {
   // what the driver is sent: comments and indentation stripped (core/program.js compactGlsl), after its #ifs
   const n = preprocessed(core.compactGlsl(p.vs)).length + preprocessed(core.compactGlsl(p.fs)).length;
   if (n >= FLOOR && p.name) sizes[p.name] = n;
+  if (n >= FLOOR && p.scenes.includes('glass') && !p.late && !WAITED.has(p.name)) waits.push(p.name);
 }
 const sorted = Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => a.localeCompare(b)));
 
@@ -106,6 +114,11 @@ if (fails.length) {
   console.error('node scripts/gl/shader-size.mjs --update and say why in the commit. A cold compile through Direct3D');
   console.error('grows faster than the source (gl/core/program.js).');
   for (const f of fails) console.error('  ' + f);
+  process.exit(1);
+}
+if (waits.length) {
+  console.error('gl:shader-size: the loading screen would wait for ' + waits.join(', ') + '. Declare it { late: true } and poll it');
+  console.error('(layerProgramAsync), or add it to WAITED here if the first picture is wrong without it.');
   process.exit(1);
 }
 if (dropped) console.log(`gl:shader-size: ${dropped} program(s) shrank below the baseline; run node scripts/gl/shader-size.mjs --update to lock it in.`);

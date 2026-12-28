@@ -169,6 +169,21 @@ async function stadiumKit({ run, check, getPlayer }) {
   check('stands: a seat door offers buyticket on its card', furnitureActs(getZoneFurniture(C).find((f) => f.id === 'furn_slush_door_ends') || { flags: {}, name: '' }).some((a) => a.verb === 'buyticket'));
   check('stands: a pack machine offers its league on its card', furnitureActs(getZoneFurniture(C).find((f) => f.id === 'furn_slush_puck_cards') || { flags: {}, name: '' }).some((a) => a.cmd === 'buypack puck'));
   check('stands: whenOf reads a game plainly', _test.whenOf({ now: true }) === 'on now' && _test.whenOf({ hour: 20, days: 1 }) === 'tomorrow at 20:00' && _test.whenOf({ hour: 15, days: 0 }) === 'today at 15:00');
+  // the ballpark's seat doors are on three floors of passage, so they're counted together, and its boxes shut a doorway
+  {
+    const park = standsOf(getZone('zone_hughson_stands')), rooms = ['zone_hughson_concourse', 'zone_hughson_first', 'zone_hughson_third', 'zone_hughson_tickets', 'zone_hughson_rotunda'];
+    const sold = new Set(rooms.flatMap((z) => _test.sellersIn(z)).filter((x) => x.door).flatMap((x) => x.sections.map((c) => c.id)));
+    check('stands: the ballpark sells every section at one of its seat doors', park.sections.every((c) => sold.has(c.id)), park.sections.filter((c) => !sold.has(c.id)).map((c) => c.id).join());
+    const doorways = [...world.zones.values()].filter((z) => z.id.startsWith('zone_hughson') && z.flags?.ticketed)
+      .flatMap((z) => Object.values(z.exits || {}).filter((from) => getZone(from) && getZone(from).flags?.ticketed !== z.flags.ticketed).map((from) => [from, z.id]));
+    check('stands: the ballpark has a box to buy into, off a room anybody can reach', doorways.length > 0, String(doorways.length));
+    for (const [from, to] of doorways) {
+      const out = gatherHookSync('room.ticketDoor', from, to)[0], inn = gatherHookSync('room.ticketDoor', to, from)[0];
+      check(`stands: the doorway from ${from} to ${to} is a ticket door with a price`, !!out && !out.inside && out.price > 0 && /^stands /.test(out.cmd), JSON.stringify(out));
+      check(`stands: and it stands open from inside ${to}`, inn?.inside === true, JSON.stringify(inn));
+    }
+    check('stands: an ordinary doorway in the ballpark is no ticket door', !gatherHookSync('room.ticketDoor', 'zone_hughson_rotunda', 'zone_hughson_concourse').some(Boolean));
+  }
   let r = await run('buyticket');
   check('stands: buyticket refuses where nothing is sold', r?.type === 'error', r?.message);
   me.current_zone = C;

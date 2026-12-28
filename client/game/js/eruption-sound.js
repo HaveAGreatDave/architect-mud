@@ -44,6 +44,6 @@ export function hearEruption(spec, ms, d, through = 1, spot = null) {
   const muffle = Math.min(3, d / 110);   // the air takes the top off it
   for (const [id, when, g] of eruptionScore(spec)) {
     if (when <= from || when > t) continue;
-    try { window.AudioEngine?.playSfx?.({ id: 'eruption-' + id, category: 'ambient', priority: 5, config: CUES[id] }, gain * g, spot ? { position: spot, rolloff: 0, doppler: false, muffle } : { muffle }); } catch { /* no audio */ }
+    try { window.AudioEngine?.playSfx?.({ id: 'eruption-' + id, category: 'ambient', priority: 5, config: CUES[id] }, gain * g, spot ? { position: spot, rolloff: 0, doppler: false, muffle, outside: 'loud' } : { muffle, outside: 'loud' }); } catch { /* no audio */ }
   }
 }

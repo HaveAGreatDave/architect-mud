@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "A long concourse under the stands, terrazzo underfoot and brick to shoulder height under a black and gold frieze. The eight clubs' banners hang along the north wall either side of the ramp to the stands. A tobacco booth stands on the east wall, and the concession stand is west. Stairs climb to the club level.",
+  "description": "A long concourse under the stands, terrazzo underfoot and brick to shoulder height under a black and gold frieze. The eight clubs' banners hang along the north wall either side of the ramp to the stands, with a door straight into the seats between them on each side. A tobacco booth stands on the east wall, and the concession stand is west. Televisions carry the game. Stairs climb to the club level.",
   "exits": {
     "down": "zone_util_zone_hughson_concourse",
     "north": "zone_hughson_stands",
@@ -97,10 +97,6 @@
             ],
             [
               "back",
-              -11
-            ],
-            [
-              "back",
               11
             ],
             [
@@ -122,15 +118,11 @@
           "points": [
             [
               "front",
-              -13.6
+              -13.5
             ],
             [
               "front",
-              13.6
-            ],
-            [
-              "back",
-              -8.5
+              13.5
             ],
             [
               "back",
@@ -204,14 +196,14 @@
             "y": 3.4
           },
           {
-            "at": -8.5,
+            "at": -11.8,
             "h": 0.42,
             "kind": "enamel",
-            "sub": "Up the stairs · Members",
+            "sub": "Up the stairs",
             "text": "Club Level",
-            "w": 3,
+            "w": 2.6,
             "wall": "back",
-            "y": 4.6
+            "y": 2.9
           },
           {
             "at": 11,
@@ -225,6 +217,18 @@
           }
         ],
         "sub": "Italiana"
+      },
+      "stair": {
+        "at": [
+          -12.6,
+          9.2
+        ],
+        "climb": "right",
+        "w": 1.3
+      },
+      "stairwell": {
+        "at": -13.41,
+        "wall": "back"
       },
       "studio": false,
       "tone": {

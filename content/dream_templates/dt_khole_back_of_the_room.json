@@ -29,5 +29,8 @@
       "name": "the distance to the front"
     }
   ],
+  "space": {
+    "kind": "back"
+  },
   "weather": "The air at the back is cooler and doesn't circulate, the way it's at the back of any long room."
 }

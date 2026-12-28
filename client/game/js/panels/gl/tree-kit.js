@@ -18,6 +18,9 @@
 //     and which way its ink is pushed (the comic outline, gl/park-trees.js): a leaf away from the middle
 //     of its bunch, by how near the bunch's rim it is (0 inside 40% of the way out, so a bunch is outlined and its
 //     inside isn't), a piece of wood out along its own radius.
+//     ⚠ WOOD HAS NO STALK AND NO MIDRIB, so those six floats carry its bark instead (woodTube): in the stalk's place how far
+//     round and up the bark it is, in repeats, and how shaded it stands; in the midrib's the way its branch runs. Its ink
+//     vector is its surface's own normal, which is what lets a tube of a few sides be lit as a round one.
 //   · TWO LEVELS. `near` is the full tree; `far` drops the twigs and grows a quarter of the leaves
 //     at twice the size on the branches, so the crown covers the same sky from further off.
 //
@@ -81,6 +84,95 @@ export function rotAxis(v, k, a) {
   return [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd];
 }
 
+// ── THE WOOD ────────────────────────────────────────────────────────────────────────────────────
+// What each tree is covered in (gl/core/detail/bark-families.js), by variant: the layer, how many metres round the trunk
+// and up it one repeat covers, the bark's colour, how mossy its foot is, and how much of the sun its leaves let through
+// (a needle hardly any). 0 to 3 the broadleaves, then the fir, the
+// willow and the conifer. gl/park-trees.js hands each mesh its own.
+export const BARK_OF = [
+  { layer: 0, across: 0.62, up: 1.00, col: [0.41, 0.335, 0.260], moss: 0.75, glow: 1.00 },   // the oak
+  { layer: 0, across: 0.50, up: 0.90, col: [0.42, 0.365, 0.290], moss: 0.55, glow: 1.00 },   // the lime
+  { layer: 0, across: 0.74, up: 0.95, col: [0.50, 0.430, 0.315], moss: 0.45, glow: 1.00 },   // the plane
+  { layer: 1, across: 0.62, up: 0.80, col: [0.56, 0.535, 0.445], moss: 0.40, glow: 1.00 },   // the poplar
+  { layer: 2, across: 0.66, up: 1.15, col: [0.42, 0.305, 0.230], moss: 0.35, glow: 0.45 },   // the holiday fir
+  { layer: 3, across: 0.80, up: 1.15, col: [0.45, 0.400, 0.320], moss: 0.80, glow: 0.58 },   // the willow
+  { layer: 2, across: 0.54, up: 0.98, col: [0.41, 0.290, 0.220], moss: 0.50, glow: 0.45 },   // the woodland conifer
+];
+// A branch as a tapered tube along the points `pts` with the radii `rad`, `sides` round, written through `vert`.
+//   bark   its BARK_OF row          r      the radius its bark is fitted to (the first point's)
+//   paint  (k, i) -> the colour the plain look gives that side
+//   shape  (angle, i) -> what the radius is times there: roots, burls, a willow's fluting
+//   shade  (point, i) -> how much light gets to it, 0 to 1     line  how much of a comic line it takes     tip  close it to a point
+// ⚠ A WHOLE NUMBER OF REPEATS GOES ROUND, or the bark is cut down one side. A thin branch has one, drawn small.
+// ⚠ EACH RING'S FRAME IS THE LAST ONE'S, turned as little as the branch turns. Made afresh from the direction alone, it
+// spun half round where a branch passed a set slope, and the bark was wrung like a cloth there.
+function woodTube(vert, pts, rad, sides, bi, o) {
+  const K = o.bark, r = o.r || rad[0], turns = Math.max(1, Math.round(TAU * r / K.across));
+  const small = Math.min(1.3, Math.max(0.24, TAU * r / turns / K.across)), v0 = (bi * 0.6180340) % 1;
+  const P = [], D = [], V = [];
+  let u = null, run = 0;
+  pts.forEach((c, i) => {
+    const d = norm(i + 1 < pts.length ? add(pts[i + 1], c, -1) : add(c, pts[i - 1], -1));
+    // (turned with the branch, by the least that brings the last ring's direction onto this one's. Flattened onto the new
+    // ring instead, it turned over wherever a willow's bough goes over its top.)
+    if (u) { const was = D[i - 1]; u = norm(add(u, add(was, d, 1), -dot(u, d) / Math.max(1e-3, 1 + dot(was, d)))); } else u = frame(d)[0];
+    const w = cross(d, u), ring = [];
+    if (i) run += Math.hypot(...add(c, pts[i - 1], -1));
+    for (let k = 0; k < sides; k++) {
+      const a = k / sides * TAU, n = add(add([0, 0, 0], u, Math.cos(a)), w, Math.sin(a));
+      ring.push(add(c, n, rad[i] * (o.shape ? o.shape(a, i) : 1)));
+    }
+    P.push(ring); D.push(d); V.push(run / (K.up * small));
+  });
+  // the surface's own normal, off the corners either side: a root's flank faces sideways, not out
+  const line = o.line == null ? 1 : o.line, wrap = (k) => (k + sides) % sides, last = P.length - 1;
+  const N = P.map((ring, i) => ring.map((p, k) => {
+    const n = norm(cross(add(ring[wrap(k + 1)], ring[wrap(k - 1)], -1), add(P[Math.min(last, i + 1)][k], P[Math.max(0, i - 1)][k], -1)));
+    const out = add(p, pts[i], -1), g = dot(n, out) < 0 ? -line : line;
+    return [n[0] * g, n[1] * g, n[2] * g];
+  }));
+  const put = (i, k, col) => {
+    const j = wrap(k), sh = o.shade ? o.shade(P[i][j], i) : 1;
+    vert(P[i][j], col, 0, [k / sides * turns + V[i] * 0.06, V[i] + v0, sh], -1, D[i], bi, N[i][j]);
+  };
+  for (let i = 1; i <= last; i++) for (let k = 0; k < sides; k++) {
+    const col = o.paint(k, i);
+    put(i - 1, k, col); put(i - 1, k + 1, col); put(i, k + 1, col); put(i - 1, k, col); put(i, k + 1, col); put(i, k, col);
+  }
+  if (!o.tip) return;
+  // closed to a point, so a thin branch doesn't end in an open pipe
+  const back = D[last], end = add(pts[last], back, rad[last] * 1.5);
+  for (let k = 0; k < sides; k++) {
+    put(last, k, o.tip); put(last, k + 1, o.tip);
+    vert(end, o.tip, 0, [(k + 0.5) / sides * turns, V[last] + v0 + 0.05, 1], -1, back, bi, back);
+  }
+}
+// THE FOOT OF A TRUNK. `n` roots of a radius `r` trunk, standing out most at the ground and gone a trunk's width up, each
+// its own reach, and the trunk above them a little out of round (`burl`) so its outline isn't two straight lines.
+// ⚠ IT GOES ON UNDER THE GROUND (TRUNK_SUNK), so a tree on a slope or a kerb's edge has no gap under its low side.
+export const TRUNK_SUNK = 0.12;
+function trunkShape(zs, r, n, ph, lo, hi, burl) {
+  return (a, i) => {
+    const z = zs[i], w = Math.exp(-Math.max(0, z) / (0.9 * r)), q = 0.5 + 0.5 * Math.cos(n * a + ph + 0.9 * Math.sin(a + ph * 2.3));
+    return (1 + w * (lo + hi * (0.7 + 0.3 * Math.sin(2 * a + ph * 3.1)) * Math.pow(q, 1.5)))
+      * (1 + burl * (0.6 * Math.sin(2 * a + z * 1.7 + ph) + 0.4 * Math.sin(3 * a - z * 2.9 + 1.3 * ph)));
+  };
+}
+// The plain look's two browns, facet by facet. A near trunk has twice the sides it had, so it takes them two at a time.
+const PLAIN = (lod) => (k) => ((lod ? k : k >> 1) & 1 ? BARK : BARK_DK);
+// How much light gets to a trunk at height z: little where it meets the ground, all of it at knee height, less in the crown.
+const trunkShade = (fork) => (p) => (0.58 + 0.42 * Math.min(1, Math.max(0, p[2] + 0.02) / 0.42)) * (p[2] > fork ? Math.max(0.72, 1 - (p[2] - fork) * 0.12) : 1);
+// The crown as an egg for the shader's light (gl/park-trees.js): how high its middle is, its radius, its half height, and
+// how much it narrows toward the top (0 an egg, near 1 a cone). Read off the leaves themselves.
+function crownEgg(out, taper = 0) {
+  let lo = 1e9, hi = -1e9;
+  const rs = [];
+  for (let o = 0; o < out.length; o += TREE_STRIDE) if (out[o + 6] > 0.5) { lo = Math.min(lo, out[o + 2]); hi = Math.max(hi, out[o + 2]); rs.push(Math.hypot(out[o], out[o + 1])); }
+  if (!rs.length) return [1, 1, 1, taper];
+  rs.sort((a, b) => a - b);
+  return [(lo + hi) / 2, rs[Math.floor(rs.length * 0.985)], (hi - lo) / 2, taper];
+}
+
 // The shape of the crown: an egg standing on the fork, wider below the middle. `envR(p)` is how far
 // the envelope is from the crown's centre in the direction of p, so a bough can be grown to touch it.
 // Each variant is its own kind of tree, by the shape of its crown: 0 an oak, low-forked and spread
@@ -126,35 +218,8 @@ export function growTree(variant, lod = 0) {
     out.push(p[0], p[1], p[2], col[0], col[1], col[2], leaf, stem[0], stem[1], stem[2], phase, rib[0], rib[1], rib[2], b, ink[0], ink[1], ink[2]);
   };
   const ZERO = [0, 0, 0];
-  // a corner of wood is { p, n }: where it is and its radius out from the branch
-  const tri = (a, b, c, col, bi) => { for (const q of [a, b, c]) vert(q.p, col, 0, ZERO, -1, ZERO, bi, q.n); };
-
-  // A branch as a tapered tube along a polyline of points with radii. Flat-shaded in the shader, so
-  // each quad is two triangles of its own.
-  const tube = (pts, rad, sides, bi, colA = BARK, colB = BARK_DK) => {
-    let prevRing = null;
-    for (let i = 0; i < pts.length; i++) {
-      const d = norm(i + 1 < pts.length ? add(pts[i + 1], pts[i], -1) : add(pts[i], pts[i - 1], -1));
-      const [u, w] = frame(d);
-      const ring = [];
-      for (let k = 0; k < sides; k++) {
-        const a = k / sides * TAU;
-        const n = add(add([0, 0, 0], u, Math.cos(a)), w, Math.sin(a));
-        ring.push({ p: add(pts[i], n, rad[i]), n });
-      }
-      if (prevRing) for (let k = 0; k < sides; k++) {
-        const k1 = (k + 1) % sides, col = (k & 1) ? colA : colB;
-        tri(prevRing[k], prevRing[k1], ring[k1], col, bi);
-        tri(prevRing[k], ring[k1], ring[k], col, bi);
-      }
-      prevRing = ring;
-    }
-    // close the tip to a point so a thin branch doesn't end in an open pipe
-    const tip = pts[pts.length - 1], back = norm(add(tip, pts[pts.length - 2], -1));
-    const end = add(tip, back, rad[rad.length - 1] * 1.5);
-    const E = { p: end, n: back };
-    for (let k = 0; k < sides; k++) tri(prevRing[k], prevRing[(k + 1) % sides], E, BARK_DK, bi);
-  };
+  const bark = BARK_OF[variant % TREE_VARIANTS];
+  const tube = (pts, rad, sides, bi, o = {}) => woodTube(vert, pts, rad, sides, bi, { bark, paint: (k) => ((k & 1) ? BARK : BARK_DK), tip: BARK_DK, ...o });
 
   // A curved run of points from p along d for len, bending toward `pull` (a unit direction) by `k`.
   const path = (p, d, len, segs, pull, k) => {
@@ -185,11 +250,18 @@ export function growTree(variant, lod = 0) {
     tpts.push([top[0] * t + Math.cos(lean + 1.3) * bow, top[1] * t + Math.sin(lean + 1.3) * bow, top[2] * t]);
   }
   const r0 = 0.18 + rnd() * 0.05;
-  const trad = tpts.map((_, i) => { const t = i / 6; return i === 0 ? r0 * 1.55 : r0 * (1 - t * 0.78); });
-  // the flare: a ring a hand above the ground pulled in from the foot's
-  tpts.splice(1, 0, [top[0] * 0.02, top[1] * 0.02, 0.18]); trad.splice(1, 0, r0 * 1.12);
+  // (the boughs are laid along these points, so they stay as they are)
+  tpts.splice(1, 0, [top[0] * 0.02, top[1] * 0.02, 0.18]);
   const trunk = branch([0, 0, 0], [0, 0, 1], C.H, -1, 0);
-  tube(tpts, trad, lod ? 6 : 8, trunk);
+  // the trunk as it's drawn: close rings at the foot, where the roots are, then up
+  const zs = lod ? [-TRUNK_SUNK, 0, 0.12, 0.42] : [-TRUNK_SUNK, 0, 0.05, 0.12, 0.22, 0.38, 0.68];
+  for (let i = lod ? 2 : 1; i <= 6; i += lod ? 2 : 1) if (i > 1) zs.push(top[2] * i / 6); else zs.push(top[2] * 0.25);
+  const line = zs.map((z) => {
+    const t = Math.max(0, z / top[2]), bow = Math.sin(t * Math.PI) * 0.12;
+    return [top[0] * t + Math.cos(lean + 1.3) * bow, top[1] * t + Math.sin(lean + 1.3) * bow, z];
+  });
+  tube(line, zs.map((z) => r0 * (1 - Math.max(0, z / top[2]) * 0.78)), lod ? 8 : 16, trunk, {
+    r: r0, paint: PLAIN(lod), shape: trunkShape(zs, r0, variant === 3 ? 6 : 5, lean * 2.7 + variant, 0.16, variant === 3 ? 0.7 : 1.15, variant === 3 ? 0.03 : 0.06), shade: trunkShade(C.fork) });
 
   // ── BOUGHS ──
   const nb = lod ? 6 : 7 + Math.floor(rnd() * 3);
@@ -212,7 +284,8 @@ export function growTree(variant, lod = 0) {
     const pts = path(base, d, len, lod ? 2 : 3, [0, 0, 1], 0.25);
     const bi = branch(base, d, len, trunk, 1);
     const br = r0 * (0.55 - t * 0.2);
-    tube(pts, pts.map((_, k) => br * (1 - k / pts.length * 0.75)), lod ? 4 : 6, bi);
+    // thicker where it leaves the trunk, and in the trunk's own shade there
+    tube(pts, pts.map((_, k) => br * (k ? 1 - k / pts.length * 0.75 : 1.3)), lod ? 4 : 8, bi, { r: br, shade: (_, k) => (k ? 0.94 : 0.62) });
     boughs.push({ pts, bi, len, r: br });
   }
 
@@ -234,7 +307,7 @@ export function growTree(variant, lod = 0) {
       const pts = path(base, d, len, 2, [0, 0, -1], 0.18);
       const bi = branch(base, d, len, B.bi, 2);
       const br = B.r * 0.42;
-      tube(pts, [br, br * 0.7, br * 0.35], lod ? 3 : 4, bi);
+      tube(pts, [br, br * 0.7, br * 0.35], lod ? 3 : 5, bi, { shade: (_, k) => (k ? 0.95 : 0.7) });
       if (lod) { leafSites.push({ pts, bi, w: len, bunch: bi }); continue; }
       const nt = 3 + Math.floor(rnd() * 3);
       for (let k = 0; k < nt; k++) {
@@ -321,7 +394,7 @@ export function growTree(variant, lod = 0) {
     piv.set([b.d[0], b.d[1], b.d[2], b.len], (W + i) * 4);
     piv.set([b.level, b.phase, 0, 0], (2 * W + i) * 4);
   });
-  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv, branches: W, height: C.H, leaves, crown: C.R, bunches: bunches.size };
+  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv, branches: W, height: C.H, leaves, crown: C.R, egg: crownEgg(out), bunches: bunches.size };
 }
 
 // The tree's wind, from the world's: `dx, dy` the way it blows (unit, map frame), `s` its strength
@@ -405,25 +478,9 @@ function growWillow(lod = 0, K = WILLOW) {
     return add(pts[i], add(pts[i + 1], pts[i], -1), f - i);
   };
   const lengthOf = (pts) => { let l = 0; for (let i = 1; i < pts.length; i++) l += Math.hypot(...add(pts[i], pts[i - 1], -1)); return l; };
-  // Wood: a tube whose sides are ridge and furrow by turns, `deep` the furrow's depth as a share of the radius.
-  const tube = (pts, rad, sides, bi, deep = 0, line = 1) => {
-    let prev = null;
-    pts.forEach((c, i) => {
-      const d = norm(i + 1 < pts.length ? add(pts[i + 1], c, -1) : add(c, pts[i - 1], -1));
-      const [u, w] = frame(d), ring = [];
-      for (let k = 0; k < sides; k++) {
-        // the ridges wander round the trunk as they climb
-        const a = (k + (deep ? Math.sin(i * 1.7 + k) * 0.18 : 0)) / sides * TAU, n = add(add([0, 0, 0], u, Math.cos(a)), w, Math.sin(a));
-        const r = rad[i] * (1 - ((k & 1) ? deep : 0));
-        ring.push({ p: add(c, n, r), n: [n[0] * line, n[1] * line, n[2] * line] });
-      }
-      if (prev) for (let k = 0; k < sides; k++) {
-        const k1 = (k + 1) % sides, col = (k & 1) ? W_FURROW : W_BARK, t = 0.9 + ((k * 7 + i * 3) % 5) * 0.05, cc = [col[0] * t, col[1] * t, col[2] * t];
-        for (const q of [prev[k], prev[k1], ring[k1], prev[k], ring[k1], ring[k]]) vert(q.p, cc, 0, ZERO, -1, ZERO, bi, q.n);
-      }
-      prev = ring;
-    });
-  };
+  // Wood: a tube whose sides are ridge and furrow by turns in the plain look, the ridges wandering as they climb.
+  const tube = (pts, rad, sides, bi, o = {}) => woodTube(vert, pts, rad, sides, bi, { bark: BARK_OF[WILLOW_VARIANT], ...o,
+    paint: (k, i) => { const c = (k & 1) ? W_FURROW : W_BARK, t = 0.9 + ((k * 7 + i * 3) % 5) * 0.05; return [c[0] * t, c[1] * t, c[2] * t]; } });
   // The dome: how far out it reaches toward `az`, lobed, and how high it stands at a share u of that.
   const l1 = rnd() * TAU, l2 = rnd() * TAU;
   const reach = (az) => K.R * (0.93 + 0.08 * Math.sin(2 * az + l1) + 0.06 * Math.sin(3 * az + l2));
@@ -431,9 +488,13 @@ function growWillow(lod = 0, K = WILLOW) {
 
   // ── THE TRUNK: stout, leaning, its roots spreading at the foot ──
   const la = rnd() * TAU, fork = [Math.cos(la) * 0.22, Math.sin(la) * 0.22, K.fork];
-  const tp = [[0, 0, 0], [0.01, 0, 0.14], [fork[0] * 0.2, fork[1] * 0.2, 0.42], [fork[0] * 0.55, fork[1] * 0.55, 0.95], fork, [fork[0] * 1.15, fork[1] * 1.15, K.fork + 0.35]];
+  const tz = lod ? [-TRUNK_SUNK, 0, 0.2, 0.6, K.fork, K.fork + 0.35] : [-TRUNK_SUNK, 0, 0.07, 0.17, 0.32, 0.56, 0.95, K.fork, K.fork + 0.35];
+  const at = (z) => { const t = Math.max(0, z / K.fork); return [fork[0] * t * Math.sqrt(Math.min(1.2, t + 0.1)), fork[1] * t * Math.sqrt(Math.min(1.2, t + 0.1)), z]; };
+  // waisted at about a metre and thick again where the limbs part
+  const girth = (z) => K.trunk * (z > K.fork ? 0.72 : 1.1 - 0.14 * Math.sin(Math.max(0, z) / K.fork * Math.PI));
   const trunk = branch([0, 0, 0], [0, 0, 1], H, -1, 0);
-  tube(tp, [1.75, 1.3, 1.06, 0.98, 1.06, 0.7].map((k) => k * K.trunk), lod ? 8 : 18, trunk, lod ? 0.1 : 0.13);
+  const foot = trunkShape(tz, K.trunk, 7, la * 1.9, 0.18, 0.95, 0.05), flute = (a, i) => foot(a, i) * (1 - 0.05 * (0.5 + 0.5 * Math.cos(9 * a + Math.sin(tz[i] * 2.1) * 1.4)));
+  tube(tz.map(at), tz.map(girth), lod ? 10 : 20, trunk, { r: K.trunk, shape: flute, shade: trunkShade(K.fork) });
 
   // ── THE LIMBS: out of the fork, climbing and spreading, never straight; the last is the leader ──
   const limbs = [], a0 = rnd() * TAU;
@@ -447,7 +508,7 @@ function growWillow(lod = 0, K = WILLOW) {
       pts.push([base[0] + (end[0] - base[0]) * o + sx * w, base[1] + (end[1] - base[1]) * o + sy * w, base[2] + (end[2] - base[2]) * Math.pow(t, 1.06)]);
     }
     const len = lengthOf(pts), bi = branch(base, add(end, base, -1), len, trunk, 1), r0 = K.trunk * (lead ? 0.5 : 0.58);
-    tube(pts, pts.map((_, k) => r0 * (1 - k / 6 * 0.78)), lod ? 5 : 8, bi, 0.1);
+    tube(pts, pts.map((_, k) => r0 * (1 - k / 6 * 0.78)), lod ? 5 : 10, bi, { r: r0, shade: (_, k) => [0.66, 0.86, 0.92, 0.9, 0.86, 0.8, 0.76][k] });
     limbs.push({ pts, bi, az, lead, r0 });
   }
 
@@ -464,7 +525,7 @@ function growWillow(lod = 0, K = WILLOW) {
     const top = [base[0] + h[0] * 0.55, base[1] + h[1] * 0.55, Math.max(base[2], end[2] + 0.5) + 0.3 + hl * 0.24], pts = [];
     for (let k = 0; k <= 5; k++) { const t = k / 5, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t; pts.push([0, 1, 2].map((n) => base[n] * a + top[n] * b + end[n] * c)); }
     const len = lengthOf(pts), bi = branch(base, add(end, base, -1), len, L.bi, 2), r0 = L.r0 * 0.24;
-    tube(lod ? [pts[0], pts[2], pts[5]] : pts, (lod ? [0, 2, 5] : [0, 1, 2, 3, 4, 5]).map((k) => r0 * (1 - k / 5 * 0.8)), lod ? 3 : 4, bi, 0, 0.4);   // a thin line, or they'd show through the leaves as black bars
+    tube(lod ? [pts[0], pts[2], pts[5]] : pts, (lod ? [0, 2, 5] : [0, 1, 2, 3, 4, 5]).map((k) => r0 * (1 - k / 5 * 0.8)), lod ? 3 : 4, bi, { line: 0.4, shade: () => 0.8 });   // a thin line, or they'd show through the leaves as black bars
     const T = { bi, u, az, pts, len, tone: 0.84 + rnd() * 0.28, idx: [], phase: rnd() };
     tresses.push(T);
     // where this tress ends: the outer ones near the ground, a few of them caught up short
@@ -553,7 +614,7 @@ function growWillow(lod = 0, K = WILLOW) {
       out[o + 15] = v[0] * k; out[o + 16] = v[1] * k; out[o + 17] = v[2] * k;
     });
   }
-  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv: pivots(branches), branches: branches.length, height: H, leaves, crown: K.R, bunches: tresses.length };
+  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv: pivots(branches), branches: branches.length, height: H, leaves, crown: K.R, egg: crownEgg(out), bunches: tresses.length };
 }
 // The pivot texture: three rows of RGBA, a column a branch.
 function pivots(branches) {
@@ -599,20 +660,7 @@ export function growFir(lod = 0, bare = false, K = CITY_FIR) {
   const vert = (p, col, leaf, stem, phase, rib, b, ink = ZERO) => {
     out.push(p[0], p[1], p[2], col[0], col[1], col[2], leaf, stem[0], stem[1], stem[2], phase, rib[0], rib[1], rib[2], b, ink[0], ink[1], ink[2]);
   };
-  const tri = (a, b, c, col, bi) => { for (const q of [a, b, c]) vert(q.p, col, 0, ZERO, -1, ZERO, bi, q.n); };
-  const tube = (pts, rad, sides, bi) => {
-    let prev = null;
-    for (let i = 0; i < pts.length; i++) {
-      const d = norm(i + 1 < pts.length ? add(pts[i + 1], pts[i], -1) : add(pts[i], pts[i - 1], -1));
-      const [u, w] = frame(d), ring = [];
-      for (let k = 0; k < sides; k++) { const a = k / sides * TAU, n = add(add([0, 0, 0], u, Math.cos(a)), w, Math.sin(a)); ring.push({ p: add(pts[i], n, rad[i]), n }); }
-      if (prev) for (let k = 0; k < sides; k++) {
-        const k1 = (k + 1) % sides, col = (k & 1) ? BARK : BARK_DK;
-        tri(prev[k], prev[k1], ring[k1], col, bi); tri(prev[k], ring[k1], ring[k], col, bi);
-      }
-      prev = ring;
-    }
-  };
+  const tube = (pts, rad, sides, bi, o = {}) => woodTube(vert, pts, rad, sides, bi, { bark: BARK_OF[K === CONIFER ? CONIFER_VARIANT : FIR_VARIANT], paint: (k) => ((k & 1) ? BARK : BARK_DK), ...o });
   const branch = (p, d, len, parent, level) => { branches.push({ p, d: norm(d), len, parent, level, phase: rnd() }); return branches.length - 1; };
   const along = (pts, t) => {
     const f = t * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), r = f - i;
@@ -620,10 +668,11 @@ export function growFir(lod = 0, bare = false, K = CITY_FIR) {
   };
 
   // ── THE TRUNK: straight, to the top, where the star goes ──
-  const tpts = [], trad = [];
-  for (let i = 0; i <= 8; i++) { const t = i / 8; tpts.push([0, 0, H * t]); trad.push(K.trunk * (1 - t * 0.9) + (i === 0 ? K.trunk * 2 / 7 : 0)); }
+  const g = K.trunk / 0.2, zs = (lod ? [-TRUNK_SUNK, 0, 0.14 * g, 0.5 * g] : [-TRUNK_SUNK, 0, 0.05 * g, 0.12 * g, 0.24 * g, 0.5 * g]);
+  for (let i = 1; i <= 8; i += lod ? 2 : 1) if (H * i / 8 > zs[zs.length - 1] + 0.15) zs.push(H * i / 8);
+  if (zs[zs.length - 1] < H) zs.push(H);
   const trunk = branch([0, 0, 0], [0, 0, 1], H, -1, 0);
-  tube(tpts, trad, lod ? 6 : 9, trunk);
+  tube(zs.map((z) => [0, 0, z]), zs.map((z) => K.trunk * (1 - Math.max(0, z / H) * 0.9)), lod ? 8 : 14, trunk, { r: K.trunk, paint: PLAIN(lod), shape: trunkShape(zs, K.trunk, 5, 1.7 + H, 0.12, 0.62, 0.025), shade: trunkShade(K.z0) });
 
   // ── THE WHORLS ──
   // The cone's radius at height fraction u; the lowest whorl a little above the fence's top.
@@ -652,7 +701,7 @@ export function growFir(lod = 0, bare = false, K = CITY_FIR) {
       }
       const bi = branch(pts[0], d, len, trunk, 1);
       const br = (0.07 + 0.05 * (1 - u)) * K.bough;
-      tube(pts, pts.map((_, k) => br * (1 - k / pts.length * 0.8)), lod ? 3 : 5, bi);
+      tube(pts, pts.map((_, k) => br * (1 - k / pts.length * 0.8)), lod ? 3 : 5, bi, { shade: (_, k) => 0.62 + 0.3 * k / segs });
       // the needles along the bough's own outer part
       sprays.push({ pts: [along(pts, 0.3), pts[pts.length - 1]], bi, w: len * 0.7, bunch: bi, out: h });
       // branchlets in pairs either side, flat, sweeping forward; shorter toward the tip
@@ -666,7 +715,7 @@ export function growFir(lod = 0, bare = false, K = CITY_FIR) {
           const dd = norm(add(add(h, side, sg * (1.1 + rnd() * 0.3)), [0, 0, -0.12 + rnd() * 0.14]));
           const tip = add(add(base, dd, bl), [0, 0, -0.05 * bl]);
           const ci = branch(base, dd, bl, bi, 2);
-          if (!lod || K.farTwigs) tube([base, tip], [br * 0.35, br * 0.12], 3, ci);
+          if (!lod || K.farTwigs) tube([base, tip], [br * 0.35, br * 0.12], 3, ci, { shade: () => 0.85 });
           sprays.push({ pts: [base, tip], bi: ci, w: bl, bunch: bi, out: h });
         }
       }
@@ -733,5 +782,5 @@ export function growFir(lod = 0, bare = false, K = CITY_FIR) {
     piv.set([b.d[0], b.d[1], b.d[2], b.len], (W + i) * 4);
     piv.set([b.level, b.phase, 0, 0], (2 * W + i) * 4);
   });
-  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv, branches: W, height: H, leaves, crown: coneR(0), bunches: bunches.size, bulbs };
+  return { data: new Float32Array(out), verts: out.length / TREE_STRIDE, piv, branches: W, height: H, leaves, crown: coneR(0), egg: crownEgg(out, 0.86), bunches: bunches.size, bulbs };
 }

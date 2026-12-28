@@ -11,6 +11,9 @@
 @billing npc_emg_jolene Jolene Marsh
 @actor npc_emg_pim
 @billing npc_emg_pim Pim
+@look npc_emg_vance male
+@look npc_emg_jolene female
+@look npc_emg_pim male
 ::endactors
 
 ::asset emg_logo

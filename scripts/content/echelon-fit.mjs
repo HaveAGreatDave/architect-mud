@@ -136,6 +136,8 @@ const rooms = {
     grid: [0, 2, 1], face: 180, d: r2(pad.fore - pad.aft), h: DECK, open: true,
     hull: { sides: sides(pad.fore, pad.aft, 180, hullSide(0.25, 0), 6), deck: true },
     pad: { at: [0, r2(fz(YACHT_PAD_OY) - pad.aft)], r: 4.8 },
+    // the pad's screen (room-hangar-kiosk.js): against the deckhouse to port, clear of the circle and the bowser
+    kiosk: { at: [-3.2, 16.4], face: 'front', fly: true, kept: 'On the pad', label: 'HELIPAD' },
     exits: { north: 'zone_echelon_stern', down: 'zone_echelon_engine' },
   },
   zone_echelon_engineering: {
@@ -201,6 +203,7 @@ for (const [id, R] of Object.entries(rooms)) {
   if (R.ensuite) room.ensuite = R.ensuite;
   if (R.windowless) room.windowless = true;
   if (R.open) room.open = true;
+  if (R.kiosk) room.kiosk = R.kiosk;
   if (R.pad) room.decor = { ...(room.decor || {}), pad: R.pad };
   z.flags.room = room;
   [z.grid_x, z.grid_y, z.grid_z] = R.grid;

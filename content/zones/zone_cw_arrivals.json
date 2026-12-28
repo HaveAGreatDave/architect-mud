@@ -16,13 +16,6 @@
     "room": {
       "balcony": false,
       "d": 12,
-      "kiosk": {
-        "at": [
-          7.5,
-          9
-        ],
-        "face": "front"
-      },
       "decor": {
         "doors": [
           {
@@ -164,12 +157,23 @@
       ],
       "ground": "terrazzo",
       "h": 5,
+      "kiosk": {
+        "at": [
+          7.5,
+          9
+        ],
+        "face": "front"
+      },
       "sign": {
         "at": 3,
         "size": 0.36,
         "text": "ARRIVALS",
         "wall": "back",
         "y": 4.3
+      },
+      "stairwell": {
+        "at": -11.41,
+        "wall": "back"
       },
       "street_door": {
         "kind": "revolving",

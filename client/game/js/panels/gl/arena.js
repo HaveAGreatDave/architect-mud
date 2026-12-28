@@ -43,7 +43,7 @@ import { nearCut } from './crowd.js';
 import { GATE_Y, GATE_HALF } from '../rink/zamboni.js';
 import { paintLivery } from '../rink/livery.js';
 import { goalLights } from '../rink/goal-lights.js';
-import { RINK_CROWD_VS, RINK_CROWD_FS, INST as CROWD_INST, buildBowl, crowdInstances, hideFor, nearR, nearDrop, seesRing, roarOf } from './arena-crowd.js';
+import { RINK_CROWD_VS, RINK_CROWD_FS, INST as CROWD_INST, buildBowl, crowdInstances, hideFor, nearR, nearDrop, seesRing, roarOf, FAN_CULL, edgesOf, edgesHold, inEdges } from './arena-crowd.js';
 import { paintCrest, paintLayers, settCanvas, crestPicsIn } from '../club-crest.js';
 import { makeVertexStream } from './stream.js';
 import { INK_VS, INK_FS } from './ink.js';
@@ -1010,6 +1010,8 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
     // line depth still has them and draws no seat's edge through them. `fanKits` the clubs' jersey and trim.
     const crowdHD = createCrowdHD('rink', () => (ken ? ken.layer : null));
     let fanKits = null, fanHd = [];
+    // the picture's edges the split was made for (arena-crowd.js edgesOf), and the ones asked about now
+    const fanEdge = new Float32Array(19), nowEdge = new Float32Array(19);
     const hex01 = (hex) => { const n = parseInt(String(hex || '#808080').slice(1, 7), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
     const hdCtx = { dress: rinkDress(null) };
     function fansReady() {
@@ -1026,8 +1028,10 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
     // the fans the view shows, split into the far level's buffer and the near one's
     function splitFans(vp, view, share, hpx, eye) {
       const key = [fanKey, view, share, crowdHD.poll(), CROWD_HD.on, CROWD_HD.share, CROWD_HD.max].join('|'), now = performance.now();
-      if (key === fanSplitKey && now - fanSplitAt < FAN_SPLIT_MS) return;
-      fanSplitKey = key; fanSplitAt = now;
+      edgesOf(vp, eye, nowEdge);
+      // (and at once when you've turned or walked past the margin it was made with, so nobody comes in late at the edge)
+      if (key === fanSplitKey && now - fanSplitAt < FAN_SPLIT_MS && (!FAN_CULL.on || edgesHold(fanEdge, nowEdge))) return;
+      fanSplitKey = key; fanSplitAt = now; fanEdge.set(nowEdge);
       const src = fanGroups.data, S = CROWD_INST, ring = seesRing(view);
       if (!fanFar || fanFar.length < src.length) { fanFar = new Float32Array(src.length); fanNear = new Float32Array(src.length); }
       // every shown fan's height on the screen (his height up the picture over his distance), so the
@@ -1040,6 +1044,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
         for (let i = 0; i < n; i++) {
           const o = (fanGroups.start[g] + i) * S, w = vp[3] * src[o] + vp[7] * src[o + 1] + vp[11] * src[o + 2] + vp[15];
           if (cutN && inCut(src[o], src[o + 1], src[o + 2])) continue;
+          if (FAN_CULL.on && !inEdges(fanEdge, src[o], src[o + 1], src[o + 2] + FAN_CULL.mid)) continue;
           fanPx[m] = w > 0.5 ? Math.abs(vp[9]) * FAN_H / w * hpx * 0.5 : 0; fanAt[m++] = o;
         }
       }

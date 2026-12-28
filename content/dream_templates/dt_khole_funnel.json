@@ -29,5 +29,8 @@
       "name": "your body"
     }
   ],
+  "space": {
+    "kind": "funnel"
+  },
   "weather": "There's no weather. There's no air, particularly. Nothing here needs any and neither do you."
 }

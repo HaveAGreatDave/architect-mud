@@ -1,0 +1,35 @@
+{
+  "description": "A swivel chair at the end place, wound up as high as it goes, with a coat over the back.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "seat",
+      "scorer",
+      "coat"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "office"
+    },
+    "spot": {
+      "at": [
+        0.93,
+        1.55
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_press_chair_three",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the scorer's chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_pressbox"
+}

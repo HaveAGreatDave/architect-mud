@@ -3,7 +3,8 @@
 **Status: phases 0 to 6 built (phase 0 finished 2026-11-11): the four trucks are mesh files and
 `buildTruck` is retired, all four have a 2076 body and cab, and three trailer bodies are fitted at
 the yard. Since 2026-11-12 the dealer sells only the 2076s, and the stock bodies are semi-retired to
-the hire line, the driving school and the bench.** The brief for bringing the Hover Rig Expo concept
+the hire line, the driving school and the bench. On 2026-12-27 the four bodies and cabs were rebuilt to
+[the truck bar](#the-truck-bar), which outranks the look described in the plan's rows 1 to 4.** The brief for bringing the Hover Rig Expo concept
 into the truck fleet, the way [fleet-2076.md](fleet-2076.md) brought the 2076 bodies to the
 aircraft. It covers what the concept is, what in it the game can't use, moving the trucks onto mesh
 files first, the standard, and the plan truck by truck.
@@ -219,8 +220,50 @@ The 2076 standard in [fleet-2076.md](fleet-2076.md#the-standard), adapted to a c
    dashes anywhere a player reads.
 
 Each build passes `meshes.mjs`, `shapes:smoke`, `scripts/shapes/shell.mjs`,
-`scripts/shapes/cockpit-controls.mjs`, `scripts/shapes/cabtrinkets.mjs`, a cab gate of its own, the
+`scripts/shapes/cockpit-controls.mjs`, `scripts/shapes/cockpit-forward.mjs`, a cab gate of its own, the
 full gate run and `tests/regress.js`.
+
+### The truck bar
+
+*Built 2026-12-27.* All four 2076 trucks were rebuilt, outside and in, to the hover cars' level
+([hover-cars.md](hover-cars.md)). The stock bodies weren't touched.
+
+**The bodies.** Each is still its own script under `scripts/shapes/concepts/`, and they share
+[bigrig-lib.mjs](../../scripts/shapes/concepts/bigrig-lib.mjs): a curved cab shell with its glass let into it, lift
+pods, a fifth wheel, tanks, steps, stacks, air lines and a standard box trailer. Edit the script, run it, then
+`node scripts/shapes/bake-vehicles.mjs`; never the mesh JSON.
+
+- The library is written in true proportions and divides heights by 1.6 on the way out, because the street
+  draws a truck's height 1.6 times over. A circle written in mesh units comes out an oval.
+- A body is 9,700 to 15,000 faces near and 630 to 1,300 far. Anything that draws a truck every frame off the
+  GPU takes `detail: 0`, as the dealer's turning schematics do.
+- You can see into the cab. Up close the windows are drawn as glass over a modelled interior (`cabinNear` and
+  `RIG_CABIN_NEAR` in windshield.js). A pane is found by its paint slot, `pane`.
+- A trailer's own colour is a plain `body` face with no paint slot, as in `trailer-lib.mjs`. A slot is `base`,
+  `trim` or `fixed`, so a box given one comes out in its tractor's paint.
+- Bright parts on the nose never share a slice of f with the panel behind them (`shapes/smoke.mjs`, "nose").
+- `OWN_EXT_MUL_BY_CLS.truck` is 12, a lorry's real size. The shed door is the ceiling: nothing on a tractor
+  stands above 0.667 as drawn.
+
+**The cabs.** Each truck's own file still brings its board: the glass band, the pages, the keys, the HUD and the
+hologram. Everything round it is [interior-bigrig-kit.js](../../client/shared/interior-bigrig-kit.js): the padded
+dash with a strip let into it, round dials, the console and lever, the wheel, pedals in an open footwell, the
+doors, the lockers over the screen, the seats and the back wall. The kit builds them from the truck's `LOOK`, so
+the four are made equally well and differ in their materials.
+
+| Truck | Cab |
+| --- | --- |
+| Courier | cream hide, walnut and brass, an oxblood and wood rim |
+| Continental | quilted black hide, brushed steel, hazard orange thread |
+| Drayman | navy cloth, satin black, teal thread |
+| Barrow | odd seats, taped vinyl, whatever was in the yard |
+
+- `surf(tone, mat)` takes the bench's colourway and `solid(rgb, ...)` never does. A retrim has to reach the dash,
+  the doors and the seats, so those are `surf`.
+- What moves is a part of its own. A part is rebuilt whole when anything it reads changes, so a dial's case is
+  separate from its needle, and the wheel and pedals are posed. A cab is about 15,000 faces (the gates allow
+  16,000) and rebuilds 330 to 550 of them a frame, which is about what the stock cab does.
+- The dials read the sim. Nothing in the kit looks like a control and isn't one.
 
 ## The plan
 

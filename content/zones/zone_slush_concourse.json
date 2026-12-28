@@ -213,6 +213,10 @@
         ],
         "sub": "Italiana"
       },
+      "stairwell": {
+        "at": 8.39,
+        "wall": "left"
+      },
       "street_door": {
         "kind": "swing",
         "w": 2.8

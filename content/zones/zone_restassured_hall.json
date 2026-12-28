@@ -102,6 +102,11 @@
           "y1": 2.3
         }
       ],
+      "stairwell": {
+        "at": 7.64,
+        "finish": "walnut",
+        "wall": "left"
+      },
       "street_door": {
         "kind": "hololock",
         "w": 1.2

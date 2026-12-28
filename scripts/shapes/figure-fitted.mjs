@@ -10,7 +10,8 @@
 //   - the man's chest is a man's: 24 to 28 cm front to back at the middle weight (ANSUR II's mean is 25.4). His
 //     reference's is a barrel, 32 cm built, which body-fit.mjs takes in (`ribcage`)
 //   - the shoulder: the torso stops inside the old arm's deltoid, which caps it (a torso standing out past the arm
-//     read as a plate over it)
+//     read as a plate over it). Joined to the arm since 2026-12-25 its skin runs a centimetre further out, along the
+//     arm's own surface, so the limit here is 19 cm and not 18; figure-shoulder.mjs measures how far it's over the arm
 //   - the seat: the glutes overhang the thigh's back, so the thigh's top doesn't stand out of them as a shelf
 //   - no spike under the armpit at any weight: the torso's side doesn't step out from one centimetre to the next
 //   - the amount of muscle (`mass`) at 0 and 1 builds sound and keeps the shoulder capped
@@ -106,7 +107,7 @@ if (who === 'man') {
 for (const y of [1.3, 1.35, 1.4]) {
   const T = builtOf(y, FIG_PIECE.torso), A = { w: partOf('armL', y) };
   report(`${who} shoulder at ${y}: torso out to ${T.w.toFixed(3)}, arm to ${A.w.toFixed(3)}`);
-  if (T.w > 0.18) problems.push(`the ${who}'s torso stands out to ${T.w.toFixed(3)} at ${y} m: past the shoulder's plane, over the arm`);
+  if (T.w > 0.19) problems.push(`the ${who}'s torso stands out to ${T.w.toFixed(3)} at ${y} m: past the shoulder's plane, over the arm`);
   if (A.w > 0 && A.w - T.w < 0.03) problems.push(`the ${who}'s arm at ${y} m is out to ${A.w.toFixed(3)}, the torso ${T.w.toFixed(3)}: the deltoid doesn't cap the shoulder`);
 }
 // the seat: the glutes' back behind the thigh's, a little off the middle (x 0.05), from the fold up

@@ -12,7 +12,23 @@
     "interactions": [
       "sit",
       "lie"
-    ]
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.6,
+        0.5,
+        0.5
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        -5.4,
+        1.5
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_hughsonbl_benches",
   "name": "the bleacher benches",

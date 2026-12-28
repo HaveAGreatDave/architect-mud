@@ -209,6 +209,13 @@ stays narrow low down, bends downwind with the live wind (`windOf()`) as t^1.6, 
   never the arm's own `night`, which a capture recorded. The furnace glow on the underside does follow the arm's
   `night`, as its other lights do.
 - On canvas it draws three flat discs per particle. The deco layer drops a gradient fill without a word.
+- **Billowed since 2026-12-27** (`RENDER_TUNE.glSmoke`, `gl/smoke.js`). `drawPlume` and `drawSmoke` push one source, a
+  light of alpha 0 that carries `smoke`, and the smoke layer works every puff out in its vertex shader from the
+  clock, lit by the sun and lumped by noise as Mount Cinder's column is. So smoke moves on every frame, however seldom
+  the street is rebuilt. 0 draws the soft discs described above.
+- ⚠ **The clouds are drawn after the city and test its depth, and smoke writes none**, so on a cloudy day the stacks
+  smoked behind the sky. `drawCloudVolume` cuts the smoke's shape back out of the deck when the eye is under it.
+- Gate: `scripts/client/smoke-puffs.mjs`.
 
 ### Testing it in the Modelshop
 

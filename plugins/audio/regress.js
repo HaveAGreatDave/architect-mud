@@ -310,13 +310,27 @@ export default async ({ check }) => {
   // Every bed is 'whole', so it starts silent until its loop gain arrives, and a recording in it
   // has a stand-in. The city never carries a horn.
   {
-    const { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, cityBedKeyFor } = await import('./soundscape.js');
-    for (const [k, d] of Object.entries({ ...WEATHER_BEDS, ...CITY_BEDS })) {
+    const { world } = await import('../../server/engine/world.js'), { streetOf } = await import('../../server/engine/sounds.js'), isOutdoorZone = (id) => streetOf(id) === id;
+    const { getZonePrecip } = await import('../../server/engine/environment.js'), { outsideBedsFor } = await import('./index.js');
+    const { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, LAND_BEDS, LAND_THEMES, landBedKeyFor, cityGainFor, cityBedKeyFor } = await import('./soundscape.js');
+    check('open ground has a bed, by the hour and the season', [...LAND_THEMES.keys()].every((t) => LAND_BEDS[landBedKeyFor(t, 12)] && LAND_BEDS[landBedKeyFor(t, 23, 'winter')]) && !landBedKeyFor('indoors', 12));
+    for (const [k, d] of Object.entries({ ...WEATHER_BEDS, ...CITY_BEDS, ...LAND_BEDS })) {
       const L = d.config.layers;
       check(`${k}: whole, so its loop gain moves every layer`, d.config.whole === true);
       check(`${k}: something always sounds`, L.some((l) => !l.alt && !l.sample));
       check(`${k}: every gain is a number`, L.every((l) => Number.isFinite(l.gain)) && (d.config.sparkle || []).every((s) => Number.isFinite(s.gain)));
     }
+    // ⚠ what's SENT, for a real tile of each kind. The beds were all right and the street's never reached anybody: the
+    // tile was dropped on the way to the lookup, and only the wind and the rain came through (2026-12-27)
+    const beds = new Set([...Object.values(CITY_BEDS), ...Object.values(LAND_BEDS)].map((d) => d.id)), wet = (z) => getZonePrecip(z.id).precipRate > 0;
+    for (const theme of ['city', ...LAND_THEMES.keys()]) {
+      const z = [...world.zones.values()].find((q) => q.ambient_theme === theme && isOutdoorZone(q.id) && !q.flags?.is_building && (theme === 'city' || !wet(q)));
+      if (!z) continue;
+      const got = outsideBedsFor(z.id);
+      check(`somebody on a ${theme} tile is sent its bed`, got.some((b) => beds.has(b.def.id) && b.gain > 0 && b.full == null), `${z.id}: ${got.map((b) => b.def.id)}`);
+    }
+    const room = [...world.zones.values()].find((q) => !isOutdoorZone(q.id) && !q.flags?.open_sky && world.zones.get(q.flags?.world_exit_zone)?.ambient_theme === 'city');
+    if (room) check('and in a room off it, both levels of it', outsideBedsFor(room.id).some((b) => beds.has(b.def.id) && b.full > 0 && b.gain < b.full), room.id);
     check('no horn in the city', !/horn|honk|siren/i.test(JSON.stringify(CITY_BEDS)));
     check('the city is a street theme', CITY_THEMES.has('city') && !CITY_THEMES.has('indoors') && !CITY_THEMES.has('wasteland'));
     check('the city is quieter at night', cityGainFor(3) < cityGainFor(13) && cityGainFor(23) < cityGainFor(13));

@@ -9,7 +9,9 @@ client-side; see [docs/systems-world.md](../../docs/systems-world.md#aerial-mode
 ## What it does
 
 - Takes `foot_pos` from a walker's GLASS view (once a second at most), checks it's within 4 tiles of
-  their tile, and keeps it on the live player as `_footPos`.
+  their tile, and keeps it on the live player as `_footPos`. It comes every 3 s from somebody standing
+  still, so they don't go stale. `z` is how far up they are on something they've jumped onto, in metres, 1.5
+  at most.
 - Keeps a set of clients whose minimap is the aerial one (`map_watch` on/off, cleared on logout).
 - Once a second (only while someone is online) sends each of them `map_peers`: `[{ id, name, self, x, y, hdg, kind, map, gz }]`
   in absolute tiles. An unchanged list is sent again only every 5 s.

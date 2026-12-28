@@ -11,6 +11,7 @@
     "district": "halcyon_fields",
     "entrance": "south",
     "floors": 7,
+    "part_of": "zone_ballpark_896_920",
     "region_id": "region_coldwater",
     "venue_lights": true,
     "venue_roof": true

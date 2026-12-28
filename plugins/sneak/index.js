@@ -236,6 +236,7 @@ async function cmdKnockout(args, raw, player, broadcast) {
   const targetId = ref.id || ref.instanceId;
 
   if (isOut(ref)) return { type: 'error', message: `${target.name} is already out cold.` };
+  if (ref._noAttack) return { type: 'error', message: ref._noAttack };   // out of reach for now (combat.js playerAttackNpc)
 
   player.stamina = Math.max(0, (player.stamina ?? 100) - KO_STAMINA);
   player._resDirty = true;

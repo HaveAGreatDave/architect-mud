@@ -1,0 +1,11 @@
+{
+  "description": "Four strip lights over the benches, bright enough to find a cap by.",
+  "flags": {},
+  "id": "furn_light_zone_hughson_clubhouse",
+  "light_type": "overhead",
+  "lumen_output": 2600,
+  "name": "the clubhouse lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hughson_clubhouse"
+}

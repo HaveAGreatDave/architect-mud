@@ -1,0 +1,34 @@
+{
+  "description": "A high-backed booth by the window with the vinyl split along one seam and taped. Two people fit on it, or one and a wet coat.",
+  "flags": {
+    "aliases": [
+      "booth",
+      "front booth",
+      "seat"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.4,
+        0.7,
+        1.15
+      ],
+      "fabric": "#2e609c",
+      "form": "booth"
+    },
+    "spot": {
+      "at": [
+        -5.2,
+        1.32
+      ],
+      "turn": 180
+    }
+  },
+  "id": "furn_batter_booth_1a",
+  "name": "the front booth",
+  "object_type": "furniture",
+  "zone_id": "zone_batter_dining"
+}

@@ -1,0 +1,323 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "\"Has anybody been through the cabinets today?\"",
+    "\"I did my ten days. I did them properly.\"",
+    "\"What day is it? Roughly.\"",
+    "takes his glasses off, cleans them on his sleeve and puts them back on.",
+    "counts something off on his fingers and starts again."
+  ],
+  "description": "A thin man in his fifties in an orange jumpsuit gone pale at the knees from washing. One hinge of his glasses is held together with thread. His bunk is made, his shoes are side by side under it, and there's a paper cup with three pencils in it on the floor by the bars.",
+  "dialogue_tree": {
+    "accepted": {
+      "actions": [
+        {
+          "action": "START_QUEST",
+          "quest_id": "quest_block_lost_file"
+        }
+      ],
+      "options": [],
+      "text": "\"Would you? It's Hadley. H, A, D. I'd try the wrong drawers first. Then take it to the woman on records in the lobby, she's the only one who can stamp it.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Mind how you go.\""
+    },
+    "done": {
+      "actions": [
+        {
+          "action": "TURN_IN",
+          "quest_id": "quest_block_lost_file"
+        }
+      ],
+      "options": [],
+      "text": "\"What did she say?\" You tell him. \"Six to eight weeks?\" He sits down on the bunk. \"That's a date. I haven't had a date since the spring.\" He takes his glasses off and puts them back on. \"Thank you. There's some money in my coat. I'll tell the desk it's yours.\""
+    },
+    "has_it": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "He puts his face right up to the bars to look at it. \"That's it. That's my handwriting. No, don't give it to me, it's no good to me in here. Take it to records, in the lobby. She does days.\""
+    },
+    "lock": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"It reads your record. If there's time left on it, it stays shut. If you're wanted, it stays shut. If you're clean you walk up to it and it opens.\" He taps the bars. \"And if you haven't got a record, it stays shut. That's me.\""
+    },
+    "maybe": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"No, no. Of course.\" He nods a few times. \"I'll be here.\""
+    },
+    "news": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"It's being processed. That's what he said, processed.\" He's smiling. \"It might be week two already. It depends if they count the one it started in.\""
+    },
+    "offer": {
+      "options": [
+        {
+          "label": "I'll have a look.",
+          "next": "accepted"
+        },
+        {
+          "label": "I can't promise anything.",
+          "next": "maybe"
+        }
+      ],
+      "text": "\"Upstairs. There's a row of cabinets in the big office, and half the drawers have the wrong letter on them. It's in there somewhere, it has to be.\" He holds on to the bars. \"If you're ever up there. After they let you out.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "Why are you still in here?",
+          "next": "why"
+        },
+        {
+          "label": "How does the lock work?",
+          "next": "lock"
+        },
+        {
+          "conditions": [
+            {
+              "flag": "quest_block_lost_file",
+              "op": "unset",
+              "scope": "player"
+            }
+          ],
+          "label": "Where would your file be?",
+          "next": "offer"
+        },
+        {
+          "conditions": [
+            {
+              "flag": "quest_block_lost_file",
+              "op": "eq",
+              "scope": "player",
+              "value": "completed"
+            },
+            {
+              "item": "item_hadley_file",
+              "op": "lacks"
+            }
+          ],
+          "label": "I handed your file in.",
+          "next": "done"
+        },
+        {
+          "conditions": [
+            {
+              "item": "item_hadley_file",
+              "op": "has"
+            }
+          ],
+          "label": "I've got your file.",
+          "next": "has_it"
+        },
+        {
+          "conditions": [
+            {
+              "flag": "quest_block_lost_file",
+              "op": "eq",
+              "scope": "player",
+              "value": "turned_in"
+            }
+          ],
+          "label": "Any news?",
+          "next": "news"
+        }
+      ],
+      "text": "\"Hello. Is it morning?\"",
+      "text_by_relation": {
+        "familiar": "\"Oh, good, it's you. Well, not good. You know what I mean.\"",
+        "first": "A thin man gets up and comes to the bars. \"Hello. Clive.\" He pushes his glasses up. \"I'm not meant to be in here. I know everybody says that. Mine's true.\"",
+        "known": "\"Hello again. What did you do?\""
+      }
+    },
+    "why": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"I got ten days for an unpaid water bill. I did the ten days, and then they lost my file.\" He shrugs. \"Nobody can let me out, because nobody can find where it says I'm in.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "an orange jumpsuit with PRECINCT 9 on the back",
+      "a grey undershirt",
+      "plain white boxers",
+      "grey canvas slip-on shoes"
+    ],
+    "figure": {
+      "age": 0.6,
+      "glasses": [
+        44,
+        42,
+        46
+      ],
+      "text": 1
+    },
+    "mis_willing": false,
+    "parley": {
+      "deflect": [
+        "I wouldn't know. I've been in here.",
+        "Sorry, I don't know.",
+        "You could ask Brenda."
+      ],
+      "react": {
+        "apologise": [
+          "Don't worry about it."
+        ],
+        "ask_about:bill": [
+          "Forty-one credits. I was going to pay it on the Monday."
+        ],
+        "ask_about:brenda": [
+          "She's nice. She knows how all this works."
+        ],
+        "ask_about:bunk": [
+          "I make it every morning. It gives me something to do."
+        ],
+        "ask_about:cleaning": [
+          "It takes a minute off for every patch. It doesn't work for me. There's nothing to take it off."
+        ],
+        "ask_about:file": [
+          "They've lost it. It's somewhere in the big office upstairs."
+        ],
+        "ask_about:jodie": [
+          "I don't ask what's under the towel."
+        ],
+        "ask_about:lock": [
+          "It reads your record. No time left, it opens. No record, it doesn't."
+        ],
+        "ask_advice": [
+          "Keep a copy of everything."
+        ],
+        "ask_feeling": [
+          "Fed up, if I'm honest."
+        ],
+        "ask_job": [
+          "I did accounts for a laundry. I expect they've got somebody else."
+        ],
+        "ask_name": [
+          "Clive Hadley. H, A, D."
+        ],
+        "ask_news": [
+          "You'd know better than me."
+        ],
+        "ask_origin": [
+          "Coldwater. Over by the Yards."
+        ],
+        "complain": [
+          "You could put it in writing. I have."
+        ],
+        "farewell": [
+          "Right. Bye, then.",
+          "Mind how you go."
+        ],
+        "flirt": [
+          "*goes pink.* Oh. No. Thank you, though."
+        ],
+        "greet": [
+          "Hello.",
+          "Oh, hello."
+        ],
+        "insult": [
+          "There's no need for that."
+        ],
+        "insult_last": [
+          "He goes and sits on his bunk with his back to you."
+        ],
+        "joke": [
+          "*laughs a bit late.*"
+        ],
+        "praise": [
+          "That's kind of you."
+        ],
+        "thank": [
+          "That's all right."
+        ]
+      },
+      "topics": {
+        "bill": [
+          "bill",
+          "water",
+          "fine",
+          "charge"
+        ],
+        "brenda": [
+          "brenda"
+        ],
+        "bunk": [
+          "bed",
+          "bunk",
+          "pencils",
+          "pencil"
+        ],
+        "cleaning": [
+          "clean",
+          "cleaning",
+          "mop",
+          "floor"
+        ],
+        "file": [
+          "file",
+          "record",
+          "records",
+          "paperwork",
+          "cabinet",
+          "cabinets",
+          "lost"
+        ],
+        "jodie": [
+          "jodie"
+        ],
+        "lock": [
+          "lock",
+          "door",
+          "bars",
+          "key",
+          "keys",
+          "out"
+        ]
+      }
+    },
+    "personality": "clerk"
+  },
+  "home_activities": [],
+  "home_zone": "zone_mq_precinct_block",
+  "hp": 16,
+  "hp_max": 16,
+  "id": "npc_block_clive_hadley",
+  "name": "Clive Hadley",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

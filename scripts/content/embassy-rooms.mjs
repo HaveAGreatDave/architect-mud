@@ -27,13 +27,6 @@ const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const GOLD = '#b8913e', ROSE = '#d39aa2', base = { balcony: false, face: 0, studio: false };
 
 const LOBBY = 'zone_residential_lobby', L2 = 'zone_embassy_floor_2nd', L3 = 'zone_embassy_floor2', L4 = 'zone_embassy_floor3';
-// each landing's doors (gl/room-lock.js panelDoorOf): the units on that floor carry the same, so the door is one door
-// from either side. Walnut and brass on the second floor, painted over on the third, flush and heavier on the fourth
-const LEAVES = {
-  [L2]: { kind: 'panel', wood: '#4a2c1c', metal: GOLD },
-  [L3]: { kind: 'panel', wood: '#5e3f36', metal: '#8a6a44' },
-  [L4]: { kind: 'panel', wood: '#3a3430', metal: '#9aa0a6', flush: true },
-};
 const plaques = (n, first) => Object.fromEntries(['A', 'B', 'C', 'D'].map((x, i) => [`zone_apt_${first + i}`, `${n}${x}`]));
 
 const ZONE = {
@@ -120,7 +113,6 @@ const ZONE = {
         sconces: { y: 1.85, points: [['left', 3], ['left', 6.4], ['right', 1.6], ['right', 4.8]] },
         art: [{ wall: 'front', at: 1.0, w: 0.9, h: 1.1, y: 1.8, seed: 11 }],
         plaques: plaques(2, 1),
-        leaves: LEAVES[L2],
       },
     },
   },
@@ -140,7 +132,6 @@ const ZONE = {
         sconces: { y: 1.85, points: [['left', 3], ['right', 4.8]] },
         art: [{ wall: 'front', at: 1.2, w: 0.8, h: 0.6, y: 1.7, seed: 52 }],
         plaques: plaques(3, 5),
-        leaves: LEAVES[L3],
       },
     },
   },
@@ -153,7 +144,7 @@ const ZONE = {
       // the spiral's last turn arrives on the north side
       doors: { down: [-0.155, 2.558], north: -1.47, south: 1.47, east: -3.15, west: 3.15 },
       tone: { accent: '#5a4a3a', ceiling: '#a89a8a', trim: '#1e1814', wall: '#8a6a66' },
-      decor: { rug: false, plaques: plaques(4, 9), leaves: LEAVES[L4] },
+      decor: { rug: false, plaques: plaques(4, 9) },
     },
   },
 };

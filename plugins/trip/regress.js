@@ -346,4 +346,128 @@ export default async function regress({ run, check, getPlayer }) {
   check('coming down clears what everyone remembers', _npcMaySpeak('regress-social', 'npc_a') === true);
 
   check('clearPhantoms empties the roster', getPhantoms(p.id).length === 0);
+
+  await underSuite({ run, check, p });
+}
+
+// ── A DISSOCIATIVE: your body on the floor and you somewhere else (docs/proposals/altered-states.md, part B) ──
+async function underSuite({ run, check, p }) {
+  const { fireHook } = await import('../../server/engine/plugins.js');
+  const { getDrugCache } = await import('../../server/engine/drugs.js');
+  const { getBroadcast, setBroadcast } = await import('../../server/engine/messaging.js');
+  const { isDreamZone, bodyRest } = await import('../../server/engine/dreamscape.js');
+  const { isAway, isIn, awayMessage, returnToBody } = await import('../../server/engine/away.js');
+  const { SPACE_KINDS } = await import('../../client/shared/trip-space.js');
+  const { forcedSeconds } = await import('./index.js');
+  const drug = getDrugCache().drug_khole;
+  check('ketamine is a dissociative with rooms of its own', drug?.effects?.hallucination?.mode === 'dreamzone');
+  if (!drug) return;
+  const home = p.current_zone, sent = [], was = getBroadcast();
+  setBroadcast((zone, msg, except, to) => { sent.push({ zone, msg, except, to }); });
+  const spaces = () => sent.filter((s) => s.msg?.type === 'trip_space');
+  const go = async () => { sent.length = 0; await fireHook('drug.used', { player: p, drug, potency: 1, broadcast: getBroadcast() }); };
+  const wellAgain = () => { p.statuses = (p.statuses || []).filter((s) => s.name !== 'pulled_out'); p.stamina = 100; p.hp = 100; };
+  try {
+    wellAgain();
+    await go();
+    check('you go, and your body stays', isDreamZone(p.current_zone) && p._bodyZone === home && isAway(p), `${p.current_zone} / ${p._bodyZone}`);
+    check('...and it is reached where it lies', isIn(p, home) && !isIn(p, p.current_zone));
+    check('...slumped, for everybody who can see it', bodyRest(p) === 'away', String(bodyRest(p)));
+    const first = spaces()[0];
+    check('you are told what place it is', spaces().length === 1 && !!SPACE_KINDS[first?.msg.space?.kind], JSON.stringify(first?.msg)?.slice(0, 160));
+    check('...and nobody else is', spaces().every((s) => s.to === p.id && !s.zone));
+    check('...with the ways out it draws', Array.isArray(first?.msg.exits) && first.msg.exits.length > 0 && first.msg.exits.every((x) => x.dir && x.name), JSON.stringify(first?.msg.exits)?.slice(0, 160));
+
+    // walking further in is the ordinary move, and the next place comes with it
+    const here = p.current_zone, dir = first?.msg.exits?.[0]?.dir;
+    sent.length = 0;
+    await run(`move ${dir}`);
+    check('a way out goes somewhere else in there', p.current_zone !== here && isDreamZone(p.current_zone) && p._bodyZone === home, p.current_zone);
+    check('...and says what that is', spaces().length >= 1 && spaces().at(-1).msg.zone === p.current_zone, `${spaces().length}`);
+
+    // the body's news stops at the door
+    const quiet = (m) => awayMessage(p, m);
+    check('a blow on your body never reaches you', quiet({ type: 'combat_incoming', message: 'x' }) === null && quiet({ type: 'fight_beat' }) === null && quiet({ type: 'player_update', hp: 3 }) === null);
+    check('...nor does it show in anything else you are sent', !('hp' in (quiet({ type: 'output', message: 'a', player_update: { hp: 3, sanity: 4 } })?.player_update || {})));
+    check('...and what is about where you are does', quiet({ type: 'zone_event', message: 'The slope hums.' })?.message === 'The slope hums.');
+    for (const verb of ['drop all', 'attack nobody', 'inventory']) {
+      const r = await run(verb);
+      check(`you can't "${verb}" from in there`, r?.type === 'error', JSON.stringify(r)?.slice(0, 100));
+    }
+
+    // forcing yourself back
+    sent.length = 0; p.stamina = 100;
+    const r = await run('wake');
+    check('wake brings you back to where your body is', p.current_zone === home && !isAway(p) && !p._bodyZone, `${p.current_zone}: ${r?.message}`);
+    check('...and closes the place', spaces().some((s) => s.msg.on === false));
+    check('...sick, and it costs you', p.statuses?.some((s) => s.name === 'pulled_out') && p.stamina === 50, `${p.stamina}`);
+    check('...for longer the more you had to go', forcedSeconds(20000) === 40 && forcedSeconds(200000) === 100 && forcedSeconds(1.8e6) === 180);
+    check('...and wake is nothing to anybody who is not under', (await run('wake'))?.type !== undefined && !p.statuses.some((s) => s.name === 'pulled_out' && s.duration > 180));
+
+    // somebody else finds you lying there
+    wellAgain(); await go(); p.credits = 100;
+    const { setLivePlayer, removeLivePlayer, addPlayerToZone, removePlayerFromZone } = await import('../../server/engine/world.js');
+    const { handleCommand } = await import('../../server/engine/commands/index.js');
+    const other = { ...p, id: 'trip_regress_other_' + process.pid, handle: 'Magpie', current_zone: home, statuses: [], sleeping: null, credits: 0 };
+    delete other._bodyZone; delete other._under;
+    setLivePlayer(other.id, other); addPlayerToZone(other.id, home);
+    try {
+      sent.length = 0;
+      const them = (s) => handleCommand(s, other, getBroadcast());
+      const hit = await them('attack ' + p.handle);
+      check('your body can be set about where it lies', /doesn't move/.test(hit?.message || ''), JSON.stringify(hit)?.slice(0, 160));
+      const rob = await them('lootall ' + p.id);
+      check('...and gone through', rob?.type !== 'error', JSON.stringify(rob)?.slice(0, 200));
+      const told = sent.filter((s) => s.to === p.id || (!s.to && s.zone === p.current_zone)).map((s) => awayMessage(p, s.msg)).filter(Boolean);
+      check('...and not a word of it gets to you', !told.some((m) => /Magpie/.test(JSON.stringify(m))), JSON.stringify(told)?.slice(0, 300));
+    } finally {
+      const { clearCombat } = await import('../../server/engine/combat.js').then((m) => ({ clearCombat: m.stopCombat || m.clearCombat || null }));
+      clearCombat?.(other.id);
+      other.combatTarget = null; other.inCombat = false;
+      removePlayerFromZone(other.id, home); removeLivePlayer(other.id);
+    }
+
+    // killed where you lie, on a second dose taken before you went under the first time
+    wellAgain(); await go();
+    check('a second dose kicking in leaves your body where it was', p._bodyZone === home && isDreamZone(p.current_zone), `${p._bodyZone}`);
+    const back = returnToBody(p, 'death');
+    check('killed while you are away, you die where your body is', back === home && p.current_zone === home && !isAway(p), String(back));
+
+    // at the wheel
+    wellAgain(); const posture = p.posture;
+    p.posture = 'driving';
+    await go();
+    const seat = spaces()[0]?.msg;
+    check('at the wheel you go under in your seat', p._under === true && p.current_zone === home && isAway(p), `${p.current_zone}`);
+    check('...with somewhere to be', seat?.seat === true && seat.spaces?.length >= 3 && seat.spaces.every((s) => SPACE_KINDS[s.space?.kind]), JSON.stringify(seat)?.slice(0, 160));
+    check('...that you can walk all the way round', (seat?.spaces || []).every((s) => s.exits?.length && s.exits.every((x) => seat.spaces[x.to])), JSON.stringify(seat?.spaces?.map((s) => s.exits)));
+    check('...and your hands off the wheel', (await run('look'))?.type === 'error');
+    sent.length = 0;
+    await run('wake');
+    check('...until you force yourself out of it', !p._under && spaces().some((s) => s.msg.on === false) && p.current_zone === home);
+    p.posture = posture;
+
+    // on a rung with no 3-D: the words, and never the picture
+    const rung = p.displayRung;
+    try {
+      for (const r of ['textgames', 'log']) {
+        p.displayRung = r; wellAgain();
+        await go();
+        check(`at the ${r} rung the places are rooms in words`, isDreamZone(p.current_zone) && !spaces().some((s) => s.msg.on), JSON.stringify(spaces()[0]?.msg)?.slice(0, 120));
+        await run('wake');
+        wellAgain(); p.posture = 'driving';
+        await go();
+        await new Promise((done) => setTimeout(done, 30));
+        const { rows } = await (await import('../../server/models/db.js')).query(`SELECT name FROM dream_templates WHERE drug_id='drug_khole'`);
+        check(`...and at the wheel they're read to you`, p._under === true && !spaces().some((s) => s.msg.on) && sent.some((s) => s.msg?.type === 'output' && rows.some((t) => s.msg.message.includes(`<strong>${t.name}</strong>`))), JSON.stringify(sent.map((s) => s.msg?.type)));
+        await run('wake'); p.posture = posture;
+      }
+    } finally { p.displayRung = rung; p.posture = posture; }
+  } finally {
+    if (isAway(p)) returnToBody(p, 'silent');
+    await fireHook('dream.wake', p);
+    p.current_zone = home; delete p._under; delete p._bodyZone;
+    wellAgain();
+    setBroadcast(was);
+  }
 }

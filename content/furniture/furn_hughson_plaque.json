@@ -7,7 +7,29 @@
       "dedication plaque",
       "plate",
       "steel plate"
-    ]
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.5,
+        0.05,
+        1.1
+      ],
+      "form": "plaque",
+      "inscription": [
+        "The Charles B. Hughson Coliseum",
+        "He kept the gates open"
+      ],
+      "tag": "plate"
+    },
+    "spot": {
+      "at": [
+        4.15,
+        0.04
+      ],
+      "turn": 180,
+      "y": 1.75
+    }
   },
   "id": "furn_hughson_plaque",
   "name": "the dedication plaque",

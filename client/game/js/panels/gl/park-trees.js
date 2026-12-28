@@ -18,6 +18,12 @@
 //     same floor for faces turned down, the same night dimming, so a tree and the bench under it are
 //     lit alike. A leaf is lit from whichever side faces you, and glows a little with the light
 //     behind it. Flat per facet, from the derivatives, so no normal is stored.
+//   · BARK AND SUNLIT LEAVES (RENDER_TUNE.treeTex, on the frame's wind as wind.tex and wind.sun; docs/proposals/park-trees.md
+//     "Bark and leaves up close"). Wood takes a painted bark by kind (gl/core/detail/bark-families.js), lit off its own round
+//     normal in flat tones by the real sun, through the shadow the street furniture's map lays on it. A leaf is in the sun or
+//     it isn't: how much crown stands between it and the sun is worked out once a leaf in the vertex shader, against a crown
+//     taken as an egg. In the sun and facing you it's lit, in the sun with the sun behind it it glows, and out of it it's in
+//     shade. With no sun (night, rain, cloud) all of that is the old light above, and at 0 so is everything.
 //   · THE COMIC LOOK (opts.comic) draws an ink copy first, set back and pushed out from the middle of each bunch
 //     of leaves (tree-kit.js aBunch), so a bunch is outlined against the sky and the bunch behind it and the
 //     gaps inside it aren't filled; then the tree lit, with a faint line round each leaf and down its midrib
@@ -30,10 +36,12 @@ import { viewProjMatrix, eyePos } from './camera.js';
 import { layerProgram } from './programs.js';
 import { handCaptureId, handCapture } from './stream-tape.js';
 import { texture2D } from './core/texture.js';
+import { barkTextures } from './core/detail/detail.js';
+import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { HOUSE } from './house-style.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { linearOut, applyLinOut } from './colour.js';
-import { growTree, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, TREE_MESHES, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from './tree-kit.js';
+import { growTree, BARK_OF, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, TREE_MESHES, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from './tree-kit.js';
 
 // Per instance: x, y, z, tiles a metre | cos turn, sin turn, phase, alpha | leaf rgb, night dim
 const ISTRIDE = 12;
@@ -44,6 +52,9 @@ export const NEAR_MAX = 24;
 export const WILLOW_NEAR_MAX = 5;
 // A texture unit no other layer binds (0-5 the world pass, 7 fauna, 8-17 the murmuration, 20-21 actors).
 const UNIT = 23;
+// The bark, the street furniture's shadow map and the city's sun map. Every layer that uses these three binds its own
+// before it draws, and so does this one.
+const BARK_UNIT = 12, PROP_UNIT = 11, SUN_UNIT = 19;
 // ⚠ THE TREES ARE GROWN IN A WORKER AS THE PAGE LOADS (gl/tree-worker.js, 2026-12-07), not on the first frame a park is
 // in view: that frame grew four far trees and a near one (118 to 187 ms) and the next three a near one each (50 to 80
 // ms). growTree is pure, so the worker's tree is the one the page would grow. Until one arrives the layer grows it
@@ -100,6 +111,18 @@ uniform float uFogAmt;
 uniform vec4 uInk;
 uniform vec2 uRes;
 uniform vec3 uEyeV;
+// BARK AND SUNLIT LEAVES. uSun the way to the sun and how much of it there is; uCrown the tree's crown as an egg
+// (tree-kit.js crownEgg); uTree 1 when any of it is on; and the city's sun map, for a tree in a building's shadow
+uniform vec4 uSun;
+uniform vec4 uCrown;
+uniform float uTree;
+uniform highp sampler2D uSunT;
+uniform mat4 uSunVP;
+uniform vec2 uSunK;      // the map is on, its bias
+out vec4 vBk;            // wood: round and up its bark, its own shade, its height. A leaf: x how much sun reaches it
+out vec3 vN;             // wood: its surface's normal
+out vec3 vT;             // wood: the way it runs
+out float vCast;         // 0 in a building's shadow
 out vec3 vW;
 out vec3 vBary;
 out vec3 vCol;
@@ -172,6 +195,31 @@ void main() {
   vCol = aCol.a > 0.5 ? iLeaf.rgb * aCol.rgb : aCol.rgb;
   vAlpha = iRot.w;
   vDim = iLeaf.w;
+  vBk = vec4(0.0); vN = vT = vec3(0.0, 0.0, 1.0); vCast = 1.0;
+  if (uTree > 0.0) {
+    if (uSun.w > 0.0 && uSunK.x > 0.5) {
+      vec3 q = (uSunVP * vec4(w, 1.0)).xyz * 0.5 + 0.5;
+      if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && q.z < 1.0) vCast = step(q.z - uSunK.y * 2.0, textureLod(uSunT, q.xy, 0.0).r);
+    }
+    if (aCol.a < 0.5) {
+      vBk = vec4(aStem.xyz, aPos.z);
+      vN = vec3(aBunch.x * iRot.x - aBunch.y * iRot.y, aBunch.x * iRot.y + aBunch.y * iRot.x, aBunch.z);
+      vT = vec3(aRib.x * iRot.x - aRib.y * iRot.y, aRib.x * iRot.y + aRib.y * iRot.x, aRib.z);
+    } else if (uSun.w > 0.0) {
+      // HOW MUCH CROWN IS BETWEEN THIS LEAF AND THE SUN: from its stalk along the sun's ray to the egg's skin
+      vec3 S = vec3(uSun.x * iRot.x + uSun.y * iRot.y, -uSun.x * iRot.y + uSun.y * iRot.x, uSun.z);
+      vec3 at = aStem.w >= 0.0 ? aStem.xyz : aPos;
+      float up = (at.z - uCrown.x) / uCrown.z;
+      vec3 e = vec3(1.0, 1.0, 0.0) / (uCrown.y * max(0.12, 1.0 - uCrown.w * clamp(up * 0.5 + 0.5, 0.0, 1.0))) + vec3(0.0, 0.0, 1.0 / uCrown.z);
+      vec3 q = vec3(at.xy, at.z - uCrown.x) * e, d = S * e;
+      float A = dot(d, d), B = dot(q, d), C = min(0.0, dot(q, q) - 1.0);
+      float deep = max(0.0, (sqrt(B * B - A * C) - B) / A) / min(uCrown.y, uCrown.z);
+      // A LEAF IS IN THE SUN OR IT ISN'T, by its own luck against how deep it stands, and the side of its bunch the sun
+      // is on has the better of it, so a crown shows lit clumps and dark ones and not a smooth ball
+      float luck = 0.16 + 0.50 * (aStem.w >= 0.0 ? fract(aStem.w * 7.31) : 0.5) - 0.34 * dot(aBunch, S);
+      vBk.x = smoothstep(luck - 0.07, luck + 0.07, exp(-1.15 * deep)) * vCast;
+    }
+  }
   float ff = clamp((clip.w - uFogNear) / max(1e-3, uFogFar - uFogNear), 0.0, 1.0);
   vFog = ff * ff * uFogAmt;
 }`;
@@ -194,9 +242,23 @@ uniform vec3 uLight;
 // snow lying on the tree: how deep (0 none) and its colour, the night already in it
 uniform float uSnow;
 uniform vec3 uSnowCol;
+in vec4 vBk;
+in vec3 vN;
+in vec3 vT;
+in float vCast;
+uniform vec4 uSunF;      // the vertex shader's uSun
+uniform vec3 uSunCol;    // the sun's colour, about 1
+uniform vec4 uTreeF;     // how strong all of it is, the bark's layer (under 0 none yet), how soft a tone's edge is, how mossy a foot is
+uniform vec4 uBarkCol;   // w how much light its leaves let through
+uniform highp sampler2DArray uBark;
+uniform highp sampler2D uPropMap; uniform mat4 uPropVP; uniform float uPropOn; uniform float uPropTexel; uniform float uPropBias;
+${PROP_SHADOW_GLSL}
 out vec4 outColor;
+float tone(float edge, float x) { return smoothstep(edge - uTreeF.z, edge + uTreeF.z, x); }
 void main() {
   if (vAlpha <= 0.002) discard;
+  // the bark's own derivatives, taken before any branch
+  vec2 bx = dFdx(vBk.xy), by = dFdy(vBk.xy);
   if (uInkCol.w > 0.5) { outColor = vec4(mix(uInkCol.rgb, uFog, vFog) * vAlpha, vAlpha); return; }
   vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
   if (dot(n, uEye - vW) < 0.0) n = -n;
@@ -205,7 +267,40 @@ void main() {
   float k = n.z < -0.3 ? 0.42 : 0.50 + 0.62 * max(0.0, d);
   // a leaf lit from behind lets some through
   if (vLeaf > 0.5 && d < 0.0) k += 0.22 * -d;
-  vec3 c = clamp(vCol * k * vDim, 0.0, 1.0);
+  vec3 c = vCol * k;
+  float up = n.z;          // how far up this faces, for the snow
+  if (uTreeF.x > 0.0) {
+    if (vLeaf > 0.5) {
+      // IN THE SUN AND FACING YOU, lit. In the sun with the sun behind it, the light comes through: warmer, brighter, and
+      // most of all in line with the sun itself. Out of the sun, the sky's light alone, a little blue.
+      vec3 shade = vCol * vec3(0.50, 0.57, 0.62) * (0.92 + 0.22 * tone(0.35, n.z));
+      vec3 front = vCol * uSunCol * (0.96 + 0.26 * tone(0.45, dot(n, uSunF.xyz)));
+      float toward = max(0.0, dot(normalize(vW - uEye), uSunF.xyz));
+      vec3 through = vCol * uSunCol * mix(vec3(0.62, 0.68, 0.60), vec3(1.26, 1.32, 0.56) * (0.76 + 0.56 * toward * toward * toward), uBarkCol.w) + vec3(0.030, 0.030, 0.0) * uBarkCol.w;
+      vec3 sunny = mix(through, front, smoothstep(-0.06, 0.06, dot(n, uSunF.xyz)));
+      c = mix(c, mix(shade, sunny, vBk.x), uSunF.w * uTreeF.x);
+    } else {
+      vec4 t = uTreeF.y < 0.0 ? vec4(0.5) : textureGrad(uBark, vec3(vBk.xy, uTreeF.y), bx, by);   // (plain wood until it's painted)
+      vec3 N = normalize(vN), T = normalize(vT), U = cross(T, N);
+      vec2 lean = t.gb * 2.0 - 1.0;
+      vec3 m = normalize(N + (U * lean.x + T * lean.y) * 1.25);
+      vec3 b = uBarkCol.rgb * t.r * 2.0;
+      // moss up from the ground, thick on the side away from the light and in the hollows first
+      float moss = uTreeF.w * (1.0 - smoothstep(0.02, 0.62, vBk.w + 0.42 * (t.a - 0.5) - 0.22 * dot(N.xy, vec2(0.0, -1.0))));
+      b = mix(b, vec3(0.27, 0.36, 0.15) * (0.55 + 0.9 * t.a), 0.75 * smoothstep(0.25, 0.55, moss));
+      // three flat tones in the sun, two in its shade: the sky's light still finds the plates' upper sides
+      float d1 = dot(m, uSunF.xyz), sun = (0.60 * tone(0.10, d1) + 0.40 * tone(0.58, d1)) * vCast;
+      if (uPropOn > 0.0 && sun * uSunF.w > 0.0) sun *= 1.0 - 0.92 * propShadow(vW + N * 0.004);
+      float sky = 0.44 + 0.10 * uSunF.z + 0.24 * tone(0.30, dot(m, uLight)) + 0.08 * m.z;
+      vec3 lit = b * mix(vec3(0.52 + 0.58 * max(0.0, dot(m, uLight))), vec3(sky) + uSunCol * (0.66 * sun), uSunF.w) * vBk.z;
+      // the comic look inks the furrows, while they're wide enough on the screen to carry a line
+      float wide = max(length(bx), length(by));
+      lit = mix(lit, uInkCol.rgb, step(0.001, uLeafLine) * 0.85 * (1.0 - smoothstep(0.14, 0.24, t.a)) * (1.0 - smoothstep(0.008, 0.022, wide)));
+      c = mix(c, lit, uTreeF.x);
+      up = m.z;            // off the round wood and its plates: off the flat sides, a root was a white triangle
+    }
+  }
+  c = clamp(c * vDim, 0.0, 1.0);
   // THE LEAF'S OWN LINE: faint, about a pixel, round its edge and down its midrib, and gone once a leaf is a
   // few pixels across (1 / fwidth of a corner's weight is about the triangle's size on the screen), so a far
   // crown doesn't go dark with lines
@@ -220,7 +315,7 @@ void main() {
   // leaf seen from below shows its bare underside. Patchy by world position so a crown isn't evenly iced, and a
   // deeper fall reaches the steeper faces.
   if (uSnow > 0.001) {
-    float sw = smoothstep(mix(0.85, 0.25, uSnow), mix(0.98, 0.55, uSnow), n.z);
+    float sw = smoothstep(mix(0.85, 0.25, uSnow), mix(0.98, 0.55, uSnow), up);
     float g = 0.5 + 0.5 * sin(vW.x * 23.0 + 1.3) * sin(vW.y * 19.0 - 0.7) * sin(vW.z * 17.0);
     sw *= clamp(uSnow * 1.6 - 0.25 + 0.5 * g, 0.0, 1.0);
     c = mix(c, uSnowCol * (0.72 + 0.28 * clamp(k, 0.0, 1.0)), sw);
@@ -247,6 +342,7 @@ export function createParkTreeLayer(gl) {
     inkCol: gl.getUniformLocation(prog, 'uInkCol'), leafLine: gl.getUniformLocation(prog, 'uLeafLine'),
     snow: gl.getUniformLocation(prog, 'uSnow'), snowCol: gl.getUniformLocation(prog, 'uSnowCol'),
   };
+  for (const u of ['uSun', 'uCrown', 'uTree', 'uSunT', 'uSunVP', 'uSunK', 'uSunF', 'uSunCol', 'uTreeF', 'uBarkCol', 'uBark', ...PROP_SHADOW_UNIFORMS]) loc[u] = gl.getUniformLocation(prog, u);
   if (!GROWN.size) growAhead();
   // meshes[lod][variant]: null until grown
   const meshes = [new Array(TREE_MESHES).fill(null), new Array(TREE_MESHES).fill(null)];   // after the broadleaves, the holiday fir (r.fir), the pond's willow (r.wil) and the woodland conifer (r.con)
@@ -279,7 +375,7 @@ export function createParkTreeLayer(gl) {
     const tex = texture2D(gl, { w: t.branches, h: 3, format: gl.RGBA32F, base: gl.RGBA, type: gl.FLOAT, filter: gl.NEAREST, data: t.piv });
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
-    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves, v: variant, lod };
+    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves, v: variant, lod, egg: t.egg, bark: BARK_OF[variant] };
   }
   // the far meshes all at once (they're cheap), then the near ones: every one the worker has grown, and at most one
   // grown here a frame if it never will
@@ -394,6 +490,23 @@ export function createParkTreeLayer(gl) {
     // tree lit over it with a faint line on each leaf. Off, the one lit pass with no lines.
     const comic = !!opts.comic && !opts.noInk;
     const ic = opts.inkCol || HOUSE.ink, sc = W / 900;
+    // BARK AND SUNLIT LEAVES (wind.tex, RENDER_TUNE.treeTex). ⚠ Every uniform and every unit, on or off: the array and the
+    // maps are different kinds of sampler, and two kinds left on one unit fail the draw.
+    const T = w.tex > 0 ? w.tex : 0, S = T && w.sun ? w.sun : [0, 0, 1, 0], city = T && opts.kitSun && opts.kitSun.tex ? opts.kitSun : null;
+    const D = T ? barkTextures(gl) : null, painted = !!D && D.ready();
+    if (painted) D.bind(BARK_UNIT);
+    else { gl.activeTexture(gl.TEXTURE0 + BARK_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); }
+    gl.uniform1i(loc.uBark, BARK_UNIT);
+    bindPropShadow(gl, loc, PROP_UNIT, T ? opts.prop || null : null);
+    gl.activeTexture(gl.TEXTURE0 + SUN_UNIT); gl.bindTexture(gl.TEXTURE_2D, city ? city.tex : null);
+    gl.uniform1i(loc.uSunT, SUN_UNIT);
+    gl.uniform2f(loc.uSunK, city ? 1 : 0, city ? city.bias || 0 : 0);
+    if (city) gl.uniformMatrix4fv(loc.uSunVP, false, city.vp);
+    gl.uniform4f(loc.uSun, S[0], S[1], S[2], S[3]); gl.uniform4f(loc.uSunF, S[0], S[1], S[2], S[3]);
+    // low, the sun is orange
+    const low = Math.max(0, 1 - S[2] / 0.55);
+    gl.uniform3f(loc.uSunCol, 1.05 + 0.08 * low, 1 - 0.12 * low, 0.88 - 0.30 * low);
+    gl.uniform1f(loc.uTree, T);
     gl.activeTexture(gl.TEXTURE0 + UNIT);
     let tris = 0;
     const pass = (ink) => {
@@ -402,6 +515,9 @@ export function createParkTreeLayer(gl) {
       gl.uniform1f(loc.leafLine, comic && !ink ? LEAF_LINE : 0);
       for (const m of live) {
         gl.bindTexture(gl.TEXTURE_2D, m.tex);
+        gl.uniform4f(loc.uCrown, m.egg[0], m.egg[1], m.egg[2], m.egg[3]);
+        gl.uniform4f(loc.uTreeF, T, painted ? m.bark.layer : -1, opts.toon > 0 ? 0.02 : 0.10, m.bark.moss);
+        gl.uniform4f(loc.uBarkCol, m.bark.col[0], m.bark.col[1], m.bark.col[2], m.bark.glow);
         gl.bindVertexArray(m.vao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, m.verts, m.n);
         tris += m.verts / 3 * m.n;

@@ -149,7 +149,7 @@
   "id": "npc_charter_soto",
   "name": "Magpie Soto",
   "npc_type": "npc",
-  "sex": "male",
+  "sex": "female",
   "studio_zone_id": null,
   "vendor_inventory": [],
   "vendor_restock_rate": 1,

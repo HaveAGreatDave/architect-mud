@@ -78,6 +78,8 @@ needs, so `roomLayout({ ...spec, ...room })` draws it in place, and with its `bo
 - Every opening comes back in `doors`, with its place on each room's own walls as `{ wall, a, b }`
   in roomLayout's u and v, which is what the walker needs to cut it. A door into a room outside the
   walk is `shut`, the street door is `front` and a door next door is `link`.
+  A link can be walked through only where `decor.doors` draws a door over it (`linkDoorsOf` in
+  room-layout.js), as between the Coliseum's stands and its bleachers. Anywhere else it's typed.
 
 The gate lays out every ready building and fails a `skew`, a `diagonal` door, a door offset past the
 end of its wall, a `mismatch` (a room reached two ways landing in two places, so a door pair doesn't
@@ -141,10 +143,34 @@ one off its north wall, the amenity floors on a short stone hall with the room t
 and the penthouse on its landing. Its utility room is a shut door. The roomstage regress rides it from the lobby
 to 30 and steps out.
 
+### One car, shared: built
+
+The car was a floor kept per rider until 2026-12-26: a landing's doors parted because you walked up to them, two people
+in one car could be on different floors, and an NPC stepped into the car and out of it 15 seconds later without it
+ever moving. It's one car now, for everybody (plugins/elevator, [README](../../plugins/elevator/README.md)). The server says where each of a
+building's cars is and whether its doors are open (`lifts` on `room_view`, then `lift_state`), and GLASS draws from
+that: a landing's doors open when the car is there (`owLiftDoorTick`), and until they've opened they're a wall. The
+black glass over a landing's doors shows the floor the car is at, counted off as it comes, with an arrow for the way it's
+going (`createLandingDials` in room-lift.js, laid on `landingIndicators` in gl/room-mesh.js).
+
+Nothing calls the car but the button beside the doors (since 2026-12-27; walking up to them used to). `liftCallAt` in
+room-layout.js is the one place for it: at hand height on your right as you face the doors, or on your left where another
+doorway or something tall is in the way. The plate and its steel button are the room's mesh (`callPlate` in
+gl/room-decor.js, so the street's own look into a lobby has them too), and the ring and arrows on it are a decal in the
+room you're in, amber from the press till the doors open (`lit` in `lift_state`). F at the doors or the button presses
+it (`facedLift` and `liftCard` in oneworld-card.js), so does a click on it (`owCallHit`), and the card says the car is on
+its way once it's lit. An NPC walks up and presses it, then stands back.
+
+Whoever is waiting stands off to the two sides of the doors, clear of the button and facing them, and riders take the car's corners, the back ones first (`byDoorway` in plugins/roomstage). A landing sees into the car that's
+standing at it, and a car sees out only onto the landing it's at (`seesInto`). Whoever is the other side of the open
+doors is drawn as a close-up figure under their own room's lamps (`owLiftFolk` in freelook-view.js), and stays till the
+doors have shut on them; somebody walking through is on one side at a time. `scripts/client/lift-walk.mjs` walks all
+eight lifts: the button offered and pressed, waited for, ridden, missed, and somebody else walking in.
+
 ### The ride: built
 
-Pressing a button (or typing `floor 30`) shuts the car's doors, and the elevator plugin sends the rider
-`elevator_ride` (`{ car, from, to, zone, ms }`) as it boards. GLASS (freelook-view.js `freelookRide`, `s.owRideNow`) counts the hologram's figure
+Pressing a button (or typing `floor 30`) asks the car for that floor. As its doors shut the elevator plugin sends everybody
+aboard `elevator_ride` (`{ car, from, to, zone, ms }`), one for each leg, since it may stop for somebody else on the way. GLASS (freelook-view.js `freelookRide`, `s.owRideNow`) counts the hologram's figure
 through every floor it passes, eased so it starts and stops slowly, with an arrow for the way it's going and the
 floor it's bound for lit; that's text on a page, so nothing is rebuilt per floor. The same figure is lit over the car's doors (room-lift.js
 `paintOver`, on the band `carIndicators` in gl/room-mesh.js places), since you ride facing the doors with the panel at
@@ -308,7 +334,8 @@ that its top stands over its foot, and the walk can't tell which one you're on. 
 - **Plan** (building-graph.js). The room above stands with its `flags.room.doors.down` `[u, v]` over the top of the
   flight; without one, its middle is. A room reached by a typed `up` or `down` and no flight, such as a lift the prose
   rides, can set `flags.room.floor_m`, its floor's height in metres over the entry's, so it stands at its model's storey
-  instead of the next one: 17 Kerbstone Row's Crown Floor is at 42 m over a lobby 2.8 m high. The plan fails `stair_off_room` (the flight runs out through a wall of its room) and
+  instead of the next one: 17 Kerbstone Row's Crown Floor is at 42 m over a lobby 2.8 m high. A lift's landing can set it as well, where the
+  model's storeys aren't the lift's 3.6 m: the car park roofs stand on their plate that way. The plan fails `stair_off_room` (the flight runs out through a wall of its room) and
   `stair_off_floor` (its well, or 0.6 m of floor past its top, isn't in the floor above). Both rooms get it as an opening,
   `kind: 'stair'`, in their own frame: the room below with `wall: 'ceiling'` and the flight on its floor, the room above
   with `wall: 'floor'` and the flight falling away from it (`y0` is -rise there). Each sees the other through the well,
@@ -321,10 +348,12 @@ that its top stands over its foot, and the walk can't tell which one you're on. 
   frame, so you keep climbing. Typed, you arrive off the bottom step facing away from it, or off the top facing on.
   Residents plan their walks round the lane (`onFoot`), so nobody wanders up a flight and stands over the well.
 - **Drawn** (gl/room-mesh.js). The room below draws the flight: treads with a nose over painted risers between two
-  stringers, a plastered soffit, newels and a baluster a step down each open side under a handrail, and on a side along a
+  stringers, a plastered soffit, newels and two balusters a step down each open side under a handrail, and on a side along a
   wall a rail on brackets instead; its ceiling is cut round the well, which is cased in the trim. The room above cuts its
   floor round the well and stands a balustrade round it on the floor's edge, its long sides stopping where the flight's
-  own rail has come up high enough to take over. The two are drawn together, so neither draws the slab every room has
+  own rail has come up high enough to take over. The room above also draws the top of the flight, from `FLIGHT_CUT`
+  (10.5 cm) under its floor up: GLASS cuts the room below off there when you're over it, so its rails can't come up
+  through the floor. A ceiling's cove and beams stop at the well (gl/room-decor.js). The two are drawn together, so neither draws the slab every room has
   under its floor or over its ceiling, and the room below is drawn 1.5 cm short of the floor above, or its ceiling and
   the tops of its walls fight that floor.
 
@@ -336,6 +365,9 @@ a flight off its room and a well off its floor; the roomstage regress walks a ma
 
 A ship's ladder is a flight with `form: 'ladder'` or `'companion'` and a `pitch`: steep, climbed at a climb's pace,
 through a hatch with a lid ([echelon-ladders.md](echelon-ladders.md)).
+
+A way up or down with no flight goes by a stairs door on the wall (`flags.room.stairwell`,
+[street-doors.md](../reference/street-doors.md#the-stairs-door-2026-12-26)), so every way in a walked room is drawn.
 
 Still to come: a flight with a half landing or a turn (a straight flight is all there is, so a tall room's is long), the
 same stair joining more than two floors in a stairwell, and residents drawn climbing it.

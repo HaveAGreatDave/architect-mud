@@ -263,7 +263,7 @@ export const WORKS_ARMS = {
       const outer = sd === 'w' ? u0 : u1;
       for (let k = 0; k < 6; k++) {
         const t = S.WN + 0.18 + k * 0.29;
-        if (Math.abs(t - S.LV) < 0.16) continue;   // the ladle bay's there
+        if (Math.abs(t - S.LV) < 0.16 || t + 0.075 > S.S1) continue;   // the ladle bay's there, or the wall has ended
         furnace(sd, outer, t, 0.055, S.PLINTH + 0.06, S.WING - 0.09, ['', 'ladle', '', 'men', 'crane', ''][k]);
         rect(sd, outer, t - 0.075, t + 0.075, S.WING - 0.07, S.WING - 0.03, STAIN);    // the soot over each one
       }
@@ -273,7 +273,7 @@ export const WORKS_ARMS = {
       // the buttresses between the bays, riveted plate stood off the wall, each with a copper cap
       for (let k = 0; k <= 6; k++) {
         const t = S.WN + 0.035 + k * 0.29, o = sd === 'w' ? -1 : 1;
-        if (Math.abs(t - S.LV) < 0.13) continue;
+        if (Math.abs(t - S.LV) < 0.13 || t + 0.02 > S.S1) continue;
         box(Math.min(outer, outer + o * 0.035), Math.max(outer, outer + o * 0.035), t - 0.016, t + 0.016, S.PLINTH, S.WING + 0.03, SW_STEEL, true, 14 + k);
         box(Math.min(outer, outer + o * 0.042), Math.max(outer, outer + o * 0.042), t - 0.02, t + 0.02, S.WING + 0.02, S.WING + 0.035, COPPER, true, 15 + k);
       }
@@ -428,7 +428,7 @@ export const WORKS_ARMS = {
       seg([u + 0.07, v], [u + 0.16, v - 0.03], 0.014, top - 0.03, top, STEEL, true, 70 + i);
       seg([u + 0.15, v - 0.06], [u + 0.17, v + 0.01], 0.02, top - 0.07, top + 0.01, STEEL, true, 74 + i);
       // the plume: dark at the lip, greying as it climbs and leans downwind
-      plume(u, v, top + 0.03, { col: [64, 60, 56], far: [150, 148, 144], n: 52, rise: 2.3, spread: 0.48, r0: 0.06, a: 0.6, life: 14000, glow: [255, 132, 60] }, 80 + i);
+      plume(u, v, top + 0.03, { col: [64, 60, 56], far: [150, 148, 144], n: 64, rise: 2.9, spread: 0.66, r0: 0.085, a: 0.95, life: 17000, glow: [255, 132, 60] }, 80 + i);
       if (night) pool(u, v, top + 0.05, '255,120,50', 10, 0.35);   // the flue's glow on the smoke
       blink(u, v, top + 0.04, '255,70,60', 90 + i, 1.4);
       for (let k = 0; k < 3; k++) rect('s', v + 0.095, u - 0.02 + k * 0.02, u - 0.012 + k * 0.02, S.WING + 0.4, top - 0.6, RUST.map((c) => c * 0.8));

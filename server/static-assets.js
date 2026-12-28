@@ -16,7 +16,7 @@ import { dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
-import { modulePreloadTags } from "./modulegraph.js";
+import { glassGraph, modulePreloadTags } from "./modulegraph.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const brotliAsync = promisify(brotliCompress);
@@ -24,7 +24,8 @@ export const CLIENT_ROOT = join(__dirname, "../client");
 export const BUILD_DIR = process.env.CLIENT_BUILD_DIR || join(__dirname, "../vendor/client-build");   // the smoke points it at a temp folder
 
 // Only text types are compressed — .png/.ico are already compressed formats and
-// running deflate over them burns CPU to make them marginally bigger.
+// running deflate over them burns CPU to make them marginally bigger. (The build step
+// repacks the few PNGs that repeat, see pictureBody.)
 // .bin is GLASS Lite's chunks: quantised vertices, which brotli takes to about an eighth.
 export const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".txt", ".xml", ".bin"]);
 // Below ~1 KB the framing overhead and the CPU round trip cost more than the
@@ -51,6 +52,21 @@ function modulePreloadBlock() {
 		_preloadBlock = "";
 	}
 	return _preloadBlock;
+}
+
+// The 3-D renderer's file list, as data the login screen reads (modulegraph.js glassGraph).
+const GLASSGRAPH_MARKER = "<!--GLASSGRAPH-->";
+let _glassBlock = null;
+function glassGraphBlock() {
+	if (_glassBlock !== null) return _glassBlock;
+	try {
+		_glassBlock = `<script type="application/json" id="glass-graph">${JSON.stringify(glassGraph(join(__dirname, "../client/game")))}</script>`;
+	} catch (err) {
+		// without it the browser finds the files an import at a time, as it used to
+		console.error(`[glass-graph] graph walk failed, serving without it: ${err.message}`);
+		_glassBlock = "";
+	}
+	return _glassBlock;
 }
 
 // ── JS and CSS minified on serve ──────────────────────────────────────────────
@@ -106,9 +122,44 @@ function stripHtmlComments(raw) {
 	return out.length === src.length ? raw : Buffer.from(out, "utf8");
 }
 
+// Quality 5 is for a running server: 11 can take seconds on a large file, which would tie up a
+// threadpool thread the fs calls also need. `best` is for the build step, where nobody is waiting:
+// quality 11, with a window big enough to see the whole of vehicle-meshes.js (8 MB). Over the client
+// that's 8% smaller, and a quarter off the meshes. A file that hardly shrinks at 5 (SIBYL's voice.bin)
+// is left there, since 11 spent 15 s on it for nothing.
+const HARDLY_SHRINKS = 0.8;
+const brotliAt = (raw, quality, more) => brotliAsync(raw, {
+	params: {
+		[constants.BROTLI_PARAM_QUALITY]: quality,
+		[constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
+		...more,
+	},
+});
+const WIDE = { [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS };
+async function brotliBody(raw, best) {
+	const quick = await brotliAt(raw, 5);
+	if (!best || quick.length > raw.length * HARDLY_SHRINKS) return quick;
+	const small = await brotliAt(raw, 11, WIDE);
+	return small.length < quick.length ? small : quick;
+}
+
+// A PNG unpacked and brotli'd (png-repack.js), where that's worth the unpacked copy a browser then keeps on
+// disk: a quarter off, and 40 KB. That's the face atlases, a portrait and the share picture; null for the rest.
+// Quality 10: on the inked atlas 11 is 20 KB smaller for three times the work (9.6 s of one core).
+const PICTURE_SAVES = { part: 0.25, bytes: 40 * 1024 };
+async function pictureBody(png) {
+	if (png.length < PICTURE_SAVES.bytes) return null;
+	const { unpackedPngs } = await import("./png-repack.js");
+	const ways = unpackedPngs(png);
+	if (!ways.length) return null;
+	const quick = await Promise.all(ways.map((w) => brotliAt(w, 5, WIDE)));
+	const body = await brotliAt(ways[quick[1].length < quick[0].length ? 1 : 0], 10, WIDE);
+	return png.length - body.length >= Math.max(PICTURE_SAVES.bytes, png.length * PICTURE_SAVES.part) ? body : null;
+}
+
 // The served bytes of one file: { raw, br, etag }. `br` when it compresses, else `raw` for a
 // text file, else neither: the file goes out as it is on disk.
-export async function buildAsset(filePath) {
+export async function buildAsset(filePath, { best = false } = {}) {
 	const ext = extname(filePath);
 	let raw = await readFile(filePath);
 
@@ -121,6 +172,9 @@ export async function buildAsset(filePath) {
 			"utf8",
 		);
 	}
+	if (ext === ".html" && raw.includes(GLASSGRAPH_MARKER)) {
+		raw = Buffer.from(raw.toString("utf8").replace(GLASSGRAPH_MARKER, () => glassGraphBlock()), "utf8");
+	}
 
 	// Minify JS and CSS as they're served, so the repo keeps its no-build rule while the
 	// wire and the browser's parser get a fraction of the bytes. See minifyAsset.
@@ -128,17 +182,9 @@ export async function buildAsset(filePath) {
 	else if (ext === ".html") raw = stripHtmlComments(raw);
 
 	const compress = COMPRESSIBLE.has(ext) && raw.length >= COMPRESS_MIN_BYTES;
-	// Quality 5 (not the default 11): 11 is for build-time asset pipelines and can
-	// take seconds on a large file, which would tie up a threadpool thread the fs
-	// calls also need. 5 lands within a few percent of 11 on JS for a fraction of the
-	// time, and it only ever runs once per file version.
 	const [br, digest] = await Promise.all([
-		compress ? brotliAsync(raw, {
-			params: {
-				[constants.BROTLI_PARAM_QUALITY]: 5,
-				[constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
-			},
-		}).catch(() => null) : null,   // fall through to raw
+		compress ? brotliBody(raw, best).catch(() => null)   // fall through to raw
+			: best && ext === ".png" ? pictureBody(raw).catch(() => null) : null,
 		globalThis.crypto.subtle.digest("SHA-1", raw),
 	]);
 	// ⚠ FROM THE BYTES SERVED, NOT THE MTIME. Two reasons. The shell's bytes aren't the
@@ -166,6 +212,24 @@ function manifest() {
 			return m.commit === commit ? m.files : null;
 		} catch { return null; }
 	})());
+}
+
+// ── What's in the build, for the browser's own cache ──────────────────────────
+// client/game/sw.js keeps files on the device and needs to know which of them a deploy changed. This is
+// that list: every file it may keep, by address, with the start of the hash its ETag carries. Twelve
+// characters of a base64 SHA-1 are 72 bits, plenty to tell two versions of one file apart.
+export const TABLE_KEY = "build-files.json";
+export const HASH_LEN = 12;
+/** One row of it, [address, hash], or null for a file that isn't kept: the dev panel's, and the page itself. */
+export function tableRow(key, etag) {
+	if (extname(key) === ".html") return null;
+	const path = key.startsWith("game/") ? key.slice("game".length) : key.startsWith("shared/") ? `/${key}` : null;
+	return path && path !== "/sw.js" ? [path, etag.slice('W/"'.length).slice(0, HASH_LEN)] : null;
+}
+let _table;
+/** The list as brotli'd JSON, { build, files }, or null when this commit has no build. */
+export function readBuildTable() {
+	return (_table ??= manifest().then((m) => (m ? readFile(bodyFile(TABLE_KEY)) : null)).catch(() => null));
 }
 
 /** How many files the running commit's build holds; 0 when there isn't one. */

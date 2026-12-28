@@ -12,7 +12,23 @@
     ],
     "interactions": [
       "sit"
-    ]
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        6.4,
+        0.85,
+        1.05
+      ],
+      "form": "commentary"
+    },
+    "spot": {
+      "at": [
+        -1.2,
+        0.62
+      ],
+      "turn": 180
+    }
   },
   "id": "furn_hughson_desk",
   "name": "the broadcast desk",

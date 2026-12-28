@@ -233,8 +233,33 @@ const WEATHER_DOOR_DECAY = 0.0167;     // extra multiplier crossing a closed, in
 const WEATHER_LEAK_MAX_HOPS = 6;
 const WEATHER_LEAK_STOP_THRESHOLD = 0.02;
 
-function isOutdoorZone(zoneId) {
-  return world.zones.get(zoneId)?.map_id === 'map_world';
+// The Under is on map_world too, a level down, and has a street over it: it only hears what comes down to it.
+const isOutdoorZone = (zoneId) => { const z = world.zones.get(zoneId); return z?.map_id === 'map_world' && (z.grid_z ?? 0) >= 0; };
+
+// The street tile a room's building stands on, whatever doors are shut between: its own way out to the world, or its
+// map's, or with neither written down the nearest one through its own exits. Null for somewhere with no street (a dream,
+// the Under).
+export function streetOf(zoneId) {
+  let z = world.zones.get(zoneId);
+  for (let hop = 0; hop < 4 && z; hop++) {
+    if (isOutdoorZone(z.id)) return z.id;
+    z = world.zones.get(z.flags?.world_exit_zone) || world.zones.get(world.maps.get(z.map_id)?.parent_zone_id);
+  }
+  const from = world.zones.get(zoneId);
+  if (!from || from.map_id === 'map_world') return null;   // (the Under is on it, a level down, and only hears its grates)
+  const seen = new Set([zoneId]);
+  for (let hop = 0, near = [from]; hop < WEATHER_LEAK_MAX_HOPS && near.length; hop++) {
+    const next = [];
+    for (const q of near) for (const { target } of allExits(q)) {
+      if (seen.has(target)) continue;
+      seen.add(target);
+      if (isOutdoorZone(target)) return target;
+      const t = world.zones.get(target);
+      if (t && t.map_id !== 'map_world') next.push(t);
+    }
+    near = next;
+  }
+  return null;
 }
 
 // Finds the outdoor (map_world) tile whose weather actually leaks into this
@@ -244,6 +269,8 @@ function isOutdoorZone(zoneId) {
 // because it's raining somewhere else on the map.
 export function getWeatherLeakSource(zoneId) {
   if (isOutdoorZone(zoneId)) return { outdoorZoneId: zoneId, gain: 1 };
+  // a roof or a deck has the sky over it, however many doors are behind you
+  if (world.zones.get(zoneId)?.flags?.open_sky) { const at = streetOf(zoneId); if (at) return { outdoorZoneId: at, gain: 1 }; }
   const visited = new Map([[zoneId, 1]]);
   const queue = [[zoneId, 1, 0]];
   let best = 0;

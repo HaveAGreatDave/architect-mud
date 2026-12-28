@@ -27,6 +27,10 @@
       },
       "face": 270,
       "h": 4.6,
+      "stairwell": {
+        "at": 8.49,
+        "wall": "right"
+      },
       "street_door": {
         "kind": "single",
         "w": 1

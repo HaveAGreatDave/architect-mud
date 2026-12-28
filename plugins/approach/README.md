@@ -7,7 +7,7 @@ Status: built.
 ## When
 
 - **Out in public.** When you arrive in a room, somebody there who knows you may come over: 12% for someone who knows you, 35% for a friend (`familiar`), 60% for someone close. Never in a shop (a vendor in the room, or `flags.shop`/`storefront` on the zone), never somebody asleep, at work, on duty (guards, police), afraid or angry, a robot, an animal or a consort. Once per person per half hour.
-- **In their home.** Walk into a room that is somebody's `home_zone` while they're there and awake, and it isn't yours, and they want to know what you're doing. The one who knows you best speaks. A friend is surprised and lets you in; a stranger is frightened and tells you to get out. Asked again after three minutes if you're still there. A forced door (`breakin.attempt`) is plugins/burglary's alarm instead, for ten minutes.
+- **In their home.** Walk into a room that is somebody's `home_zone`, and a dwelling (`isDwellingZone`: most of the cast has a shop counter or a duty desk as theirs, and that's a post), while they're there and awake, and it isn't yours, and they want to know what you're doing. The one who knows you best speaks. A friend is surprised and lets you in; a stranger is frightened and tells you to get out. Asked again after three minutes if you're still there. A forced door (`breakin.attempt`) is plugins/burglary's alarm instead, for ten minutes.
 - At most one approach of either kind every two minutes, never while you're already talking to someone, and only if you're both still there a second or two later.
 
 `flags.approach: false` on an NPC keeps them out of it.

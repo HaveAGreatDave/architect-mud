@@ -1,0 +1,730 @@
+{
+  "ambient_events": [
+    "A strip light flickers, goes out, and comes back on.",
+    "Somebody's boots go past the cell windows, up on the pavement.",
+    "A toilet flushes and the pipes knock along the ceiling.",
+    "A voice upstairs calls out a name. Nobody down here answers.",
+    "The vat at the end of the row gurgles and settles."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#3a5a8a",
+  "description": "Six barred cells run down one side of a long concrete room, each with a steel bunk and a toilet. Cells 1 to 3 are locked. The doors of 4, 5 and 6 are slid back. A worn yellow line follows the gangway to a clone vat at the far end. It smells of bleach. Holding is <b>south</b>.",
+  "exits": {
+    "south": "zone_mq_precinct_holding"
+  },
+  "flags": {
+    "allow_sleep": true,
+    "cell_block": true,
+    "floor": "concrete",
+    "is_interior": true,
+    "lockup": {
+      "cells": [
+        {
+          "bars": [
+            -0.72,
+            2.12
+          ],
+          "bunk": "furn_block_bunk_1",
+          "cell": 1,
+          "door": "furn_block_door_1",
+          "face": [
+            1,
+            0
+          ],
+          "front": [
+            -1.73,
+            1.2
+          ],
+          "in": [
+            -1,
+            1.45
+          ],
+          "out": [
+            0.35,
+            1.45
+          ],
+          "post": [
+            0.55,
+            2.25
+          ],
+          "regular": {
+            "charge": "file lost",
+            "left": "?",
+            "npc": "npc_block_clive_hadley",
+            "why": "an unpaid water bill"
+          }
+        },
+        {
+          "bars": [
+            -0.72,
+            4.52
+          ],
+          "bunk": "furn_block_bunk_2",
+          "cell": 2,
+          "door": "furn_block_door_2",
+          "face": [
+            1,
+            0
+          ],
+          "front": [
+            -1.73,
+            3.6
+          ],
+          "in": [
+            -1,
+            3.85
+          ],
+          "out": [
+            0.35,
+            3.85
+          ],
+          "post": [
+            0.55,
+            4.65
+          ],
+          "regular": {
+            "charge": "broken window",
+            "left": "till warm",
+            "npc": "npc_block_brenda_farrell",
+            "why": "a broken shop window"
+          }
+        },
+        {
+          "bars": [
+            -0.72,
+            6.92
+          ],
+          "bunk": "furn_block_bunk_3",
+          "cell": 3,
+          "door": "furn_block_door_3",
+          "face": [
+            1,
+            0
+          ],
+          "front": [
+            -1.73,
+            6
+          ],
+          "in": [
+            -1,
+            6.25
+          ],
+          "out": [
+            0.35,
+            6.25
+          ],
+          "post": [
+            0.55,
+            7.05
+          ],
+          "regular": {
+            "charge": "no licence",
+            "left": "2 weeks",
+            "npc": "npc_block_jodie_nowak",
+            "why": "selling without a licence"
+          }
+        }
+      ],
+      "from": "zone_mq_precinct_holding",
+      "round": [
+        {
+          "at": [
+            1.5,
+            1.5
+          ],
+          "cell": 1,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            1.5,
+            3.9
+          ],
+          "cell": 2,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            1.5,
+            6.3
+          ],
+          "cell": 3,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            1.5,
+            8.7
+          ],
+          "cell": 4,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            1.5,
+            11.1
+          ],
+          "cell": 5,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            1.5,
+            13.5
+          ],
+          "cell": 6,
+          "face": [
+            -1,
+            0
+          ]
+        },
+        {
+          "at": [
+            2.2,
+            8.45
+          ],
+          "face": [
+            1,
+            0
+          ],
+          "slate": true
+        }
+      ],
+      "slate": "furn_block_slate",
+      "vat": {
+        "give": [
+          1.4,
+          11.25
+        ],
+        "out": [
+          1.45,
+          12.3
+        ],
+        "post": [
+          1.25,
+          10.5
+        ]
+      },
+      "way": [
+        [
+          3.3,
+          6.7
+        ],
+        [
+          2.4,
+          6.7
+        ]
+      ]
+    },
+    "room": {
+      "balcony": false,
+      "d": 14.4,
+      "daylight": 0.4,
+      "decor": {
+        "cells": [
+          {
+            "door": {
+              "at": 1.45,
+              "hung": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              0,
+              2.4
+            ]
+          },
+          {
+            "door": {
+              "at": 3.85,
+              "hung": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              2.4,
+              4.8
+            ]
+          },
+          {
+            "door": {
+              "at": 6.25,
+              "hung": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              4.8,
+              7.2
+            ]
+          },
+          {
+            "door": {
+              "at": 8.65,
+              "open": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              7.2,
+              9.6
+            ]
+          },
+          {
+            "door": {
+              "at": 11.05,
+              "open": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              9.6,
+              12
+            ]
+          },
+          {
+            "door": {
+              "at": 13.45,
+              "open": true,
+              "side": "right",
+              "slide": -1,
+              "w": 0.9
+            },
+            "sides": [
+              "right"
+            ],
+            "u": [
+              -2.95,
+              -0.35
+            ],
+            "v": [
+              12,
+              14.4
+            ]
+          }
+        ],
+        "damp": [
+          {
+            "at": [
+              -2.6,
+              13.9
+            ],
+            "r": 0.5
+          },
+          {
+            "at": [
+              2.6,
+              9
+            ],
+            "r": 0.5
+          },
+          {
+            "at": [
+              2.7,
+              0.6
+            ],
+            "r": 0.4
+          }
+        ],
+        "grates": [
+          [
+            1.4,
+            2.6,
+            0.3,
+            0.3
+          ],
+          [
+            1.4,
+            7.2,
+            0.3,
+            0.3
+          ],
+          [
+            1.4,
+            11.4,
+            0.3,
+            0.3
+          ]
+        ],
+        "lamps": [
+          {
+            "along": 5.6,
+            "hex": "#ff4a3a",
+            "wall": "right",
+            "y": 2.45
+          }
+        ],
+        "paint": [
+          {
+            "from": [
+              0.5,
+              0.3
+            ],
+            "kind": "line",
+            "to": [
+              0.5,
+              12.2
+            ]
+          }
+        ],
+        "pipes": [
+          {
+            "from": [
+              2.62,
+              0.05,
+              2.98
+            ],
+            "r": 0.07,
+            "to": [
+              2.62,
+              14.35,
+              2.98
+            ]
+          },
+          {
+            "from": [
+              2.38,
+              0.05,
+              3.03
+            ],
+            "r": 0.04,
+            "to": [
+              2.38,
+              14.35,
+              3.03
+            ]
+          }
+        ],
+        "puddles": [
+          {
+            "at": [
+              1.9,
+              12.3
+            ],
+            "r": [
+              0.5,
+              0.35
+            ],
+            "seed": 23
+          },
+          {
+            "at": [
+              1.42,
+              7.2
+            ],
+            "r": [
+              0.42,
+              0.34
+            ],
+            "seed": 24
+          }
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": 1.4,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "1",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 3.8,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "2",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 6.2,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "3",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 8.6,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "4",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 11,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "5",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 13.4,
+            "font": "Saira Stencil One",
+            "h": 0.4,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "6",
+            "wall": "left",
+            "y": 2.05
+          },
+          {
+            "along": 3.2,
+            "font": "Saira Stencil One",
+            "h": 0.13,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "STAND BEHIND THE YELLOW LINE",
+            "wall": "right",
+            "y": 2
+          },
+          {
+            "along": 11,
+            "font": "Saira Stencil One",
+            "h": 0.13,
+            "hex": "#2a3754",
+            "style": "paint",
+            "text": "NO TALKING AFTER 22:00",
+            "wall": "right",
+            "y": 2
+          }
+        ],
+        "strips": [
+          {
+            "along": "v",
+            "at": [
+              1.3,
+              4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "v",
+            "at": [
+              1.3,
+              10.2
+            ],
+            "len": 1.5
+          },
+          {
+            "at": [
+              -1.55,
+              1.35
+            ],
+            "cage": true
+          },
+          {
+            "at": [
+              -1.55,
+              3.75
+            ],
+            "cage": true
+          },
+          {
+            "at": [
+              -1.55,
+              6.15
+            ],
+            "cage": true
+          },
+          {
+            "at": [
+              -1.55,
+              8.55
+            ],
+            "cage": true
+          },
+          {
+            "at": [
+              -1.55,
+              10.95
+            ],
+            "cage": true
+          },
+          {
+            "at": [
+              -1.55,
+              13.35
+            ],
+            "cage": true
+          }
+        ],
+        "walls": {
+          "hex": "#2a3754",
+          "kind": "paint",
+          "line": "#c9a227",
+          "seed": 9,
+          "trim": "#14161c",
+          "under": "#6f7f78",
+          "y1": 1.35
+        }
+      },
+      "dim": 0.8,
+      "doors": {
+        "south": 0.5
+      },
+      "face": 90,
+      "ground": "concrete",
+      "h": 3.2,
+      "panes": [
+        {
+          "a": 1,
+          "b": 1.8,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        },
+        {
+          "a": 3.4,
+          "b": 4.2,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        },
+        {
+          "a": 5.8,
+          "b": 6.6,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        },
+        {
+          "a": 8.2,
+          "b": 9,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        },
+        {
+          "a": 10.6,
+          "b": 11.4,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        },
+        {
+          "a": 13,
+          "b": 13.8,
+          "wall": "left",
+          "y0": 2.66,
+          "y1": 2.98
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#26304a",
+        "ceiling": "#8e8c82",
+        "trim": "#1c2030",
+        "wall": "#aca692"
+      },
+      "w": 5.9,
+      "walls": [
+        [
+          -2.95,
+          -0.35,
+          2.34,
+          2.46
+        ],
+        [
+          -2.95,
+          -0.35,
+          4.74,
+          4.86
+        ],
+        [
+          -2.95,
+          -0.35,
+          7.14,
+          7.26
+        ],
+        [
+          -2.95,
+          -0.35,
+          9.54,
+          9.66
+        ],
+        [
+          -2.95,
+          -0.35,
+          11.94,
+          12.06
+        ]
+      ]
+    }
+  },
+  "grid_x": 0,
+  "grid_y": -1,
+  "grid_z": -1,
+  "id": "zone_mq_precinct_block",
+  "map_id": "map_int_mq_precinct",
+  "name": "The Block",
+  "parent_zone": "zone_district_922_911"
+}

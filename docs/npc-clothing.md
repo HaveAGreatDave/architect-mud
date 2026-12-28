@@ -28,6 +28,8 @@ The examine line follows what a room dresses them for (the `npc.dressedFor` hook
 
 ## Work clothes
 
+**SPECTER-PD wear black and purple**, every unit they have: a black stab vest over a deep purple shirt, black trousers and a black cap. The purple is the District 9 Goons'. The colours are stated once, in [client/shared/pd-colours.js](../client/shared/pd-colours.js), which the uniform, the armour, the K9 and the scout drone read; a new unit reads it too. In clothing text say `deep purple`, and write the lettering as `a black stab vest with POLICE across it`, or the figure takes the lettering's colour for the vest's. Light bars stay red and blue.
+
 People change for work, so you can tell what somebody does by looking at them. A copper's in a stab vest and a peaked cap, a barman's in a waistcoat with a towel over his shoulder, a docker's in hi-vis and a watch cap; off shift they're in their own clothes. [client/shared/work-wear.js](../client/shared/work-wear.js) `wornLayers(npc)` is what they have on now, and examine, the figure (`npcFigure`), the rooms in GLASS, the strip club's peel and MIS all read it.
 
 - **The trade** is `flags.trade`, a key of `WORK_WEAR`: `police`, `security`, `fire`, `medic`, `lab`, `bartender`, `server`, `barista`, `cook`, `shop` (an independent's apron), `retail` (a chain store's tabard), `mechanic`, `industrial`, `dock`, `driver`, `cleaner`, `office`, `pilot`, `clergy`, `hockey`, `deadball` and `dancer`. A dancer (`flags.stripper`) is a dancer without one.

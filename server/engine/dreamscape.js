@@ -30,6 +30,8 @@
 import { query } from '../models/db.js';
 import { registerTransientZone, removeTransientZone, world, addPlayerToZone, removePlayerFromZone } from './world.js';
 import { sendToPlayer } from './messaging.js';
+import { textMinigamesSync } from './presentation.js';
+import { spaceOf } from '../../client/shared/trip-space.js';
 import { pick } from './util.js';
 
 const maybe = (p) => Math.random() < p;
@@ -252,6 +254,8 @@ export async function buildDreamscape(playerId, {
       dreamWeather: t.weather || null,
       // Particle field for the client FX canvas — pushed on arrival by pushDreamFx.
       dreamFx: t.fx ? { effect: t.fx, intensity: t.fx_intensity ?? 0.5 } : null,
+      // The 3-D place it is, for a drug that has them (client/shared/trip-space.js): sent on arrival with the field.
+      dreamSpace: spaceOf(t.space),
       // One look per object per instance, so the same object reads differently
       // between experiences. An object that reads identically twice is furniture.
       dreamObjects: asList(t.objects).map(o => ({
@@ -311,6 +315,7 @@ function beat(inst) {
     const was = inst.presenceRoom;
     inst.presenceRoom = pick(inst.roomIds);
     if (inst.presenceRoom === was) return;
+    pushDreamSpace(player);   // its place has a figure in it, or doesn't
     if (was === player.current_zone) send(pick(asList(inst.presence.departures)) || "You're alone again.");
     else if (inst.presenceRoom === player.current_zone) send(pick(asList(inst.presence.arrivals)) || 'Somebody is here.');
   }
@@ -336,6 +341,43 @@ export function pushDreamFx(player, broadcast) {
   if (!broadcast) return;
   const fx = world.zones.get(player.current_zone)?.dreamFx;
   broadcast(null, { type: 'dream_fx', ...(fx || { effect: 'none', intensity: 0 }) }, null, player.id);
+  pushDreamSpace(player);
+}
+
+/**
+ * The 3-D place this room is, for whoever's in it: what it looks like, where its ways out go and what's in it to look at.
+ * Only to them, and only what their page has to draw: the words come the way they always have. `space` is null for a
+ * drug that has no place of its own yet, and their page shuts its eyes over the last thing it saw (trip-space.js): the
+ * real room can't stay up in front of them, or they'd watch themselves being robbed. Not for a sleeper, who has their own.
+ */
+export function pushDreamSpace(player) {
+  const z = world.zones.get(player?.current_zone);
+  if (!z || !isDreamZone(z.id) || !player._bodyZone || player.sleeping) return;
+  // only the `visual` rung has a picture; on the other two (and `log` least of all) these rooms are the words
+  if (textMinigamesSync(player)) return;
+  const inst = instanceOf(z.id);
+  sendToPlayer(player.id, {
+    type: 'trip_space', on: true, zone: z.id, name: z.name, space: z.dreamSpace || null,
+    exits: Object.entries(z.exits || {}).map(([dir, to]) => ({ dir, name: world.zones.get(to)?.name || '', kind: world.zones.get(to)?.dreamSpace?.kind || null })),
+    objects: (z.dreamObjects || []).map((o) => o.name),
+    figure: inst?.presenceRoom === z.id ? inst.presence?.name || null : null,
+  });
+}
+
+/**
+ * The same places with nowhere to walk between them on the server, for somebody who goes under at the wheel (away.js):
+ * their page is given all of them and goes from one to the next itself. In words too, for a drug with no `space`.
+ */
+export async function drawSpaces(drugId, size = 3) {
+  const pool = [...await loadTemplates('drug', drugId)].sort(() => Math.random() - 0.5).slice(0, Math.max(1, size));
+  return pool.map((t, i) => {
+    const next = pool.length > 1 ? (i + 1) % pool.length : null;
+    return {
+      name: t.name, text: t.description, space: spaceOf(t.space),
+      objects: asList(t.objects).map((o) => ({ name: o.name, look: pick(asList(o.looks)) || '' })),
+      exits: next == null ? [] : [{ to: next, name: pool[next].name, kind: spaceOf(pool[next].space)?.kind || null }],
+    };
+  });
 }
 
 /** Is this a dream/hallucination room? */
@@ -370,9 +412,17 @@ export function bodyTell(player, roomId) {
   // the only one of the three that somebody else did to them.
   if (player._koUntil > Date.now()) return 'out cold';
   if (player.sleeping) return 'sleeping';
-  if (isDreamZone(player.current_zone) && player.current_zone !== roomId) return 'glassy-eyed';
+  if (player._under || (isDreamZone(player.current_zone) && player.current_zone !== roomId)) return 'glassy-eyed';   // `_under`: away.js
   return VEHICLE_TELL[player.posture] || null;
 }
+
+/**
+ * The same answer for whoever DRAWS them (plugins/roomstage, street-actors.js): 'out', 'sleep' or 'away', or null for
+ * somebody who's up and about. Words and picture come off one test, so a body the text calls glassy-eyed is one the 3-D
+ * view has on the floor.
+ */
+const REST_OF = { 'out cold': 'out', sleeping: 'sleep', 'glassy-eyed': 'away' };
+export const bodyRest = (player, roomId) => REST_OF[bodyTell(player, roomId)] || null;
 
 /** Everything a player can poke at in the room they're standing in. */
 export function dreamObjectsAt(zoneId) {
@@ -607,6 +657,7 @@ export async function beginDissociation(player, { broadcast = null, size = 2 } =
     broadcast(null, { type: 'output', message: '<span style="color:var(--cyan)">You aren\'t here. You haven\'t moved, and you aren\'t here.</span>\n<span class="text-dim">(You can walk. You can\'t do much else. It\'ll pass, or it\'ll not.)</span>' }, null, player.id);
     broadcast(null, { type: 'force_look' }, null, player.id);
   }
+  pushDreamSpace(player);
   return true;
 }
 
@@ -625,6 +676,8 @@ export function endDissociation(player, { broadcast = null, reason = 'time' } = 
   }
   delete player._dissociating;
   delete player._bodyZone;
+  // what happened to the body while they were away, now they're in it (away.js held it back)
+  sendToPlayer(player.id, { type: 'player_update', hp: player.hp, credits: player.credits });
   dissolveDreamscape(player.id);
   if (broadcast && reason !== 'silent') {
     broadcast(body, { type: 'zone_event', message: `<span class="text-dim"><em>${player.handle} blinks, and is behind their own eyes again.</em></span>` }, player.id);
@@ -647,6 +700,7 @@ export function dissolveDreamscape(playerId) {
   // exit added later gets it for free. Idempotent: sending it to someone who never
   // had a field costs one no-op message.
   sendToPlayer(playerId, { type: 'dream_fx', effect: 'none', intensity: 0 });
+  sendToPlayer(playerId, { type: 'trip_space', on: false });   // and out of the place it was drawn as
   let removed = 0;
   for (const [key, inst] of instances) {
     if (inst.playerId !== playerId) continue;

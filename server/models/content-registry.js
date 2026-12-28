@@ -472,6 +472,7 @@ export const REGISTRY = [
   { table: 'sports_standings', class: 'runtime' },
   { table: 'sports_results', class: 'runtime' },
   { table: 'jail_prisoners', class: 'runtime' },
+  { table: 'jail_scratches', class: 'runtime' },     // what players scratch on the cell walls (plugins/jail/scratches.js)
   { table: 'police_evidence', class: 'runtime' },
   { table: 'staged_changes', class: 'runtime' },     // dev-panel staging queue
   { table: 'deployments', class: 'runtime' },

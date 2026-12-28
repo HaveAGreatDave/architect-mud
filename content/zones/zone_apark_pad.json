@@ -17,7 +17,54 @@
     "hangar_interior": true,
     "hangar_ramp": "zone_district_923_904",
     "is_interior": true,
-    "open_sky": true
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 4.9,
+      "decor": {
+        "downlights": false,
+        "pad": {
+          "at": [
+            3,
+            2.45
+          ],
+          "hex": "#f0f4f8",
+          "lamp": "#78e6ff",
+          "line": "#28c4e4",
+          "r": 2.05
+        },
+        "rug": false
+      },
+      "doors": {
+        "in": 0
+      },
+      "face": 90,
+      "finish": "fine",
+      "floor_m": 11.43,
+      "ground": "rubber",
+      "h": 3,
+      "kiosk": {
+        "at": [
+          -2.6,
+          2.45
+        ],
+        "face": "back",
+        "fly": true,
+        "kept": "On the pad",
+        "label": "PARKING"
+      },
+      "open": true,
+      "parapet": 1,
+      "slab": 0.3,
+      "studio": false,
+      "tone": {
+        "accent": "#28c4e4",
+        "trim": "#c8ccd0",
+        "wall": "#8e959c"
+      },
+      "w": 11.9,
+      "windowless": true
+    }
   },
   "grid_x": 0,
   "grid_y": 0,

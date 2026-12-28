@@ -10,7 +10,7 @@
 //   - the core lift, the car mover, which rides you up with your craft;
 //   - the carousel (the old level 2 room, its id kept): a strip of floor along the drum with one cradle where the drum
 //     opens. Your craft is run out to it when you arrive (plugins/flight/hangars.js `bay_zone`);
-//   - the roof pad, unchanged.
+//   - the roof pad, which was text until carpark-roofs.mjs made it a deck you walk, with a display.
 // Levels 3 to 5 and the twelve slot bays are deleted with their connections and terminals; the slots themselves stay
 // slots in the drum (`levels` on the terminals, three a level), so a ticket still names one. A player logged out in
 // a deleted room is rescued at login (server/index.js).

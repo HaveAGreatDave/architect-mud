@@ -1,0 +1,26 @@
+/* H GETS YOU OUT (seat-exit.js): the pill under the view in every seat, in the on-foot prompt's look (oneworld-prompt.css) */
+.seat-exit {
+	position: absolute; left: 50%; bottom: 16%; z-index: 7; transform: translateX(-50%);
+	display: flex; align-items: center; gap: 7px; white-space: nowrap; padding: 4px 11px 4px 5px;
+	border-radius: 999px; cursor: pointer;
+	background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--text);
+	border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+	font: 600 0.75rem var(--font-mono); letter-spacing: 0.04em;
+	animation: seat-exit-in 0.25s ease-out both;
+}
+.seat-exit[hidden], .seat-exit kbd[hidden] { display: none; }
+.seat-exit:has(kbd[hidden]) { padding-left: 11px; }
+.seat-exit kbd {
+	min-width: 1.5em; padding: 1px 5px; border-radius: 999px; text-align: center; font: inherit;
+	background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent);
+}
+.seat-exit:hover { border-color: var(--accent); }
+/* held in the air: it fills as you hold it */
+.seat-exit.holding {
+	border-color: var(--orange);
+	background: linear-gradient(90deg, color-mix(in srgb, var(--orange) 55%, var(--bg)) var(--hold, 0%), color-mix(in srgb, var(--bg) 85%, transparent) var(--hold, 0%));
+}
+@keyframes seat-exit-in { from { opacity: 0; } }
+/* a touch screen has no key: the words are the button */
+@media (pointer: coarse) { .seat-exit kbd { display: none; } .seat-exit { padding: 9px 15px; } }

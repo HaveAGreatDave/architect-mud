@@ -178,19 +178,26 @@ uniform mat4 uVP;
 uniform vec3 uShift;
 void main() { gl_Position = uVP * vec4(aPos + uShift, 1.0); }`;
 
+// how many rooms can be cut out of the park at once (inCut)
+export const CUTS = 2;
 // What every lit pass shares: the six towers, the sky's ambient, and the night air.
 const LIGHTS_GLSL = `
 
 // THE BOX'S CUT (setRoom): the park and its fans are left out of the room's own volume, or the
 // stand it was built into shows through its floor and walls (a riser, a seated fan up to his chest).
-// uCutA is the room's [at.x, at.z, floor, yaw], uCutB its [w/2, d, h, on]; the room itself is drawn
-// with it off.
-uniform vec4 uCutA; uniform vec4 uCutB;
+// uCutA is the middle of the room's front wall on its floor and the sine of its yaw, uCutB its [w/2, d, h] and the cosine,
+// with a width under none (-9) when there's no room; the room itself is drawn
+// with it off. Two of them, since a room walked in GLASS with the park past its opening (api.cut,
+// panels/room-rink.js) can have the next one standing in the bowl beside it; no more than two, for
+// the lit shader's uniform limit.
+uniform vec4 uCutA[${CUTS}]; uniform vec4 uCutB[${CUTS}];
 bool inCut(vec3 p) {
-  if (uCutB.w < 0.5) return false;
-  vec2 q = p.xz - uCutA.xy; float s = sin(uCutA.w), c = cos(uCutA.w);
-  float u = -q.x * c + q.y * s, v = -(q.x * s + q.y * c), y = p.y - uCutA.z;
-  return abs(u) < uCutB.x + 0.3 && v > 0.05 && v < uCutB.y + 0.3 && y > -2.0 && y < uCutB.z + 0.3;
+  for (int i = 0; i < ${CUTS}; i++) {
+    vec4 A = uCutA[i], B = uCutB[i];
+    vec3 q = p - A.xyz; float v = -q.x * A.w - q.z * B.w;
+    if (abs(q.z * A.w - q.x * B.w) < B.x + 0.3 && v > 0.05 && v < B.y + 0.3 && q.y > -2.0 && q.y < B.z + 0.3) return true;
+  }
+  return false;
 }
 const float PI = 3.14159265;
 uniform vec3 uLPos[6]; uniform vec3 uLCol[6]; uniform vec3 uLDir[6];
@@ -1424,7 +1431,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
     let splitAt = -Infinity;
     function splitCrowd(list, M, h, share, cards, nearPx, ready) {
       const r = (v, k) => Math.round(v / k);
-      const key = [r(M.eye[0], 4), r(M.eye[1], 4), r(M.eye[2], 4), r(M.at[0], 8), r(M.at[1], 8), r(M.at[2], 8), r(M.fov, 0.5), h, share, cards, nearPx, ready, crowdHD.poll(), CROWD_HD.on, CROWD_HD.share, CROWD_HD.max, fanKit.on, seatDrop[0], seatDrop[2]].join();
+      const key = [r(M.eye[0], 4), r(M.eye[1], 4), r(M.eye[2], 4), r(M.at[0], 8), r(M.at[1], 8), r(M.at[2], 8), r(M.fov, 0.5), h, share, cards, nearPx, ready, crowdHD.poll(), CROWD_HD.on, CROWD_HD.share, CROWD_HD.max, fanKit.on, seatDrop[0], seatDrop[2], cutKey].join();
       if (list.splitKey === key) return;
       const now = clock();
       if (list.splitKey && list.splitReady === ready && now - splitAt < CARD_EVERY) return;
@@ -1438,7 +1445,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
         const n = Math.round(d.count * share);
         for (let i = 0; i < n; i++) {
           const o = i * CROWD_STRIDE, z = (d.src[o] - M.eye[0]) * f[0] + (d.src[o + 1] - M.eye[1]) * f[1] + (d.src[o + 2] - M.eye[2]) * f[2];
-          list.px[at++] = z > 1 ? k0 / z : 0;
+          list.px[at++] = z > 1 && !(cutBoxes.length && inCutBox(d.src[o], d.src[o + 1], d.src[o + 2])) ? k0 / z : 0;
         }
       }
       const cut = nearCut(list.px, at, nearPx);
@@ -1496,7 +1503,26 @@ export function createBallparkRenderer(canvas, opts = {}) {
     const fanKit = { home: [0, 0, 0], away: [0, 0, 0], on: 0 };
     // the room's cut (LIGHTS_GLSL inCut), on while a frame draws the room
     let cutOn = 0;
-    const cutUniforms = (Prog, on = cutOn) => { const L = room?.L; gl.uniform4f(Prog.u('uCutA'), L ? L.at[0] : 0, L ? L.at[2] : 0, L ? L.floor : 0, L ? L.yaw : 0); gl.uniform4f(Prog.u('uCutB'), L ? L.w / 2 : 0, L ? L.d : 0, L ? L.h : 0, L && on ? 1 : 0); };
+    // ...and the rooms the view is drawn from (`api.cut`): boxes in the field's feet, each { at: [x, y, z] the middle
+    // of its front wall on the floor, yaw, w, d, h }, left out of every frame
+    const cutA = new Float32Array(CUTS * 4), cutB = new Float32Array(CUTS * 4);
+    let cutBoxes = [], cutKey = '';
+    const setCut = (list) => {
+      cutBoxes = (Array.isArray(list) ? list : []).filter((b) => b && Array.isArray(b.at) && [...b.at, b.yaw, b.w, b.d, b.h].every(Number.isFinite)).slice(0, CUTS);
+      cutKey = JSON.stringify(cutBoxes);
+    };
+    const cutUniforms = (Prog, on = cutOn) => {
+      const L = room?.L, boxes = cutBoxes.length ? cutBoxes : L && on ? [{ at: [L.at[0], L.floor, L.at[2]], yaw: L.yaw, w: L.w, d: L.d, h: L.h }] : [];
+      cutA.fill(0); cutB.fill(-9);
+      boxes.forEach((b, i) => { cutA.set([b.at[0], b.at[1], b.at[2], Math.sin(b.yaw)], i * 4); cutB.set([b.w / 2, b.d, b.h, Math.cos(b.yaw)], i * 4); });
+      gl.uniform4fv(Prog.u('uCutA'), cutA); gl.uniform4fv(Prog.u('uCutB'), cutB);
+    };
+    // whether a point stands in one of `api.cut`'s boxes, as the shader has it: a fan close enough for the close-up
+    // figure is drawn by another renderer, which doesn't cut
+    const inCutBox = (x, y, z) => cutBoxes.some((b) => {
+      const qx = x - b.at[0], qz = z - b.at[2], s = Math.sin(b.yaw), c = Math.cos(b.yaw), u = -qx * c + qz * s, v = -(qx * s + qz * c), h = y - b.at[1];
+      return Math.abs(u) < b.w / 2 + 0.3 && v > 0.05 && v < b.d + 0.3 && h > -4 && h < b.h + 0.3;
+    });
     const fanUniforms = (Prog) => { gl.uniform3fv(Prog.u('uFanHome'), fanKit.home); gl.uniform3fv(Prog.u('uFanAway'), fanKit.away); gl.uniform1f(Prog.u('uFanKit'), fanKit.on); };
     // Where the fans look (gl/crowd.js uLook): the ball while there is one, eased toward it over
     // about half a second so a throw turns the stands rather than snapping them, and the mound
@@ -3119,7 +3145,7 @@ export function createBallparkRenderer(canvas, opts = {}) {
       // the street camera on this venue's own crossing (diamond/streets.js streetShot), or null with
       // no city: where the fly-in before a game comes down to (diamond/camera.js approachShot)
       get streetCam() { return streetCam; },
-      setRoom, setRoomDim, get roomDim() { return roomDim; }, renderTv, setTvImage, get room() { return room ? room.L : null; },
+      setCut, setRoom, setRoomDim, get roomDim() { return roomDim; }, renderTv, setTvImage, get room() { return room ? room.L : null; },
       setFinal, setChampion: (on) => { champ = !!on; if (!champ) setCup(null); }, setCup,
       // setEmpty(on): no game on, so the park draws without its players or its crowd
       setEmpty: (on) => { empty = !!on; }, get empty() { return empty; }, get final() { return final ? { ...final, champion: champ } : null; },

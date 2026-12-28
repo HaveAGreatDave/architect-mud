@@ -561,7 +561,17 @@ Rules of thumb when building features:
   `getEnvironmentState()` *per player* to read one string — and that function spreads
   `getHUDPayload()` + `getForecast()` + `getPowerMap()`, the last of which allocates an object per
   power-model zone. A 50-player world rebuilt a thousands-of-zones map fifty times a minute for one
-  field. Hoist it above the loop.
+  field. Hoist it above the loop. For the time alone, `getGameClock()` returns the hour, the
+  minutes, the weekday and the phase and builds nothing else.
+- **Filter zones before copying them.** `getAllZones()` builds an object for each of 18,000 zones.
+  Pass it a test, `getAllZones((z) => z.flags?.terrain === 'sewer')`, and only the matches are
+  copied. A cache over the world is keyed on the authored zones
+  (`world.zones.size - world.transientZones.size`): each new guest brings a copy of the intro, so
+  the plain count changes at every sign-in and the cache is rebuilt for everyone.
+- **What's on a tile is a lookup.** `zoneAtTile(map, x, y, z)` and `isPlacedTile` read an index; the
+  doors of a room are `getZoneDoors`. Don't scan `world.zones` or `world.doors` for one place.
+- **A big message goes when it's asked for.** `room_outlook` went out with every room anybody
+  walked into, 59 ms to build and 256 KB, and only a phone up a tower ever read it.
 - **A write that changes nothing is still a round trip.** Compare against what you last wrote and
   skip (the card tables' `_persistedJson`, `logActivity`'s probabilistic prune). But keep the
   comparison to state *you* own — coalescing against a shared read cache promotes that cache into a

@@ -28,7 +28,10 @@ import { COMMODITIES, CATEGORIES, REGIONS, characterOf, quotesFor, askPrice, bid
 import { TYPES, HITCH_MPH } from '../../client/game/js/panels/flight-model.js';
 import { fleetOf, trucksAt, getTruck, buyTruck, sellTruck, persistTruck, resaleValue, truckType, TRUCK_TYPES,
   setCondition, saveTruckData, setFuel, recoverTruckTo, trucksOnTile, trucksOnStreets, setTruckLocked } from './fleet.js';
-import { isOpenTile, boardCheck, noteTaken, noteParked, noteGone, registerVehicleLock, setParkedLock } from '../../server/engine/vehicle-access.js';
+import { isOpenTile, leaveSeat, boardCheck, stepAcross, stoodAt, noteTaken, noteParked, noteGone, registerVehicleLock, registerVehicleExit, setParkedLock } from '../../server/engine/vehicle-access.js';
+import { planRunOn, landStops, runOn, runOnLoss } from '../../server/engine/vehicle-runon.js';
+import { takeFall } from '../../server/engine/fall.js';
+import { landing } from '../../client/shared/skydive.js';
 import { TUNE_PARAMS, KITS, BANDS, bandOf, tuneRange, clampTune, installedKits, effTruckParams,
   repairCost, FIELD_CAP, sanitizePaint, paintCost, FLASHES, FINISHES, ARTS, PAINT_PRESETS, PAINT_DEFAULT, presetPaint, startTrouble, wearForImpact, burnMul,
   BREAKDOWNS, fixOdds, FIX_GRACE_TILES, isTerminal, FIX_MIN_FAB, SPARES_ITEM,
@@ -48,7 +51,7 @@ import { rentStock, rentFee, makeRental, activeRental, reclaimRental, sweepRenta
 import { stampIfMissing, serviceSheet, hornCatalogue, hornPrice, hornOf } from './service.js';
 import { registerZoneReloadHook } from '../../server/engine/world.js';
 import { registerCellOverlay, registerFarRoads } from '../flight/state.js';
-import { worldRoadProvider, roadsNear, roadNetwork } from './roadnet.js';
+import { worldRoadProvider, roadsNear, roadNetwork, roadsAhead } from './roadnet.js';
 
 // Rim gates derive from tile positions and are memoised, so a zone reload must clear them.
 // ⚠ Cleared wholesale: editing one tile can create or destroy a gate in a neighbouring region.
@@ -76,6 +79,11 @@ if (process.env.NODE_ENV === 'production') {
     console.error('[trucking] road network prebuild failed (the first caller builds it instead):', e.message);
   }
 }
+// The roads change with the week, so next week's are built a step a minute over the last hour of this one, before
+// anybody asks for them. RAM only, so it runs with nobody on too.
+schedule('1m', () => {
+  try { roadsAhead(); } catch (e) { console.error('[trucking] next week\'s roads (the first caller builds them instead):', e.message); }
+}, { runWhenEmpty: true });
 
 // Crossing length, room positions and trail cuts all come off the same gatePair the road anchors
 // on, so room count and geometry can't disagree. gatePair is symmetric, so out and back match.
@@ -144,7 +152,7 @@ import { rigs, rigOf, mountRig, dismountRig, reconcileTruck, crossToNode, driveT
   truckElecDead, crewedRigs, truckPositionOf } from './state.js';
 import { corridorPos, corridorAt, TILES_PER_ROOM, sOfNode, wreckNear, trailFor, trailPos, roadKm } from './corridor.js';
 import { litresPerKm } from '../../client/shared/road-units.js';
-import { MPH_MS, fmtSpeed } from '../../client/shared/world-scale.js';
+import { MPH_MS, PACE, fmtSpeed } from '../../client/shared/world-scale.js';
 // bench.js imports yard helpers back from this file; see its header.
 import { cmdRig, sparesInHand, spendSpares, truckStockTrim, sanitizeTrimResolved } from './bench.js';
 import { cbStatus, cbTune, cbPower, cbSpeaker, cbTransmit } from './cb.js';
@@ -208,6 +216,9 @@ async function cmdDrive(args, raw, player) {
   // Already out in the waste on foot? Then there is a rig at the roadhead, as before — somebody
   // who walked out and thought better of it shouldn't have to walk back for a truck.
   if (player._crossing) return mountOnCrossing(player);
+
+  // One you're stood beside that's over the edge of the tile
+  stepAcross(player, 'truck', (args || [])[0] || null);
 
   // You mount on the shed's facade tile (flags.vehicle_bay opens it to a truck) and drive out.
   // Nothing is exempted from collision: see docs/systems-trucking.md#the-shed-you-start-in
@@ -285,7 +296,9 @@ async function cmdDrive(args, raw, player) {
   // ⚠ `spot?.heading`: mountSpot can answer null.
   // On a street it faces the way it was left.
   const heading = street ? (Number(owned.custom_data?.heading) || 0) : (spot?.heading ?? 180);
-  const rig = mountRig(player, { x: here.grid_x, y: here.grid_y, heading, depot: yardId || here.id });
+  // …and it starts from where it was left, not from the middle of the tile
+  const left = street ? stoodAt('truck', owned.id, street.id) : null;
+  const rig = mountRig(player, { x: left?.x ?? here.grid_x, y: left?.y ?? here.grid_y, heading, depot: yardId || here.id });
   rig.zoneId = here.id;
   // Off the street, and if it wasn't yours, that is somebody seeing you take it.
   noteGone('truck', owned.id);
@@ -1638,13 +1651,14 @@ const PARK_STOPPED_MPH = 0.6;
 const RETREAT_ARM = 2;
 export async function forcedPark(player) { return parkRig(player, true); }
 async function cmdPark(args, raw, player) { return parkRig(player, false); }
-async function parkRig(player, forced) {
+// `jumped`: they went out of the door with it still rolling, on the highway, where there's no street to roll on along.
+async function parkRig(player, forced, jumped = false) {
   const rig = rigOf(player);
   if (!rig) return say("You aren't driving anything.");
   // The only thing that stops you getting out is motion. The cab's park brake sends `park`, and a
   // text-rung driver has no ignition, so the key is turned for you rather than demanded.
   if (!forced && (rig.speed || 0) > PARK_STOPPED_MPH) {
-    return say("Not while it's still rolling. Bring it to a stand first, then set the brakes.");
+    return say("Not while it's still rolling. Bring it to a stand first, then set the brakes. <b>bail</b> gets you out anyway.");
   }
   // ⚠ Stopping on the corridor on purpose isn't abandonment: the void room becomes the truck's
   // depot_zone and mountOnCrossing puts you back in. Abandonment is only a broken or dry rig.
@@ -1653,6 +1667,9 @@ async function parkRig(player, forced) {
   // ⚠ Before the dismount: the lesson's last stage is judged on where the truck stopped.
   await roadTestPark(player, rig);
   rig.engineOn = false;   // the key, turned for you — the last step of the sequence, not a gate on it
+  // where it stands and how it looks, for the street on foot to go on drawing it once you're out (freelook)
+  const stood = rig.leg === 'city' && Number.isFinite(rig.x) ? { x: rig.x, y: rig.y, hdg: rig.heading || 0 } : null;
+  const seen = stood && truckContactsNear(rig.x, rig.y, 1, rig)[0];
   dismountRig(player.id);
   // The text tick self-heals, but stopping it here saves one more narrated line.
   stopTextDrive(player.id);
@@ -1671,7 +1688,7 @@ async function parkRig(player, forced) {
     // And the road remembers: see markWreck.
     markWreck(rig, player);
     sendToPlayer(player.id, { type: 'emote', message:
-      `<span class="text-amber">You leave it on the shoulder with the flashers going and start walking. Somebody will come out for it eventually.</span>\n`
+      (jumped ? '' : `<span class="text-amber">You leave it on the shoulder with the flashers going and start walking. Somebody will come out for it eventually.</span>\n`)
       + `<span class="text-dim">Recovery to ${depotNameOf(rig.fromDepot) || 'the yard'}: <b>${fee}₵</b>, payable when you next go to drive it.</span>` });
   }
   // ── Stopping on the shoulder, on purpose ──
@@ -1684,7 +1701,7 @@ async function parkRig(player, forced) {
       `UPDATE trucks SET custom_data = jsonb_set(COALESCE(custom_data,'{}'::jsonb), '{void_home}', to_jsonb($1::text), true)
         WHERE id = $2`, [home, rig.truckId]).catch(() => {});
     sendToPlayer(player.id, { type: 'emote', message:
-      `<span class="text-amber">You set the brakes, kill the lights and drop down onto the hardpan. The engine ticks as it cools.</span>\n`
+      `<span class="text-amber">${jumped ? 'The truck rolls on a way without you and stops on the shoulder.' : 'You set the brakes, kill the lights and drop down onto the hardpan. The engine ticks as it cools.'}</span>\n`
       + `<span class="text-dim">She will be here when you get back. <b>drive</b> to climb up again, but if you walk out of the waste without her, somebody will have to come and fetch her.</span>` });
   }
   // And you lock it, every park including a forced one. Persisted in the flush below.
@@ -1694,11 +1711,13 @@ async function parkRig(player, forced) {
   if (rig.truckId) {
     if (rig.zoneId && isOpenTile(rig.zoneId)) {
       noteParked(rig.zoneId, { kind: 'truck', id: rig.truckId, name: rig.type?.name || 'truck', ownerId: rig.ownerId || player.id,
-        locked: true, cmd: `drive ${rig.truckId}`, words: CAB_WORDS });
+        locked: true, cmd: `drive ${rig.truckId}`, words: CAB_WORDS, ...(seen ? { at: stood, seen } : null) });
     } else noteGone('truck', rig.truckId);
   }
   setPosture(player, 'standing');
-  sendToPlayer(player.id, { type: 'truck_sim_close' });
+  // In a yard the yard's own screen opens, below. Anywhere else on the map you're on foot beside it (vehicle-access.js).
+  if (!abandoned && depotHere(player).depot) sendToPlayer(player.id, { type: 'truck_sim_close' });
+  else leaveSeat(player, 'truck_sim_close', player.current_zone, { at: stood, side: 2.4 });
   // The cab owns the area pane while driving, so a room description in this reply would be dropped;
   // force_look lands after the close.
   sendToPlayer(player.id, { type: 'force_look' });
@@ -1711,8 +1730,62 @@ async function parkRig(player, forced) {
       if (panel) sendToPlayer(player.id, panel.type === 'emote' ? { type: 'output', message: panel.message } : panel);
     }
   }
+  if (jumped) return null;
   return say('<span class="text-amber">You set the brake, drop down onto the dirt and lock her up behind you. The silence out here is enormous.</span>');
 }
+
+// ── Out of the door with it moving (`bail`, H: plugins/flight/skydive.js getOut) ──
+// In a city the truck rolls on up the street without you and stops, or hits something, and that's where it's parked: the
+// row gets the resting place now, the parked index when it's stopped (server/engine/vehicle-runon.js).
+async function jumpFromRig(player, rig) {
+  const from = { x: rig.x, y: rig.y }, seen = truckContactsNear(rig.x, rig.y, 1, rig)[0] || null, name = rig.type?.name || 'truck';
+  const plan = planRunOn({ x: rig.x, y: rig.y, hdg: rig.heading || 0, v: Math.abs(rig.speed || 0) * MPH_MS, pace: PACE.road, decel: 2.6, blocked: landStops });
+  const riders = [...(rig.passengers || [])].map((id) => getLivePlayer(id)).filter(Boolean);
+  dismountRig(player.id);
+  stopTextDrive(player.id);
+  rig.engineOn = false; rig.speed = 0; rig.zoneDirty = false; rig.locked = true;
+  rig.x = plan.x; rig.y = plan.y;
+  const zone = surfaceAt(Math.round(plan.x), Math.round(plan.y));
+  // rolled up on to a depot's apron, it's in the bay with the rest, as parking there does
+  rig.zoneId = bayForYard(zone?.id)?.zone.id || zone?.id || rig.zoneId;
+  if (plan.hit) applyDamage(rig, impactSplit(runOnLoss(plan.hitV), 'front'));
+  const end = rig.zoneId, where = zone?.name || 'the street', stop = plan.hit && plan.hitV > 2 ? 'runs into something and stops' : 'rolls to a stop';
+  if (rig.truckId) runOn('truck', rig.truckId, { plan, seen, done: () => {
+    if (end && isOpenTile(end)) noteParked(end, { kind: 'truck', id: rig.truckId, name, ownerId: rig.ownerId || player.id, locked: true, cmd: `drive ${rig.truckId}`, words: CAB_WORDS,
+      ...(seen ? { at: { x: plan.x, y: plan.y, hdg: rig.heading || 0 }, seen } : null) });
+    sendToPlayer(player.id, { type: 'emote', message: `<span class="text-amber">Your ${name} ${stop} in ${where}.</span>` });
+    sendToZone(end, { type: 'zone_event', message: `A ${name} with nobody at the wheel ${stop}.`, refresh: true }, player.id);
+  } });
+  await persistTruck(rig);
+  await roadTestPark(player, from);
+  // Anybody riding goes with it, and takes what it hits.
+  for (const p of riders) {
+    if (end && p.current_zone !== end) await dispatchAction({ type: 'TELEPORT', actor: p, params: { zone_id: end } }).catch(() => {});
+    const l = landing(-plan.hitV * 0.4, 0);
+    sendToPlayer(p.id, { type: 'emote', message: `<span class="text-amber">${player.handle} jumps out and leaves you in it. The truck ${stop} in ${where}, and you climb down.</span>` });
+    takeFall(p, l);
+    if (p.hp <= 0) {
+      const { handlePlayerDeath } = await import('../../server/engine/gameLoop.js');
+      await handlePlayerDeath(p, null, { type: 'crash', label: 'Riding in a truck with nobody driving' });
+    }
+  }
+}
+registerVehicleExit('truck', (player) => {
+  const own = rigOf(player), rig = own || ridingRigOf(player);
+  if (!rig) return null;
+  const v = Math.abs(rig.speed || 0) * MPH_MS, driver = own ? null : getLivePlayer(rig.playerId), nowhere = rig.leg !== 'city' || !Number.isFinite(rig.x) || !Number.isFinite(rig.y);
+  return {
+    kind: 'truck', name: rig.type?.name || 'truck', moving: v > (own ? PARK_STOPPED_MPH : RIDE_STOPPED_MPH) * MPH_MS, nowhere,
+    x: rig.x, y: rig.y, hdg: rig.heading || 0, v, z: 1, side: own ? 1.9 : -1.9, pace: PACE.road, close: 'truck_sim_close',
+    step: () => (own ? parkRig(player, false) : cmdHop([], 'hop', player)),
+    go: () => {
+      if (own) return nowhere ? parkRig(player, true, true) : jumpFromRig(player, rig);
+      alightPassenger(player);
+      if (driver) sendToPlayer(driver.id, { type: 'emote', message: `<span class="text-amber">${player.handle} gets the door open and jumps while you're still moving.</span>` });
+      return null;
+    },
+  };
+});
 
 // ── trucksync ──
 // The hot path: packed numerics, ~4×/s per driving player. Never awaits a query, node boundaries
@@ -2811,16 +2884,11 @@ async function cmdHop(args, raw, player) {
   const rig = ridingRigOf(player);
   if (!rig) return undefined;   // not riding: fall through, so the word is free for anything else
   const driver = getLivePlayer(rig.playerId);
-  // ⚠ Moving or not, you can always get out; at speed it just costs you.
-  const rolling = Math.abs(rig.speed || 0) > RIDE_STOPPED_MPH;
+  // ⚠ Moving or not, you can always get out; at speed it's `bail`'s jump, and it costs you.
+  if (Math.abs(rig.speed || 0) > RIDE_STOPPED_MPH) return dispatchAction({ type: 'VEHICLE_BAIL', actor: player });
   alightPassenger(player);
-  if (driver) sendToPlayer(driver.id, { type: 'emote',
-    message: rolling
-      ? `<span class="text-amber">${player.handle} gets the door open and goes out of it while you're still moving.</span>`
-      : `<span class="text-dim">${player.handle} drops down out of the cab.</span>` });
-  return { type: 'emote', message: rolling
-    ? '<span class="text-amber">You get the door open, pick your moment, and it\'s still a worse landing than you wanted.</span>'
-    : '<span class="text-green">You drop down out of the cab.</span>' };
+  if (driver) sendToPlayer(driver.id, { type: 'emote', message: `<span class="text-dim">${player.handle} drops down out of the cab.</span>` });
+  return { type: 'emote', message: '<span class="text-green">You drop down out of the cab.</span>' };
 }
 
 // ── The lift in the shed (hoist.js) ──

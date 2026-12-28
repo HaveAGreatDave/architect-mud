@@ -16,7 +16,7 @@
 // a jacket with lapels, and what's worn as one
 export const FORMAL = new Set(['suit', 'blazer', 'sportcoat']);
 // neat, or somebody's uniform: long trousers or a proper skirt, and nothing strapped on
-export const SMART = new Set([...FORMAL, 'vest', 'oxford', 'overcoat', 'peacoat', 'mac', 'labcoat', 'uniform', 'cardigan', 'turtleneck']);
+export const SMART = new Set([...FORMAL, 'vest', 'oxford', 'overcoat', 'peacoat', 'mac', 'labcoat', 'uniform', 'stabvest', 'cardigan', 'turtleneck']);
 export const GOWNS = new Set(['dress', 'shift', 'maxi', 'knitdress', 'gown', 'robe', 'cassock', 'smock', 'slip', 'stagerobe']);
 // worn against the cold, so never over bare legs
 const OUTER = new Set(['coat', 'overcoat', 'peacoat', 'mac', 'trench', 'duster', 'parka', 'gilet']);
@@ -111,7 +111,7 @@ export function outfitOf(R, o, { named = () => false, carries = null, wears = nu
   if ((smart || gown || wears === 'desk') && ['rag', 'camo', 'rubber'].includes(out.fabric_top)) set('fabric_top', plainTop);
   if (out.fabric_top === 'rag' && wears !== 'rough') set('fabric_top', plainTop);
   if (out.fabric_top === 'plaid' && wears === 'desk' && !formal) set('fabric_top', 'plain');
-  const neat = formal || cut === 'overcoat' || cut === 'uniform' || (smart && wears === 'desk');
+  const neat = formal || cut === 'overcoat' || cut === 'uniform' || cut === 'stabvest' || (smart && wears === 'desk');
   if (cut === 'coverall') set('fabric_legs', out.fabric_top); // one garment, top to toe
   else if (cut === 'suit') set('fabric_legs', LOUD.has(out.fabric_top) ? 'plain' : out.fabric_top);
   else if (neat) { if (out.fabric_legs !== 'cord') set('fabric_legs', 'plain'); }

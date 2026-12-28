@@ -29,5 +29,8 @@
       "name": "what's left"
     }
   ],
+  "space": {
+    "kind": "smallest"
+  },
   "weather": "Even. Exactly the temperature of a body, which removes the question."
 }

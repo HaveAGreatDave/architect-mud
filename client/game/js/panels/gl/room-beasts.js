@@ -333,19 +333,38 @@ function approachOf(L, p, toward, also = null) {
   best.sort((x, y) => x[0] - y[0]);
   return best[0]?.[1] || roomNearFree(L, at[0], at[1], 1.6) || toward;
 }
-// where it stands to eat from (or drink from) its station, and the bowl's middle it faces
-function bowlSpot(L, bowls, kind, sc = 0.6) {
+// where it stands to eat from (or drink from) its station, and the bowl's middle it faces: in front of it, on the room's
+// side, or past the end of the mat. Behind it only where nothing's between: a station against a glass wall has a balcony's
+// floor behind it, and the cat stood out there and ate through the glass (2026-12-27). `way` is the free floor he walks to
+// first: the mat blocks a walker, so the last step onto it is his own, straight in from there.
+export function bowlSpot(L, bowls, kind, sc = 0.6) {
   const p = bowls?.id && L.placed?.find((q) => q.id === bowls.id);
   if (!p) return null;
   const [fu, fv] = facing(p.turn || 0), su = -fv, sv = fu, x = (kind === 'water' ? 1 : -1) * p.w / 4;
   const c = [p.u + su * x, p.v + sv * x], F = onFoot(L);
-  // behind it, in front of it, or either side: wherever there's floor
-  for (const [du, dv] of [[-fu, -fv], [fu, fv], [su, sv], [-su, -sv]]) {
-    const r = p.d / 2 + BOWL_REACH * sc - 0.03, q = [c[0] + du * r, c[1] + dv * r];
-    if (roomFree(F, q[0], q[1]) || roomFree(L, q[0], q[1])) return { at: q, face: c };
+  const side = Math.sign(x), ways = [[fu, fv], [su * side, sv * side], [-fu, -fv]];
+  // no wall between a spot and the bowl: the floor runs on from the one to the piece itself
+  const open = (q) => {
+    for (let i = 1; i < 12; i++) {
+      const u = q[0] + (c[0] - q[0]) * i / 12, v = q[1] + (c[1] - q[1]) * i / 12;
+      const on = Math.abs((u - p.u) * fu + (v - p.v) * fv) <= p.d / 2 + 0.02 && Math.abs((u - p.u) * su + (v - p.v) * sv) <= p.w / 2 + 0.02;
+      if (!on && !(L.rects || [L.bounds]).some(([a, b, e, g]) => u >= a && u <= b && v >= e && v <= g)) return false;
+    }
+    return true;
+  };
+  // the mouth over the bowl, or as near as the rest of the furniture lets him stand
+  const M = { ...L, solid: L.solid.filter((s) => !(p.u > s[0] && p.u < s[1] && p.v > s[2] && p.v < s[3] && s[1] - s[0] < p.w + 0.1 && s[3] - s[2] < p.w + 0.1)) };
+  for (const [du, dv] of ways) for (const more of [0, 0.04, 0.08, 0.12, 0.2]) {
+    const r = BOWL_REACH * sc + more, q = [c[0] + du * r, c[1] + dv * r];
+    if (!roomFree(M, q[0], q[1]) || !open(q)) continue;
+    for (let s = 0; s <= 0.5; s += 0.04) {
+      const w = [q[0] + du * s, q[1] + dv * s];
+      if (roomFree(F, w[0], w[1])) return { at: q, face: c, way: w };
+      if (!roomFree(M, w[0], w[1])) break;
+    }
   }
-  const q = roomNearFree(L, c[0], c[1], 0.8);
-  return q ? { at: q, face: c } : null;
+  const q = roomNearFree(L, p.u + fu * 0.3, p.v + fv * 0.3, 0.8);
+  return q ? { at: q, face: c, way: q } : null;
 }
 // what's under a point in the room (room units, the floor's own frame): the top of a piece it's over and at or above,
 // or the floor
@@ -437,7 +456,7 @@ export function catsFrame(L, beasts, o) {
       if (sink) D = { on: sink.id, perch: sink, at: [(sink.box[0] + sink.box[1]) / 2, (sink.box[2] + sink.box[3]) / 2], act: 'drink', key: 'tap:' + bowl.since };
       else {
         const bs = bowlSpot(L, bt.bowls, bowl.kind, bt.cat?.scale ?? 0.6);
-        if (bs) D = { on: null, at: bs.at, face: bs.face, gait: bowl.act === 'beg' ? 'trot' : 'walk', act: bowl.act === 'beg' ? (bowl.pester ? 'demand' : 'wait') : bowl.act, key: 'bowl:' + bowl.kind + ':' + bowl.since };
+        if (bs) D = { on: null, at: bs.at, way: bs.way, face: bs.face, gait: bowl.act === 'beg' ? 'trot' : 'walk', act: bowl.act === 'beg' ? (bowl.pester ? 'demand' : 'wait') : bowl.act, key: 'bowl:' + bowl.kind + ':' + bowl.since };
       }
       if (D) { since = bowl.since; seed = hash(bt.id + ':' + bowl.since); }
     }
@@ -565,7 +584,11 @@ export function catsFrame(L, beasts, o) {
     const travel = (tgt, onTop, want = gait) => {
       const left = dist(tgt, A.at);
       if (left < 0.05 && A.v < 0.08) { A.v = 0; A.dyn.speed.reset(0); A.path = null; return false; }
-      if (!A.path?.length) A.path = onTop ? [tgt] : (roomPath(L, A.at, tgt) || [A.at, tgt]).slice(1);
+      if (!A.path?.length) {
+        // (to his bowls: round the furniture to the floor by them, then the step in)
+        const w = !onTop && D.way && tgt === D.at && dist(A.at, tgt) > dist(D.way, tgt) + 0.02 ? D.way : null;
+        A.path = onTop || (D.way && tgt === D.at && !w) ? [tgt] : w ? [...(roomPath(L, A.at, w) || [A.at, w]).slice(1), tgt] : (roomPath(L, A.at, tgt) || [A.at, tgt]).slice(1);
+      }
       let remain = 0, p = A.at;
       for (const q of A.path) { remain += dist(p, q); p = q; }
       const top = Math.min(GAIT_SPEED[want] || GAIT_SPEED.walk, Math.sqrt(2 * DECEL * remain) + 0.05);

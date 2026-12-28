@@ -1,0 +1,42 @@
+{
+  "description": "The third row back, under the lip of the club level. It stays dry whatever the roof is doing.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "back row",
+      "third row"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        -4.8,
+        4.05
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_seats_back_third",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the back row",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

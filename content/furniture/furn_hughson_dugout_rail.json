@@ -1,0 +1,39 @@
+{
+  "description": "A padded rail along the front, at the height of a folded arm. Past it is the grass.",
+  "flags": {
+    "aliases": [
+      "rail",
+      "padding",
+      "railing"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        15.4,
+        0.14,
+        1.02
+      ],
+      "form": "rail"
+    },
+    "spot": {
+      "at": [
+        0,
+        0.14
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_dugout_rail",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the dugout rail",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_dugout"
+}

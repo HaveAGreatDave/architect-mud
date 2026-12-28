@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_1",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -877,6 +877,30 @@
         },
         "event_type": "FADE_OUT",
         "type": "event"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "next": "bsm_look_1",
+        "npc_id": "npc_frank",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "next": "bsm_1",
+        "npc_id": "npc_donna",
+        "type": "staging"
       }
     }
   },

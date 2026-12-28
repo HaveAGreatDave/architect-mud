@@ -1,9 +1,9 @@
 {
   "a": "zone_hughson_stands",
-  "b": "zone_hughson_nine",
+  "b": "zone_hughson_third",
   "blocked": false,
   "dir": "west",
   "id": "conn_hf_hughson_stands_west",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

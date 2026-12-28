@@ -36,12 +36,12 @@ import { DOOR_KINDS } from '../../../../shared/street-door.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { promptInkNow } from '../gl/house-style.js';
 
-// The kind to draw: the server's, else what the old door record said (a glass pair that slides or swings, or a
-// plain leaf with or without its grille).
+// The kind to draw: the server's, else what the old door record said (a glass pair, or a door that isn't glass, with or
+// without its grille).
 function kindOf(d) {
   if (d.look?.kind && DOOR_KINDS[d.look.kind]) return d.look.kind;
   if (d.kind && DOOR_KINDS[d.kind]) return d.kind;
-  if (d.bars) return d.look?.bars ? 'grille' : 'plain';
+  if (d.bars) return d.look?.bars ? 'grille' : 'hololock';
   return d.swing ? 'swing' : 'sliding';
 }
 
@@ -141,6 +141,15 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     // the lobby's door head.
     const sill = inside ? Math.min(0, d.sill || 0) : d.sill || 0, H = top - sill, pull = inside ? 0 : LEAF_PULL;
     const dl = inside ? { ...d, plane: d.plane + IN_BACK } : d, P = (lx, z) => at(lx, dl.plane, z);
+    // ⚠ AND CUT TO WHAT SHOWS THROUGH THAT OPENING. The leaves run on behind the lobby's wall where the model's doorway is
+    // the wider, and the wall hid all of them but the thin tops of the hazard band, the kick plate and the threshold: the
+    // decal pass's slope-scaled bias (gl/decals.js) grows as a face turns edge-on, and brought those out through the wall
+    // as lines a third of a metre long either side of Voltage's door (2026-12-25). Cut on the line of sight past each
+    // jamb of the room's own opening (`w`, metres), so nothing you could have seen goes.
+    // ⚠ AND PAST ITS HEAD (`headZ`, tiles up). A ballpark gate's leaves are 7 m high and Precinct 9's nearly 5, the room's
+    // doorway 2.05, and the leaves' bars and edges came out through the plaster over the door the same way (2026-12-26).
+    const seen = inside && d.w > 0 && Number.isFinite(d.back) ? sightSides(eye, at(-d.w / 2 / TILE_M, d.back, 0), at(d.w / 2 / TILE_M, d.back, 0), n) : null;
+    if (seen && Number.isFinite(d.headZ) && d.headZ < top) seen.push(sightHead(eye, at(0, d.back, d.headZ), n));
     const onPlane = (p, layer) => {
       if (!eye) return p;
       const dx = p[0] - eye[0], dy = p[1] - eye[1], dz = p[2] - eye[2], den = n[0] * dx + n[1] * dy;
@@ -164,6 +173,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
       let out = pts;
       if (!inside) { const moved = pts.map((p) => onPlane(p, layer)); if (moved.every((m) => m !== null)) out = moved; }
       out = clipNear(cam, out);
+      if (out && seen) for (const side of seen) if (!(out = clipSide(out, eye, side))) break;
       if (out) emitDecoFill(ctx, cam, out, fill, alpha, pull, 'streetdoor', true, ramp, skin);
     };
     const open = Math.max(0, Math.min(1, d.open || 0)), z0 = sill + H * SILL, z1 = sill + H * HEAD;
@@ -236,7 +246,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     } else if (kind === 'glasslock') glassLockPair(D);
     else if (K.move === 'slide') slidingPair(D);
     else if (K.glass) hingedGlass(D, K.leaves);
-    else paintedLeaf(D, kind === 'grille');
+    else foldingGate(D);
     if (d.hl) promptRing(d, at, dl.plane, half, sill, top, Q, eye, now);
   }
 }
@@ -442,77 +452,10 @@ function sPull({ pt, sees, Q, metal, fp, W, mz, mh, flip, sg, T, ln }) {
   }
 }
 
-// A painted leaf, hinged at one jamb and swung in by up to about 85 degrees when F opens it, or a steel folding gate
-// (`grille`, the Cherry Pit's) that concertinas against the jamb in the doorway's own plane. The leaf's colour is the building's (flags.room.street_door.leaf).
-// ⚠ A GRILLE IS THE GATE ALONE, NO LEAF: it folds open itself, the room (or the dark) showing between its bars.
-// ⚠ A PAINTED LEAF HAS A LIGHT IN IT (flags.room.street_door.lite), so the room shows through every door as it does
-// through the Cherry Pit's bars. The leaf is drawn as the wood round a hole and the backing (or the room) shows in
-// the hole under a faint pane: 'porthole' a round window in a ring (a club's), 'half' the top half glazed in four
-// lights (a shed's or a back door's), 'slot' a tall narrow vision strip. No lite is a 'slot'.
-function paintedLeaf({ d, Q, at, sees, half, top, sill, open, L, night, pane, trim, see }, grille) {
-  const z0 = sill, z1 = sill + (top - sill) * HEAD, h = z1 - z0, t = open * 1.48, hx = half, len = 2 * half - GAP;
-  const c = Math.cos(t), sn = Math.sin(t);
-  // `o` tiles out of the leaf's plane, along its normal as it turns, so the leaf is a slab with a thickness (TH)
-  const pt = (f, z, o = 0) => at(hx - len * f * c + o * sn, d.plane - len * f * sn - o * c, z);
-  const TH = 0.022 / TILE_M, box = boxer(pt, sees, Q);
-  const mid = pt(0.5, (z0 + z1) / 2, 0), sg = sees(mid, pt(0.5, (z0 + z1) / 2, TH)) ? 1 : -1, face = sg * TH * 1.02;
-  const poly = (fz, col, layer, a = 1, ramp = null, o = face) => Q(fz.map(([f, z]) => pt(f, z, o)), col, a, layer, ramp);
-  const flat = (f0, f1, za, zb, col, layer, o = face) => poly([[f0, zb], [f1, zb], [f1, za], [f0, za]], col, layer, 1, null, o);
-  const leaf = shade(L?.leaf || 'rgb(84,74,62)', night ? 0.8 : 1), steel = night ? 'rgb(70,70,74)' : 'rgb(96,96,100)';
-  if (!grille) {
-    const lite = L?.lite || 'slot', rim = L?.trim ? trim : shade(leaf, 1.6), glassA = Math.min(see, 0.45);
-    // the hole, as fractions across the leaf (f) and heights (z), by style
-    const [f0, f1, za, zb] = lite === 'porthole' ? [0.26, 0.74, z0 + h * 0.56, z0 + h * 0.56 + len * 0.48]
-      : lite === 'half' ? [0.12, 0.88, z0 + h * 0.52, z1 - h * 0.06] : [0.4, 0.6, z0 + h * 0.42, z1 - h * 0.1];
-    const zt = Math.min(zb, z1 - h * 0.05);
-    // the wood round the hole, each piece a slab, so the hole has a reveal you see into from the side
-    box(0, 1, z0, za, leaf, 0, TH); box(0, 1, zt, z1, leaf, 0, TH);
-    box(0, f0, za, zt, leaf, 0, TH); box(f1, 1, za, zt, leaf, 0, TH);
-    // panels: a raised field in the bottom half with a shadow line round it, so the leaf reads as joinery
-    const pf = shade(leaf, 1.1), ps = shade(leaf, 0.62), pz0 = z0 + h * 0.08, pz1 = Math.min(za - h * 0.06, z0 + h * 0.4);
-    if (pz1 - pz0 > h * 0.08 && lite !== 'half') {
-      flat(0.12, 0.88, pz0, pz1, ps, 1, face * 1.01);
-      flat(0.14, 0.86, pz0 + h * 0.012, pz1 - h * 0.012, pf, 1.5, face * 1.04);
-    }
-    if (lite === 'porthole') {
-      // the hole's corners filled back in to an octagon, then a ring of trim round it
-      const cf = (f1 - f0) * 0.29, cz = (zt - za) * 0.29;
-      for (const o of [face, -face]) {
-        poly([[f0, zt], [f0 + cf, zt], [f0, zt - cz]], leaf, 0, 1, null, o);
-        poly([[f1 - cf, zt], [f1, zt], [f1, zt - cz]], leaf, 0, 1, null, o);
-        poly([[f0, za + cz], [f0 + cf, za], [f0, za]], leaf, 0, 1, null, o);
-        poly([[f1, za + cz], [f1, za], [f1 - cf, za]], leaf, 0, 1, null, o);
-      }
-      poly([[f0 + cf, zt], [f1 - cf, zt], [f1, zt - cz], [f1, za + cz], [f1 - cf, za], [f0 + cf, za], [f0, za + cz], [f0, zt - cz]], pane[1], 0, glassA, pane, 0);
-      const r = 0.035, rz = (zt - za) * 0.07, ring = [[f0 + cf, zt], [f1 - cf, zt], [f1, zt - cz], [f1, za + cz], [f1 - cf, za], [f0 + cf, za], [f0, za + cz], [f0, zt - cz]];
-      for (let i = 0; i < 8; i++) {
-        const [a, b] = [ring[i], ring[(i + 1) % 8]], m = [(f0 + f1) / 2, (za + zt) / 2];
-        const out = (p) => [p[0] + Math.sign(p[0] - m[0]) * r * (Math.abs(p[0] - m[0]) > 1e-4 ? 1 : 0), p[1] + Math.sign(p[1] - m[1]) * rz * (Math.abs(p[1] - m[1]) > 1e-4 ? 1 : 0)];
-        poly([a, b, out(b), out(a)], rim, 2, 1, null, face * 1.25);
-      }
-    } else {
-      glassPane(pt, sees, Q, f0, f1, za, zt, pane, glassA, night);
-      // the beading round the glass, and for a half-glazed leaf the bars that make it four lights
-      const bw = 0.02, bz = h * 0.012, bt = TH * 1.3;
-      box(f0 - bw, f0, za, zt, rim, 1, bt); box(f1, f1 + bw, za, zt, rim, 1, bt);
-      box(f0, f1, za - bz, za, rim, 1, bt); box(f0, f1, zt, zt + bz, rim, 1, bt);
-      if (lite === 'half') {
-        const fm = (f0 + f1) / 2, zm = (za + zt) / 2;
-        box(fm - bw / 2, fm + bw / 2, za, zt, rim, 1, bt); box(f0, f1, zm - bz / 2, zm + bz / 2, rim, 1, bt);
-        // a ledge rail across the boarded bottom half, so it reads as a ledged door
-        box(0.04, 0.96, z0 + h * 0.2, z0 + h * 0.24, shade(leaf, 0.7), 1, TH * 1.25);
-      }
-    }
-    // the hardware: a lever on a backplate, both sides, and three hinge knuckles on the hinge stile
-    for (const o of [1, -1]) {
-      const lp = (f, z, oo = 0) => pt(f, z, o * (TH + oo));
-      const bx = boxer(lp, sees, Q), lt = 0.006 / TILE_M;
-      bx(0.86, 0.9, z0 + h * 0.4, z0 + h * 0.5, steel, 2, lt);
-      bx(0.78, 0.9, z0 + h * 0.455, z0 + h * 0.47, shade(steel, 1.3), 3, lt * 3);
-    }
-    for (const k of [0.12, 0.5, 0.88]) box(0, 0.015, z0 + h * k - h * 0.03, z0 + h * k + h * 0.03, steel, 2, TH * 1.4);
-    return;
-  }
+// A steel folding gate (`grille`, a works'). The room (or the dark) shows between its bars.
+function foldingGate({ d, Q, at, sees, half, top, sill, open, night }) {
+  const z0 = sill, z1 = sill + (top - sill) * HEAD, h = z1 - z0, hx = half, len = 2 * half - GAP;
+  const steel = night ? 'rgb(70,70,74)' : 'rgb(96,96,100)';
   // THE GRILLE IS A FOLDING GATE: a scissor gate that runs in a channel at the head and the sill and concertinas
   // against the hinge jamb as F opens it. It never leaves the doorway's plane, so nothing of it swings through the
   // wall the way a hinged cage did (seen from the street, a cage swung in stuck out sideways through the brick).
@@ -609,9 +552,27 @@ function promptRing(d, at, plane, half, sill, top, Q, eye, now) {
   R(half, half + w, sill, top + w);
   R(-half, half, top, top + w);
 }
+// the two upright planes through the eye and an opening's jambs a and b, each as the way across it toward the other jamb;
+// null from in the opening itself, where the planes turn over
+function sightSides(eye, a, b, n) {
+  if (n[0] * (a[0] - eye[0]) + n[1] * (a[1] - eye[1]) < 0.15 / TILE_M) return null;
+  return [[a, b], [b, a]].map(([p, q]) => {
+    const x = -(p[1] - eye[1]), y = p[0] - eye[0], s = x * (q[0] - p[0]) + y * (q[1] - p[1]) < 0 ? -1 : 1;
+    return [x * s, y * s, 0];
+  });
+}
+// and the level one through the eye and the opening's head, `p` a point on it, as the way across it to the opening
+function sightHead(eye, p, n) {
+  const out = n[0] * (p[0] - eye[0]) + n[1] * (p[1] - eye[1]), up = p[2] - eye[2];
+  return [n[0] * up, n[1] * up, -out];
+}
+const clipSide = (pts, eye, [x, y, z]) => cutAt(pts, pts.map((p) => x * (p[0] - eye[0]) + y * (p[1] - eye[1]) + z * (p[2] - eye[2])));
 function clipNear(cam, pts) {
   if (!(cam.nearMax > 0) || !cam.rawF) return pts;
-  const f = pts.map((p) => cam.rawF(p[0], p[1], p[2]) - NEAR_CUT);
+  return cutAt(pts, pts.map((p) => cam.rawF(p[0], p[1], p[2]) - NEAR_CUT));
+}
+// a polygon cut to where `f`, one number a corner, is above 0; null when nothing's left
+function cutAt(pts, f) {
   if (f.every((v) => v > 0)) return pts;
   if (f.every((v) => v <= 0)) return null;
   const out = [];

@@ -23,7 +23,7 @@ const PARENT = { under: 'camera' };
 
 // Groups, in the order the keymapper shows them.
 export const KEY_GROUPS = ['Voice', 'Interface', 'Text mode', 'On foot', 'Fighting', 'Free camera', 'The Under',
-  'Flight', 'Truck', 'Boat', 'Podracer', 'Developer'];
+  'Flight', 'Skydiving', 'Truck', 'Boat', 'Podracer', 'Developer'];
 
 // The character each sign key types, unshifted, on a US keyboard
 const CODE_CHAR = {
@@ -81,7 +81,9 @@ function add(group, ctx, id, label, def, o = {}) {
   a('foot.turnRight', 'Turn right', 'KeyE', { alt: ['ArrowRight'] });
   a('foot.run', 'Run', 'Shift', { fixed: 'Running is read off the Shift key itself' });
   a('foot.crouch', 'Crouch', 'KeyC', { alt: ['Control'] });
+  a('foot.jump', 'Jump', 'Space');
   a('foot.use', 'Use what you face', 'KeyF');
+  a('foot.ride', 'Get in or on a vehicle', 'KeyH');
   a('foot.lines', 'A line on a card', 'Digit2', { fixed: 'The card numbers its own lines', alt: ['Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'] });
   a('foot.getUp', 'Get up', 'Digit1');
   a('foot.scavenge', 'Scavenge', 'KeyX');
@@ -91,7 +93,7 @@ function add(group, ctx, id, label, def, o = {}) {
   a('foot.pack', 'Pack', 'KeyI');
   a('foot.eat', 'Eat or drink', 'KeyP');
   a('foot.tablet', 'Tablet', 'KeyT');
-  a('foot.hud', 'Vitals', 'KeyH');
+  a('foot.hud', 'Vitals', 'KeyJ');
   a('foot.arrange', 'Arrange your room', 'KeyB');
   a('foot.light', 'Room light', 'KeyL');
   a('foot.dimDown', 'Dim the light', 'Minus');
@@ -127,7 +129,7 @@ function add(group, ctx, id, label, def, o = {}) {
   a('camera.faster', 'Speed up', 'BracketRight');
   a('camera.close', 'Stow the camera', 'KeyO');
   a('camera.marks', 'Nav marks', 'KeyN');
-  a('camera.bird', 'Follow a bird', 'KeyH');
+  a('camera.bird', 'Follow a bird', 'KeyB');
   a('camera.stars', 'Star chart (held)', 'KeyC', { alt: ['KeyK'] });
 
   a = g('The Under', 'under');
@@ -151,8 +153,8 @@ function add(group, ctx, id, label, def, o = {}) {
   a('flight.jettison', 'Jettison', 'KeyJ');
   a('flight.ignition', 'Ignition', 'KeyI');
   a('flight.gear', 'Landing gear', 'KeyG');
-  a('flight.flapsDown', 'Flaps down', 'KeyY');
-  a('flight.flapsUp', 'Flaps up', 'KeyH');
+  a('flight.flapsDown', 'Flaps down', 'KeyY', { alt: ['Equal'] });
+  a('flight.flapsUp', 'Flaps up', 'Minus');
   a('flight.zoom', 'Zoom (held)', 'KeyZ');
   a('flight.stick', 'Mouse stick, or the craft\'s own K', 'KeyK');
   a('flight.lock', 'Lock, or boat mode', 'KeyL');
@@ -170,8 +172,18 @@ function add(group, ctx, id, label, def, o = {}) {
   a('flight.gps', 'GPS', 'KeyP');
   a('flight.marks', 'Nav marks', 'KeyM');
   a('flight.freeCam', 'Free camera', 'KeyO');
+  a('flight.out', 'Get out (held in the air)', 'KeyH');
   a('flight.deeper', 'Dive deeper', 'PageDown');
   a('flight.shallower', 'Rise', 'PageUp');
+
+  a = g('Skydiving', 'skydive');
+  a('sky.forward', 'Tip forward, or front risers', 'KeyW');
+  a('sky.back', 'Spread out, or half brakes', 'KeyS');
+  a('sky.left', 'Turn left', 'KeyA');
+  a('sky.right', 'Turn right', 'KeyD');
+  a('sky.dive', 'Head down (held)', 'Shift');
+  a('sky.act', 'Open the parachute, then flare', 'Space');
+  a('sky.view', 'Your own eyes', 'KeyV');
 
   a = g('Truck', 'truck');
   a('truck.throttle', 'Throttle', 'KeyA');
@@ -188,11 +200,12 @@ function add(group, ctx, id, label, def, o = {}) {
   a('truck.ignition', 'Ignition (held)', 'KeyK');
   a('truck.park', 'Park brake', 'KeyP');
   a('truck.auto', 'Automatic box (Shift: clutch)', 'KeyM');
-  a('truck.horn', 'Horn (held)', 'KeyH');
+  a('truck.horn', 'Horn (held)', 'KeyF');
   a('truck.lights', 'Headlights', 'KeyL');
   a('truck.dome', 'Cab light', 'KeyI');
   a('truck.wipers', 'Wipers', 'KeyW');
-  a('truck.outside', 'Outside view', 'KeyV', { alt: ['KeyF'] });
+  a('truck.outside', 'Outside view', 'KeyV');
+  a('truck.out', 'Get out, moving or not', 'KeyH');
   a('truck.lookLeft', 'Look left (held)', 'KeyQ');
   a('truck.lookRight', 'Look right (held)', 'KeyE');
   a('truck.lookBack', 'Look behind (held)', 'KeyS');
@@ -216,7 +229,9 @@ function add(group, ctx, id, label, def, o = {}) {
   a('boat.rod', 'Rod (on sand: shove off)', 'KeyR');
   a('boat.sonar', 'Sounder', 'KeyM');
   a('boat.ride', 'Ride along', 'KeyN');
-  a('boat.outside', 'Outside view', 'KeyV', { alt: ['KeyF'] });
+  a('boat.outside', 'Outside view', 'KeyV');
+  a('boat.horn', 'Horn (held)', 'KeyF');
+  a('boat.out', 'Get off, moving or not', 'KeyH');
   a('boat.dials', 'Dial lights', 'KeyL');
   a('boat.cabin', 'Cabin light', 'KeyI');
   a('boat.wipers', 'Wipers', 'KeyW');
@@ -236,7 +251,8 @@ function add(group, ctx, id, label, def, o = {}) {
   a('pod.slide', 'Slide (held)', 'Shift');
   a('pod.ignition', 'Ignition', 'KeyK');
   a('pod.camera', 'Camera', 'KeyV');
-  a('pod.dock', 'Dock', 'KeyF');
+  a('pod.dock', 'Launch or dock', 'KeyL');
+  a('pod.out', 'Get out, moving or not', 'KeyH');
 }
 
 // ── Keys a binding can't use ──────────────────────────────────────────────────

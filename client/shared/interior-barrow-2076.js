@@ -1,9 +1,9 @@
 // THE KRELL BARROW 2076'S CAB: the cheapest truck's cab to the 2076 bar (docs/proposals/hover-rigs.md).
 //
 // The Courier 2076's board (interior-courier-2076.js) on its third owner. A refit like the Courier's
-// (`P.refit`): the stock truck room, wheel, gate, pedals, doors, overhead and seats stay (truckFit in
-// interior-fit.js), so every control and every trinket keeps its place, and this file brings the board
-// that replaces the clusters, stacks and switch banks:
+// (`P.refit`): the wheel, console, pedals, doors, overhead and seats are interior-bigrig-kit.js, made to
+// this file's `LOOK`, which is odd seats, taped vinyl and whatever was in the yard. This file brings the
+// board that replaces the clusters, stacks and switch banks:
 //   - a vinyl wing door to door, split and taped, with a shelf behind it;
 //   - one band of glass on the wing's face with three live pages and a dead one, and glass keys along
 //     its foot. The route page's backlight is going: it dips and stutters on wall time, over the same
@@ -26,6 +26,7 @@ import { makeKit, clamp, lerp, SHINY, TEXTURE } from './interior-kit.js';
 import { hotspotHalo, eased, pressPulse, HALO, bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand,
   holoFrame, holoProjector, lensLamp, wallSec, facingPanel, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_LINE, HUD_AMBER, HUD_RED } from './interior-cockpit-kit.js';
 import { loft } from './interior-fit.js';
+import { surf, solid, boxPad, turned, facing, mug, flask, RUBBER, DARK, STEEL } from './interior-bigrig-kit.js';
 import { MPH_KMH } from './world-scale.js';
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -53,12 +54,34 @@ const VINYL = { lv: 1.0, spec: 0.16, pow: 9, grain: 0.05, tex: 'leather' };
 const ROOM_MATS = {
   hard: { lv: 1.02, spec: 0.20, pow: 12, grain: 0.04, tex: 'leather' }, soft: { lv: 0.98, spec: 0.14, pow: 8, grain: 0.04, tex: 'leather' },
   card: { lv: 1.10, spec: 0.18, pow: 10, grain: 0.04, tex: 'leather' }, lower: { lv: 0.70, spec: 0.20, pow: 12, grain: 0.06, tex: 'rubber' },
-  fabric: { lv: 1.55, spec: 0, pow: 1, grain: 0.03, tex: 'fabric' }, floor: { lv: 0.48, spec: 0.08, pow: 5, grain: 0.05, tex: 'rubber' },
+  fabric: { lv: 2.3, spec: 0, pow: 1, grain: 0.03, tex: 'fabric' }, floor: { lv: 2.0, spec: 0.08, pow: 5, grain: 0.05, tex: 'rubber' },
+};
+
+// The furniture (interior-bigrig-kit.js): worn vinyl and painted steel, and two seats out of two other trucks, after
+// the rust body with somebody else's door on it.
+const ZINC = solid([146, 148, 146], 'cast', 0.4, 20), OLIVE = solid([82, 84, 58], 'leather', 0.16, 9), RUST = solid([120, 62, 34], 'paint', 0.2, 12), GAFFER = solid([132, 132, 128], 'fabric', 0.1, 8);
+const LOOK = {
+  roll: surf('dash', { ...VINYL, lv: 0.86 }), top: surf('dash', VINYL), knee: surf('dash', { ...VINYL, lv: 0.66 }), strip: RUST, metal: ZINC, bezel: solid([72, 74, 74], 'cast', 0.4, 20), stitch: [176, 164, 130],
+  carpet: solid([66, 62, 55], 'rubber'), side: surf('dash', { lv: 0.84, spec: 0.2, pow: 12, grain: 0.04, tex: 'paint' }), console: surf('dash', { lv: 0.98, spec: 0.22, pow: 12, grain: 0.04, tex: 'paint' }),
+  seatA: solid([74, 52, 38], 'leather', 0.16, 9), seatB: solid([126, 84, 46], 'fabric'), piping: solid([92, 80, 60], 'fabric'), seat2A: OLIVE, seat2B: solid([104, 108, 82], 'fabric'), gaiter: solid([34, 32, 30], 'rubber', 0.1, 8), quilt: solid([88, 78, 60], 'quilt', 0.14, 8),
+  header: surf('dash', { lv: 0.90, spec: 0.2, pow: 12, grain: 0.04, tex: 'paint' }), headliner: surf('hdr', ROOM_MATS.fabric), visor: solid([88, 80, 66], 'leather', 0.14, 8), curtain: solid([106, 92, 66], 'fabric'), handle: solid([34, 34, 32], 'rubber', 0.1, 8),
+  shroud: solid([44, 43, 40], 'plastic', 0.2, 12), mirror: solid([134, 66, 32], 'paint', 0.3, 18), mirrors: ['camera', 'flat'],
+  knob: solid([222, 214, 190], 'plastic', 0.7, 50), knobTop: [40, 34, 28], face: [20, 19, 16], ink: [216, 208, 182], needle: [236, 116, 44],
+  vents: [{ x: -0.465 }, { x: 0.305 }, { x: 0.875 }, { x: 1.605 }], glove: [0.96, 1.52],
+  dials: [{ x: 0.460, name: 'FUEL', read: (L) => num(L.fuel, 1), warn: [0, 0.15] }, { x: 0.660, name: 'BRAKE', read: (L) => num(L.brakeTemp), warn: [0.7, 1] }],
+  wheel: { rim: solid([26, 26, 25], 'rubber', 0.16, 10), rimB: GAFFER, tube: 0.0160, grips: [[28, 74], [150, 176]], bands: false, sewn: false, spokes: [-90, 30, 150], spokeW: 0.8, spoke: ZINC, slot: false, boss: solid([58, 58, 55], 'cast', 0.4, 20), word: 'KRELL', ink: [214, 208, 186], wordH: 0.0125 },
+  freight(S, E, z) {
+    mug(E, S.K, [0.735, 0.135, z + 0.004], solid([146, 40, 32], 'paint', 0.4, 30));
+    // the arm rest's split, taped, and a tin of bolts
+    boxPad(E, [0.40, 0.47], [-0.40, -0.10], [z + 0.090, z + 0.0935], 0.002, GAFFER, { seg: 1, back: false }); boxPad(E, [0.60, 0.655], [-0.36, -0.12], [z + 0.090, z + 0.0935], 0.002, GAFFER, { seg: 1, back: false });
+    turned(E, [0.325, 0.030, z + 0.004], [0, 0, 1], [[0, 0.030], [0.028, 0.030], [0.030, 0.028], [0.022, 0.027], [0.020, 0]], STEEL, 16);
+  },
 };
 
 export function barrow2076Profile(base) {
   return { ...base, label: 'Barrow 2076 cab',
-    refit: { tier: 1, dashToy: SHELF_TOY, mats: ROOM_MATS, fit: bw76Fit },
+    refit: { tier: 1, glow: [255, 174, 66], dashToy: SHELF_TOY, mats: ROOM_MATS, look: LOOK, fit: bw76Fit,
+      get band() { return { dash: DASH, curve: dashCurve, pages: BW76_PAGES, v: PAGE_V, h: SCREEN_H }; } },
     hotspots(live) { return bw76Hotspots(this, live); } };
 }
 
@@ -320,9 +343,8 @@ export function bw76Fit(P, live, push) {
   loft(push, ss.map((s) => { const c = curve(s); return top.map(([f, z]) => at(c, f, z)); }), 'dash', 0.26, true, VINYL, 1);
   sweep(K, ss.map((s) => { const c = curve(s); return [[0, 0], [-0.014, -0.006], [-0.022, -0.030], [-0.004, -0.058]].map(([f, z]) => at(c, f, z)); }), 'dash', 0.1, T.lip);
   lightLine(K, ss.map((s) => { const c = curve(s); return at(c, -0.016, -0.004); }), 0.0028, al.rgb, lineK(0.85));
-  // Carried back along each door, so the alert reaches the whole cab. Only the waist line: the sill
-  // strips were the first thing to go.
-  for (const x of [P.xCentre - P.halfW + 0.012, P.xCentre + P.halfW - 0.012]) lightLine(K, [[x, 0.46, -0.335], [x, -0.30, -0.335]], 0.0022, al.rgb, lineK(0.5));
+  // The same line along each door, in the bead under the pull, so an alert reaches the whole cab.
+  for (const x of [P.xCentre - P.halfW + 0.006, P.xCentre + P.halfW - 0.006]) lightLine(K, [[x, -0.40, -0.440], [x, 0.50, -0.440]], 0.0018, al.rgb, lineK(0.5));
 
   // The vinyl has split along the top in two places, the yellow foam showing in the splits, and both
   // are taped across. On the wing's first slope, where the sun lands: z rises 0.008 over its first 0.05.

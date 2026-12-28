@@ -11,6 +11,85 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 5.66,
+      "decor": {
+        "doors": [
+          {
+            "at": 0,
+            "finish": "steel",
+            "w": 1,
+            "wall": "back"
+          }
+        ],
+        "grates": [
+          [
+            0.4,
+            2.8,
+            0.8,
+            0.4
+          ]
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": 0,
+            "h": 0.1,
+            "hex": "#ece4d0",
+            "plateHex": "#18304f",
+            "style": "enamel",
+            "text": "Fish works",
+            "wall": "back",
+            "y": 2.45
+          }
+        ],
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -3,
+              2.8
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              2.4,
+              2.8
+            ],
+            "len": 1.5
+          }
+        ],
+        "walls": [
+          {
+            "hex": "#dfe6ea",
+            "kind": "tile",
+            "trim": "#2e609c",
+            "y1": 1.6
+          }
+        ]
+      },
+      "doors": {
+        "north": 0,
+        "south": 4.7
+      },
+      "face": 180,
+      "finish": "plain",
+      "ground": "tile",
+      "h": 3.44,
+      "studio": false,
+      "tone": {
+        "accent": "#ec8028",
+        "ceiling": "#dedcd4",
+        "floor": "#aab0b2",
+        "trim": "#18304f",
+        "wall": "#dcdcd2"
+      },
+      "w": 12.1,
+      "windowless": true
+    },
     "world_exit_zone": "zone_district_903_906"
   },
   "grid_x": 0,

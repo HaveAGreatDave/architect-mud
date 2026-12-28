@@ -233,7 +233,7 @@ export const HOUND_SURGE = 0.06;           // tiles of surge either way along th
 
 const _pt = {};
 /**
- * Every hound at `nowMs`: `{ id, x, y, hdg, state, stride }`, with `hdg` in degrees, 0 north and
+ * Every hound at `nowMs`: `{ id, x, y, hdg, state, stride, hz }`, with `hdg` in degrees, 0 north and
  * clockwise like the rigs; `state` is 'run' while the column drives, 'walk' (standing) while a hound
  * waits at the stop it has reached and the Howl hasn't, and 'lie' while the column stands; `stride`
  * is the gallop's phase, 0 to 1. Pure arithmetic: `out`, when given, is filled in place and handed
@@ -248,7 +248,7 @@ export function houndsAt(nowMs = Date.now(), out = []) {
   for (let i = 0; i < HOUNDS.length; i++) {
     const H = HOUNDS[i];
     const o = out[i] || (out[i] = {});
-    o.id = H.id;
+    o.id = H.id; o.hz = H.hz;
     if (lead.stop != null) {
       // Lying in front of the Howl, which stands at the stop.
       lanePoint(lead.s + H.rest, LANE + H.side, _pt);

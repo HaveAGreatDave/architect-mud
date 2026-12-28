@@ -1,0 +1,41 @@
+{
+  "description": "The first-base half of the front row, from the seat next to Sir Charles's out to the wall. People leave the one beside his empty unless he asks.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "front row"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        5.5,
+        1.15
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_seats_front_first",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the front row",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

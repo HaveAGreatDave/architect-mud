@@ -13,6 +13,8 @@
 
 @actor npc_helpbot
 @alias npc_helpbot HELPBOT
+@look npc_vic male
+@look npc_lex female
 ::endactors
 
 

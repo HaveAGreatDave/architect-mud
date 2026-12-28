@@ -47,6 +47,7 @@ Registered across `actions.js`, `graph.js` and `flags.js`:
 | `EQUIP` / `UNEQUIP` | actions.js | Equip a row into `params.slot`/`layer`, or take it off |
 | `MOVE` | actions.js | `cmdMove(params.direction, …, params.opts)` — runs the move-gate chain |
 | `EXAMINE` | actions.js | Stub — returns an error; use the look command |
+| `BUY_ON_FINE` | plugins/jail | `{ item_id, price, full, out }`: a prisoner buys something and the price goes on their fine. Goes to node `full` past the limit for a stay, `out` for somebody not in custody |
 | `GRANT_ITEM` | graph.js | Insert item into `player_inventory`; once-guard optional |
 | `REMOVE_ITEM` | graph.js | Remove item from `player_inventory` by item_id + quantity |
 | `TELEPORT` / `TELEPORT_PLAYER` | graph.js | Move player to zone_id; broadcasts departure/arrival |
@@ -99,7 +100,8 @@ Return values from subscribers are ignored. Async subscribers run but their reje
 | `flag.cleared` | `{ actor, scope, flag }` |
 | `property.released` | `{ zoneId, ownerId, kind }`: a flat, corp HQ or storefront went back on the market (`releaseApartment` in apartments.js, `releaseShop` in the storefront plugin). `kind` is `apartment`, `corp_hq` or `storefront`; `ownerId` is who held it and may be null. The furnishing plugin boxes placed furniture on it |
 | `furniture.changed` | `{ zoneId, id, gone }`: a player's piece landed in a room (`place`, a vendor's delivery) or left it (`take`, `gone: true`); no `id` means the whole room was boxed on a move-out. The roomstage plugin stamps a new piece's `flags.spot` on it and sends the change to whoever has the room open in 3-D |
-| `room.pos` | `{ playerId, at, yaw, seat }`: a player walking round a room in 3-D settled (the client's `room_pos`, relayed by server/index.js). RAM only; the roomstage plugin passes it on to everyone else with the room open |
+| `room.pos` | `{ playerId, zone, at, yaw, seat }`: a player walking round a room in 3-D stopped somewhere new (`room_pos` from freelook-view.js `owSettle`, relayed by server/index.js). `zone` is the room it was measured in. A position from any other room is dropped. RAM only; the roomstage plugin passes it on to everyone else with the room open |
+| `room.outlook` | `{ playerId, zone }`: a client that paints the city out of a high window itself asks for it (the client's `room_outlook`, relayed by server/index.js). The roomstage plugin answers with `room_outlook`, 256 KB, which nothing sends unasked |
 | `player.wiped` | `{ playerIds }`: emitted by `reincarnatePlayer` and `purgePlayers` after their per-player DELETEs, so a plugin that mirrors one of those tables in RAM can drop the rows |
 
 **Events vs. hooks:** `emit` is fire-and-forget notification (past tense, no return value). `fireHook` (in `plugins.js`) is request/response middleware (present tense, can modify data). Use events for "this happened"; use hooks for "should I allow this" or "add data to this".
@@ -147,6 +149,7 @@ Registered today:
 
 ```js
 { relation: 'known', npc: 'npc_x', op: 'atLeast' }      // player↔NPC relationship
+{ in_custody: true }                                    // doing time (plugins/jail), off its RAM roster
 ```
 
 `npc` defaults to whoever is speaking. **Costs zero round trips** — relations are hydrated onto the

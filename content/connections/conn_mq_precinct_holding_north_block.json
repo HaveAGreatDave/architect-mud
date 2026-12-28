@@ -1,0 +1,9 @@
+{
+  "a": "zone_mq_precinct_holding",
+  "b": "zone_mq_precinct_block",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_mq_precinct_holding_north_block",
+  "lockable": true,
+  "one_way": false
+}

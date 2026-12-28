@@ -575,7 +575,7 @@ export function playThunderSample(gain = 0.6, position = null, dist = 0) {
   const pool = dist < THUNDER_NEAR_TILES ? THUNDER_NEAR : THUNDER_FAR;
   const id = 'smp_field_' + pool[(Math.random() * pool.length) | 0];
   const at = position ? { position, rolloff: 0, doppler: false } : {};
-  try { ae.playSample({ id, snes_bits: 0, category: 'ambient', priority: 4, config: { gain: 1 } }, { gain, ...at }); } catch {}
+  try { ae.playSample({ id, snes_bits: 0, category: 'ambient', priority: 4, config: { gain: 1 } }, { gain, outside: 'loud', ...at }); } catch {}
 }
 
 // What the windscreen is drawing falling past the canopy, set each frame by windshield.js from the

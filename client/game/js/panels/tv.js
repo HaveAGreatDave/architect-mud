@@ -328,12 +328,10 @@ export function createTvView(root, opts = {}) {
 
   // ── speech queue ──────────────────────────────────────────────────────────
   // Lines arrive on the SERVER's clock: broadcast sets bb.waitUntil from
-  // nodeHoldMs, a text-length ESTIMATE (110ms/char + 1s, rounded to the 1s tick).
-  // The voice reads at its own pace and — measured across all 27 .bsm scripts —
-  // finishes inside that hold on every genuine line of dialogue, averaging 2.3s
-  // early. Speaking on arrival therefore left the set silent for a couple of
-  // seconds between every line, and on the rare overrun the next arrival called
-  // AudioEngine.speak, whose first act is cancel() — truncating mid-word.
+  // nodeHoldMs, an estimate of the voice's own length (client/shared/read-time.js),
+  // and sends a line that follows another up to a second EARLY (LINE_LEAD_MS), so
+  // it's here waiting when the voice stops. Speaking on arrival would cut that voice
+  // off: AudioEngine.speak's first act is cancel().
   //
   // So lines QUEUE instead. A line is spoken the moment the previous one ends,
   // which closes the dead air, and an overrun delays the next line rather than
@@ -347,7 +345,7 @@ export function createTvView(root, opts = {}) {
   // by ear in the voice lab alongside every other pacing number, rather than being a
   // second timing constant in a different file that quietly disagrees with them.
   const lineGap = () => window.AudioEngine?.voiceTuning?.lineGapMs ?? 180;
-  const RESYNC_MS     = 2500;  // backlog past which we shed at the next scene beat
+  const RESYNC_MS     = 7000;  // backlog past which we shed at the next scene beat (a line or two late is normal: they come early)
   let _speechQ = [];           // [{ speech, seed, at }] — utterance pieces
   let _deliverQ = [];          // [{ text, style, … }]   — whole messages awaiting the voice
   let _busyUntil = 0;          // performance.now() when the current utterance ends
@@ -428,6 +426,9 @@ export function createTvView(root, opts = {}) {
     if (now < _busyUntil) { _pumpTimer = setTimeout(_pump, _busyUntil - now); return; }
     // the station's slate is up while the set loads (tv-stage.js holding): the show's voice waits for its picture
     if (_stage?.holding) { _pumpTimer = setTimeout(_pump, 150); return; }
+    // nobody on air starts in the old voice and turns into the new one: the first line waits for it to load
+    const loading = window.AudioEngine?.whenVoiceReady?.();
+    if (loading) { loading.then(_pump); return; }
     const item = _speechQ.shift();
     // A muted or disabled engine returns nothing; treat it as a zero-length read
     // so the queue drains immediately instead of stalling forever on a dead voice.
@@ -436,7 +437,7 @@ export function createTvView(root, opts = {}) {
     // `voice` (the booth's own voice). See AudioEngine.speak(). `vary`: on air, a voice
     // performs, so its pitch, range and pace move from line to line.
     const trace = _desk?.open || _stage?.open ? [] : null, effort = effortOf(item);
-    const res = window.AudioEngine?.speak(item.speech, { seed: item.seed, budget: item.budget, vary: 1, ...(item.dl || null), ...moodOf(item.dl, effort), ...(trace ? { trace } : {}) });
+    const res = window.AudioEngine?.speak(item.speech, { seed: item.seed, budget: item.budget, vary: 1, ...(item.narrator ? { announcer: true } : {}), ...(item.dl || null), ...moodOf(item.dl, effort), ...(trace ? { trace } : {}) });
     if (trace && res) { _desk?.voice(item.seed, trace, res); _stage?.voice(item.seed, trace, res, effort); }
     const spoke = !!(res && res.duration > 0);
     // The authority on whether there is a voice to wait for. If the engine produced
@@ -462,6 +463,8 @@ export function createTvView(root, opts = {}) {
       return;
     }
     const m = _deliverQ.shift();
+    // a caption or a direction that was keeping its place among the lines
+    if ('overlay' in m) { applyOverlay(m.overlay); for (const o of m.with || []) applyOverlay(o); if (_deliverQ.length) _pumpDeliver(); return; }
     _renderMessage(m.text, m.style, m.duration, m.hasGameday, m.dl);
     // The picture that just went up owns the screen for its own hold — the next
     // message waits for it the way it waits for a voice.
@@ -471,6 +474,7 @@ export function createTvView(root, opts = {}) {
     // to say. And while Gameday is open it owns Chip's voice and starts it with the
     // caption, so firing here as well would speak the line twice.
     if (m.spoken && !m.catchUp && !(_gamedayOpen && _gamedayView)) _speakNow(m.text, m.style, m.duration, m.dl);
+    for (const o of m.with || []) applyOverlay(o);
     if (_deliverQ.length) _pumpDeliver();
   }
 
@@ -479,7 +483,9 @@ export function createTvView(root, opts = {}) {
     if (_deliverTimer) { clearTimeout(_deliverTimer); _deliverTimer = null; }
     for (let i = 0; i < pending.length; i++) {
       const m = pending[i];
+      if ('overlay' in m) { applyOverlay(m.overlay); for (const o of m.with || []) applyOverlay(o); continue; }
       _renderMessage(m.text, m.style, m.duration, m.hasGameday, m.dl);
+      for (const o of m.with || []) applyOverlay(o);
       const cardMs = _cardHoldMs(m.style, m.duration);
       if (!cardMs) continue;
       // A card even in a dump keeps its hold — emptying the rest of the queue on top
@@ -509,7 +515,40 @@ export function createTvView(root, opts = {}) {
   function _sceneBeat() {
     if (_backlogMs() <= RESYNC_MS) return;
     _speechQ = [];
+    const stale = _deliverQ.slice(0, -1);
     _deliverQ = _deliverQ.slice(-1);   // keep only the freshest, drop the stale ones
+    // the lines go, but not where people stand or what the set is: those are how the stage is now
+    for (const m of stale) { if ('overlay' in m) applyOverlay(m.overlay); for (const o of m.with || []) applyOverlay(o); }
+  }
+
+  // An overlay that belongs to the lines round it keeps its place among them. One that leads into a line (a
+  // camera cut, a mark, a caption) waits for the voice as a line does. One that comes with a line goes up when
+  // that line does. The score, a game's payloads and the rest keep their own clock.
+  const LEADS_IN = new Set(['direction', 'staging', 'lower_third', 'text_card', 'act_card', 'letterbox']);
+  const RIDES_LINE = new Set(['blocking', 'stage', 'weather', 'newsfx']);
+  function takeOverlay(overlay) {
+    const kind = overlay?.overlayType || '', waiting = _deliverQ.length > 0;
+    if (!(_gamedayOpen && _gamedayView)) {
+      const talking = _readAloud && _voiceLive && (_speechQ.length > 0 || performance.now() < _busyUntil);
+      // (`before`: the server sent it ahead of the line it leads into)
+      if ((waiting || talking) && (!overlay || overlay.before || LEADS_IN.has(kind))) {
+        _deliverQ.push({ overlay: overlay ?? null, at: performance.now() });
+        _pumpDeliver();
+        return;
+      }
+      if (waiting && RIDES_LINE.has(kind)) { const last = _deliverQ[_deliverQ.length - 1]; (last.with ??= []).push(overlay); return; }
+    }
+    applyOverlay(overlay);
+  }
+
+  // The 3-D picture performs a line nobody says, where the text picture reads it out, so the server is told
+  // when that picture goes up and comes down and doesn't hold the show for a reading (plugins/broadcast _allIn3d).
+  let _toldStage = null;   // the channel it was last told about
+  function _tellStage() {
+    const on = (_tvOpen && _stage?.live?.() && _tvActiveChannelId) || null;
+    if (on === _toldStage) return;
+    _toldStage = on;
+    sendRaw({ type: 'tv_stage', channel: on || '', live: !!on });
   }
 
   // Read Aloud, on or off: the set's own button and the Commentary toggle on a live game's
@@ -520,7 +559,7 @@ export function createTvView(root, opts = {}) {
     try { localStorage.setItem('tvReadAloud', _readAloud ? '1' : '0'); } catch { /* storage blocked: this session only */ }
     el('read-btn')?.classList.toggle('on', _readAloud);
     if (!_readAloud) { window.AudioEngine?.cancelSpeech('tv'); _clearSpeech(); }
-    else _voiceLive = true;   // give the voice the benefit of the doubt again
+    else { _voiceLive = true; window.AudioEngine?.whenVoiceReady?.(); }   // give the voice the benefit of the doubt again, and load it
     _gamedayView?.syncCommentary?.();
     for (const k of Object.keys(_parkedViews)) _parkedViews[k].view.syncCommentary?.();
   }
@@ -531,13 +570,14 @@ export function createTvView(root, opts = {}) {
     if (_speechOwner && _speechOwner !== view) return;   // another surface owns the voice
     if (style && style !== 'raw' && style !== 'emote' && style !== 'narrate' && style !== 'system') return;
     // a crowd beat is the audience's cue and a camera line is the picture's: neither is read out
-    if (dl?.crowd || dl?.cue || isCameraLine(new DOMParser().parseFromString(String(rawText), 'text/html').body.textContent)) return;
+    if (dl?.crowd || dl?.cue || (!dl?.vo && isCameraLine(new DOMParser().parseFromString(String(rawText), 'text/html').body.textContent))) return;
     const strip = s => s.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();  // drop markup/bug tags
     let seed, speech;
     const m = /^(.+?) says, "([\s\S]*)"$/.exec(rawText);
     if (m) { seed = strip(m[1]); speech = strip(m[2]); }
-    // in 3-D a line with no speaker is direction the set performs (tv-stage.js line), so it isn't read
-    else if (_stage?.live?.()) return;
+    // in 3-D a line with no speaker is direction the set performs (tv-stage.js line), so it isn't read,
+    // unless the script gave it to the narrator (`vo`)
+    else if (!dl?.vo && _stage?.live?.()) return;
     else { seed = (dl?.speaker || el('station-name')?.textContent || 'broadcast').trim(); speech = strip(rawText); }
     if (!speech) return;
     // Track inter-line gaps as a fallback window (for broadcasts that don't send one).
@@ -549,7 +589,7 @@ export function createTvView(root, opts = {}) {
     // measured gap. Passed for information only — the voice always reads at its own
     // pace and never compresses to fit (see AudioEngine.speak).
     const budget = windowSec > 0.5 ? windowSec : _speakWindow;
-    for (const piece of _splitUtterance(speech)) _speechQ.push({ speech: piece, seed, budget, dl, at: now });
+    for (const piece of _splitUtterance(speech)) _speechQ.push({ speech: piece, seed, budget, dl, at: now, narrator: !m });   // (no name on the line: a narrator, or the booth)
     _pump();
   }
 
@@ -594,6 +634,8 @@ export function createTvView(root, opts = {}) {
     }
     if (_channelChanged) { _programName = null; _clearOverlay(); _clearScorebug(); _clearStandings(); _clearSportsFx(); _clearGameday(); _clearStandingsPanel(); _clearFilmLayers(); }
     _tvActiveChannelId = data.channelId || null;
+    _toldStage = null;   // the server forgets with every tune and every switch-off
+    if (_readAloud && _tvActiveChannelId) window.AudioEngine?.whenVoiceReady?.();   // loading before the first line
     noteStageChannel(_tvActiveChannelId);   // for the next room's set to build its people ahead (tv-stage.js primeStage)
     _tvPendingTune = null;   // the round trip is home; the lock check can arm again
     // Keep the TV guide open across a channel change, but refresh it for the new station.
@@ -1364,6 +1406,7 @@ export function createTvView(root, opts = {}) {
     rememberStage(!stageWanted());
     if (!wantStage()) { _stage?.close(); _stageKey = ''; }
     _stageAvail();
+    _tellStage();
   }
   // The score as a set's wall letters it ('{score}' and '{scoreSub}'): the 3-D stage's arena scoreboard
   function _scoreFacts(sb) {
@@ -2636,6 +2679,7 @@ export function createTvView(root, opts = {}) {
   // policy), so a muted set never sits waiting on a voice that will never speak.
   function appendMessage(text, style, duration, hasGameday, catchUp, dl) {
     _deferredLast = false;
+    _tellStage();
     const spoken = !style || style === 'raw' || style === 'emote' || style === 'narrate' || style === 'system';
     // catchUp is the beat already on air when you tuned in — deliberately shown but
     // not narrated, so it never waits on the voice.
@@ -2663,7 +2707,7 @@ export function createTvView(root, opts = {}) {
     crowdPreload();
     // a narrator line that's only the camera ("The camera slowly pulls back.") is direction, not the show:
     // it's never shown or read, and the 3-D picture does what it says
-    if ((!style || style === 'raw' || style === 'narrate') && isCameraLine(new DOMParser().parseFromString(String(text), 'text/html').body.textContent)) { _stage?.camera(text); return; }
+    if (!dl?.vo && (!style || style === 'raw' || style === 'narrate') && isCameraLine(new DOMParser().parseFromString(String(text), 'text/html').body.textContent)) { _stage?.camera(text); return; }
 
     const isTitleCard = style === 'svg' || style === 'ascii_art' || style === 'credits';
 
@@ -2943,8 +2987,10 @@ export function createTvView(root, opts = {}) {
       fs = button('tv-corner-fs');
       fs.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (full()) doc.exitFullscreen?.().catch(() => {});
-        else win.requestFullscreen().catch(() => {});
+        if (full()) { doc.exitFullscreen?.().catch(() => {}); return; }
+        // pressed under mouse look, the street view still holds the pointer, and full screen would have no cursor
+        if (doc.pointerLockElement) doc.exitPointerLock?.();
+        win.requestFullscreen().catch(() => {});
       });
     }
     paintMute(); paintFs();
@@ -3193,7 +3239,7 @@ export function createTvView(root, opts = {}) {
 
   const view = {
     open, close, shutdown, init, destroy,
-    applyOverlay, appendMessage, updateTicker, showOffAir, showOnAir, applyStage,
+    applyOverlay: takeOverlay, appendMessage, updateTicker, showOffAir, showOnAir, applyStage,
     renderSchedule, renderStandings, renderDeck, speak, applyTheme, tunerInput, setProgramName,
     clearMessages: _clearTvMessages,
     isOpen: () => _tvOpen,
@@ -3248,6 +3294,9 @@ function panel() {
     const root = document.getElementById('tv-panel');
     if (!root) return null;
     _panel = createTvView(root, { key: 'panel', chassis: 'crt' });
+    // wired here, not only by initTvPanel: with a wall set on when this module loads, that call goes to the wall set,
+    // and the popup came up later with every button on it dead
+    _panel.init();
   }
   return _panel;
 }

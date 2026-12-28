@@ -37,6 +37,10 @@
           "y1": 3
         }
       ],
+      "stairwell": {
+        "at": 0.65,
+        "wall": "right"
+      },
       "studio": false,
       "w": 2.12
     },

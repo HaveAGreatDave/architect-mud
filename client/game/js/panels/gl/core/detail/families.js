@@ -300,8 +300,8 @@ export function paintLayer(P, N, amp, level = false) {
 }
 
 // Every layer of a set (DETAIL_FAMILIES, or GROUND_FAMILIES), in its order, packed for texImage3D: { a, N, layers }.
-export function paintAll(N = 256, list = DETAIL_FAMILIES) {
+export function paintAll(N = 256, list = DETAIL_FAMILIES, paint = paintFamily) {
   const L = list.length, a = new Uint8Array(N * N * 4 * L);
-  list.forEach((f, i) => a.set(paintFamily(f, N).a, i * N * N * 4));
+  list.forEach((f, i) => a.set(paint(f, N).a, i * N * N * 4));
   return { a, N, layers: L };
 }

@@ -199,5 +199,34 @@ for (const id of cats) {
     check(s.includes('catSkin();') && !/in vec3 aPos;/.test(s) && /in vec3 aPos0;/.test(s) && /in float \w+0;/.test(s), `the ${k} shader takes the skin`);
   }
 }
+// ── his bowls ────────────────────────────────────────────────────────────────────────────────────────
+// Set down against the glass of a flat with a balcony past it, on the inside: he comes to them from the room, his mouth
+// over the bowl he's at, by floor he can walk. He once stood on the balcony and ate through the glass. And each bowl
+// shows what's in it in the solid batch, which is all a room walked in GLASS draws: the water was in the see-through
+// one, and a full bowl looked empty (both 2026-12-27).
+{
+  await import(pathToFileURL(resolve(ROOT, 'scripts/shapes/dom-stub.mjs')).href);
+  const { roomLayout, roomFree } = await import(pathToFileURL(resolve(ROOT, 'client/shared/room-layout.js')).href);
+  const { bowlSpot } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/room-beasts.js')).href);
+  const { buildRoom } = await import(pathToFileURL(resolve(ROOT, 'client/game/js/panels/gl/room-mesh.js')).href);
+  const spec = { w: 5, d: 8, h: 3, unit: 'm', door: [1.2, 2.1], finish: 'fine', tier: 3, balcony: { door: [-0.75, 0.75], u: [-2.4, 2.4], d: 2.4 },
+    windows: [{ wall: 'front', a: -2.3, b: -0.75, y0: 0.05, y1: 2.9, kind: 'curtain' }, { wall: 'front', a: 0.75, b: 2.3, y0: 0.05, y1: 2.9, kind: 'curtain' }] };
+  const bowls = (wall, along, more = {}) => ({ id: 'bowls', name: 'cat bowls', object_type: 'furniture', flags: { look: { arche: 'small', form: 'petbowl' }, pet_bowls: 'p', spot: { wall, along } }, arche: 'small', form: 'petbowl', spot: { wall, along }, ...more });
+  for (const [wall, along] of [['front', 1.55], ['front', -1.5], ['left', 3], ['right', 5]]) {
+    const L = roomLayout(spec, [bowls(wall, along)]), p = L.placed.find((q) => q.id === 'bowls'), where = `bowls on the ${wall} wall at ${along}`;
+    check(!!p, `${where} are placed`);
+    if (!p) continue;
+    for (const kind of ['food', 'water']) {
+      const s = bowlSpot(L, { id: 'bowls' }, kind, 0.7), reach = s && Math.hypot(s.at[0] - s.face[0], s.at[1] - s.face[1]);
+      check(!!s && s.at[1] > 0 && Math.abs(s.at[0]) < 2.5, `${where}: he's in the room at his ${kind}, not through the wall (${s?.at.map((v) => v.toFixed(2))})`);
+      check(!!s && reach < 0.317 * 0.7 + 0.09, `${where}: his mouth is over his ${kind} (${reach?.toFixed(2)} m off)`);
+      check(!!s && roomFree(L, s.way[0], s.way[1]), `${where}: there's floor to walk to his ${kind} by`);
+    }
+  }
+  const solid = (food, water) => { const m = buildRoom(roomLayout(spec, [bowls('front', 1.55, { food, water })]), {}); return m.solid.n + [...m.textured.values()].reduce((a, b) => a + b.n, 0); };
+  const none = solid(0, 0);
+  check(solid(1, 0) > none, 'biscuits in his dish are drawn');
+  check(solid(0, 1) > none, 'water in his bowl is drawn where a room in GLASS shows it');
+}
 console.log(`cat smoke: ${checks - fails}/${checks} passed`);
 process.exit(fails ? 1 : 0);

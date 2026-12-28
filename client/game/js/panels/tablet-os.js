@@ -2729,7 +2729,7 @@ const BENCH_KNOBS = [
     ['glSsao', 'SSAO', [[0.5, 'On'], [0, 'Off']]], ['glAO', 'Baked AO knob', ONOFF], ['glCluster', 'Clustered lights', ONOFF],
     ['glShadow', 'Sun shadows', [[0.55, 'On'], [0, 'Off']]], ['glPropShadow', 'Prop shadows', ONOFF], ['glGroundSun', 'Building shadows', [[1.25, 'On'], [0, 'Off']]], ['glVolFog', 'Volume fog', ONOFF]]],
   ['Surfaces', [['glMat', 'Materials', ONOFF], ['glSpec', 'Specular', ONOFF], ['glBump', 'Bump', ONOFF], ['glGGX', 'GGX', ONOFF],
-    ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['kitTex', 'Street surfaces', ONOFF], ['glGroundKit', 'Grass and stones', ONOFF], ['glGrime', 'Grime', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
+    ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['kitTex', 'Street surfaces', ONOFF], ['glGroundKit', 'Grass and stones', ONOFF], ['treeTex', 'Bark and leaves', ONOFF], ['glGrime', 'Grime', ONOFF], ['glTrim', 'Lit trim', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
   ['Sky & reflections', [['glEnvCube', 'Env cube', ONOFF], ['glEnvPrefilter', 'Env prefilter', ONOFF], ['glSkySH', 'Sky SH', ONOFF],
     ['glMirror', 'Mirror', [[32, 'On'], [0, 'Off']]], ['glBlueNoise', 'Blue noise', ONOFF], ['cloudBank', 'Cloud bank', ONOFF], ['cloudBillow', 'Cloud lumps', ONOFF], ['cloudVolForm', 'Cloud shapes', ONOFF]]],
   ['Pipeline', [['glAtlasArray', 'Atlas array', ONOFF], ['glPackVert', 'Packed vertices', ONOFF], ['glMultiDraw', 'Multi-draw', ONOFF], ['glNoiseTex', 'Noise texture', ONOFF],

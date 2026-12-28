@@ -43,15 +43,34 @@ const _pics = new Map();           // url -> { img, ok }
 let _picsIn = 0;
 // How many crest pictures have loaded: a texture painted from crests keys on it, to repaint as they come.
 export function crestPicsIn() { return _picsIn; }
+// Called with a picture's URL as it arrives, whichever sport it belongs to and whether or not that
+// sport's clubs were ever sent (a building's shields are painted with no broadcast on).
+const _onPic = new Set();
+export function onCrestPicture(fn) { _onPic.add(fn); return () => _onPic.delete(fn); }
+// The clubs' URLs start at the game's own root. Found from this file instead, they also load on a page
+// that serves the client from somewhere else (the Modelshop has it under /client/game/).
+const picHref = (url) => (url.startsWith('/assets/') ? new URL('../..' + url, import.meta.url).href : url);
 export function crestPicture(url) {
-  if (!url || typeof Image === 'undefined') return null;
+  if (!url) return null;
   let p = _pics.get(url);
   if (!p) {
-    p = { img: new Image(), ok: false };
+    p = { img: null, ok: false };
+    const done = (img) => {
+      p.img = img; p.ok = true; _picsIn++;
+      for (const s of _store.keys()) tell(s);
+      for (const fn of _onPic) { try { fn(url); } catch { /* a listener's own problem */ } }
+    };
+    // ⚠ A WORKER HAS NO Image. The street on foot is painted in one (glass/fake-page.js), so there the
+    // picture is fetched and decoded; without this every crest out there stayed on its layers.
+    if (typeof Image !== 'undefined') {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => done(im);
+      im.src = picHref(url);
+    } else if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+      fetch(picHref(url)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status)))).then((b) => createImageBitmap(b)).then(done, () => { /* the layers stay */ });
+    } else return null;
     _pics.set(url, p);
-    p.img.decoding = 'async';
-    p.img.onload = () => { p.ok = true; _picsIn++; for (const s of _store.keys()) tell(s); };
-    p.img.src = url;
   }
   return p.ok ? p.img : null;
 }

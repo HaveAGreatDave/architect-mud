@@ -1,0 +1,44 @@
+{
+  "description": "A steel grate at the end of the trench drain, about the size of an oven door, held on by four old screws. Cold air comes through it.",
+  "flags": {
+    "aliases": "grate,drain,screws,screw,hole",
+    "drain_grate": {
+      "by": [
+        -2.86,
+        0.75
+      ],
+      "door": [
+        0,
+        2.45
+      ],
+      "near": [
+        -1.95,
+        1.05
+      ],
+      "stop": [
+        -0.6,
+        1.5
+      ],
+      "to": "zone_under_923_911"
+    },
+    "look": {
+      "arche": "prop",
+      "form": "draingrate",
+      "wear": 0.9
+    },
+    "spot": {
+      "along": -2.86,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_wash_grate",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "steel grate",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_showers"
+}

@@ -138,6 +138,7 @@
       "hh": 0.058,
       "kind": "windowBay",
       "pal": "ty_cold",
+      "room": "hall",
       "z": 0.155
     },
     {

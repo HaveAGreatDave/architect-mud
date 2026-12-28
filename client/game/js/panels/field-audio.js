@@ -190,7 +190,7 @@ function surfBreakFrame(wcx, wcy, sea, now) {
   const hr = seaRoll(u, v, t, rollA), hw = seaWind(u, v, t, windA), h = hr + hw;
   if (h > SH.hi) SH.hi = h;
   if (h < SH.lo) SH.lo = h;
-  const at = () => { const pos = seatSpot(b.x, b.y, 0); return pos && { position: pos, ref: 1.2, rolloff: 1.1, maxDistance: SHORE_R * 3 }; };
+  const at = () => { const pos = seatSpot(b.x, b.y, 0); return pos && { position: pos, ref: 1.2, rolloff: 1.1, maxDistance: SHORE_R * 3, outside: true, air: 1 }; };
   // The wind sea's crest passing: a spill, unless a swell wave has just broken here.
   const w1 = SH.hw1, w2 = SH.hw2;
   SH.hw2 = w1; SH.hw1 = hw;
@@ -289,7 +289,8 @@ function shoreMixTo(ae, mix, at, now) {
   }
 }
 
-// Once a frame from the GLASS paint. `map` is the view's tile window (rows of cells, centred on
+// Once a frame from the GLASS paint, or on foot from the page (foot-sound.js), since the paint may be the worker's,
+// where there's no audio. `map` is the view's tile window (rows of cells, centred on
 // wcx, wcy, radius R); eyeX/eyeY the eye's world tile. `sea` is GLASS's sea state, { hs, roll,
 // wind, shelterAt(u, v) } (windshield.js shoreSea), or a wind in kph from an older caller.
 export function shoreAudioFrame(map, R, wcx, wcy, eyeX, eyeY, sea = 0, now = performance.now()) {
@@ -312,7 +313,7 @@ export function shoreAudioFrame(map, R, wcx, wcy, eyeX, eyeY, sea = 0, now = per
   if (!pos) return;
   const shel = sea && typeof sea === 'object' && sea.shelterAt ? sea.shelterAt(best.x + 0.5 - wcx, best.y + 0.5 - wcy) : 1;
   SH.hs = shoreHs(sea, shel);
-  shoreMixTo(ae, surfMix(SH.hs, best.quay ? QUAY_LADDER : SURF_LADDER), { position: pos, ref: 1.2, rolloff: 1.1, maxDistance: SHORE_R * 3 }, now);
+  shoreMixTo(ae, surfMix(SH.hs, best.quay ? QUAY_LADDER : SURF_LADDER), { position: pos, ref: 1.2, rolloff: 1.1, maxDistance: SHORE_R * 3, outside: true, air: 1 }, now);
   SH.pos = pos;
 }
 
@@ -344,7 +345,7 @@ function stopMarsh() {
   MS.band = null; MS.best = null;
   if (MS.dog) { clearInterval(MS.dog); MS.dog = null; }
 }
-// Once a frame from the GLASS paint, beside shoreAudioFrame. `hour` is the view's hour of day.
+// Once a frame from wherever shoreAudioFrame is called. `hour` is the view's hour of day.
 export function marshAudioFrame(map, R, wcx, wcy, eyeX, eyeY, hour = 12, now = performance.now()) {
   const ae = AE();
   if (!ae?.loopSound || !map || !seatLive()) return;
@@ -359,7 +360,7 @@ export function marshAudioFrame(map, R, wcx, wcy, eyeX, eyeY, hour = 12, now = p
   const pos = seatSpot(best.x, best.y, 0);
   if (!pos) return;
   const band = frogBand(hour);
-  const at = { position: pos, ref: 1.2, rolloff: 1.2, maxDistance: MARSH_R * 3 };
+  const at = { position: pos, ref: 1.2, rolloff: 1.2, maxDistance: MARSH_R * 3, outside: true, air: 1 };
   if (band !== MS.band || !ae.isLooping?.(MARSH_ID)) {
     try { ae.stopLoop?.(MARSH_ID); } catch { /* no audio */ }
     const bed = fieldBed('frogs', FROG_LUFS[band]);

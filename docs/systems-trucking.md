@@ -643,6 +643,10 @@ a cell provider through `registerCellOverlay`, and both halves of the traffic pi
 test (`inWorldFrame`): on the highway a driver and a pilot see each other, in the legacy local frame
 neither does.
 
+Building it is up to a second of CPU on a dev PC and many times that on the live server, so nobody
+in play pays for it. In production it's built at boot, and next week's is built during the last hour
+of this week, one road a minute (`roadsAhead`), ready for the first caller after the week turns.
+
 Three things worth knowing before touching it:
 
 - ⚠ **Nearest centreline wins, and both simpler rules are wrong.** `corridorAt` answers for the whole
@@ -2051,6 +2055,12 @@ about the truck's condition), but the **line waits for the key** — it is stash
 spent by whichever rung actually turns it, which for the visual rung is the first false→true edge of
 the ignition bit `cmdTruckSync` already reads. A truck that has not been started cannot be turning
 over.
+
+### H gets you out *(2026-12-28; F until then)*
+
+At a stand, **H** sets the brakes and gets you down (`truck.out` in `client/shared/keybinds.js`), the same as pulling the park brake or typing `park`. The prompt comes up once you've been stopped for a moment. Moving, H is `bail`: you're out on the road at that speed, and the truck rolls on without you and stops (`jumpFromRig`). `park` still refuses a rolling truck. It's the same key and the same rule in every seat ([one key](proposals/skydiving.md#one-key-h)). The horn moved to F to make room.
+
+Stop in the street and you're on foot beside the cab, on its left, with no loading screen: `parkRig` closes the seat through `leaveSeat` (`server/engine/vehicle-access.js`), and the truck you left stays drawn where it stands. In a yard, the yard's own screen opens as before.
 
 ### The heater, which is the engine's
 
@@ -4596,7 +4606,7 @@ The horn is a hit-test against `cabWheelHub` — *"tested against the renderer's
 than a second copy of it, so the horn can never end up an inch off the thing that looks like the
 horn"* — and that was true while being useless. At `y = 1.12H` and `hubR = 0.24R` the **top** of the
 hub circle sat at `1.03H`, entirely below the bottom of the canvas, so `hypot(dx, dy) < hub.r` could
-not be satisfied by any pointer in the view. The horn worked on `H` and on the touch rocker and
+not be satisfied by any pointer in the view. The horn worked on its key (`H` then, F since 2026-12-28) and on the touch rocker and
 nowhere else, and nothing said so — one definition feeding both the drawing and the hit-test cannot
 report that the thing it agrees about is off-screen.
 

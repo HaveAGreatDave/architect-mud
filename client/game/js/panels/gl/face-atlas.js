@@ -19,6 +19,17 @@ import { comicOn } from './house-style.js';
 
 const urlOf = (path) => new URL('../../../' + path, import.meta.url).href;
 
+/** A phone-class screen (GL_TIER's test in windshield.js, which the gl/ files can't import): it takes the half-size atlas. */
+export const HALF_ATLAS = (() => {
+  try {
+    const mm = globalThis.matchMedia, sc = globalThis.screen;
+    if (typeof mm !== 'function' || !sc) return false;
+    if (globalThis.localStorage?.getItem('architect_gl_tier') === 'full') return false;
+    const shortSide = Math.min(sc.width || 0, sc.height || 0);
+    return mm('(pointer: coarse)').matches && shortSide > 0 && shortSide < 600;
+  } catch { return false; }
+})();
+
 /** The atlas path for a look. `half` is the half-size atlas the phones and the rink use. */
 export const faceAtlasPath = (half, ink) => (ink ? (half ? FACE_ATLAS.inkHalf : FACE_ATLAS.ink) : (half ? FACE_ATLAS.half : FACE_ATLAS.src));
 
@@ -31,7 +42,7 @@ export const faceAtlasPath = (half, ink) => (ink ? (half ? FACE_ATLAS.inkHalf : 
  */
 // One decoded image per (Image constructor, path), shared by every feed, so a renderer made after
 // the first has its faces on its first frame instead of fetching them again. `preloadFaceAtlases`
-// starts them at page load, before anybody is on screen.
+// starts the ones this browser will draw at page load, before anybody is on screen.
 const SHARED = new Map();   // Img -> Map(path -> { img, done, failed, waiters })
 // IN A WORKER THERE'S NO Image (the street painted on its own thread, glass/foot-worker.js), so the atlas is fetched
 // and decoded into an ImageBitmap, which texImage2D takes as it takes an image. ⚠ WebGL ignores the FLIP_Y, premultiply
@@ -47,7 +58,7 @@ class FetchImage {
 // (read at each call, as the default always was: a page or a gate's stub may set Image after this module loads)
 const defaultImg = () => (typeof globalThis.Image === 'function' ? globalThis.Image
   : typeof fetch === 'function' && typeof createImageBitmap === 'function' ? FetchImage : undefined);
-function sharedImage(Img, path) {
+function sharedImage(Img, path, early = false) {
   let byPath = SHARED.get(Img);
   if (!byPath) SHARED.set(Img, byPath = new Map());
   let e = byPath.get(path);
@@ -55,6 +66,8 @@ function sharedImage(Img, path) {
   const img = new Img();
   e = { img, done: false, failed: false, waiters: new Set() };
   try { img.decoding = 'async'; } catch { /* not every Image has it */ }
+  // fetched ahead of anybody needing it: behind the code and the city, which the page is waiting for
+  if (early) { try { img.fetchPriority = 'low'; } catch { /* nor this */ } }
   const settle = (failed) => {
     if (e.done || e.settling) return;
     e.settling = true; e.failed = failed;
@@ -70,10 +83,20 @@ function sharedImage(Img, path) {
   return e;
 }
 
-/** Start every face atlas a view might want, on the page's Image. Safe to call more than once. */
-export function preloadFaceAtlases(Img = globalThis.Image) {
+/**
+ * Start the face atlases this browser will draw, on the page's Image. Safe to call more than once.
+ * It used to fetch all four, 2.2 MB of a first visit (2026-12-27), and most browsers draw off one: the inked atlas at
+ * this screen's size, which is every close-up person's and, in the comic look, the street's. With the look off the
+ * street wants the plain one too. The rink's half-size copy waits until a first visit has settled (`RINK_MS`), and
+ * anything else, like the atlas for a look just switched to, loads when a feed asks.
+ */
+const RINK_MS = 30000;
+export function preloadFaceAtlases(Img = globalThis.Image, half = HALF_ATLAS) {
   if (typeof Img !== 'function') return;
-  for (const half of [false, true]) for (const ink of [false, true]) { try { sharedImage(Img, faceAtlasPath(half, ink)); } catch { /* no DOM */ } }
+  const start = (h, ink) => { try { sharedImage(Img, faceAtlasPath(h, ink), true); } catch { /* no DOM */ } };
+  start(half, true);
+  if (!comicOn()) start(half, false);
+  if (!half) { const t = setTimeout(() => start(true, true), RINK_MS); t?.unref?.(); }
 }
 if (typeof document !== 'undefined' && typeof globalThis.Image === 'function') preloadFaceAtlases();
 

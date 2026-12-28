@@ -578,6 +578,7 @@ async function chessRegress(check) {
   const was = reg.zone_id;
   reg.zone_id = 'zone_somewhere_else_entirely';
   check("challenge: away from home, they can't be asked", practice.regularHome(prac) === null);
+  check('challenge: a yes holds until they sit down or it runs out', practice.promised({ _practice: { invited: new Map([['p', Date.now() + 1000]]) } }) && !practice.promised({ _practice: { invited: new Map([['p', Date.now() - 1]]) } }) && !practice.promised({}));
   reg.zone_id = was;
 
   // ── what the room is sent, the furniture's config, Stockfish and its fallback ──

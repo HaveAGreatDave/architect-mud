@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engineering",
+  "b": "zone_echelon_engine",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_engineering_south_door",
+  "lockable": true,
+  "one_way": false
+}

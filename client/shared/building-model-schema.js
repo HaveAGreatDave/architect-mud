@@ -338,9 +338,10 @@ export const DETAIL_SCHEMA = {
     // windowBay drawer. `z - hh` is then the threshold, so it sits on the pavement or the plinth.
     // Leave `bars` out and the drawer divides the glass by the bay's shape; `bars: 0` is one sheet.
     // `leaves: 0` drops a door's baked leaves, for a door drawn moving instead (glass/street-doors.js barredLeaf).
+    // `room` says what's behind the glass, 'home', 'shop', 'hall', 'eatery' or 'empty' (gl/core/glsl/pane.js); left out, the bay's own shape does.
     // `rails` puts that many glazing bars across the glass under the transom: 1 is a sash's meeting
     // rail, 2 or 3 a steel casement's.
-    plain: { pal: 'string', glow: 'string', glass: 'string', bars: 'number', transom: 'number', face: 'string', door: 'number', rails: 'number', leaves: 'number' }, px: 9 },
+    plain: { pal: 'string', glow: 'string', glass: 'string', bars: 'number', transom: 'number', face: 'string', door: 'number', rails: 'number', leaves: 'number', room: 'string' }, px: 9 },
   // A slab cantilevered over the storey below, with an authored soffit. Not `balcony`: that is a
   // tray with a rail whose underside comes off the wall palette.
   canopy: { geom: { cx: 'fh', cy: 'fh', z: 'h', half: 'fh', out: 'fh', hh: 'h' }, required: ['z', 'half', 'out'],

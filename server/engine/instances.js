@@ -39,7 +39,7 @@ export function instanceOf(zoneId) {
 }
 
 function templatesOf(group) {
-  return getAllZones().filter((z) => z && !z.instance_of && z.flags?.instance === group);
+  return getAllZones((z) => !z.instance_of && z.flags?.instance === group);
 }
 
 function build(group, playerId) {

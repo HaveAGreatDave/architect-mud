@@ -133,6 +133,35 @@ export function crowdInstances(kits) {
   return { data: out, start, count };
 }
 
+// WHO'S IN THE PICTURE (2026-12-27). Every fan the gate let in was drawn, 6,974 of them on an ordinary night, and from a
+// seat in the Gardens under half can be in the picture at once. A fan is left out when he's wholly past one of the four
+// planes through the picture's sides. `edge` is the margin in radians, so the split made for one way of looking holds
+// while you turn by less than that; `r` how far a fan reaches from his middle (`mid` ft over his tread), in feet, with
+// a little for the eye moving (`walk`) and the picture's shake. `on` 0 draws everybody, for a check.
+export const FAN_CULL = { on: 1, edge: 0.12, r: 5.5, walk: 2, mid: 2.6 };
+globalThis.__rinkFanCull = FAN_CULL;
+// The four side planes of the picture `vp` draws (feet), unit normals pointing in, then the eye, into `out` (19 floats)
+export function edgesOf(vp, eye, out) {
+  for (let i = 0; i < 4; i++) {
+    const r = i >> 1, k = i & 1 ? -1 : 1, x = vp[3] + k * vp[r], y = vp[7] + k * vp[4 + r], z = vp[11] + k * vp[8 + r], l = Math.hypot(x, y, z) || 1;
+    out[i * 4] = x / l; out[i * 4 + 1] = y / l; out[i * 4 + 2] = z / l; out[i * 4 + 3] = (vp[15] + k * vp[12 + r]) / l;
+  }
+  out[16] = eye[0]; out[17] = eye[1]; out[18] = eye[2];
+  return out;
+}
+export function inEdges(E, x, y, z) {
+  const slack = FAN_CULL.r + FAN_CULL.edge * Math.hypot(x - E[16], y - E[17], z - E[18]);
+  for (let i = 0; i < 16; i += 4) if (E[i] * x + E[i + 1] * y + E[i + 2] * z + E[i + 3] < -slack) return false;
+  return true;
+}
+// Whether everybody in the picture with edges `now` was let in by a split made for `was`: no side has turned past the
+// margin (nor the lens opened past it) and the eye hasn't gone far. sin(a) < a, so the margin is a little under an angle.
+export function edgesHold(was, now) {
+  const least = Math.cos(FAN_CULL.edge * 0.95);
+  for (let i = 0; i < 16; i += 4) if (was[i] * now[i] + was[i + 1] * now[i + 1] + was[i + 2] * now[i + 2] < least) return false;
+  return Math.hypot(was[16] - now[16], was[17] - now[17], was[18] - now[18]) < FAN_CULL.walk;
+}
+
 // THE BOWL ITSELF, into four batches by `layerOf` (arena.js's `M`, and a batch maker): for each
 // row the riser up from the row below, the tread, and a seat a place (its back and its pan), so
 // an empty seat shows as one. Between the tiers a walkway, its fascia a red band; behind the last

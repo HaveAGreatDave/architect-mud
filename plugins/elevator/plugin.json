@@ -1,11 +1,33 @@
 {
   "name": "elevator",
-  "version": "1.0.0",
-  "description": "Elevator car — a room flagged flags.elevator whose flags.elevator_floors maps display floor numbers to destination zones on their own z-levels. `floor <n>` rides the car to that floor and the rider STAYS IN THE CAR with the doors open; `out` is what steps them onto that floor. A describeRoom panel shows the numbered floor buttons plus the open-doors exit-link (which is what lights `out` on the client d-pad). Display numbers (e.g. 50+) are decoupled from the actual grid_z, so a tower can read as floor 50 without needing 50 z-levels.",
-  "hooks": ["zone.describeRoom"],
-  "commands": ["floor"],
+  "version": "2.0.0",
+  "description": "Elevator car: a room flagged flags.elevator whose flags.elevator_floors maps display floor numbers to destination zones on their own z-levels. One car per shaft, shared by everybody: it stands on one floor with one pair of doors, and players and NPCs call it, wait for it and ride it together. a landing's call button (`call lift`, `press button`) lights and brings it, and the doors stay shut till it's there; `in` steps you aboard, or presses the button and steps you in when they open; `floor <n>` asks for a floor, and the rider STAYS IN THE CAR until `out` steps them onto it. With no player in the building NPCs hop through the car as they would any room. Display numbers (e.g. 50+) are decoupled from the actual grid_z, so a tower can read as floor 50 without needing 50 z-levels.",
+  "hooks": [
+    "zone.describeRoom",
+    "room.npcStage",
+    "room.viewer"
+  ],
+  "commands": [
+    "floor"
+  ],
   "events": {
-    "emits": ["zone.entered", "elevator.parked"]
+    "consumes": [
+      "zone.entered",
+      "npc.moved",
+      "player.login",
+      "player.logout",
+      "player.death"
+    ],
+    "emits": [
+      "zone.entered",
+      "elevator.boarded",
+      "elevator.changed",
+      "elevator.parked",
+      "room.peopleChanged"
+    ]
   },
-  "extensionPoints": ["zones.flags.elevator", "zones.flags.elevator_floors"]
+  "extensionPoints": [
+    "zones.flags.elevator",
+    "zones.flags.elevator_floors"
+  ]
 }

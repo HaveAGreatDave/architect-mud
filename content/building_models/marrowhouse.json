@@ -64,6 +64,7 @@
       "hh": 0.065,
       "kind": "windowBay",
       "pal": "ty_marble_bronze",
+      "room": "hall",
       "z": 0.075
     },
     {
@@ -77,6 +78,7 @@
       "hh": 0.065,
       "kind": "windowBay",
       "pal": "ty_marble_bronze",
+      "room": "hall",
       "z": 0.075
     },
     {

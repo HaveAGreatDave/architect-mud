@@ -1,11 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "Plank benches climb in tiers behind the outfield wall, under the fixed end of the roof, splintered at the edges. The scoreboard stands on steel legs behind the top row. The bleacher gate is north, and an aisle runs south round the outfield to the stands.",
+  "description": "Plank benches climb behind the wall in left-centre, splintered at the edges. You look back over the outfield at home plate, a long way off. An old scoreboard stands behind the top row. The bleacher gate is north, Gate C is east and Gate D is west. South is the long way round to the third-base side.",
   "exits": {
     "down": "zone_util_zone_hughsonbl_bleachers",
     "east": "zone_hughsongc_hall",
     "north": "zone_ballpark_893_916",
-    "south": "zone_hughson_stands",
+    "south": "zone_hughson_third",
     "west": "zone_hughsongd_hall"
   },
   "flags": {
@@ -15,11 +15,194 @@
     "is_building": true,
     "is_interior": true,
     "open_all_hours": true,
-    "window": {
-      "description": "The outfield grass and the padded wall below, a distance painted on it in white. Somebody has chalked a lower number underneath.",
-      "light": 0.9,
-      "name": "the outfield",
-      "visibility": 1
+    "room": {
+      "balcony": false,
+      "d": 8,
+      "decor": {
+        "doors": [
+          {
+            "at": 4,
+            "finish": "bronze",
+            "label": "Gate C",
+            "w": 2.2,
+            "wall": "left"
+          },
+          {
+            "at": 4,
+            "finish": "bronze",
+            "label": "Gate D",
+            "w": 2.2,
+            "wall": "right"
+          },
+          {
+            "at": 8.7,
+            "finish": "bronze",
+            "label": "Third Base",
+            "w": 1.4,
+            "wall": "front"
+          }
+        ],
+        "downlights": false,
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -6,
+              3
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -6,
+              6.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              3
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              6.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              6,
+              3
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              6,
+              6.4
+            ],
+            "len": 1.5
+          }
+        ],
+        "walls": {
+          "hex": "#8a5a3c",
+          "kind": "brick",
+          "trim": "#1e1c1a",
+          "y1": 1.4
+        }
+      },
+      "door_w": {
+        "east": 2.2,
+        "south": 1.4,
+        "west": 2.2
+      },
+      "doors": {
+        "south": -8.7
+      },
+      "face": 180,
+      "ground": "boards",
+      "h": 5.2,
+      "rink": {
+        "at": [
+          -166.1,
+          355.8
+        ],
+        "ice": 7.13,
+        "look": 155,
+        "open": [
+          {
+            "a": -9.88,
+            "b": 7.4,
+            "wall": "front",
+            "y0": 0,
+            "y1": 5.15
+          }
+        ],
+        "sport": "baseball"
+      },
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 4,
+            "h": 0.4,
+            "kind": "gilt",
+            "sub": "East Gardens",
+            "text": "Gate C",
+            "w": 2.2,
+            "wall": "left",
+            "y": 2.75
+          },
+          {
+            "at": 4,
+            "h": 0.4,
+            "kind": "gilt",
+            "sub": "West Gardens",
+            "text": "Gate D",
+            "w": 2.2,
+            "wall": "right",
+            "y": 2.75
+          },
+          {
+            "at": 8.7,
+            "h": 0.4,
+            "kind": "enamel",
+            "sub": "Third-base side",
+            "text": "To the Stands",
+            "w": 1.9,
+            "wall": "front",
+            "y": 2.75
+          },
+          {
+            "at": 5.4,
+            "h": 0.6,
+            "kind": "stencil",
+            "sub": "No ball in play is a souvenir",
+            "text": "Left-Field Bleachers",
+            "tint": "#3a2c1e",
+            "w": 4.6,
+            "wall": "back",
+            "y": 3.4
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "stairwell": {
+        "at": 0.65,
+        "wall": "right"
+      },
+      "street_door": {
+        "glass": "#8a9aa0",
+        "kind": "swing",
+        "trim": "#5a4430",
+        "w": 2.4
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#7a766c",
+        "trim": "#3a2c1e",
+        "wall": "#b4ac9a"
+      },
+      "w": 20,
+      "windowless": false
     },
     "world_exit_zone": "zone_ballpark_893_916"
   },

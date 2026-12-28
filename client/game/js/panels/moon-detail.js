@@ -1,4 +1,4 @@
-// THE MOON UP CLOSE, for a telescope (star-chart.js draws it over the view at an observatory vantage).
+// THE MOON UP CLOSE, for a telescope: GLASS's sky draws it as its disc while your eye is at one (windshield.js `scopeMoon`).
 //
 // The face is moon-face.js's bake, the same moon as GLASS's sky disc, at 2048 px with its relief. It's baked in a
 // worker (a 256 px one stands in, synchronously, for the first frames), then lit on the GPU in a small WebGL2
@@ -6,7 +6,7 @@
 // Lambert, so the full moon is flat-lit to the limb as the real one is, with a touch of opposition surge), shadows
 // marched along the sun across the height field so craters near the terminator throw long ones, and earthshine on
 // the night side, strongest at a crescent. The lit picture is cached and only redrawn when the phase, the limb's
-// tilt or the size move. Without WebGL2 it falls back to the albedo under a drawn terminator.
+// tilt or the size move. Without WebGL2 the sky keeps its own disc.
 //
 // ⚠ THE FACE IS HELD UPRIGHT AND ONLY THE LIGHT TURNS. `tilt` is the direction of the bright limb, which tracks the
 // sun round most of a circle in a month; the moon is tidally locked, so its seas stay put (windshield.js drawMoon
@@ -154,33 +154,13 @@ function flatFace(b) {
 // starts the 2048 bake; until it lands this is the 256 stand-in, and the canvas changes when it does.
 export function moonFaceCanvas() { return flatFace(face()); }
 
-// the moon at (x, y), radius R in pixels, `phase` 0..1 (0 new, 0.5 full), its bright limb toward `tilt` radians
-export function drawMoonDetail(g, x, y, R, phase, tilt) {
-  if (!(R > 1)) return;
+// THE MOON LIT, for a disc `R` device px across the middle: `phase` 0..1 (0 new, 0.5 full), its bright limb toward `tilt`
+// radians. { cv, key }: the disc fills the canvas, and it's one canvas lit again in place, so `key` says what's on it.
+// Null with no WebGL2, or a moon too thin to light, where the sky's own disc does (gl/sky.js).
+export function litMoonDisc(R, phase, tilt) {
   const lit = (1 - Math.cos(phase * Math.PI * 2)) / 2, cosA = 2 * lit - 1, sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-  if (lit < 0.02) return;
-  g.save();
-  g.translate(x, y);
-  // a soft glow round it, brighter the fuller it is
-  const halo = g.createRadialGradient(0, 0, R * 0.95, 0, 0, R * (1.6 + lit));
-  halo.addColorStop(0, `rgba(220,226,240,${0.18 * lit})`); halo.addColorStop(1, 'rgba(220,226,240,0)');
-  g.fillStyle = halo; g.beginPath(); g.arc(0, 0, R * (1.6 + lit), 0, Math.PI * 2); g.fill();
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  // a power-of-two-ish size bucket, so a zoom doesn't relight every frame
-  const D = Math.min(FULL, Math.max(64, Math.ceil(2 * R / 64) * 64));
-  const cv = litMoon(D, cosA, sinA, tilt);
-  if (cv) { g.drawImage(cv, -R, -R, 2 * R, 2 * R); g.restore(); return; }
-  // no WebGL2: the albedo, upright, under the terminator drawn as a shape
-  g.drawImage(flatFace(face()), -R, -R, 2 * R, 2 * R);
-  g.rotate(tilt);
-  const rx = R * Math.abs(cosA);
-  g.beginPath();
-  g.moveTo(0, -R);
-  g.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, true);
-  if (cosA >= 0) g.ellipse(0, 0, rx, R, 0, Math.PI / 2, Math.PI * 1.5, false);
-  else g.ellipse(0, 0, rx, R, 0, Math.PI / 2, -Math.PI / 2, true);
-  g.closePath();
-  g.fillStyle = 'rgba(6,8,14,0.92)';
-  g.fill();
-  g.restore();
+  if (!(R > 1) || lit < 0.02) return null;
+  // a size bucket, so a zoom doesn't relight every frame
+  const D = Math.min(FULL, Math.max(64, Math.ceil(2 * R / 64) * 64)), cv = litMoon(D, cosA, sinA, tilt);
+  return cv ? { cv, key: glr.key } : null;
 }

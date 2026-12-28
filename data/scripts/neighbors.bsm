@@ -13,6 +13,8 @@
 
 @actor npc_maintenance_bot
 @alias npc_maintenance_bot BOT
+@look npc_frank male
+@look npc_donna female
 ::endactors
 
 ::asset neighbors_14b_logo

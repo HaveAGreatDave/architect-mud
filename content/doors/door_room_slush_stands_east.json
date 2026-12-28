@@ -1,0 +1,17 @@
+{
+  "connection_id": "conn_slush_stands_east",
+  "door_type": "basic",
+  "exit_dir": "east",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_room_slush_stands_east",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": null,
+  "name": null,
+  "tags": {},
+  "target_zone": "zone_slush_cup",
+  "zone_id": "zone_slush_stands"
+}

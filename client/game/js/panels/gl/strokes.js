@@ -35,6 +35,11 @@ import { linearOut, applyLinOut } from './colour.js';
 // a seat fits its own: the matrix would put a light at one depth and this shader would
 // compare it at another, on the low seats only.
 const WIRE_PULL = 0.05;
+// ⚠ A WIRE UNDER THE FLOOR YOU'RE ON GETS NEXT TO NONE. The pull is 0.9 m, so a building's light band half a metre
+// under a roof deck came up through it and lay across the boards as a bright line (the car park roofs, 2026-12-27). A
+// wire of the building you're inside that runs below the storey cut is pulled WIRE_PULL_UNDER (9 cm) and no more: the
+// floor hides it, and leaning over the edge still shows it on its wall.
+const WIRE_PULL_UNDER = 0.005;
 
 // a3, b3, param2 (side, end), style3 (width px, alpha, feather), colour3
 // 16th float: `wr`, a width in WORLD units (tiles) sized by the vertex shader from its own depth, on
@@ -67,6 +72,9 @@ uniform vec2 uViewport;
 uniform vec2 uAB;
 uniform float uPull;
 uniform float uTime;
+// the storey cut of the building you're inside, as the fragment shader has it (WIRE_PULL_UNDER)
+uniform vec4 uCutB;
+uniform vec3 uCutTile;
 out vec3 vWorld;
 out float vSide;
 out float vFeather;
@@ -74,13 +82,16 @@ out vec3 vColor;
 out float vAlpha;
 void main() {
   vec3 A = aA, B = aB;
-  if (aPull > 0.0) {
+  vec2 mid = abs((aA.xy + aB.xy) * 0.5 - uCutTile.xy);
+  bool under = uCutB.w > 0.5 && max(aA.z, aB.z) <= uCutB.y && mid.x < uCutTile.z && mid.y < uCutTile.z;
+  float pull = under ? min(aPull, ${WIRE_PULL_UNDER}) : aPull;
+  if (pull > 0.0) {
     float fa = (uViewProj * vec4(aA, 1.0)).w, fb = (uViewProj * vec4(aB, 1.0)).w;
     // An end BEHIND the eye (f <= 0) is left where it is. The scale max(0.06, f - pull) / f turns
     // negative there and mirrors the point in front of the camera: looking straight up, the streets
     // behind and below were drawn as lane-and-wire grids in the sky. Left alone, the hardware clips it.
-    if (fa > 0.06) A = uEye + (aA - uEye) * (max(0.06, fa - aPull) / fa);
-    if (fb > 0.06) B = uEye + (aB - uEye) * (max(0.06, fb - aPull) / fb);
+    if (fa > 0.06) A = uEye + (aA - uEye) * (max(0.06, fa - pull) / fa);
+    if (fb > 0.06) B = uEye + (aB - uEye) * (max(0.06, fb - pull) / fb);
   }
   vec4 ca = uViewProj * vec4(A, 1.0);
   vec4 cb = uViewProj * vec4(B, 1.0);
@@ -115,7 +126,7 @@ void main() {
   // about seven tiles tested as though it stood in front of its own building. Same line, same
   // arithmetic and same fix as sprites.js: a fixed pull in TILES along the view ray, leaving x/w
   // and y/w untouched so only the depth it is compared at moves.
-  float fp = max(0.02, clip.w - uPull);
+  float fp = max(0.02, clip.w - (under ? min(uPull, ${WIRE_PULL_UNDER}) : uPull));
   clip.z = (uAB.x + uAB.y / fp) * clip.w;
   gl_Position = clip;
   vWorld = mix(aA, aB, aParam.y);
@@ -227,6 +238,14 @@ export function createStrokeLayer(gl) {
     return { vao: v, st, data: new Float32Array(0), n: 0 };
   };
   const instCore = instOf(), instHalo = instOf();
+  // the strokes that move between builds (windshield.js RENDER_TUNE.splitCars, the rings round a car's fans): a small stream
+  // of their own, sent every frame and drawn after the build's cores. Plain cores only: a halo or a solid one isn't looked for.
+  let liveI = null;
+  function live(list, ox = 0, oy = 0) {
+    if (!list || !list.length) { if (liveI) liveI.n = 0; return; }
+    if (!liveI) liveI = instOf();
+    instWrite(liveI, list, putCore, ox, oy);
+  }
   let inst = false;   // this frame's strokes went the instanced way
 
   // `ox`/`oy`: see the sprite layer's upload.
@@ -342,7 +361,8 @@ export function createStrokeLayer(gl) {
   function draw(cam, W, H, cssH, cut = null) {
     if (CAP) handCapture(CAP, 'draw', arguments);
     const rL = arenaLit.runs, rC = arenaCore.runs, rH = arenaHalo.runs;
-    if (!count && !rL.length && !rC.length && !rH.length) return 0;
+    const nl = liveI ? liveI.n : 0;
+    if (!count && !nl && !rL.length && !rC.length && !rH.length) return 0;
     const runs = (arena, rs) => { if (!rs.length) return; gl.bindVertexArray(arena.vao); for (const [a, n] of rs) gl.drawArrays(gl.TRIANGLES, a, n); gl.bindVertexArray(vao); };
     gl.useProgram(prog); applyLinOut(gl, prog);
     gl.uniformMatrix4fv(loc.viewProj, false, mat4f(viewProjMatrix(cam, cssH || H)));
@@ -374,6 +394,7 @@ export function createStrokeLayer(gl) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     runs(arenaLit, rL); runs(arenaCore, rC);
     if (split) { if (inst) { gl.bindVertexArray(instCore.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, split / 6); gl.bindVertexArray(vao); } else gl.drawArrays(gl.TRIANGLES, 0, split); }
+    if (nl) { gl.bindVertexArray(liveI.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nl); gl.bindVertexArray(vao); }
     gl.blendFunc(gl.ONE, gl.ONE);
     runs(arenaHalo, rH);
     if (count > split) { if (inst) { gl.bindVertexArray(instHalo.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, (count - split) / 6); } else gl.drawArrays(gl.TRIANGLES, split, count - split); }
@@ -391,7 +412,7 @@ export function createStrokeLayer(gl) {
     instCore.st.play(h.c); instHalo.st.play(h.h); stream.play(h.s);
     ({ count, split, deep, inst } = h); instCore.n = h.cn; instHalo.n = h.hn;
   }
-  return { upload, draw, hand, take, get strokes() { return count / 6; } };
+  return { upload, draw, live, hand, take, get strokes() { return count / 6; } };
 }
 
 declareProgram(VERT, FRAG);

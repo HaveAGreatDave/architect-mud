@@ -40,6 +40,7 @@ void streetSurface(vec3 L, vec2 p, vec2 w, vec2 dx, vec2 dy, float K, inout vec3
   vec2 bend = d.gb * 2.0 - 1.0;
   if (mod(id, 2.0) > 0.5) bend = bend.yx;
   vec3 a = c;
+  float joint = 0.0;
   g = vec3(1.0, 0.0, 0.0);
   if (lane) {
     // L.x is metres from the junction's box, where every band stops: nobody drives one line across it
@@ -73,6 +74,20 @@ void streetSurface(vec3 L, vec2 p, vec2 w, vec2 dx, vec2 dy, float K, inout vec3
     }
     a = mix(a, a * vec3(0.56, 0.53, 0.49), 0.75 * dirt);
     g.x *= 1.0 - 0.8 * dirt;
+    joint = dirt;
+  }
+  // Mud carried in off the end of the paving (SURF.MUD in glass/street-kit.js): solid at the edge, then blotches down the
+  // wheel tracks, in the joints and the low spots of the stone, then none.
+  float mud = lane ? (L.z - 1000.0) / 900.0 : fract(L.z) / 0.4;
+  if (mud > 0.004 && mud < 1.05) {
+    float in_ = lane ? exp(-pow((abs(L.y) - 0.86) / 0.42, 2.0)) : joint;
+    float lie = mud * 1.12 - 0.10 + (S - 0.5) * 0.50 + (vnoise(w * 23.0) - 0.5) * 0.44 + (0.30 * in_ - 0.10) * min(1.0, mud * 4.0) - (m - 1.0) * 0.16;
+    float mk = smoothstep(0.44, 0.58, lie), film = smoothstep(0.06, 0.50, lie) * 0.45;
+    vec3 soil = vec3(0.353, 0.302, 0.251) * (0.62 + 0.42 * S) * (0.80 + 0.20 * m);
+    a = mix(a, a * vec3(0.80, 0.70, 0.58) + soil * 0.12, film);
+    a = mix(a, soil * (0.80 + 0.20 * smoothstep(0.58, 0.74, lie)), mk);   // darker at its rim, where it's thin and wet
+    bend *= 1.0 - 0.6 * mk;
+    g *= 1.0 - max(mk, film);
   }
   c = mix(c, a, K);
   n = normalize(vec3(n.xy + bend * K, n.z));

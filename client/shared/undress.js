@@ -50,7 +50,7 @@ export const undressClip = (name) => UNDRESS_CLIP[garmentKind(name)] || 'unScarf
 
 // Cuts that are a coat over something: with the coat off, the shirt under it.
 const OUTER_CUTS = new Set(['coat', 'jacket', 'bomber', 'duster', 'overcoat', 'trench', 'peacoat', 'parka', 'mac', 'labcoat', 'blazer',
-  'gilet', 'cropjacket', 'poncho', 'sportcoat', 'robe', 'cardigan', 'suit', 'uniform', 'workvest', 'vest']);
+  'gilet', 'cropjacket', 'poncho', 'sportcoat', 'robe', 'cardigan', 'suit', 'uniform', 'workvest', 'stabvest', 'vest']);
 // Cuts whose top runs past the hips into a skirt: a dress, which comes off whole.
 const DRESS_CUTS = /^(dress|shift|maxi|knitdress|slip|gown|cassock|vatsuit)/;
 const SKIRTS = new Set(['mini', 'pencil', 'aline', 'midi', 'longskirt']);

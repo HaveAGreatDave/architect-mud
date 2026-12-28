@@ -1,20 +1,28 @@
 {
-  "description": "The duty officer's desk behind a sheet of scratched bulletproof glass, with a steel tray under it you slide things through. The fees list is taped to the glass at eye level.",
+  "description": "The duty officer's desk, behind scratched bulletproof glass with a steel tray under it you slide things through. A fees list is taped to the glass at eye level. Reporting a crime costs ₵5. Making a complaint costs ₵25.",
   "flags": {
-    "aliases": "desk,duty desk,glass,counter",
+    "aliases": "desk,duty desk,glass,counter,fees,fees list,list",
     "look": {
       "arche": "surface",
-      "dims": [
-        2.6,
-        0.7,
-        1.1
+      "form": "dutydesk",
+      "notice": [
+        "SERVICES & FEES",
+        "Report a crime | ₵5",
+        "Copy of your report | ₵12",
+        "Phone call, local | ₵2",
+        "Fingerprints, a hand | ₵6",
+        "Lost property, looking | ₵3",
+        "Lost property, finding | ₵20",
+        "Complaints | ₵25"
       ],
-      "form": "counter",
       "wear": 0.6
     },
     "spot": {
-      "along": 0.4,
-      "wall": "back"
+      "at": [
+        1.9,
+        3.95
+      ],
+      "turn": 0
     }
   },
   "hp": null,

@@ -9,7 +9,24 @@
     "interactions": [
       "sit",
       "lie"
-    ]
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        2.6,
+        0.95,
+        0.78
+      ],
+      "dress": "white",
+      "form": "chesterfield"
+    },
+    "spot": {
+      "at": [
+        0.9,
+        3.9
+      ],
+      "turn": 90
+    }
   },
   "id": "furn_hughson_platinum_sofa",
   "name": "the sofa",

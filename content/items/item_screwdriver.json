@@ -1,0 +1,14 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_screwdriver",
+  "name": "flathead screwdriver",
+  "tags": {
+    "description": "A flathead screwdriver with a red plastic handle. The tip is a bit rounded from being used as a chisel.",
+    "misc": true,
+    "screw_tool": true
+  },
+  "type": "misc",
+  "value": 14,
+  "weight": 110
+}

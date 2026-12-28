@@ -452,6 +452,12 @@
 .fsim-disembarkbtn.on{ display:block; }
 .fsim-disembarkbtn:hover{ border-color:#57e6a0; box-shadow:0 0 8px rgba(70,224,120,.4); }
 .fsim-disembarkbtn:active{ transform:translateY(1px); }
+/* Bail out: DISEMBARK's place in the air, amber, and held (hold-confirm.js fills it) */
+.fsim-bailbtn{ display:none; position:absolute; top:44px; left:8px; z-index:6; height:22px; padding:0 8px; border-radius:5px; font-size:10px; letter-spacing:1px; line-height:20px; cursor:pointer; overflow:hidden;
+  background:rgba(44,28,4,.78); border:1px solid #8a5f1c; color:#ffc15a; }
+.fsim-bailbtn.on{ display:block; }
+.fsim-bailbtn:hover{ border-color:#ffc15a; box-shadow:0 0 8px rgba(255,180,60,.4); }
+.fsim-bailbtn .hold-fill{ background:rgba(255,176,46,.55); }
 /* DIVE / SURFACE (plugins/submersible): the Drake on or under the water, just above the spray button. */
 .fsim-sub{ position:absolute; bottom:40px; left:8px; z-index:6; display:flex; gap:6px; align-items:center; }
 .fsim-subbtn{ height:24px; padding:0 10px; border-radius:5px; font:600 11px/1 ui-monospace,monospace; letter-spacing:.06em;

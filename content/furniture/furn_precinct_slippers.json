@@ -1,0 +1,24 @@
+{
+  "description": "An open cardboard box of pale blue paper slippers. They come in one size.",
+  "flags": {
+    "aliases": "slippers,paper slippers,box",
+    "look": {
+      "arche": "prop",
+      "form": "slipperbox"
+    },
+    "spot": {
+      "along": -1.45,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_slippers",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "box of paper slippers",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_holding"
+}

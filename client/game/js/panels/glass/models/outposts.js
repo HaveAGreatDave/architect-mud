@@ -9,7 +9,7 @@
 // is in docs/reference/world-rendering.md.
 import {
   DETAIL_LIFT, FACE_EPS, SHAPE_SINK, awning, bakeSignText, blinkLight, clamp, draw3DBoxAt, drawFacetDrum,
-  drawRing, drawSmoke, easeIO, emitFlat, emitSurfaceText, emitWire, faceYaw, frac, glowPool,
+  drawRing, drawSmoke, easeIO, emitFlat, emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool,
   armLivePart, facePt, marqueeBand, motionPhase, movingBox,
 } from '../../windshield.js';
 // Second Helpings and the clone facility share a main and a clock; the clone's arm owns both.
@@ -1802,8 +1802,8 @@ export const OUTPOST_ARMS = {
       const tex = placardTex();
       if (tex) {
         const pz0 = h * 0.33, pz1 = h * 0.42;
-        const q = [[wS + 0.008, pz1], [wN - 0.008, pz1], [wN - 0.008, pz0], [wS + 0.008, pz0]].map(([u, z]) => P3(u, yF + 0.002, z));
-        if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        const q = [[wS + 0.008, pz1], [wN - 0.008, pz1], [wN - 0.008, pz0], [wS + 0.008, pz0]].map(([u, z]) => { const [wx, wy] = F(u, yF + 0.002); return [wx, wy, z]; });
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
     }
     // The main's second half: out of the wall's north face at this building's own height, and up
@@ -1903,17 +1903,17 @@ export const OUTPOST_ARMS = {
       // Two lines, each at the size the bare name had: the name on the old band, the trade under it.
       const nhw = fh * 0.60, ny = FR + FACE_EPS;
       for (const [label, nz0, nz1] of [['SECOND HELPINGS', h * 0.685, h * 0.795], ['SOYLENT SOLUTIONS', h * 0.575, h * 0.685]]) {
-        const q = [P3(-nhw, ny, nz1), P3(nhw, ny, nz1), P3(nhw, ny, nz0), P3(-nhw, ny, nz0)];
+        const quad = (ox, oz) => [[-nhw, nz1], [nhw, nz1], [nhw, nz0], [-nhw, nz0]].map(([u, z]) => { const [wx, wy] = F(u + ox, ny); return [wx, wy, z + oz]; });
         const tex = bakeSignText(label, '#2f9a58', 0, false, true, true, { font: 'condensed', sub: false });
-        if (tex && q.every((p) => p.f > 0.12)) {
+        if (tex) {
           // Raised letters: dark copies stepped down and right behind the face read as the shaded
           // returns of block letters, the same treatment as the clone facility's name next door.
           const side = bakeSignText(label, '#123d22', 0, false, true, true, { font: 'condensed', sub: false });
           if (side) for (let k = 3; k >= 1; k--) {
             const ox = fh * 0.005 * k, oz = -h * 0.004 * k;
-            emitSurfaceText(ctx, cam, [P3(-nhw + ox, ny, nz1 + oz), P3(nhw + ox, ny, nz1 + oz), P3(nhw + ox, ny, nz0 + oz), P3(-nhw + ox, ny, nz0 + oz)], side, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * (2.5 - 0.35 * k));
+            emitSurfaceTextAt(ctx, cam, quad(ox, oz), side, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * (2.5 - 0.35 * k));
           }
-          emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+          emitSurfaceTextAt(ctx, cam, quad(0, 0), tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
         }
       }
     }

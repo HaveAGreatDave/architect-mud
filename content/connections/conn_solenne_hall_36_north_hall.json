@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_solenne_hall_36_north_hall",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

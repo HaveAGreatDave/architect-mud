@@ -85,7 +85,7 @@ export function createCatSound() {
     const A = eng(), had = beds.get(cat.id);
     if (had && had.key !== key) { A.stopLoop(had.id); beds.delete(cat.id); }
     if (!key) return;
-    const at = { position: cat.pos, rolloff: 1, ref: REF_M, maxDistance: MAX_M, doppler: false };
+    const at = { frame: 'room', position: cat.pos, rolloff: 1, ref: REF_M, maxDistance: MAX_M, doppler: false };
     if (!beds.has(cat.id)) {
       const v = voiceOf(cat.id, cat.look);
       const layer = fieldBed(inVoice(v, key, 0), BED_LUFS);
@@ -113,7 +113,7 @@ export function createCatSound() {
     layer.gain *= spec.gain ?? 1;
     const def = { id: `cat:${key}`, category: 'sfx', priority: 4, config: { duration: layer.length / rate + 0.1, layers: [layer] } };
     // from his head, not his feet
-    eng().playSfx(def, 1, { position: [cat.pos[0], cat.pos[1] + 0.22, cat.pos[2]], rolloff: 1, ref: REF_M, maxDistance: MAX_M, doppler: false });
+    eng().playSfx(def, 1, { frame: 'room', position: [cat.pos[0], cat.pos[1] + 0.22, cat.pos[2]], rolloff: 1, ref: REF_M, maxDistance: MAX_M, doppler: false });
     const open = openOf(key) * Math.min(1, 0.6 + (spec.gain ?? 1) * 0.5);
     const was = talk.get(cat.id);
     if (open > 0) talk.set(cat.id, { t0: now(), sample: layer.sample, offset: layer.offset, length: layer.length, rate, open, env: null, m: was?.m || 0, at: was?.at || now() });

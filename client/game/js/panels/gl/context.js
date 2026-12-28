@@ -14,6 +14,7 @@ import { createRainLayer } from './rain.js';
 import { createSnowLayer } from './snow.js';
 import { createBoltLayer } from './bolts.js';
 import { createFightFxLayer } from './fight-fx3d.js';
+import { createSmokeLayer, smokeOf } from './smoke.js';
 import { createFogVolLayer, FOG_LEAST } from './fog-vol.js';
 import { createRoomHazeLayer } from './room-haze.js';   // a club's air, its hazers' fog lit by its rig
 import { CLUB_DARK, clubHouseLevel, showClock } from './club-show.js';
@@ -26,7 +27,7 @@ import { createPanoLayer } from './pano.js';
 import { INTERIOR_TUNE } from '../glass/interiors-near.js';
 import { createBillboardLayer } from './billboards.js';
 import { createGroundLayer } from './ground.js';
-import { createVolcanoLayer } from './volcano.js';
+import { createVolcanoLayer, volcanoPrograms } from './volcano.js';
 import { createDriftLayer } from './drift.js';
 import { createShoreKitLayer } from './shore-kit.js';
 import { createGroundKitLayer } from './ground-kit.js';
@@ -39,6 +40,8 @@ import { createActorLayer } from './actors.js';
 import { createParkTreeLayer } from './park-trees.js';
 import { createStreetHD } from './street-hd.js';
 import { createStreetBeasts } from './street-beasts.js';
+import { createLiveMovers, cloudAt, aheadFor } from './live-movers.js';
+import { hopCarry, hopDraw } from '../jump-seen.js';
 import { figureQueue } from './figure-queue.js';
 import { createClothLayer } from './cloth.js';
 import { createMurmurGPU } from './murmur-gpu.js';
@@ -75,6 +78,8 @@ import { detailTextures, DETAIL_UNIT } from './core/detail/detail.js';
 import { DETAIL_FAMILIES, GLASS_DETAIL, detailRepeats } from './core/detail/families.js';
 import { TILE_M, STOREY_TILES } from '../../../../shared/world-scale.js';
 import { curtainGlsl } from './core/glsl/curtain.js';
+import { paneGlsl, PANE_F0 } from './core/glsl/pane.js';
+import { TRIM_SOFT } from './trim-face.js';
 // The pages as texture arrays (RENDER_TUNE.glAtlasArray; glass-modern.md item 5).
 import { atlasArrayVert, atlasArrayFrag, LAYER_STEP } from './core/glsl/atlas-array.js';
 import { layerArray, blitLayers, finishLayers, mipLayers, maxLayers, anisoTop } from './core/texture-array.js';
@@ -159,6 +164,8 @@ out vec3 vWorld;
 out vec4 vEdge;
 // This face's own dusk blend (a building whose power is off keeps 0), for curtain glass's lit offices.
 out float vNbK;
+// Its night colour whatever the hour, which for a pane is the lamp in the room behind it (gl/core/glsl/pane.js).
+out vec3 vGlow;
 void main() {
   vec3 P = aPos + vec3(uMassShift, 0.0);
   vec4 clip = uViewProj * vec4(P, 1.0);
@@ -166,6 +173,7 @@ void main() {
   vNormal = aNormal;
   float nbK = aColorN.w < 0.0 ? uNB : aColorN.w;
   vNbK = nbK;
+  vGlow = aColorN.rgb;
   vColor = mix(aColor, aColorN.rgb, nbK);
   // A face whose night colour is brighter than its day colour has a light behind it (see litK).
   vLitN = smoothstep(0.03, 0.12, dot(aColorN.rgb - aColor, vec3(0.299, 0.587, 0.114))) * nbK;
@@ -180,6 +188,19 @@ void main() {
   vWorld = P;                   // the city own lights need a position to fall off FROM
   vDepth = clip.w;              // the camera-forward distance, in tiles — the same f GLASS sorts on
 }`;
+
+// A pane's seed (gl/core/glsl/pane.js), 0 to 4095 over 4096: from its own middle in its building's frame and the tile the
+// building stands on, so one shared model has different rooms on every tile and a window keeps its room as you move.
+// ⚠ Finished like murmur3, or neighbouring panes, which differ in a last digit, come out alike.
+function paneSeed(f, grp) {
+  let x = 0, y = 0, z = 0;
+  for (const p of f.p) { x += p[0]; y += p[1]; z += p[2]; }
+  const k = 250 / f.p.length;
+  let h = Math.imul(Math.round(x * k), 73856093) ^ Math.imul(Math.round(y * k), 19349663) ^ Math.imul(Math.round(z * k), 83492791)
+    ^ Math.imul((grp.wx | 0) + 1, 374761393) ^ Math.imul((grp.wy | 0) + 1, 668265263);
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return (h & 4095) / 4096;
+}
 
 // ⚠ The compiled light ceiling, not the working count ('RENDER_TUNE.glLightSlots'); raising this alone
 // changes nothing. Cost is lights filled. The limit is uniforms: 3·MAX_LIGHTS + 1 + 2·MAX_MATERIALS + 6
@@ -197,6 +218,16 @@ const float SHADOW_DARK = 0.45;
 // 'lit' came out monotonic, correct and invisible. Signed, so a chamfer turned toward the light
 // brightens by the same amount one turned away darkens.
 const float BEVEL_SHADE = 0.9;
+// Lit trim's own light: how bright the sky leaves a face that looks down and one that looks up, and what the sun adds
+// to one it falls on square. TRIM_MAT is how much of its family's shine it takes: a bar a few pixels wide that hands
+// back nothing but the street loses its own colour. TRIM_GLINT is what metal hands back whatever it's painted: the rest
+// multiplies, so a black fire escape in full sun stayed black.
+const float TRIM_DOWN = 0.78;
+const float TRIM_UP = 1.24;
+const float TRIM_SUN = 1.10;
+const float TRIM_MAT = 0.60;
+const float TRIM_GLINT = 1.40;
+const float TRIM_GLINT_SUN = 0.15;
 in vec3 vNormal;
 in vec3 vColor;
 in vec2 vUV;
@@ -211,6 +242,11 @@ flat in float vMat;
 in vec3 vWorld;
 in vec4 vEdge;
 in float vNbK;
+in vec3 vGlow;
+// Ordinary windows drawn per pixel (RENDER_TUNE.glPane, gl/core/glsl/pane.js); 0 is their flat fill.
+uniform float uPane;
+// Lit trim (RENDER_TUNE.glTrim, glass/trim.js): 0 leaves a frame, a cornice or a pipe the flat fill it was.
+uniform float uTrim;
 // Curtain glass (RENDER_TUNE.glCurtain, gl/core/glsl/curtain.js): on, the window's origin in world
 // tiles modulo 256 (so a pane's hash holds still as the window moves), the share of office zones lit,
 // the city's dusk blend (for a building's power), how dark it is (for its offices), and the family the
@@ -471,6 +507,7 @@ uniform float uEnvPre;
 uniform float uGGX;
 out vec4 outColor;
 ${curtainGlsl(TILE_M, STOREY_TILES)}
+${paneGlsl(TILE_M)}
 
 // Perceptual-ish luminance. The relief term reads the albedo as a height field, and a green mortar
 // joint and a red one are the same depth of joint.
@@ -668,7 +705,24 @@ void main() {
   vec3 n0 = normalize(vNormal);
   vec3 n = n0;
   // 1 for a wall, 0 for the flat adornment layer — hoisted, because the relief needs it too.
-  float solid = 1.0 - clamp(vFlat, 0.0, 1.0);
+  // A pane (3 and up, the kinds in pane.js plus 2) is lit like a wall with its own albedo when uPane is on, and the flat
+  // fill it always was when it's off or lying down. paneK is its kind for paneAt, 0 for anything else.
+  float paneK = vFlat > 2.5 && uPane > 0.0 && abs(n0.z) < 0.5 ? floor(vFlat + 0.5) - 2.0 : 0.0;
+  // Lit trim: a flat fill with a gain in its UV and -1 below it (packGroup; a drum's flat skin has a real UV) is lit like
+  // a wall too. Its fill had a painter's light in it, which the gain takes out; over TRIM_SOFT nobody knows how much, so
+  // it takes half the light below instead.
+  float trimK = uTrim > 0.0 && vFlat > 0.5 && vFlat < 1.5 && vUV.y < -0.5 ? 1.0 : 0.0;
+  float trimSoft = step(${TRIM_SOFT}.0, vUV.x) * trimK;
+  float trimGain = mix(1.0, vUV.x - ${TRIM_SOFT}.0 * trimSoft, trimK);
+  // ⚠ TRIM FACES WHOEVER IS LOOKING. Its quads were only ever fills, so their corners run either way round and half of
+  // them had their normal pointing into the wall. The edge distances were measured in the other frame, so they swap.
+  vec4 edgeD = vEdge;
+  if (trimK > 0.5 && dot(n0, uEye - vWorld) < 0.0) {
+    edgeD = abs(n0.z) > 0.999 ? vEdge.xywz : vEdge.yxzw;
+    n0 = -n0; n = n0;
+  }
+  float flatK = paneK > 0.5 || trimK > 0.5 ? 2.0 : vFlat > 2.5 ? 1.0 : vFlat;
+  float solid = 1.0 - clamp(flatK, 0.0, 1.0);
   // ── A THIRD ANSWER: ITS OWN COLOUR, LIT LIKE A WALL (aFlat 2) ─────────────────
   //
   // A flat face (1) is its own colour and nothing else; a solid one (0) is the atlas, lit. A drum
@@ -676,7 +730,7 @@ void main() {
   // and it has no texture a curve can wear, but it does want the sun, the shadow, the environment
   // reflection and its material row. So a face marked 2 is SOLID to every lighting term and takes
   // vColor as its albedo. 'texW' is the one thing that differs, and every read of the atlas takes it.
-  float litOwn = step(1.5, vFlat);
+  float litOwn = step(1.5, flatK);
   solid = max(solid, litOwn);
   float texW = clamp(uTextured, 0.0, 1.0) * solid * (1.0 - litOwn);
   // ── AND WHAT IS LYING ON IT ─────────────────────────────────────────────────
@@ -783,7 +837,8 @@ void main() {
   // world position's are the ones taken at the top of main().
   float curtK = 0.0, cwGlass = 0.0, cwSpand = 0.0, cwRefl = 1.0, cwLod = 1.0, cwTrans = 1.0;
   vec3 cwAlb = vec3(0.0), cwTilt = vec3(0.0), cwEmit = vec3(0.0);
-  if (uCurtain > 0.0 && abs(vMat - float(uGlassMat)) < 0.5 && solid > 0.5 && abs(n0.z) < 0.5) {
+  float cwF0 = 0.40;
+  if (uCurtain > 0.0 && paneK < 0.5 && abs(vMat - float(uGlassMat)) < 0.5 && solid > 0.5 && abs(n0.z) < 0.5) {
     curtK = 1.0;
     // A building whose power is off kept its day colours (its own blend is 0), so its offices are dark.
     float cwPow = uCurtNB > 0.02 ? clamp(vNbK / uCurtNB, 0.0, 1.0) : 1.0;
@@ -791,6 +846,17 @@ void main() {
       cwGlass, cwSpand, cwAlb, cwTilt, cwEmit, cwRefl, cwLod);
     glassK = cwGlass;
     wallMat = uFrameMat;
+  }
+  // ── ORDINARY WINDOWS (RENDER_TUNE.glPane, gl/core/glsl/pane.js) ── the same road as curtain glass from here down: its
+  // own albedo, a reflection by its own reflectance, and the room behind added after the night dim.
+  // ⚠ THE ONE CALL OF paneAt, for curtainAt's reason.
+  if (paneK > 0.5) {
+    curtK = 1.0;
+    float pnPow = uCurtNB > 0.02 ? clamp(vNbK / uCurtNB, 0.0, 1.0) : 1.0;
+    paneAt(paneK, vUV.x, n0, T, B, Vw, vEdge, wDx, wDy, vGlow, uCurtNight, pnPow, cwAlb, cwTilt, cwEmit, cwRefl, cwLod);
+    cwF0 = ${PANE_F0};
+    glassK = 1.0;
+    wallMat = uGlassMat;
   }
   // The surface page, read once for the relief and the roughness. 0 where it says nothing.
   vec4 spg = vec4(0.0);
@@ -857,7 +923,7 @@ void main() {
   vec3 det = vec3(1.0, 0.0, 0.0);
   if (uDetOn > 0.5) {
     vec4 mx = uMatX[wallMat];
-    float detK = uDetStr * step(0.5, mx.z) * texW * (1.0 - snowW) * (1.0 - uToon) * (1.0 - glassK) * (1.0 - curtK)
+    float detK = uDetStr * step(0.5, mx.z) * max(texW, 0.7 * trimK) * (1.0 - snowW) * (1.0 - uToon) * (1.0 - glassK) * (1.0 - curtK)
       * (1.0 - smoothstep(uDetFade.x, uDetFade.y, vDepth));
     det = detailAt(vWorld + vec3(uDetO, 0.0), T, B, wDx, wDy, mx.z - 1.0, mx.w, detK);
     n = normalize(n + T * det.y + B * det.z);
@@ -880,17 +946,23 @@ void main() {
   // edge than the bevel is wide, so the added term is the zero vector and 'n' comes back untouched
   // — which is the same arithmetic off-switch the two occlusion terms use, rather than a per
   // fragment jump. At uBevel 0 the guard is a uniform and nothing inside is reached at all.
-  float bevelK = 0.0;
-  if (uBevel > 0.0) {
-    float d = min(min(vEdge.x, vEdge.y), min(vEdge.z, vEdge.w));
+  float bevelK = 0.0, bevelUp = 0.0;
+  if (uBevel > 0.0 && paneK < 0.5) {   // (a pane's edge is its frame's, not an arris)
+    float d = min(min(edgeD.x, edgeD.y), min(edgeD.z, edgeD.w));
+    // a bar or a sill is thinner than the chamfer, so its own can't be more than a third of it
+    float bw = mix(uBevel, min(uBevel, 0.3 * min(edgeD.x + edgeD.y, edgeD.z + edgeD.w)), trimK);
     // Squared, so the lean eases in rather than creasing at the inner limit of the chamfer.
-    float t = clamp(1.0 - d / uBevel, 0.0, 1.0);
+    float t = clamp(1.0 - d / bw, 0.0, 1.0);
     // Which edge is nearest decides which way the surface turns. ⚠ Selected by comparison rather
     // than by a chain of ifs, which also handles a CORNER correctly for free: where two distances
     // tie, both terms fire and the normal leans diagonally, which is what a real corner does.
-    vec3 dir = (-T) * step(vEdge.x, d) + T * step(vEdge.y, d)
-             + (-B) * step(vEdge.z, d) + B * step(vEdge.w, d);
-    vec3 nb = normalize(n + dir * (t * t * uBevelTilt));
+    vec3 dir = (-T) * step(edgeD.x, d) + T * step(edgeD.y, d)
+             + (-B) * step(edgeD.z, d) + B * step(edgeD.w, d);
+    // Trim's is a cut edge, one flat tone with a line where it starts, softened over the pixel and gone where it's finer
+    // than one. The eased lean on a thing this small reads as an airbrushed bar.
+    float ts = clamp(max(length(wDx), length(wDy)) / bw, 0.05, 2.0);
+    float lean = mix(t * t, 0.75 * smoothstep(0.45 - 0.5 * ts, 0.45 + 0.5 * ts, t) * (1.0 - smoothstep(0.7, 2.0, ts)), trimK);
+    vec3 nb = normalize(n + dir * (lean * uBevelTilt));
     // ⚠ AND THE CHAMFER HAS TO DARKEN AND BRIGHTEN THE SURFACE, NOT ONLY STEER THE KEY TERM. This
     // is the trap already written up on uShadowStr, one term along, and it caught this one too:
     // everything a normal does here reaches a wall through 'lit', whose only consumers are two
@@ -903,6 +975,7 @@ void main() {
     // light gets brighter and one turned away gets darker, and a chamfer that could only darken
     // would read as a dirty line down every corner rather than as a cut one.
     bevelK = (dot(nb, normalize(uKeyDir)) - dot(n, normalize(uKeyDir))) * 0.5;
+    bevelUp = max(0.0, nb.z - n.z);
     n = nb;
   }
   float lit = clamp(0.5 + dot(n, normalize(uKeyDir)) * 0.5, 0.0, 1.0);
@@ -956,7 +1029,8 @@ void main() {
   vec4 atl = atlasAt(vUV);   // level 0 either way: the page has no mipmaps
   if (texW > 0.5 && atl.a < 0.5) discard;
   // Decoded before the mix, because the mix is the start of the lighting (see uLinIn).
-  vec3 surf = uLinIn > 0.5 ? mix(glassLin(vColor), glassLin(atl.rgb), texW) : mix(vColor, atl.rgb, texW);
+  vec3 ownC = min(vColor * trimGain, vec3(1.0));
+  vec3 surf = uLinIn > 0.5 ? mix(glassLin(ownC), glassLin(atl.rgb), texW) : mix(ownC, atl.rgb, texW);
   // Curtain glass brings its own albedo: the glass's dark body and the frame's metal.
   if (curtK > 0.5) surf = uLinIn > 0.5 ? glassLin(cwAlb) : cwAlb;
   // ⚠ HERE, AND NOT AFTER THE SHADING, WHICH IS THE WHOLE REASON THIS IS THREE LINES INSTEAD OF
@@ -988,7 +1062,7 @@ void main() {
   // uniform guard skips it all at 0, so off is the old picture to the bit. None on glass, curtain glass or snow.
   if (uGrime > 0.0) {
     float gk = uGrime * solid * (1.0 - glassK) * (1.0 - curtK) * (1.0 - snowW) * (1.0 - 0.5 * uToon);
-    float g = grimeAt(vWorld + vec3(uDetO, 0.0), n0, T, vBakedAo, vEdge, wDx, wDy, gk);
+    float g = grimeAt(vWorld + vec3(uDetO, 0.0), n0, T, vBakedAo, edgeD, wDx, wDy, gk);
     float gy = dot(surf, vec3(0.2126, 0.7152, 0.0722));
     surf = mix(surf, vec3(gy) * vec3(1.0, 0.96, 0.88), 0.45 * g);
     surf *= lf(1.0 - 0.38 * g);
@@ -1034,10 +1108,16 @@ void main() {
   float aBot = uStr * (0.30 + 0.22 * (1.0 - lit));
   // A cel face is one tone, so the ramp goes to its middle on a wall and to its top on a roof, where
   // a horizontal face's ramp already sits.
-  float ramp = clamp(vRamp, 0.0, 1.0);
+  // ...and a piece of trim is too small to carry a ramp of its own, so it takes one value, as a sculpture does.
+  float ramp = mix(clamp(vRamp, 0.0, 1.0), 0.3, trimK);
   if (uToon > 0.0) ramp = mix(ramp, 0.5 * (1.0 - abs(n0.z)), uToon);
   vec3 shaded = mix(mix(surfD, topCol, aTop), mix(surfD, shadowD, aBot), ramp);
-  vec3 base = mix(surfD, shaded, clamp(uVLight, 0.0, 1.0) * solid);
+  vec3 base = mix(surfD, shaded, clamp(uVLight, 0.0, 1.0) * solid * (1.0 - 0.6 * trimK));   // trim has a light of its own, below
+  float sunOn = max(0.0, dot(n, normalize(uKeyDir))) * max(0.0, uShadowStr - shK);   // how square the sun falls, as hard as its shadow is today
+  // Metal trim's highlight: the sun on its face and the sky on its top edge, over the paint rather than through it.
+  float glint = trimK * min(uMat[wallMat].y, 0.4) * TRIM_GLINT;
+  // The sun's share goes with the daylight: moonlight through the same sum turned a brass plinth cream.
+  if (uMatStr > 0.0) base += glint * (keyD * TRIM_GLINT_SUN * uNightDim * uNightDim * sunOn + skyD * bevelUp);
   if (uLinIn > 0.5) base = glassLin(base);
   // ⚠ THE SHADOW HAS TO DARKEN THE SURFACE, NOT ONLY STEER THE KEY TERM — and for solid faces it
   // only did the latter, which made the whole feature nearly invisible once its wiring was fixed.
@@ -1056,10 +1136,15 @@ void main() {
   // constant is the shape of the falloff and RENDER_TUNE.glShadow is the knob. Two knobs here would
   // multiply into a strength slider that does not mean what it says.
   base *= lf(1.0 - SHADOW_DARK * shK);
+  // Lit trim takes the light straight, since the overlays above move a surface a few percent and its shape is all it has
+  // to show: the sky by how far it looks up, and the sun by how square it falls.
+  float trimL = mix(TRIM_DOWN, TRIM_UP, 0.5 + 0.5 * n.z) + TRIM_SUN * sunOn;
+  base *= lf(mix(1.0, trimL, trimK * (1.0 - 0.5 * trimSoft)));
   // The chamfer's own contribution, on the surface rather than on an overlay alpha — see the ⚠ in
   // the bevel block. Exactly 1.0 when the width is 0, because bevelK is initialised to 0 and the
   // block that writes it is guarded by that same uniform.
-  base *= lf(1.0 + BEVEL_SHADE * bevelK);
+  // Trim takes it twice as hard: the bright edge is most of what says a thin bar has a front and a side.
+  base *= lf(1.0 + BEVEL_SHADE * (1.0 + trimK) * bevelK);
   // The cel look's shade side: a flat multiply off the banded key term, so a face turned from the
   // light is a whole step darker. The overlays above move a wall only a few percent between its lit
   // and its shaded side, and banding that still reads as one tone. Every face takes it, flat ones
@@ -1148,7 +1233,7 @@ void main() {
     // atrium and a steel canopy are the surfaces most likely to be horizontal enough to hold snow,
     // and they are exactly the rows with the strongest environment and specular response — so
     // without this the drift on a verdigris roof reflects the sky like the metal it is covering.
-    float mk = uMatStr * solid * (1.0 - snowW);
+    float mk = uMatStr * solid * (1.0 - snowW) * mix(1.0, TRIM_MAT, trimK);
     // Hoisted out of this block, because the wet specular in the light loop needs it too.
     vec3 V = Vw;
 
@@ -1214,7 +1299,8 @@ void main() {
     // ⚠ A CONDUCTOR REFLECTS ITS OWN COLOUR AND A DIELECTRIC REFLECTS THE LIGHT'S. This single line
     // is most of what separates sheet copper from plaster painted the same brown: verdigris hands
     // back a green sky, render hands back a white one.
-    vec3 spc = mix(vec3(1.0), surf * 1.6 + 0.12, M.y);
+    // (trim keeps more of its hue: the lift was tuned on pale siding, and it greyed a dark brass frame)
+    vec3 spc = mix(vec3(1.0), surf * (1.6 + 0.8 * trimK) + 0.12 - 0.08 * trimK, M.y);
     // ⚠ WET RAISES THE REFLECTIVITY AND DELIBERATELY NOT THE SUN'S LOBE. Water lying on a surface
     // makes it a better mirror, and the term that carries that here is the Fresnel-weighted
     // environment — which hugs the grazing angles and the silhouette, so it varies across a wall as
@@ -1250,7 +1336,7 @@ void main() {
     // as it does on a real tower: coated glass is about a quarter mirror face-on and all mirror at
     // grazing, and its reflection takes a little of the coating's hue, never the dark body's.
     if (curtK > 0.5) {
-      float f0c = 0.40 * cwRefl;
+      float f0c = cwF0 * cwRefl;
       envAmt = mix(envAmt, clamp(mix(f0c + (1.0 - f0c) * fres, f0c * envAB.x + envAB.y, uEnvPre) * mk, 0.0, 1.0), glassK);
       vec3 hueC = vColor / max(max(vColor.r, max(vColor.g, vColor.b)), 0.05);
       spc = mix(spc, mix(vec3(1.0), uLinIn > 0.5 ? glassLin(hueC) : hueC, 0.22), glassK);
@@ -1343,7 +1429,8 @@ void main() {
   // snowW is 0 on anything that isn't facing up, so a wall's lit windows are untouched.
   litK *= 1.0 - snowW;
   // Curtain glass's light is its offices, added after the dim; the reflection dims like any wall.
-  litK *= 1.0 - curtK;
+  // And trim is never a light (trimIsLight leaves those out): a white pilaster was bright enough for the guess to keep.
+  litK *= (1.0 - curtK) * (1.0 - trimK);
   // ⚠ THE DIM WAS TUNED AS A FACTOR ON DISPLAY VALUES. Halving linear light only takes about a
   // quarter off what the eye sees, so at level 2 the night came out washed grey. A display factor k
   // is roughly k^2.2 in linear light, which keeps the night as dark as it was tuned.
@@ -1698,7 +1785,7 @@ export function createGLView(canvas, opts = {}) {
     matPage: gl.getUniformLocation(prog, 'uMatPage'),
     matPageOn: gl.getUniformLocation(prog, 'uMatPageOn'),
     glassMat: gl.getUniformLocation(prog, 'uGlassMat'),
-    curtain: gl.getUniformLocation(prog, 'uCurtain'),
+    curtain: gl.getUniformLocation(prog, 'uCurtain'), pane: gl.getUniformLocation(prog, 'uPane'), trim: gl.getUniformLocation(prog, 'uTrim'),
     curtO: gl.getUniformLocation(prog, 'uCurtO'),
     curtLit: gl.getUniformLocation(prog, 'uCurtLit'),
     curtNB: gl.getUniformLocation(prog, 'uCurtNB'),
@@ -1976,12 +2063,16 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       // The face's UV mapped into its atlas rect (untextured: one texel). ⚠ The rect is per tile, so
       // the group goes with it: a blacked-out block and a lit one share face objects.
       const uv = f.uv || null, rc = (rectOf ? rectOf(f, grp) : f.rect) || [0, 0, 0, 0];
-      const u0 = rc[0], v0 = rc[1], du = rc[2] - rc[0], dv = rc[3] - rc[1];
+      const glass = f.flat >= 3;
+      // Trim has no texture either, so its UV carries its gain (glass/trim.js), with a v no texture has.
+      const trim = f.trim > 0, own = glass || trim;
+      const u0 = glass ? paneSeed(f, grp) : trim ? f.trim : rc[0], v0 = trim ? -1 : glass ? 0 : rc[1], du = own ? 0 : rc[2] - rc[0], dv = own ? 0 : rc[3] - rc[1];
       const cr = r / 255, cg = g / 255, cb = b / 255;
       const fa = f.alpha == null ? 1 : f.alpha;
       // ⚠ `flat` is a lighting answer, not a kind (a barrel roof is mass that shades itself).
       // `flat: 2` is its own colour lit as a wall (litOwn); checked first, since `!!2` is true.
-      const flat = f.flat === 2 ? 2 : (f.flat != null ? !!f.flat : f.kind === 'flat') ? 1 : 0;
+      // 3 and up are glass (gl/core/glsl/pane.js), which has no texture, so its UV carries its seed.
+      const flat = f.flat >= 2 ? f.flat : (f.flat != null ? !!f.flat : f.kind === 'flat') ? 1 : 0;
       // Resolved per model in world.js. None (a preview, the bench) is 0, the default facade.
       const mat = f.mat ? f.mat : 0;
       const jit = grp.jit || 0;
@@ -2052,15 +2143,17 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     massAttribs();
   }
   // A bigger buffer with what the old one held copied over on the GPU, for a packing view's grown kept mass (uploadKept's
-  // 'G'): it keeps no copy of the mass to send whole.
-  function massGrow(bytes, usage) {
+  // 'G'): it keeps no copy of the mass to send whole. With `runs` (keptClose's) only those are copied, to where they go.
+  function massGrow(bytes, usage, runs = null) {
     const nb = gl.createBuffer();
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, nb);
     gl.bufferData(gl.COPY_WRITE_BUFFER, bytes, massStatic ? gl.STATIC_DRAW : usage);
     if (massBytes > 0) {
       gl.bindBuffer(gl.COPY_READ_BUFFER, buf);
-      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, Math.min(massBytes, bytes));
+      const S = STRIDE * 4;
+      if (runs) for (let i = 0; i < runs.length; i += 3) gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, runs[i] * S, runs[i + 1] * S, runs[i + 2] * S);
+      else gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, Math.min(massBytes, bytes));
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     }
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
@@ -2151,82 +2244,148 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (kept && !PACKV) { if (kept.data) massLayout(kept.data, gl.DYNAMIC_DRAW); else if (massBytes > 0) massGrow(massBytes, gl.DYNAMIC_DRAW); }
   }
   const FRAG_MAX = 0.35, KEPT_ROOM = 1.25;
-  function uploadKept(groups, rectOf, nb, full) {
+  // ⚠ A BUILDING THAT ONLY CHANGED DETAIL WAITS ITS TURN (RENDER_TUNE.massStep, vertices a frame; 0 is all at once).
+  // The window holds the whole city, so what a recentre packs is the buildings the detail rings moved over (liteLod,
+  // farLod): 20 to 60 of them, 40,000 to 70,000 vertices, all in the frame the window landed on. Each now keeps its old
+  // slot, still drawn, until a frame packs the new one, nearest first. Only a group whose `same` (world.js: its key less
+  // the rings) is the slot's own waits. A building that's new or changed goes in at once, so none is missing or stale.
+  function uploadKept(groups, rectOf, nb, full, step = 0, close = 0) {
     if (CAPV) handCapture(CAPV, 'uploadKept', arguments);
     const NB = nb == null ? null : nb > 0 ? (nb < 1 ? nb : 1) : 0;   // null: the shader blends (glDuskGPU)
     const K = kept;
     if (full || !K || K.nb !== NB) return keptFresh(groups, rectOf, NB);   // full when the atlas moved (world.js)
     const seen = new Set();
     for (const g of groups) seen.add(g.key);
-    // ⚠ THE KEPT MASS HAS NO COPY ON THE CPU (K.data null, 2026-12-18). It was a Float32Array of every vertex in the
-    // window, 54 MB on Full in the street's build worker, kept so a grown buffer could go up whole and a range be read
-    // from it. Now a freed range is zeroed on the GPU ('Z'), a new group packed on its own ('S'), and a grown buffer
-    // copied over on the GPU ('G', massGrow), sent at once or, on a packing view, played by the drawing one (massTake),
-    // so both make the same calls (scripts/perf/hand-check.mjs). Only a harness's `__massDebug` keeps the copy.
-    const M = !!K.data;
-    const dirty = [], zero = [], put = [];
+    let swap = null;   // the groups with no slot yet, by what stands on their tile
+    if (step > 0) for (const g of groups) if (g.same != null && !K.slots.has(g.key)) (swap ||= new Map()).set(g.same, g);
+    const W = { dirty: [], zero: [], put: [], grown: false }, wait = new Map();
     for (const [key, sl] of K.slots) {
       if (seen.has(key)) continue;
-      if (M) { K.data.fill(0, sl.at * STRIDE, (sl.at + sl.n) * STRIDE); dirty.push(sl.at, sl.n); } else zero.push(sl.at, sl.n);
-      K.free.push([sl.at, sl.n]);
-      K.slots.delete(key);
+      const g = swap && sl.same != null ? swap.get(sl.same) : null;
+      if (g) { swap.delete(sl.same); wait.set(g, key); } else keptDrop(K, key, sl, W);
     }
     keptMerge(K);
-    let capV = M ? K.data.length / STRIDE : K.cap, regrown = false;
-    for (const g of groups) {
-      if (K.slots.has(g.key)) continue;
-      const n = vertsOf(g);
-      let at = -1;
-      for (let i = 0; i < K.free.length; i++) {
-        const fb = K.free[i];
-        if (fb[1] < n) continue;
-        at = fb[0];
-        if (fb[1] === n) K.free.splice(i, 1); else { fb[0] += n; fb[1] -= n; }
-        break;
-      }
-      if (at < 0) {
-        // ⚠ A FULL BUFFER IS COPIED INTO A BIGGER ONE, NOT PACKED AGAIN. A cab's window is small and a
-        // recentre brings in more new tiles than KEPT_ROOM's headroom; repacking every group for it was
-        // 30-50 ms of the frame. The copy keeps every slot where it is, and the whole buffer goes up once.
-        if (K.end + n > capV) {
-          const cap2 = Math.ceil(Math.max(capV * 2, (K.end + n) * KEPT_ROOM));
-          if (M) { const d2 = new Float32Array(cap2 * STRIDE); d2.set(K.data); K.data = d2; }
-          K.cap = capV = cap2; regrown = true;
-        }
-        at = K.end; K.end += n;
-      }
-      if (M) { packGroup(K.data, at * STRIDE, g, rectOf, NB); dirty.push(at, n); }
-      else { const one = new Float32Array(n * STRIDE); packGroup(one, 0, g, rectOf, NB); put.push([at, one]); }
-      K.slots.set(g.key, { at, n, x0: GB.x0, x1: GB.x1, y0: GB.y0, y1: GB.y1, z0: GB.z0, z1: GB.z1, jit: g.jit || 0 });
+    K.pend = null;
+    for (const g of groups) if (!K.slots.has(g.key) && !wait.has(g)) keptPut(K, g, rectOf, W);
+    if (wait.size) {
+      const list = [];
+      for (const g of groups) if (wait.has(g)) list.push(g);   // far to near, as world.js sends them: the nearest is popped first
+      K.pend = { list, old: wait, groups, rectOf };
+      keptSwap(K, step, W);
     }
+    return keptSend(K, W, groups, rectOf, close, true);
+  }
+  // The next of the swaps uploadKept left waiting: `step` vertices of them, and always one. True while it had any to do.
+  function massStep(step, close = 0) {
+    if (CAPV) handCapture(CAPV, 'massStep', arguments);
+    const K = kept, P = K && K.pend;
+    if (!P) return false;
+    const W = { dirty: [], zero: [], put: [], grown: false };
+    keptSwap(K, step > 0 ? step : Infinity, W);
+    // the shadow maps are drawn again for the last swap, not for each: until then they hold the other detail's shadow
+    keptSend(K, W, P.groups, P.rectOf, close, !K.pend);
+    return true;
+  }
+  function keptSwap(K, step, W) {
+    const P = K.pend;
+    for (let v = 0; P.list.length;) {
+      const g = P.list[P.list.length - 1], n = vertsOf(g);
+      if (v > 0 && v + n > step) return;
+      v += n;
+      P.list.pop();
+      const key = P.old.get(g), sl = K.slots.get(key);
+      if (sl) { keptDrop(K, key, sl, W); keptMerge(K); }
+      if (!K.slots.has(g.key)) keptPut(K, g, P.rectOf, W);
+    }
+    K.pend = null;
+  }
+  // ⚠ THE KEPT MASS HAS NO COPY ON THE CPU (K.data null, 2026-12-18). It was a Float32Array of every vertex in the
+  // window, 54 MB on Full in the street's build worker, kept so a grown buffer could go up whole and a range be read
+  // from it. Now a freed range is zeroed on the GPU ('Z'), a new group packed on its own ('S'), and a grown buffer
+  // copied over on the GPU ('G', massGrow), sent at once or, on a packing view, played by the drawing one (massTake),
+  // so both make the same calls (scripts/perf/hand-check.mjs). Only a harness's `__massDebug` keeps the copy.
+  function keptDrop(K, key, sl, W) {
+    if (K.data) { K.data.fill(0, sl.at * STRIDE, (sl.at + sl.n) * STRIDE); W.dirty.push(sl.at, sl.n); } else W.zero.push(sl.at, sl.n);
+    K.free.push([sl.at, sl.n]);
+    K.slots.delete(key);
+  }
+  function keptPut(K, g, rectOf, W) {
+    const M = !!K.data, n = vertsOf(g), capV = M ? K.data.length / STRIDE : K.cap;
+    let at = -1;
+    for (let i = 0; i < K.free.length; i++) {
+      const fb = K.free[i];
+      if (fb[1] < n) continue;
+      at = fb[0];
+      if (fb[1] === n) K.free.splice(i, 1); else { fb[0] += n; fb[1] -= n; }
+      break;
+    }
+    if (at < 0) {
+      // ⚠ A FULL BUFFER IS COPIED INTO A BIGGER ONE, NOT PACKED AGAIN. A cab's window is small and a
+      // recentre brings in more new tiles than KEPT_ROOM's headroom; repacking every group for it was
+      // 30-50 ms of the frame. The copy keeps every slot where it is, and the whole buffer goes up once.
+      if (K.end + n > capV) {
+        const cap2 = Math.ceil(Math.max(capV * 2, (K.end + n) * KEPT_ROOM));
+        if (M) { const d2 = new Float32Array(cap2 * STRIDE); d2.set(K.data); K.data = d2; }
+        K.cap = cap2; W.grown = true;
+      }
+      at = K.end; K.end += n;
+    }
+    if (M) { packGroup(K.data, at * STRIDE, g, rectOf, K.nb); W.dirty.push(at, n); }
+    else { const one = new Float32Array(n * STRIDE); packGroup(one, 0, g, rectOf, K.nb); W.put.push([at, one]); }
+    K.slots.set(g.key, { at, n, same: g.same, x0: GB.x0, x1: GB.x1, y0: GB.y0, y1: GB.y1, z0: GB.z0, z1: GB.z1, jit: g.jit || 0 });
+  }
+  // What keptDrop and keptPut changed, sent. Holes over FRAG_MAX are closed up first.
+  function keptSend(K, W, groups, rectOf, close, bump) {
     keptMerge(K);
     let holes = 0;
     for (const fb of K.free) holes += fb[1];
-    if (holes > FRAG_MAX * K.end) return keptFresh(groups, rectOf, NB);
-    if (!M) {
+    const shut = holes > FRAG_MAX * K.end;
+    // ⚠ THE HOLES ARE CLOSED BY THE GPU (RENDER_TUNE.massClose), the live runs copied up in a buffer of the same data.
+    // Packing the whole city again for it (0) was 60 to 100 ms in one frame, every couple of dozen recentres.
+    if (shut && !(close > 0)) return keptFresh(groups, rectOf, K.nb);
+    if (!K.data) {
       const op = PACKV ? (o) => massOps.push(o) : massOp;
-      if (regrown) op(['G', capV * STRIDE * 4, 1]);
-      if (zero.length || put.length) {
+      if (W.grown) op(['G', K.cap * STRIDE * 4, 1]);
+      if (W.zero.length || W.put.length) {
         op(['B']);
-        for (let i = 0; i < zero.length; i += 2) if (zero[i + 1] > 0) op(['Z', zero[i], zero[i + 1]]);
-        for (const [at, one] of put) if (one.length) op(['S', at, one]);
+        if (!shut) for (let i = 0; i < W.zero.length; i += 2) if (W.zero[i + 1] > 0) op(['Z', W.zero[i], W.zero[i + 1]]);
+        for (const [at, one] of W.put) if (one.length) op(['S', at, one]);
       }
-      keptFinish(K);
+      if (shut) { const runs = keptClose(K); op(['C', K.cap * STRIDE * 4, runs]); }
+      keptFinish(K, bump);
       return count;
     }
-    if (regrown) { massLayout(K.data, gl.DYNAMIC_DRAW); keptFinish(K); return count; }
-    if (!dirty.length) return count;
+    if (shut) {
+      const was = K.data, runs = keptClose(K);
+      K.data = new Float32Array(K.cap * STRIDE);
+      for (let i = 0; i < runs.length; i += 3) K.data.set(was.subarray(runs[i] * STRIDE, (runs[i] + runs[i + 2]) * STRIDE), runs[i + 1] * STRIDE);
+    }
+    if (W.grown || shut) { massLayout(K.data, gl.DYNAMIC_DRAW); keptFinish(K, bump); return count; }
+    if (!W.dirty.length) return count;
     if (PACKV) {
       massOps.push(['B']);
-      for (let i = 0; i < dirty.length; i += 2) if (dirty[i + 1] > 0) massOps.push(['S', dirty[i], K.data.slice(dirty[i] * STRIDE, (dirty[i] + dirty[i + 1]) * STRIDE)]);
+      for (let i = 0; i < W.dirty.length; i += 2) if (W.dirty[i + 1] > 0) massOps.push(['S', W.dirty[i], K.data.slice(W.dirty[i] * STRIDE, (W.dirty[i] + W.dirty[i + 1]) * STRIDE)]);
     } else {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      for (let i = 0; i < dirty.length; i += 2) {
-        if (dirty[i + 1] > 0) gl.bufferSubData(gl.ARRAY_BUFFER, dirty[i] * STRIDE * 4, K.data, dirty[i] * STRIDE, dirty[i + 1] * STRIDE);
+      for (let i = 0; i < W.dirty.length; i += 2) {
+        if (W.dirty[i + 1] > 0) gl.bufferSubData(gl.ARRAY_BUFFER, W.dirty[i] * STRIDE * 4, K.data, W.dirty[i] * STRIDE, W.dirty[i + 1] * STRIDE);
       }
     }
-    keptFinish(K);
+    keptFinish(K, bump);
     return count;
+  }
+  // The slots closed up in the order they stand, so the draw order holds. Gives the copies as flat [from, to, vertices].
+  function keptClose(K) {
+    const runs = [];
+    let o = 0;
+    for (const sl of [...K.slots.values()].sort((a, b) => a.at - b.at)) {
+      const L = runs.length;
+      if (!sl.n) { sl.at = o; continue; }
+      if (L && runs[L - 3] + runs[L - 1] === sl.at) runs[L - 1] += sl.n; else runs.push(sl.at, o, sl.n);
+      sl.at = o; o += sl.n;
+    }
+    K.free = []; K.end = o; K.cap = Math.ceil(o * KEPT_ROOM + 1024);
+    return runs;
   }
   // Free runs sorted and joined, and a run that ends at the end of the buffer given back to it.
   function keptMerge(K) {
@@ -2243,13 +2402,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     let verts = 0;
     for (const g of groups) verts += vertsOf(g);
     const data = new Float32Array(Math.ceil(verts * KEPT_ROOM + 1024) * STRIDE);
-    const K = { data: !PACKV && globalThis.__massDebug ? data : null, cap: data.length / STRIDE, slots: new Map(), free: [], end: 0, nb: NB };
+    const K = { data: !PACKV && globalThis.__massDebug ? data : null, cap: data.length / STRIDE, slots: new Map(), free: [], end: 0, nb: NB, pend: null };
     let o = 0;
     for (const g of groups) {
       const at = o / STRIDE;
       o = packGroup(data, o, g, rectOf, NB);
       // A key seen twice in one window is one tile drawn twice; the second keeps its own slot.
-      K.slots.set(K.slots.has(g.key) ? g.key + '#' + at : g.key, { at, n: o / STRIDE - at, x0: GB.x0, x1: GB.x1, y0: GB.y0, y1: GB.y1, z0: GB.z0, z1: GB.z1, jit: g.jit || 0 });
+      K.slots.set(K.slots.has(g.key) ? g.key + '#' + at : g.key, { at, n: o / STRIDE - at, same: g.same, x0: GB.x0, x1: GB.x1, y0: GB.y0, y1: GB.y1, z0: GB.z0, z1: GB.z1, jit: g.jit || 0 });
     }
     K.end = o / STRIDE;
     kept = K;
@@ -2258,7 +2417,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     return count;
   }
   // ranges, bounds, count and meshBuild from the slots, as uploadGroups leaves them.
-  function keptFinish(K) {
+  function keptFinish(K, bump = true) {
     const rs = [];
     let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
     for (const sl of K.slots.values()) {
@@ -2271,16 +2430,17 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     rs.sort((a, b) => a.at - b.at);
     ranges = rs;
     count = K.end;
-    meshBuild++;
+    if (bump) meshBuild++;
     bounds = rs.length ? { x0: bx0, x1: bx1, y0: by0, y1: by1, z0: Math.min(0, bz0), z1: bz1 } : null;
   }
   // The mass's hand-over (glass-120.md phase 5 step 5). On a packing GL (gl/stream-tape.js makePackGL) massLayout and
   // uploadKept's ranges are recorded, not sent; `massHand` gives them with what the draw and the shadow maps read,
   // and the drawing view's `massTake` sends them (the vertex layout follows `packed`, which both views are told).
   let massOps = [], massZero = null;
-  // One of uploadKept's range ops, sent: 'G' grow, 'B' bind, 'Z' zero a range, 'S' write one.
+  // One of uploadKept's range ops, sent: 'G' grow, 'C' close the holes up, 'B' bind, 'Z' zero a range, 'S' write one.
   function massOp(op) {
     if (op[0] === 'G') massGrow(op[1], op[2] ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+    else if (op[0] === 'C') massGrow(op[1], gl.DYNAMIC_DRAW, op[2]);
     else if (op[0] === 'B') gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     else if (op[0] === 'Z') {
       const n = op[2] * STRIDE;
@@ -2518,14 +2678,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
           // RENDER_TUNE.glMassCull, as the main pass: the tiles in view, with the VAO already bound.
           // ⚠ Cropped to the window's box inside a room (cullBox), as the main pass is: the whole street went into this
           // depth from a 24th-floor flat, 7.6 ms of GPU for tiles the mass pass then didn't draw (2026-12-07).
-          massDraw: opts.massCull > 0 ? () => drawRuns(viewRuns(opts.cullBox ? cropVP(mvp, opts.cullBox) : mvp)) : null,
+          // and none of it with no way out in view (gl/world.js BLIND): the rooms' own depth is all there is to see
+          massDraw: opts.blind ? () => {} : opts.massCull > 0 ? () => drawRuns(viewRuns(opts.cullBox ? cropVP(mvp, opts.cullBox) : mvp)) : null,
           inkStep: opts.inkStep, inkCrease: opts.inkCrease, inkSteep: opts.inkSteep,
           // The tents, the vehicles and the people take the lines too: their depth goes in with the
           // mass's (gl/cloth.js, solids.js, actors.js), uploaded before this pass (world.js).
           extraDepth: wantInk && (clothInst || solidQuads || vehQuads || ownQuads || actorInst) ? (vp) => {
-            if (clothInst) clothLayer().drawDepth(vp, cam);
-            if (solidQuads) solidsLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
-            if (vehQuads) vehLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
+            if (clothInst && !opts.blind) clothLayer().drawDepth(vp, cam);
+            if (solidQuads && !opts.blind) solidsLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
+            if (vehQuads && !opts.blind) vehLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
             if (ownQuads) ownLayer().drawDepth(vp, cam);
             if (actorInst) actorLayer().drawDepth(vp, cam);
           } : null }));
@@ -2574,6 +2735,10 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
 
   // The peak in the float target, for a bench (null with no float path; see hdr.js).
   function hdrPeak() { return hdr && hdr.peak ? hdr.peak() : null; }
+  // The scene's depth kept past the composite, for the drug pass over the finished frame (gl/altered.js): copied while the
+  // target's still bound, and read back as whichever copy this context made last, which is always this scene's.
+  function keepDepth() { return hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null; }
+  const keptDepth = () => (hdr && hdr.softDepth) || null;
 
   // What this frame's main `draw` handed the fade pass: its env cube, sun map and SSAO, or null
   // when it did not split the band off.
@@ -2789,6 +2954,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // needs the table, so it's 0 without one.
     const curt = matStr > 0 && opts.curtain > 0 ? opts.curtain : 0;
     gl.uniform1f(loc.curtain, curt);
+    gl.uniform1f(loc.pane, matStr > 0 && opts.pane > 0 ? 1 : 0);
+    gl.uniform1f(loc.trim, matStr > 0 && opts.trim > 0 ? 1 : 0);
     gl.uniform1i(loc.frameMat, frameRow);
     {
       const o = opts.detailO || [0, 0], nbC = opts.nb > 0 ? Math.min(1, opts.nb) : 0;
@@ -3034,6 +3201,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   const spriteLayer = () => (sprites || (sprites = createSpriteLayer(gl)));
   // ⚠ Two heights: the matrix takes the camera's (CSS px), the viewport the canvas's (device px).
   function drawSprites(cam, list, cssH, intensity) {
+    // the smoke's sources ride in the lights (gl/smoke.js): the build's are kept, in the window's frame, and drawn by drawSmoke
+    if (!REDRAW) smokeRecs = smokeOf(list, (cam && cam.ox) || 0, (cam && cam.oy) || 0);
     if ((!list || !list.length) && !sprites) return 0;
     const L = spriteLayer(), w = windowFrame(cam);
     if (!(REDRAW && upKeep.sprites) && !upThisFrame('sprites', list)) { const sp = splitGroups(list || [], w.ox, w.oy); L.upload(sp.rest, w.ox, w.oy, sp.groups); }
@@ -3041,6 +3210,21 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // The scene's depth for the lights' soft edge (sprites.js). Null off the float target, and they draw hard-edged.
     const depth = hdr && targetLive && hdr.depthCopy && SOFT_LIGHTS.on ? hdr.depthCopy() : null;
     return L.draw(w.cam, VW(), VH(), cssH, intensity, depth);
+  }
+
+  // The chimneys', stacks' and vents' smoke (gl/smoke.js), after the city's signs, which write no depth and would
+  // otherwise show through it. Made once, as the fight's effects are.
+  let smokeRecs = [], smokeL = null, smokeTried = false, smokeLast = null;   // smokeLast: this frame's draw, for the clouds
+  function drawSmoke(cam, cssH, o = {}) {
+    smokeLast = null;
+    if (!smokeRecs.length || PACKV) return 0;
+    if (!smokeL && !smokeTried) {
+      smokeTried = true;
+      try { smokeL = unhanded(() => createSmokeLayer(gl)); } catch (e) { smokeL = null; console.warn('smoke off:', e && e.message); }
+    }
+    if (!smokeL) return 0;
+    smokeLast = { cam: windowFrame(cam).cam, cssH: cssH || VH(), o };
+    return smokeL.draw(smokeLast.cam, smokeLast.cssH, smokeRecs, { ...o, depth: hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null });
   }
 
   // The cloud deck, a second pass over the same depth buffer (gl/clouds.js).
@@ -3063,7 +3247,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function drawCloudVolume(cam, vol, cssH, opts = {}) {
     if (!vol || !vol.cells || !vol.cells.length) return 0;
     if (!cloudVol) cloudVol = createCloudVolume(gl);
-    return cloudVol.draw(cam, VW(), VH(), cssH, vol, { ...opts, fb: hdr ? hdr.drawFbo : null });
+    const n = cloudVol.draw(cam, VW(), VH(), cssH, vol, { ...opts, fb: hdr ? hdr.drawFbo : null });
+    // ⚠ AND THE SMOKE CUT BACK OUT OF IT. The deck goes over the finished picture by the city's depth, and smoke writes
+    // none, so on any cloudy day a works' stacks smoked behind the clouds (2026-12-27). Only from under the deck.
+    if (n && smokeLast && smokeL && smokeLast.cam.EH < vol.base) {
+      if (hdr) gl.bindFramebuffer(gl.FRAMEBUFFER, hdr.drawFbo);
+      gl.viewport(0, 0, VW(), VH());
+      smokeL.draw(smokeLast.cam, smokeLast.cssH, smokeRecs, { ...smokeLast.o, depth: null, cut: true });
+    }
+    return n;
   }
 
   // The Curtain. Lazy.
@@ -3160,14 +3352,18 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     return n + (carShadows ? carDecals.draw(w.cam, cssH || VH(), 0) : 0);
   }
   // ── THE CARS BETWEEN HANDS (RENDER_TUNE.splitCars, glass-120.md "Moving between hands") ──
-  // A vehicle's faces are the build's, placed by a matrix; its lamps and the shadow under it are this frame's own, so the
-  // three stay together. `C` is { carAt, lamps, shadows } on a redraw of a posted hand, else null. The shadows have a small
-  // decal layer of their own (a texture each, no pages), because the main one holds the build's and goes by its numbers.
-  let carDecals = null, carShadows = 0;
+  // A vehicle's faces are the build's, placed by a matrix; its lamps, its fans (film and strokes) and the shadow under it are
+  // this frame's own, so they stay together. `C` is { carAt, lamps, film, strokes, shadows } on a redraw of a posted hand,
+  // else null. The shadows have a small decal layer of their own (a texture each, no pages), because the main one holds the
+  // build's and goes by its numbers.
+  let carDecals = null, carShadows = 0, carFilm = 0;
   function liveCars(C, ox = 0, oy = 0) {
     if (C && C.carAt) { if (shp) shp.moveGroups(C.carAt); if (vsl) vsl.moveGroups(C.carAt); }   // (a rider goes in the world's, their bike in the vehicles')
     const lamps = C && C.lamps, sh = C && C.shadows;
     if (sprites || (lamps && lamps.length)) spriteLayer().live(lamps, ox, oy);
+    const film = C && C.film, rings = C && C.strokes;
+    carFilm = shp || (film && film.length && solidsReady()) ? solidsLayer().live(film) : 0;
+    if (strokes || (rings && rings.length)) strokeLayer().live(rings, ox, oy);
     carShadows = sh ? sh.length : 0;
     if (carShadows) (carDecals || (carDecals = unhanded(() => createDecalLayer(gl, { pages: false })))).upload(sh, ox, oy);
   }
@@ -3339,7 +3535,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       fauna: fnl ? fnl.hand() : null, faunaInst, cloth: cll ? cll.hand() : null, clothInst, trees: trl ? trl.hand() : null, treeInst,
       // what the drawing side uploads itself, from the build's records (glass-120.md phase 5 step 5): the people, whose
       // bodies and looks are built where they're drawn, the beasts, and the starlings, stepped on the GPU every frame
-      actors: actorRecs.slice(), beasts: beastRecs.slice(), clouds: solidsClouds && solidsClouds.map(cloudPlain), obst: takeObst(), lens: { ...lens } };
+      actors: actorRecs.slice(), beasts: beastRecs.slice(), insts: instRecs.slice(), smoke: smokeRecs, clouds: solidsClouds && solidsClouds.map(cloudPlain), obst: takeObst(), lens: { ...lens } };
   }
   // the skyline goes as its baked strip, the bytes the build sent its texture
   // A starling cloud as data: its course sampled into a table (murmur.js courseTable), and each bird's wingbeat offset
@@ -3404,30 +3600,44 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // were going, their step's phase and their turn with it, for LIVE.ahead ms at the most. Where a new hand puts them a
   // little off from that, the difference is eased away instead of jumped. Your own body is this frame's, whole.
   // Somebody seen once, or who has gone further in one hand than anybody walks, stands where the hand says.
+  // The close-up figure's legs stride by `walked` and its idles play by `hdPh`, so those go on too (2026-12-26): a
+  // SPECTER officer slid along a beat with their legs stepping at the build's rate.
   // ⚠ A view whose builds are held while the eye is still (RENDER_TUNE.footStillMs) sends `ahead` longer by the hold: its
   // newest hand is up to 300 ms old as the next lands, and at 180 the walkers stood still for a few frames in 1 in 25.
   const LIVE = { ahead: 180, ease: 70, jump: 0.35 };
   const liveWas = new Map();   // look id -> their last hand: where, when, and how fast
-  let tookActors = false, liveAt = 0;
+  let tookActors = false, liveAt = 0, liveWc = null;
   const wrapPi = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI, wrap1 = (p) => p - Math.round(p);
-  function liveActors({ self, at, now, ahead = LIVE.ahead }) {
+  function liveActors({ self, at, now, wc = null, ahead = LIVE.ahead }) {
     if (tookActors && at && at !== liveAt) {
       const seen = new Set();
+      // the window they're placed in may have moved on since their last hand
+      const wx = wc && liveWc ? wc[0] - liveWc[0] : 0, wy = wc && liveWc ? wc[1] - liveWc[1] : 0;
+      liveWc = wc;
+      if (wx || wy) for (const w of liveWas.values()) { w.x -= wx; w.y -= wy; if (w.sx !== undefined) { w.sx -= wx; w.sy -= wy; } }
       for (const r of actorRecs) {
         const id = !r.self && !r.rag && !r.limb && r.o?.hd?.id;
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        const w = liveWas.get(id), q = { r, at, x: r.x, y: r.y, z: r.z || 0, hd: r.hd || 0, ph: r.ph || 0, clip: r.clip, vx: 0, vy: 0, vz: 0, vhd: 0, vph: 0, ex: 0, ey: 0, ez: 0, ehd: 0 };
+        const w = liveWas.get(id), q = { r, at, x: r.x, y: r.y, z: r.z || 0, hd: r.hd || 0, ph: r.ph || 0, clip: r.clip, vx: 0, vy: 0, vz: 0, vhd: 0, vph: 0, ex: 0, ey: 0, ez: 0, ehd: 0,
+          // the close-up figure's own: how far they've walked, which its legs stride by, and its clip's phase
+          wk: r.walked, hdc: r.hdClip || null, hdp: r.hdPh || 0, vwk: 0, vhp: 0, ewk: 0, cap: ahead };
+        q.hop = hopCarry(w?.hop, r, now);
         const dt = w ? at - w.at : 0;
         if (dt > 4 && dt < 600) {
+          q.cap = aheadFor(ahead, dt);   // builds this far apart: the next hand may be this late
           const dx = q.x - w.x, dy = q.y - w.y;
           if (Math.hypot(dx, dy) < LIVE.jump) {
-            q.vx = dx / dt; q.vy = dy / dt; q.vz = (q.z - w.z) / dt; q.vhd = wrapPi(q.hd - w.hd) / dt;
-            if (q.clip === w.clip) q.vph = wrap1(q.ph - w.ph) / dt;
+            q.vx = dx / dt; q.vy = dy / dt; q.vz = q.hop || w.hop ? 0 : (q.z - w.z) / dt; q.vhd = wrapPi(q.hd - w.hd) / dt;
+            // (a clip that plays once is never wound back, and holds at its end below)
+            if (q.clip === w.clip) q.vph = r.once ? Math.max(0, q.ph - w.ph) / dt : wrap1(q.ph - w.ph) / dt;
+            if (q.hdc && q.hdc === w.hdc) q.vhp = wrap1(q.hdp - w.hdp) / dt;
+            if (q.wk != null && w.wk != null && q.wk >= w.wk) q.vwk = (q.wk - w.wk) / dt;
             // what was on screen for them last frame, against where this hand would put them now
-            const a = Math.min(ahead, Math.max(0, now - at));
+            const a = Math.min(q.cap, Math.max(0, now - at));
             if (w.sx !== undefined) { q.ex = w.sx - (q.x + q.vx * a); q.ey = w.sy - (q.y + q.vy * a); q.ez = w.sz - (q.z + q.vz * a); q.ehd = wrapPi(w.shd - (q.hd + q.vhd * a)); }
-            if (Math.hypot(q.ex, q.ey) > 0.1) q.ex = q.ey = q.ez = q.ehd = 0;
+            if (w.swk !== undefined) q.ewk = w.swk - (q.wk + q.vwk * a);
+            if (Math.hypot(q.ex, q.ey) > 0.1) q.ex = q.ey = q.ez = q.ehd = q.ewk = 0;
           }
         }
         q.t0 = now;
@@ -3438,10 +3648,15 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     }
     tookActors = false;
     for (const q of liveWas.values()) {
-      const r = q.r, a = Math.min(ahead, Math.max(0, now - q.at)), e = Math.exp(-Math.max(0, now - q.t0) / LIVE.ease);
+      const r = q.r, a = Math.min(q.cap, Math.max(0, now - q.at)), e = Math.exp(-Math.max(0, now - q.t0) / LIVE.ease);
       r.x = q.sx = q.x + q.vx * a + q.ex * e; r.y = q.sy = q.y + q.vy * a + q.ey * e; r.z = q.sz = q.z + q.vz * a + q.ez * e;
       r.hd = q.shd = q.hd + q.vhd * a + q.ehd * e;
-      const ph = q.ph + q.vph * a; r.ph = ph - Math.floor(ph);
+      const ph = q.ph + q.vph * a; r.ph = r.once ? Math.min(0.999, ph) : ph - Math.floor(ph);
+      if (q.wk != null) r.walked = q.swk = q.wk + q.vwk * a + q.ewk * e;
+      // (somebody going down or getting up once: held at its end like the crowd's, or they stood up for a frame)
+      if (q.hdc) { const hp = q.hdp + q.vhp * a; r.hdPh = r.once ? Math.min(0.999, Math.max(0, hp)) : hp - Math.floor(hp); }
+      // ⚠ a jump is never carried on in a straight line: it's worked out for this frame
+      if (q.hop) { q.hop.done = hopDraw(r, now, q.hop.h, q.clip, q.hdc); q.sz = r.z; }
     }
     if (self !== undefined) {
       const i = actorRecs.findIndex((r) => r.self), was = actorRecs[i];
@@ -3452,6 +3667,32 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     }
     if (actorRecs.length || shd) pickActors();
   }
+  // ── AND EVERYTHING ELSE THAT MOVES (gl/live-movers.js): birds, hounds, enemies that are beasts or machines, the
+  // WARDEN cameras, and the starlings' clocks for stepClouds. The same `people` the page gives liveActors.
+  let movers = null, tookMovers = false, moversAt = 0, moversGap = 0, cloudLive = null, liveLast = 0;
+  function liveMovers({ at, now, wc, ahead = LIVE.ahead }) {
+    const fresh = tookMovers && at && at !== moversAt;
+    if (fresh) { moversGap = moversAt ? at - moversAt : 0; moversAt = at; }
+    tookMovers = false;
+    if (!moversAt) return;
+    const n = instRecs.length;
+    if (n || beastRecs.length || movers) (movers ||= createLiveMovers()).step({ insts: instRecs, beasts: beastRecs, fresh, at: moversAt, now, wc, ahead });
+    if (n) faunaInst = cpuMark('live:fauna', () => faunaLayer().upload(instRecs));
+    cloudLive = { ms: (r) => Math.min(aheadFor(ahead, moversGap), Math.max(0, now - (r.at || moversAt))), dt: liveLast ? now - liveLast : 16 };
+    liveLast = now;
+    if (trace) {
+      const put = (k, id, r) => trace.out.push([trace.n, now, k, id, +r.x.toFixed(5) + wc[0], +r.y.toFixed(5) + wc[1], fresh ? 1 : 0, r.walked ?? r.hd?.a?.u ?? null]);
+      for (const r of instRecs) put('bird', r.id, r);
+      for (const r of beastRecs) put('beast', r.who, r);
+      for (const r of actorRecs) if (!r.self) put('person', r.o?.hd?.id, r);
+      for (const r of solidsClouds || []) { const c = cloudAt(r, cloudLive.ms(r), cloudLive.dt); put('flock', r.key, { x: c.cx, y: c.cy, walked: c.now }); }
+      if (--trace.n <= 0) { trace.res(trace.out); trace = null; }
+    }
+  }
+  // Where everything that moves was drawn over the next `n` frames, from the console of a street on foot:
+  // `await __glassWorker.call('__liveTrace', 120)`, rows of [frames left, ms, kind, id, x, y, first frame of a hand, stride].
+  let trace = null;
+  if (typeof globalThis !== 'undefined') globalThis.__liveTrace = (n = 120) => new Promise((res) => { trace = { n, out: [], res }; });
   function takeObst() { const o = obstOut; obstOut = null; return o; }
   const VCALL = { setAtlas, setMatPage, setNightPage, setSurfPage, setAtlasLayers, skyBytes: (b) => skylineLayer().put(b) };
   function viewTake(h) {
@@ -3461,6 +3702,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (h.solids) cpuMark('take:solids', () => solidsLayer().take(h.solids));
     if (h.vehicles) cpuMark('take:vehicles', () => vehLayer().take(h.vehicles));
     if (h.sprites) cpuMark('take:sprites', () => spriteLayer().take(h.sprites));
+    smokeRecs = h.smoke || [];
     if (h.strokes) cpuMark('take:strokes', () => strokeLayer().take(h.strokes));
     if (h.ground) cpuMark('take:ground', () => groundLayer().take(h.ground));
     if (h.curtain) cpuMark('take:curtain', () => curtainLayer().take(h.curtain));
@@ -3478,8 +3720,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (h.actors) {
       actorRecs.length = 0; for (const r of h.actors) actorRecs.push(r);
       beastRecs.length = 0; for (const r of h.beasts) beastRecs.push(r);
+      instRecs.length = 0; for (const r of h.insts || []) instRecs.push(r);
       pickActors();
-      tookActors = true;
+      tookActors = tookMovers = true;
     }
     if (h.obst) for (const k in h.obst) { obstKept.set(+k, h.obst[k]); if (obstKept.size > 4) obstKept.delete(obstKept.keys().next().value); }
     if (h.clouds) for (const c of h.clouds) if (c.obst && c.obst.__obst != null) c.obst = obstKept.get(c.obst.__obst) || null;
@@ -3514,8 +3757,12 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     return skyStripTex;
   }
   // Mount Cinder up close (gl/volcano.js): the cone, its lava, its column and the cloaked camp.
-  let vlc = null;
-  function drawVolcano(cam, v, cssH, opts) { return v ? (vlc || (vlc = createVolcanoLayer(gl))).draw(cam, v, cssH || VH(), opts) : 0; }
+  let vlc = null, vlcProg = null;
+  function drawVolcano(cam, v, cssH, opts) {
+    if (!v) return 0;
+    if (!vlc) { if (!(vlcProg ||= volcanoPrograms(gl)).ready()) return 0; vlc = createVolcanoLayer(gl, vlcProg); }
+    return vlc.draw(cam, v, cssH || VH(), opts);
+  }
   // What stands at the water's edge (gl/shore-kit.js): coping and fenders, reeds, boulders.
   let shk = null;
   function drawShoreKit(cam, d, cssH, opts) { return d ? (shk || (shk = createShoreKitLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
@@ -3626,7 +3873,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (mg && clouds.length) mg.sweep(clouds[0].now);
   }
   function uploadSolids(lists) {
-    if (REDRAW && solidsClouds) { stepClouds(solidsClouds); return solidQuads; }
+    if (REDRAW && solidsClouds) { const c = cloudLive; cloudLive = null; stepClouds(c ? solidsClouds.map((r) => cloudAt(r, c.ms(r), c.dt)) : solidsClouds); return solidQuads; }
     const all = [], veh = [], vGroups = [], vGroupA = [], vGroupX = [];
     let carEnv = null;
     instRecs.length = 0;
@@ -3720,6 +3967,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // Doing it here too built every passer-by's figure and outfit a second time on the build worker, for nobody
     if (PACKV) actorInst = 0;
     else {
+    for (const r of actorRecs) if (r.hop) hopDraw(r, (performance.timeOrigin || 0) + performance.now());
     if (actorRecs.length || shd) cpuMark('solids:hd', () => streetHD().pick(actorRecs));
     // you as a wireframe (a room's self_look 'outline', the In Between) are never the crowd's body: it can't draw the
     // wire, and stood in for you textured while the close-up figure's shader compiled (David, 2026-12-01)
@@ -3752,12 +4000,19 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     }
     return ownQuads;
   }
+  // This frame's (world.js, off the floor's state), before anything draws: the mirror's pass shows the street too.
+  let lampGround = null;
+  function setLampGround(L) { lampGround = L || null; }
   function drawSolids(cam, cssH, opts) {
     let n = 0;
     opts = opts || {};
+    // inside with no way out in view (gl/world.js BLIND) there's no street to draw
+    if (opts.blind && !ownQuads) return 0;
     opts.lightGrid = bindWallGrid;
     // the city's sun map, for the street kit and the marks (gl/solids.js kitSunVis); null when the sun pass didn't run
     if (opts.kitSun === undefined) opts.kitSun = worldSun;
+    // the night on the ground and the street lamps in it (gl/lamp-ground.js), for the kit's lane and walkways
+    if (opts.lampGround === undefined) opts.lampGround = lampGround;
     // and the people near you on their fine map (gl/figshadow.js), on the kit's lane and walkways
     if (opts.kitFig === undefined) opts.kitFig = figFrame;
     // and the near cascade, where it ran this frame, so the shadow at your feet is the fine map's (kitSunMap)
@@ -3767,7 +4022,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     opts.envCube = skyCube ? { tex: skyCube, maxLod: ENV_MAX_LOD } : null;
     opts.probe = opts.carProbe > 0 && carProbe && carProbe.texture ? { tex: carProbe.texture, maxLod: carProbe.maxLod, gain: opts.carProbe } : null;
     // The translucent range alone (`film` in solids.js); birds are drawn by the solid call.
-    if (opts && opts.film) return (solidQuads ? solidsLayer().draw(cam, cssH || VH(), opts) : 0)
+    if (opts && opts.film) return (solidQuads || carFilm ? solidsLayer().draw(cam, cssH || VH(), opts) : 0)
       + (vehQuads ? vehLayer().draw(cam, cssH || VH(), opts) : 0)
       + (ownQuads ? ownLayer().draw(cam, cssH || VH(), opts) : 0);
     // The main pass's ink lines, which the vehicles' and people's depth went into (ssaoPass).
@@ -3782,7 +4037,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // city's toon: Traditional shadows and HOUSE.worldShade both turn that off and keep the ink.
     if (ownQuads && shpInk && !inkDead && !opts.noInk && comicOn()) shpInk.draw(cam, cssH || VH(), opts);
     if (faunaInst) faunaLayer().draw(cam, cssH || VH(), opts || {});
-    if (treeInst) treeLayer().draw(cam, cssH || VH(), { ...opts, comic: comicOn(), res: [VW(), VH()] });
+    if (treeInst) treeLayer().draw(cam, cssH || VH(), { ...opts, prop: propFrame, comic: comicOn(), res: [VW(), VH()] });
     if (clothInst) clothLayer().draw(cam, cssH || VH(), { ...opts, ink: opts.noInk ? null : inkFrame });
     // People only for the mirror; the main pass draws them after the ground (drawActors).
     if (actorInst && opts && opts.actors) actorLayer().draw(cam, cssH || VH(), opts);
@@ -3862,7 +4117,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // ⚠ A failed compile turns them off for this context, as the ship's do.
   let intInk = null, intInkDead = false, intInkOn = false;
   function uploadInterior(list, model = null, light = null, att = null) {
-    const local = model && list && list.every((q) => q.mp) ? model : null;
+    const local = model && list && (list.room || list.every((q) => q.mp)) ? model : null;   // (`room`: cabRoomPush's, all local)
     intQuads = list && list.length ? interiorLayer().upload(list, local, light, att) : 0;
     intInkOn = false;
     if (!intInkDead && comicOn() && intQuads && local) {
@@ -3939,7 +4194,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, setVertPack, setMassShift, liveActors, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh')), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, drawGroundKit, drawGroundSun, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, massStep, setVertPack, setMassShift, liveActors, liveMovers, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, keepDepth, keptDepth, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawSmoke, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh') && rooms.vatsIn(e.r)), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, drawGroundKit, drawGroundSun, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, setLampGround, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -3972,7 +4227,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawGroundKit', 'groundkit'], ['drawGroundSun', 'groundsun'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawGroundKit', 'groundkit'], ['drawGroundSun', 'groundsun'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSmoke', 'smoke'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

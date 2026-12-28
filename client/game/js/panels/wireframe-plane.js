@@ -91,7 +91,7 @@ export function drawWireframe3D(ctx, { cls, armed = false, variant = '', detail 
   const ref = fill ? (fitRef || variant) : '';
   let box = fill
     ? fitBox(`${cls}|${ref}|${armed ? 1 : 0}|${w}x${h}|${fill}`,
-        ref === variant ? faces : aircraftFaces(cls, 1, armed, ref), projAt, w, h, fill)
+        ref === variant ? faces : aircraftFaces(cls, detail, armed, ref), projAt, w, h, fill)
     : null;
   if (!box && contain) {
     const b = fitBox(`${cls}|${variant}|${armed ? 1 : 0}|${detail}|${w}x${h}|c${contain}`, faces, projAt, w, h, contain);

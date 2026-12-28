@@ -26,6 +26,8 @@
 // (scripts/shapes/figure.mjs) builds every cut and style in Node.
 
 import { neckFlare, headMesh, hairMesh, skullPoint, facePoint, hairlineAt, spline, weightedFace, hdFace, EYE, NECK, NECK_SCULPT, SCULPT_HEADS, HAIRLINE_SCULPT, FACE, ZC, HAIR_STYLES, skulletHair, softFace, tunedFace, FACE_STYLES } from './actor-head.js';
+import { SHOULDER, tuck, joinShoulder, joinNormals, levelCap, sharedAt, shoulderShare } from './figure-shoulder.js';
+import { joinWrist } from './figure-arm.js';
 import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
 import { framedBuild, framedPose } from '../../../shared/frame.js';
 import { formNormals, faceDesigned } from './form-normals.js';
@@ -296,6 +298,7 @@ const FABRIC_TOP = {
   blazer: [[F.plain, 5], [F.plaid, 2], [F.cord, 2]],
   gilet: [[F.quilt, 6], [F.canvas, 1]],
   workvest: [[F.canvas, 3], [F.rubber, 1]],
+  stabvest: [[F.canvas, 1]],
   coverall: [[F.canvas, 6], [F.denim, 2], [F.camo, 1]],
   uniform: [[F.plain, 6], [F.canvas, 2], [F.camo, 1]],
   dress: [[F.plain, 6], [F.plaid, 1], [F.knit, 1]],
@@ -938,6 +941,16 @@ Object.assign(FIGURE_CUTS, {
     collar: { y0: 1.445, y1: 1.46, ease: 0.0035, flare: 0, open: 0, slot: 'shirt' },
     shoulder: 0.006, front: 'raglan',
   },
+  // a stab vest zipped up over a uniform shirt: the shirt is its own layer in the shirt's slot (`undertop`), its
+  // sleeves to the wrist and its collar out of the vest's neck, and the vest stops at the belt with box pockets on
+  // it. Asked for by name, or by the words 'stab vest' and 'tac-vest' (client/shared/figure-text.js)
+  stabvest: {
+    undertop: { hem: 0.9, neck: 1.452, ease: 0.006, hug: 0.35, drape: 0.5, flare: 0.004 },
+    top: { hem: 0.985, neck: 1.446, ease: 0.026, hug: 0.02, drape: 0.12, flare: 0 },
+    sleeve: { cuff: 0.876, ease: 0.008, drape: 0.18, open: 0.002, slot: 'shirt' },
+    collar: { y0: 1.444, y1: 1.488, ease: 0.006, flare: 0.004, open: 0.01, slot: 'shirt' },
+    shoulder: 0.012, front: 'zip', pockets: true,
+  },
 });
 export const FIGURE_UNDER_CUTS = ['briefs', 'boyshorts', 'bodysuit', 'baselayer', 'strapwrap', 'boxers', 'bikini', 'longline', 'slip', 'cutout', 'hexsuit', 'stagelace', 'stagehex'];
 // The cuts anybody might wear; the tunic is the Wildblood's dress, not a pick.
@@ -1137,6 +1150,7 @@ function armRelief(y, c, s) {
   d += 0.004 * gx(y - 1.36, 0.04) * smooth(0.2, 0.8, c);                                  // the deltoid's foot
   d += 0.009 * gx(y - 1.36, 0.05) * smooth(-0.5, 0.2, c);                                // its cap, round over the front, side and back
   d += 0.003 * smooth(0.3, 0.8, s) * gx(y - 1.38, 0.035);                                 // and its front head, toward the chest
+  d += 0.0068 * gx(y - 1.302, 0.032) * smooth(-0.3, 0.6, c);                              // and it runs on down the outside to its tie halfway down the arm (it was widest at the top and gone 2 cm under, a square corner on every bare shoulder)
   d += 0.016 * smooth(0.1, 0.7, s) * gx(y - 1.215, 0.075);                                // the biceps
   d += 0.010 * smooth(0.1, 0.7, -s) * gx(y - 1.26, 0.065);                                // the triceps
   d -= 0.0015 * smooth(0.3, 0.8, s) * gx(y - 1.108, 0.028);                               // the elbow's crease, a soft hollow (4 mm over 1.2 cm pinched the arm in two, David 2026-12-04)
@@ -1310,7 +1324,7 @@ const SOMA_TORSO = {
 const SOMA_ARM = {
   ecto: [[0.011, 0.012, 0.014, -0.026, -0.01], [0.03, 0.032, 0.036, -0.016, -0.01], [0.04, 0.041, 0.045, -0.006, -0.01], [0.044, 0.043, 0.047, 0.002, -0.01], [0.042, 0.039, 0.043, 0.002, -0.012], [0.037, 0.035, 0.038, 0, -0.014],
     [0.032, 0.033, 0.035, -0.002, -0.014], [0.03, 0.033, 0.034, -0.003, -0.012], [0.029, 0.031, 0.032, -0.003, -0.01], [0.028, 0.028, 0.029, -0.003, -0.01], [0.029, 0.027, 0.029, -0.002, -0.012], [0.031, 0.028, 0.028, -0.002, -0.01],
-    [0.031, 0.028, 0.026, -0.002, -0.006], [0.028, 0.026, 0.024, -0.002, -0.004], [0.024, 0.023, 0.021, -0.002, -0.004], [0.019, 0.021, 0.019, -0.002, -0.004], [0.017, 0.022, 0.02, -0.002, -0.004], [0.017, 0.024, 0.022, -0.002, -0.004]],
+    [0.034, 0.031, 0.029, -0.002, -0.006], [0.031, 0.029, 0.027, -0.002, -0.004], [0.026, 0.026, 0.024, -0.002, -0.004], [0.0215, 0.0245, 0.0215, -0.002, -0.004], [0.019, 0.026, 0.023, -0.002, -0.004], [0.0185, 0.0275, 0.0245, -0.002, -0.004]],
   meso: [[0.013, 0.016, 0.018, -0.026, -0.01], [0.039, 0.044, 0.048, -0.016, -0.01], [0.056, 0.058, 0.062, -0.006, -0.01], [0.064, 0.063, 0.067, 0.002, -0.01], [0.064, 0.06, 0.063, 0.002, -0.012], [0.059, 0.056, 0.059, 0, -0.014],
     [0.053, 0.056, 0.056, -0.002, -0.014], [0.05, 0.058, 0.055, -0.003, -0.012], [0.047, 0.053, 0.051, -0.003, -0.01], [0.043, 0.045, 0.046, -0.003, -0.01], [0.042, 0.039, 0.043, -0.002, -0.012], [0.046, 0.043, 0.042, -0.002, -0.01],
     [0.047, 0.044, 0.04, -0.002, -0.006], [0.043, 0.04, 0.036, -0.002, -0.004], [0.034, 0.033, 0.03, -0.002, -0.004], [0.026, 0.029, 0.026, -0.002, -0.004], [0.022, 0.03, 0.027, -0.002, -0.004], [0.021, 0.031, 0.028, -0.002, -0.004]],
@@ -1532,6 +1546,8 @@ const TORSO_CHAIN = chain([
 // The close-up levels weight the top of the shoulder to the collarbones; the crowd's bake has only the 19
 // bones, so its levels keep it on the chest. buildFigure sets this for the level it's building.
 let GIRDLE = false;
+// Whether the torso and the arms are made one surface at the shoulder (figure-shoulder.js): the fitted body, close up.
+let JOINED = false;
 const girdleOf = (L) => (GIRDLE ? B['clav' + L] : B.chest);
 // SPIDERY FINGERS (flags.figure.spindly, the In Between's attendant): each finger bone half as long again and a
 // quarter thinner, the thumb a little less so. buildFigure sets this for the body it's building.
@@ -1553,7 +1569,8 @@ export const HAND_PALM = 0.104, HAND_PALM_WAS = 0.082;
 export const HAND_FINGER_Z = Object.freeze([0.0298, 0.0102, -0.0098, -0.0285]);
 const THUMB_BONES = [0.038, 0.023, 0.02];
 export const handDown = (d) => (d <= HAND_PALM_WAS ? (d * HAND_PALM) / HAND_PALM_WAS : d + HAND_PALM - HAND_PALM_WAS);
-function torsoW(x, y) {
+// The trunk's own bones at a point: the spine, the neck and the collarbones, without the limbs' shares.
+function trunkW(x, y) {
   let w = TORSO_CHAIN(y);
   const ax = Math.abs(x), L = x >= 0;
   // only the collar's ring rides the neck: out past the neck's own width the top of the torso is shoulder,
@@ -1567,12 +1584,18 @@ function torsoW(x, y) {
   }
   // the collarbone and the trapezius over it, front and back, out from beside the neck to the shoulder
   if (GIRDLE) w = mixW(w, girdleOf(L ? 'L' : 'R'), 0.9 * smooth(0.035, 0.115, ax) * smooth(1.3, 1.4, y));
+  return w;
+}
+function torsoW(x, y, z) {
+  let w = trunkW(x, y);
+  const ax = Math.abs(x), L = x >= 0;
+  if (JOINED) w = mixW(w, L ? B.uarmL : B.uarmR, shoulderShare(x, y, z) * sharedAt(y));
   // (0.34 from 1.33: an arm swung forward, as one hangs from a body bent over, left the torso's shoulder behind and the
   // arm's round stood off it as a lobe, David 2026-12-02. More of the outer shoulder goes with the arm, from lower down.)
-  w = mixW(w, L ? B.uarmL : B.uarmR, 0.55 * smooth(0.12, 0.195, ax) * smooth(1.27, 1.40, y));
+  else w = mixW(w, L ? B.uarmL : B.uarmR, 0.55 * smooth(0.12, 0.195, ax) * smooth(1.27, 1.40, y));
   // (the fitted body's torso carries the deltoid's round on out past the joint, over the arm's own top: that's the
   // arm's, all but a little, or a lifted arm leaves the round behind it as a shell)
-  if (anatomyOn()) w = mixW(w, L ? B.uarmL : B.uarmR, 0.85 * smooth(0.185, 0.235, ax) * smooth(1.25, 1.33, y));
+  if (anatomyOn() && !JOINED) w = mixW(w, L ? B.uarmL : B.uarmR, 0.85 * smooth(0.185, 0.235, ax) * smooth(1.25, 1.33, y));
   w = mixW(w, L ? B.thighL : B.thighR, 0.5 * smooth(0.95, 0.83, y) * Math.min(1, ax / 0.04));
   return w;
 }
@@ -1580,8 +1603,8 @@ function torsoW(x, y) {
 // line stays with the pelvis, which keeps the two halves joined (actor3d.js's coat).
 // A fitted dress (`tight` 1) goes with the thigh from just under the hip: let go as gradually as a coat's skirt,
 // it was a third on the thigh at hip height, and a thigh that swung out came through it.
-const skirtWOf = (tight) => (x, y) => {
-  if (y > 0.93) return torsoW(x, y);
+const skirtWOf = (tight) => (x, y, z) => {
+  if (y > 0.93) return torsoW(x, y, z);
   const k = smooth(0.93, 0.62 + 0.2 * tight, y) * 0.92 * Math.min(1, Math.abs(x) / 0.03), L = x >= 0;
   // below the knee a long skirt (a duster, a cassock) goes with the shin, so sitting it hangs from the
   // knee instead of carrying on out level with the thigh
@@ -1599,10 +1622,22 @@ const armW = (L) => chain([
 // arm, and only its inner edge, where it laps over the trapezius and the chest, is shared with the chest. Weighted
 // by height alone (armW), the dome's top stayed on the chest as the arm went out under it, and the shoulder
 // creased in two: a doll's arm on a peg. `u` is how far out past the shoulder joint a point is.
+// THE ELBOW hinges at its point. All the way round, the skin turned over 9 cm of arm, so the outside of a bent elbow was
+// a hose's curve with no corner on it. In front, where the flesh folds, it still does; behind, the skin over the point of
+// the elbow lies on the end of the forearm's own bone, so the turn there is over 6 cm and centred a little higher, at
+// `y`, where every arm and sleeve has a ring (ys): with none there the two rings either side of it cut the corner off.
+const ELBOW = { y: 1.108, front: 0.045, back: 0.032, z0: 0.004, z1: -0.036 };
 const armWS = (L) => {
-  const below = armW(L), side = L === 'L' ? 1 : -1;
-  return (x, y) => {
-    if (y < 1.3) return below(y);
+  const below0 = armW(L), side = L === 'L' ? 1 : -1, upper = B['uarm' + L], fore = B['farm' + L];
+  const below = (y, z) => {
+    if (y < 1.05 || y > 1.15) return below0(y);
+    const b = smooth(ELBOW.z0, ELBOW.z1, z), h = ELBOW.front + (ELBOW.back - ELBOW.front) * b, y0 = 1.1 + (ELBOW.y - 1.1) * b, w = smooth(y0 - h, y0 + h, y);
+    return w >= 1 ? [[upper, 1]] : w <= 0 ? [[fore, 1]] : [[upper, w], [fore, 1 - w]];
+  };
+  return (x, y, z = 0) => {
+    // (joined to the torso: the torso's own weights there, and all the arm's by the time it's under the armpit)
+    if (JOINED && y > SHOULDER.y0) return mixW(trunkW(x, y), B['uarm' + L], 1 - (1 - shoulderShare(x, y, z)) * sharedAt(y));
+    if (y < 1.3) return below(y, z);
     // the shoulder's share: at the top of the round, nearly half on the outer side and four fifths on the inner;
     // all on the arm, the round swung down under the armpit of a raised arm
     // (the outer side is all the arm's, to the top: sharing it, a raised arm's deltoid lagged behind the arm and sank
@@ -1623,10 +1658,12 @@ const toeW = (L) => (z) => { const t = smooth(0.072, 0.118, z); return [[B['foot
 // ── Rings of a part ─────────────────────────────────────────────────────────────────────────────────
 // Ring heights top to bottom, `dy` apart, with a loft's key heights (a shoulder's widest ring)
 // kept wherever the even ones miss them, so a coarse level still has the shape's turns.
-function ys(top, bot, dy, keys = []) {
+// (`snap`: a height that has to have a ring, given the nearest one instead of another: the elbow's crest)
+function ys(top, bot, dy, keys = [], snap = 0) {
   const n = Math.max(1, Math.round((top - bot) / dy)), out = [];
   for (let i = 0; i <= n; i++) out.push(top - ((top - bot) * i) / n);
   for (const k of keys) if (k < top && k > bot && out.every((y) => Math.abs(y - k) > dy / 3)) out.push(k);
+  if (snap && top > snap + dy && bot < snap - dy) { let k = 0; out.forEach((y, i) => { if (Math.abs(y - snap) < Math.abs(out[k] - snap)) k = i; }); out[k] = snap; }
   return out.sort((a, b) => b - a);
 }
 // where the shoulder turns: the torso's corner and the deltoid's round
@@ -1711,7 +1748,7 @@ function clothRings(layers, spec, level) {
   const dirs = phis.map((phi) => { const v = kind === 'torso' ? [0.17 * Math.cos(phi), 0.105 * Math.sin(phi)] : [Math.cos(phi), Math.sin(phi)]; const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; });
   const out = [];
   let prev = null;
-  for (const y of ys(y0, y1, dy, SHOULDER_KEYS[kind] || [])) {
+  for (const y of ys(y0, y1, dy, SHOULDER_KEYS[kind] || [], kind === 'arm' ? ELBOW.y : 0)) {
     const parts = wraps(y), pts = [];
     let under = null;
     for (const q of parts) { const r = ringOf(layers, q, y); if (r) { pts.push(...r); under = under ? null : r; } }
@@ -2000,7 +2037,7 @@ function bodyPart(part, level, wf, capTop, capBot) {
   const kind = part.name === 'torso' ? 'torso' : part.name.startsWith('arm') ? 'arm' : 'leg';
   const phis = phisFor(kind === 'torso' ? 'torso' : 'limb', level.cols[kind]);
   const M = newPart(part.name, FIG_SLOT.skin);
-  const yy = ys(part.hi, part.lo, level.dy[kind], (part.cap ? DOME_KEYS : SHOULDER_KEYS[kind]) || []);
+  const yy = ys(part.hi, part.lo, level.dy[kind], (part.cap ? DOME_KEYS : SHOULDER_KEYS[kind]) || [], kind === 'arm' ? ELBOW.y : 0);
   const R = yy.map((y) => phis.map((phi) => { const p = partPoint(part, y, phi); return addV(M, p, wf(p[0], p[1], p[2])); }));
   if (capTop) capFan(M, R[0], addV(M, capTop, wf(...capTop)), true);
   stitchRings(M, R);
@@ -2863,8 +2900,8 @@ export const CUTS_OF_BASE = [0, 1, 2, 3, 4, 5].map((b) => [b, ...Object.keys(HAI
 export const cutPaint = (style) => (HAIR_CUTS[style] ? HAIR_CUTS[style].paint : style);
 export const cutBase = (style) => (HAIR_CUTS[style] ? HAIR_CUTS[style].base : style);
 function cutLocks(M, style, r, hd, rows, cols, wt) {
-  const rad = (d) => d * D2R, step = (a, b) => (hd ? a : b);
-  const blade = (sp, w) => lockBlade(M, sp, w * (hd ? 1 : 1.3), r(), cols, wt);
+  const rad = (d) => d * D2R, step = (a, b) => (hd ? a : b), [brk, thick] = HAIR_BREAK[style] || [0, 1];
+  const blade = (sp, w) => (hd && brk ? tress(M, sp, w, r, wt, thick, brk) : lockBlade(M, sp, w * (hd ? 1 : 1.3), r(), cols, wt));
   // a lock over the scalp from (th0, la0) to (th1, la1) in degrees: `up` off it at its fullest, `lift` at the tip
   const over = (th0, th1, la0, la1, up, lift, n = rows) => {
     const sp = [];
@@ -2918,17 +2955,9 @@ function cutLocks(M, style, r, hd, rows, cols, wt) {
         blade(over(th, th + 12, la, la * 0.5, 0, tall), 0.02);
       }
       break;
-    case 10: {  // an afro: a round mass, wide locks lying on a sphere well off the head, more standing out to fill it
-      const ball = (th, la) => 1.0 + 0.36 * Math.min(1, Math.max(0, (205 - th) / 40)) * Math.min(1, Math.max(0, (110 - Math.abs(la)) / 30));
-      for (let th = 16; th <= 200; th += step(11, 26)) for (let la = -100; la <= 100; la += step(13, 32)) {
-        if (th < 36 && Math.abs(la) < 58) continue;   // the hairline stays where it is
-        const sp = [];
-        for (let i = 0; i <= 3; i++) { const t2 = th + i * 7, l2 = la + (r() - 0.5) * 6; sp.push(lockPoint(rad(t2), rad(l2), ball(t2, l2) + 0.02 * (r() - 0.5))); }
-        blade(sp, 0.05);
-        if (hd && r() < 0.5) blade(over(th, th + 4, la, la, 0, ball(th, la) - 1.0), 0.03);
-      }
+    case 10:  // an afro: one round mass of curls
+      curlMass(M, r, hd, wt);
       break;
-    }
     case 11:  // dreadlocks: ropes from all over the scalp, falling to the shoulders, the front ones off the face
       for (let th = 40; th <= 172; th += step(22, 44)) for (let la = -80; la <= 80; la += step(20, 40)) {
         const front = th < 80, la1 = front ? Math.sign(la || 1) * Math.max(Math.abs(la), 58) : la * 1.1;
@@ -3052,8 +3081,9 @@ function cutLocks(M, style, r, hd, rows, cols, wt) {
       for (let a = -96; a <= 96; a += step(12, 32)) {
         const side = Math.abs(a) / 96, sp = hang(over(96 + 8 * side, 168 - 26 * side, a * 0.76, a * 0.84, 0.06, 0.02, hd ? 3 : 2), 1.5 + 0.03 * side + 0.02 * r(), hd ? 4 : 2, 0.12);
         // the wing: the last of it flicks out and up off the neck, more at the sides than straight behind
-        const e = sp[sp.length - 1], kick = 1.16 + 0.14 * side;
-        sp.push([e[0] * kick, e[1] + 0.022 + 0.012 * side, ZC + (e[2] - ZC) * (1.08 + 0.04 * (1 - side))]);
+        // (in two steps, a bend and not a fold: broken into tresses, a fold at the end was a scribble of thin points)
+        const e = sp[sp.length - 1], kick = 1.16 + 0.14 * side, out = (k, up) => [e[0] * (1 + (kick - 1) * k), e[1] + up * (0.022 + 0.012 * side), ZC + (e[2] - ZC) * (1 + (0.08 + 0.04 * (1 - side)) * k)];
+        sp.push(out(0.55, 0.05), out(1.1, 0.8));
         blade(sp, 0.029);
       }
       break;
@@ -3061,6 +3091,14 @@ function cutLocks(M, style, r, hd, rows, cols, wt) {
       break;
   }
 }
+// HOW FAR A CUT'S LOCKS BREAK UP close to (tress), 0 to 1, and how thick they lie: a flat cut is thin sheets over each
+// other, and at a full lock's thickness each was a plank. What's tied, twisted or stood up on purpose isn't here, and
+// keeps its locks whole.
+const HAIR_BREAK = {
+  1: [0.75, 0.4], 2: [0.55, 0.9], 3: [0.75, 0.42], 4: [0.6, 0.8], 6: [0.6, 0.5], 7: [0.5, 0.42], 8: [0.45, 0.42], 13: [0.9, 0.5],
+  14: [0.8, 0.55], 15: [0.7, 0.65], 16: [0.45, 0.42], 17: [0.5, 0.42], 18: [0.8, 0.5], 19: [1, 0.55], 20: [0.45, 0.42], 21: [0.65, 0.42], 22: [0.6, 0.4],
+  23: [0.8, 0.45], 24: [0.4, 0.6], 26: [0.9, 0.55], 27: [0.5, 0.42], 29: [0.5, 0.42], 30: [0.7, 0.42], 31: [0.8, 0.45], 33: [0.45, 0.5],
+};
 // How loose a cut is, for its swing (gl/figure-hd.js hairSway): 0 doesn't move, 1 swings freely. A beard
 // counts too, a long one most. The street's six by index, then the cuts.
 const HAIR_LOOSE = [0, 0.2, 0.35, 1, 0.3, 0.8, 0.6, 1, 0.2, 0.15, 0.15, 1, 0.05, 0.4, 0.2, 0.25, 1, 0.2, 0.9, 0.7, 0.2,
@@ -3083,7 +3121,7 @@ function hairLocks(level, style, fs, spikes = 0, fan = 0) {
     for (let v = 0; v < (LS[1] < 0.5 && !sp ? 0 : hd ? 2 : 1); v++) {
       const k = 0.5 + 0.2 * r(), a0 = (t0 + 8 + (r() - 0.5) * 18) * D2R, a1 = (t1 + (r() - 0.5) * 26 * LS[4]) * D2R, b0 = (l0 + (r() - 0.5) * 22) * D2R, b1 = (l1 + (r() - 0.5) * 24 * LS[4]) * D2R, sp = [];
       for (let i = 0; i <= rows; i++) { const t = i / rows; sp.push(lockPoint(a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, 1 + 0.02 + up * 1.1 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 0.8 * 0.55 + lift * 1.3 * t * t * t)); }
-      blade(sp, hw * k * (hd ? 1 : 1.3), r());
+      if (hd) lockBlade(M, sp, hw * k, r(), 4, wt); else blade(sp, hw * k * 1.3, r());
     }
     const a0 = (t0 + (r() - 0.5) * 8) * D2R, a1 = (t1 + (r() - 0.5) * 16 * LS[4]) * D2R, b0 = (l0 + (r() - 0.5) * 6) * D2R, b1 = (l1 + (r() - 0.5) * 12 * LS[4]) * D2R, seed = r(), w0 = 0.82 * hw * (hd ? 1 : 1.3) * (0.88 + 0.3 * r());
     const spine = [];
@@ -3138,15 +3176,82 @@ function hairLocks(level, style, fs, spikes = 0, fan = 0) {
   }
   return M;
   // (hair that lies flat, neat or long, is in thin blades close up: at full thickness each lock was a plank)
-  function blade(spine, w0, seed) { lockBlade(M, spine, w0, seed, cols, wt, hd && LS[1] < 0.5 ? 0.42 : 1); }
+  function blade(spine, w0, seed) { const [brk, thick] = HAIR_BREAK[style] || [0, 1]; if (hd && brk) tress(M, spine, w0, r, wt, thick, brk); else lockBlade(M, spine, w0, seed, cols, wt); }
+}
+// AN AFRO: one closed mass over the scalp, its edge the hairline, swelling to a ball in a few centimetres, its surface
+// a crowd of round curls. It was nearly four hundred flat blades laid on a sphere, which read as a pinecone's scales. `uv.x` is
+// how far out from the middle of its curl a point is, which the lock's paint (gl/figure-hd.js) draws as an inked line
+// between one curl and the next and a turn or two of strand inside each.
+function curlMass(M, r, hd, wt) {
+  const cols = hd ? 118 : 28, rows = hd ? 46 : 10, cell = hd ? 0.0245 : 0.05, deep = hd ? 0.0085 : 0.01, seed = r() * 17, aux = 1 + 0.9 * r();
+  const roll = (x, y, z, k) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 53.3 + seed) * 43758.5453; return h - Math.floor(h); };
+  // 0 in the middle of a curl, 1 where it meets the next: the nearest of one point jittered in each cell round here
+  const curl = (p) => {
+    const q = p.map((v) => v / cell), c = q.map(Math.floor); let a = 9, b = 9;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const x = c[0] + i, y = c[1] + j, z = c[2] + k, d = Math.hypot(x + roll(x, y, z, 1) - q[0], y + roll(x, y, z, 2) - q[1], z + roll(x, y, z, 3) - q[2]);
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    return a / Math.max(1e-6, (a + b) / 2);
+  };
+  const at = (el, az, s) => [LOCK_C[0] + s * LOCK_R[0] * Math.cos(el) * Math.sin(az), LOCK_C[1] + s * LOCK_R[1] * Math.sin(el), LOCK_C[2] + s * LOCK_R[2] * Math.cos(el) * Math.cos(az)];
+  const point = (el, az, off) => {
+    // round off the scalp from its edge, and a little uneven all over, so its outline isn't a ball's
+    const u = Math.min(1, off / 0.62), s = 0.95 + 0.4 * Math.sqrt(Math.max(0, 1 - (1 - u) ** 2)), base = at(el, az, s), c = curl(base), big = roll(Math.round(az * 3), Math.round(el * 4), 0, 4);
+    const k = s + (deep * (1 - c * c) + 0.004 * (big - 0.5)) * smooth(0, 0.3, off) / 0.095;
+    return addV(M, at(el, az, k), wt, aux, [Math.min(0.99, c), 0.34 + 0.12 * (1 - c)]);
+  };
+  const top = point(Math.PI / 2, 0, 9), R = Array.from({ length: rows }, () => []);
+  for (let j = 0; j < cols; j++) {
+    const az = (j / cols) * TAU;
+    let lo = -1.1, hi = 1.4;   // where the hairline is on this bearing
+    for (let n = 0; n < 14; n++) { const m = (lo + hi) / 2, p = at(m, az, 1); if (p[1] > hairlineAt(p[0], p[2], HAIRLINE_SCULPT) + 0.002) hi = m; else lo = m; }
+    for (let i = 0; i < rows; i++) { const el = Math.PI / 2 + (hi - Math.PI / 2) * ((i + 1) / rows); R[i].push(point(el, az, el - hi)); }
+  }
+  for (let j = 0; j < cols; j++) {
+    const j1 = (j + 1) % cols;
+    M.I.push(top, R[0][j], R[0][j1]);
+    for (let i = 0; i + 1 < rows; i++) M.I.push(R[i][j], R[i + 1][j], R[i + 1][j1], R[i][j], R[i + 1][j1], R[i][j1]);
+  }
+}
+// ONE LOCK OF A CUT, CLOSE UP, AS HAIR FALLS: not one blade but a big one with a smaller beside it that leaves it on the
+// way down, and now and then a thin strand that has got loose. A cut's rows are laid out evenly, each lock as wide as
+// the next and ending level with it, and drawn like that the hair was a helmet of planks. So a tress is large, middling
+// or small, runs a little long or short, and drifts to one side. `brk` is how far (HAIR_BREAK). Its root goes down
+// into the scalp, so it comes up out of the hair behind it and not from a cut end standing on the forehead.
+function tress(M, spine, w, r, wt, thick, brk) {
+  const n = spine.length - 1, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const at = (t) => { const f = Math.min(n - 1e-6, t * n), i = Math.floor(f), p = mix(spine[i], spine[i + 1], f - i); return t > 1 ? p.map((v, k) => v + (spine[n][k] - spine[n - 1][k]) * (t - 1) * n) : p; };
+  const frame = lockFrame(spine);
+  // the spine moved `a` to the side at its root and `b` at its tip, `len` as long, standing `up` more at the tip
+  const lay = (a, b, len, up, sink) => spine.map((_, i) => {
+    const t = i / n, p = at(t * len), f = frame[i], s = a + (b - a) * t ** 1.4, o = up * t * t - sink * (1 - smooth(0, 0.3, t));
+    return [0, 1, 2].map((k) => p[k] + f.side[k] * s + f.out[k] * o);
+  });
+  const size = 1 + brk * [0.2, -0.12, -0.38][Math.floor(r() * 2.999)], sd = r() < 0.5 ? 1 : -1;
+  // (four sides each: a ridge down the middle and two sharp edges. Six made a flat top, and cost half as much again)
+  lockBlade(M, lay(0, sd * -0.35 * brk * w * r(), 1 + brk * 0.2 * (r() - 0.6), 0, 0.0025), w * size, r(), 4, wt, thick * 1.15);
+  lockBlade(M, lay(sd * 0.6 * w, sd * w * (0.6 + 0.6 * brk * r()), 1 + brk * 0.26 * (r() - 0.55), 0.003 * brk, 0.002), w * (0.38 + 0.3 * r()), r(), 4, wt, thick * 1.2);
+  if (r() < 0.35 * brk) { const s = r() < 0.5 ? 1 : -1; lockBlade(M, lay(s * 0.3 * w * r(), s * w * (0.4 + 0.9 * brk * r()), 1.01 + 0.1 * brk * r(), 0.006 * brk * (0.4 + r()), 0.001), Math.min(0.004, w * 0.15), r(), 3, wt, 0.8); }
+}
+// Which way a lock lies at each point of its spine: along it (T), out from the head and across it (side). Where it turns
+// up past straight out, as a flicked end does, along and out are the same way and across them is nothing, so the side
+// is carried on from the point before: it flipped over there, and the end folded into a scribble.
+function lockFrame(spine) {
+  const n = spine.length - 1; let last = null;
+  return spine.map((p, i) => {
+    const q = spine[Math.min(n, i + 1)], o = spine[Math.max(0, i - 1)], T = norm3([q[0] - o[0], q[1] - o[1], q[2] - o[2]]), out = norm3([p[0] - LOCK_C[0], p[1] - LOCK_C[1], p[2] - LOCK_C[2]]);
+    let side = cross(T, out);
+    if (last) { const d = side[0] * last[0] + side[1] * last[1] + side[2] * last[2]; if (d < 0.3) { const k = T[0] * last[0] + T[1] * last[1] + T[2] * last[2]; side = last.map((v, j) => v - T[j] * k); } }
+    side = norm3(side); last = side;
+    return { T, out, side };
+  });
 }
 // One lock: a flat blade down its spine, fullest a third of the way along, a point at the end.
 function lockBlade(M, spine, w0, seed, cols, wt, thick = 1) {
-  const rows = spine.length - 1, R = [];
+  const rows = spine.length - 1, R = [], frame = lockFrame(spine);
   for (let i = 0; i <= rows; i++) {
-    const t = i / rows, p = spine[i], q = spine[Math.min(rows, i + 1)], o = spine[Math.max(0, i - 1)];
-    const T = norm3([q[0] - o[0], q[1] - o[1], q[2] - o[2]]), out = norm3([p[0] - LOCK_C[0], p[1] - LOCK_C[1], p[2] - LOCK_C[2]]);
-    const U = norm3(cross(T, out)), V = cross(U, T);
+    const t = i / rows, p = spine[i], { T, side: U } = frame[i], V = cross(U, T);
     // fullest a third of the way along, a point at the end
     const w = w0 * (t < 0.3 ? 0.62 + 0.38 * smooth(0, 0.3, t) : Math.max(0.03, (1 - (t - 0.3) / 0.7) ** 0.75)), h = 0.34 * w * thick + 0.0012, ring = [];
     for (let j = 0; j < cols; j++) {
@@ -3352,43 +3457,44 @@ function headParts(style, lv, sculpt = false, fs = 'comic', neckK = 1, slack = 0
 // runs above it.
 const norm2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
 function strapMesh(layers, Lv) {
-  const cols = Lv.cols.torso, M = newPart('strap', FIG_SLOT.gear);
-  const dirs = phisFor('torso', cols).map((phi) => norm2([0.17 * Math.cos(phi), 0.105 * Math.sin(phi)]));
-  // where the body is at height y along d: its own outline (sorted round its centre; the arms left out, or it would
-  // hug them) and its hull
-  const surf = (y, d) => {
+  const N = Lv.cols.torso, M = newPart('strap', FIG_SLOT.gear);
+  // The band lies in one slanting plane, from the right hip up over the left shoulder beside the neck and down the back:
+  // up the plane is `up`, and straight ahead is the other way in it. (It went round the body at each height instead, so
+  // it ran level round the outside of the arm at the top, and tore there as soon as the arm moved, 2026-12-25.)
+  const up = norm2([1, 1.9]), P0 = [0, 1.24], T = [];
+  for (let y = 0.84; y < 1.5; y += 0.01) {
     const pts = ringOf(layers, 'torso', y), o = [0, torsoSection(Math.max(T_TORSO.lo, Math.min(T_TORSO.hi, y))).cz];
-    if (!pts) return { o, rIn: 0.12, rHull: 0.12 };
-    const ring = pts.filter((q) => Math.abs(q[0]) < 0.19).map((q) => [q[0], q[2]]).sort((a, b) => Math.atan2(a[1] - o[1], a[0] - o[0]) - Math.atan2(b[1] - o[1], b[0] - o[0]));
-    const rHull = rayOut(hull2(pts), o, d) || 0.12, rIn = (ring.length > 5 && rayOut(ring, o, d)) || rHull;
-    return { o, rIn, rHull };
+    // where the body is at this height: its own outline, sorted round its centre, the arms left out, or it would hug them
+    T.push({ o, hull: pts && hull2(pts), ring: pts && pts.filter((q) => Math.abs(q[0]) < 0.19).map((q) => [q[0], q[2]]).sort((a, b) => Math.atan2(a[1] - o[1], a[0] - o[0]) - Math.atan2(b[1] - o[1], b[0] - o[0])) });
+  }
+  // how far inside the body's outline (`which`) a point is, as a share of the way out: over 1 is outside
+  const share = (x, y, z, which) => {
+    const f = Math.max(0, Math.min(T.length - 1.001, (y - 0.84) / 0.01)), n = Math.floor(f);
+    const at = ({ o, hull, ring }) => { const dx = x, dz = z - o[1], l = Math.hypot(dx, dz) || 1e-6, d = [dx / l, dz / l], own = which === 'ring' && ring && ring.length > 5 ? rayOut(ring, o, d) : 0; return hull ? l / (own || rayOut(hull, o, d) || 0.05) : 9; };
+    return at(T[n]) * (1 - f + n) + at(T[n + 1]) * (f - n);
   };
+  const spot = (e, a, t) => { const u = Math.cos(a) * t; return [P0[0] - up[1] * e + up[0] * u, P0[1] + up[0] * e + up[1] * u, T[40].o[1] + Math.sin(a) * t]; };
+  const reach = (e, a, which) => { let lo = 0.03, hi = 0.5; for (let k = 0; k < 11; k++) { const t = (lo + hi) / 2; if (share(...spot(e, a, t), which) < 1) lo = t; else hi = t; } return lo; };
   // Cloth under tension: it neither lies flat over the bust like a board (the hull) nor follows every dip of the
   // outline (that read as a strap laid unevenly in lumps, David 2026-12-04). It bridges most of a hollow and sags a
   // little into it, then the radius is smoothed along the band so it runs in one fair curve, and never inside the
   // body. Where it bridges a hollow, the slack gathers in shallow creases across the band.
-  const SAG = 0.3, N = dirs.length;
+  const SAG = 0.3;
   const edge = (e) => {
-    const S = dirs.map((d) => {
-      let y = 1.2, s = surf(y, d);
-      for (let it = 0; it < 2; it++) { const x = s.o[0] + d[0] * s.rIn; y = Math.min(1.425 + e * 0.3, 1.24 + 1.9 * x + e); s = surf(y, d); }
-      return { d, y, ...s, r: s.rHull + (s.rIn - s.rHull) * SAG };
-    });
+    const Z = Array.from({ length: N }, (_, k) => { const a = -(k / N) * TAU, rHull = reach(e, a, 'hull'), rIn = Math.min(rHull, reach(e, a, 'ring')); return { a, e, rIn, r: rHull + (rIn - rHull) * SAG }; });
     for (let pass = 0; pass < 4; pass++) {
-      const r0 = S.map((s) => s.r);
-      for (let k = 0; k < N; k++) S[k].r = Math.max(S[k].rIn, 0.25 * r0[(k + N - 1) % N] + 0.5 * r0[k] + 0.25 * r0[(k + 1) % N]);
+      const r0 = Z.map((s) => s.r);
+      for (let k = 0; k < N; k++) Z[k].r = Math.max(Z[k].rIn, 0.25 * r0[(k + N - 1) % N] + 0.5 * r0[k] + 0.25 * r0[(k + 1) % N]);
     }
-    return S;
+    return Z;
   };
   // a real webbing strap with depth: a closed box section, its inner face on the clothes and its outer face 13 mm
-  // proud, 64 mm wide (it was a flat 46 mm ribbon with no thickness, David 2026-12-02)
-  const W = 0.032, top = edge(W), bot = edge(-W);
-  const ringAt = (S, off) => S.map((s, k) => {
+  // proud, 46 mm wide
+  const W = 0.023, top = edge(W), bot = edge(-W);
+  const ringAt = (Z, off) => Z.map((s, k) => {
     const slack = Math.min(1, Math.max(0, (s.r - s.rIn) / 0.025));
-    const crease = 0.0035 * slack * Math.sin(k * 1.9) * (S === top ? 1 : 0.6);
-    const R = s.r + off + crease;
-    const p = [s.o[0] + s.d[0] * R, s.y, s.o[1] + s.d[1] * R];
-    return addV(M, p, torsoW(p[0], p[1]), FIG_PIECE.strap);
+    const p = spot(s.e, s.a, s.r + off + 0.0035 * slack * Math.sin(k * 1.9) * (Z === top ? 1 : 0.6));
+    return addV(M, p, torsoW(p[0], p[1], p[2]), FIG_PIECE.strap);
   });
   const oT = ringAt(top, 0.018), oB = ringAt(bot, 0.018), iB = ringAt(bot, 0.005), iT = ringAt(top, 0.005);
   stitchRings(M, [oT, oB, iB, iT, oT]);
@@ -3669,23 +3775,29 @@ function partsFor(body, sculpt = false, build = 'average', weight = null, bust =
     const slimK = W ? Math.min(1, W.S.muscle / SOMA.meso.muscle) : 1, slimBand = (y) => slimK * smooth(1.1, 1.18, y) * smooth(1.37, 1.31, y);
     // (The man's the same: his biceps stood 20% wider and 15% deeper than his reference's, a cartoon's arm, David
     // 2026-12-14.)
-    const SL = FEM ? [0.07, 0.15, 0.4] : [0.12, 0.13, 0.35];
+    // (And slimmer again, 2026-12-28, measured round: his arm hanging was 41 cm, where a man's bent and tensed is 36 on
+    // average and 41 is one in twenty (ANSUR II). It's 37 now, hers 31, and what came off is the biceps' and triceps'
+    // relief at rest, which the bent elbow puts back: gl/figure-hd.js flexPush.)
+    const SL = FEM ? [0.1, 0.19, 0.55] : [0.17, 0.18, 0.55];
     const armBase = ANAT ? (P) => { const A = armOld(P); return { ...A, relief: (x, y, c, s) => A.relief(x, y, c, s) * (1 - SL[2] * slimBand(y)), at: (y) => { const S = A.at(y), b = slimBand(y); return b <= 0 ? S : { ...S, rx: S.rx * (1 - SL[0] * b), zf: S.zf * (1 - SL[1] * b), zb: S.zb * (1 - SL[1] * b) }; } }; } : armOld;
     // (`mass`: the upper arm, the forearm and the deltoid grow or shrink with it, and the biceps' and triceps' relief)
     // (Muscle grows the arm by less than it takes away: at 1 the upper arm and the biceps' relief were a cartoon's,
     // David 2026-12-14, since the old arm at the middle amount is already a strong man's.)
-    const AU = MK > 0 ? 0.07 : 0.26, AD = MK > 0 ? 0.05 : 0.16, AF = MK > 0 ? 0.05 : 0.12, AR = MK > 0 ? 0.25 : 0.7;
+    const AU = MK > 0 ? 0.07 : 0.17, AD = MK > 0 ? 0.05 : 0.16, AF = MK > 0 ? 0.05 : 0.12, AR = MK > 0 ? 0.25 : 0.6;
     const arm = MK === 0 ? armBase : (P) => { const A = armBase(P); return { ...A, relief: (x, y, c, s) => A.relief(x, y, c, s) * Math.max(0.2, 1 + AR * MK * smooth(0.95, 1.1, y)), at: (y) => { const S = A.at(y), k = 1 + MK * (AU * smooth(1.1, 1.18, y) * smooth(1.37, 1.31, y) + AF * gx(y - 1.0, 0.08) + AD * gx(y - 1.375, 0.035)); return { ...S, rx: S.rx * k, zf: S.zf * k, zb: S.zb * k }; } }; };
     // the deltoid's round: above the armpit the arm closes as a dome, leaning in over the shoulder joint,
     // so it caps the torso's corner instead of standing beside it on a flat ring
     // (the fitted body's shoulder is the torso's over the top: the arm's round closes under it)
-    const DELT = 1.366, DTOP = PARTS.armL.hi + 0.028;
+    // (joined, the round starts closing lower down and leans further in, so the outside of the shoulder falls away from
+    // the slope off the neck. Set when the trapezius stood 2 cm higher, it came up again past the slope as a hump and
+    // ran level out to the arm: a box.)
+    const DELT = JOINED ? 1.352 : 1.366, DTOP = PARTS.armL.hi + (JOINED ? 0.021 : 0.028), DLEAN = JOINED ? 0.045 : 0.03;
     const dome = (P) => ({ ...P, hi: DELT + (DTOP - DELT) * 0.97, cap: DTOP, at: (y) => {
       if (y <= DELT) return P.at(y);
       const S = P.at(DELT), t = (y - DELT) / (DTOP - DELT), // (over a sloping yoke the round closes sooner, or its top stands up off the shoulder as a knob. Its height can't
       // change by build: every build keeps the same rings, which the street's body offsets pair vertex for vertex)
       f = Math.max(0, 1 - t * t) ** (0.6 + 0.5 * (1 - (Bd.yoke ?? 1)));
-      return { ...S, rx: S.rx * f, zf: S.zf * f, zb: S.zb * f, cx: S.cx - P.side * 0.03 * t * t };
+      return { ...S, rx: S.rx * f, zf: S.zf * f, zb: S.zb * f, cx: S.cx - P.side * DLEAN * t * t };
     } });
     // (the seat runs on down the back of each leg: the torso's last ring is at 0.858, and with the seat stopping there
     // its round met the thigh in a corner, David 2026-12-02. The cleft is the torso's own, so the leg's inner side,
@@ -4640,7 +4752,7 @@ function apronParts(layers, ringAt, Lv, kind, waist) {
     const rings = clothRings(layers, { name, kind: 'torso', y0, y1, aux: FIG_PIECE.apron, wraps, centre, ease, hug: 0, drape: 0.5 }, Lv);
     if (rings.length < 2) return;
     const front = rings[0].dirs.map((d, k) => [k, Math.atan2(d[0], d[1])]).filter(([, a]) => Math.abs(a) < arc).sort((p, q) => p[1] - q[1]).map(([k]) => k);
-    const M = newPart(name, FIG_SLOT.gear), idx = rings.map((r) => front.map((k) => addV(M, r.pts[k], W(r.pts[k][0], r.y), FIG_PIECE.apron)));
+    const M = newPart(name, FIG_SLOT.gear), idx = rings.map((r) => front.map((k) => addV(M, r.pts[k], W(r.pts[k][0], r.y, r.pts[k][2]), FIG_PIECE.apron)));
     for (let i = 0; i + 1 < idx.length; i++) for (let j = 0; j + 1 < front.length; j++) {
       const a = idx[i][j], b = idx[i][j + 1], c = idx[i + 1][j], d = idx[i + 1][j + 1];
       M.I.push(a, c, b, b, c, d);
@@ -4842,6 +4954,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   // (the fitted body is lofted at the same density: three times the triangles moved the surface by a fraction of a millimetre)
   const Lv = sculpt ? { ...FIGURE_LEVELS[level], dy: SCULPT_DY[level] } : FIGURE_LEVELS[level];
   GIRDLE = !!Lv.skin;
+  JOINED = !!(sculpt && Lv.skin && anatomyOn() && SHOULDER.on);
   const C0 = FIGURE_CUTS[cut] || FIGURE_CUTS.coat, C = sculpt ? sculptCut(C0, SW ? SW.fat : 0) : C0, code = gearCode(gear);
   const G = { belt: code.includes('b'), strap: code.includes('s') && Lv.skin, pouch: code.includes('p') && Lv.skin, pads: code.includes('k') && Lv.skin && !apron && (C.legs || !FIGURE_BOTTOMS[bottoms]?.skirt) };   // (no knee pads under an apron or a skirt: they came out through it)
   const on = { top: true, legs: true, shoes: true, ...(wear || {}) };
@@ -4887,7 +5000,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
       // the seat: the torso from the waist down, round both legs' tops
       const spec = { name: 'seat', kind: 'torso', aux: FIG_PIECE.trouser, y0: legWaist, y1: TR.seatFoot || 0.8, wraps: (y) => ['torso', 'legL', 'legR'], centre: (y) => [0, torsoSection(Math.max(T_TORSO.lo, y)).cz], ease: (y) => TR.ease * smooth(0.79, 0.86, y) - (sculpt ? 0.003 * smooth(0.86, 0.8, y) : 0), hug: 0, drape: TR.seatDrape };
       const rings = clothRings(layers, spec, Lv);
-      const part = clothMesh(rings, spec, { ...Lv, hem: false }, (x, y) => torsoW(x, y), FIG_SLOT.legs);
+      const part = clothMesh(rings, spec, { ...Lv, hem: false }, (x, y, z) => torsoW(x, y, z), FIG_SLOT.legs);
       // closed under the crotch
       const R = rings[rings.length - 1], last = part.P.length / 3 - R.pts.length;
       capFan(part, R.pts.map((_, k) => last + k), addV(part, [0, R.y - 0.005, R.o[1]], torsoW(0, R.y)), false);
@@ -5048,6 +5161,8 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
       layers['arm' + L].push(clothLayer(rings));
       cov('arm' + L, Sl.cuff + 0.012, 2);
     }
+    // and each sleeve run into the top, as the arm is into the body
+    if (JOINED) for (const s of [1, -1]) { const L = s > 0 ? 'L' : 'R', Sv = parts.find((p) => p.name === (C.sleeve ? 'sleeve' : 'under') + L); if (Sv) joinShoulder(topPart, Sv, s, torsoW, armWS(L)); }
     if (C.vat && Lv.skin) parts.push(...vatSuitDetail(C.vat, topLayer.ringAt, layers, PT, Lv, on.legs));
     // the collar: a band round the neck, flaring a little at its top
     if (C.collar) {
@@ -5085,7 +5200,14 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
         topRing: (R0) => { const y = m.top + 0.004, N = neckAt(y, NK), ax = N.rx + 0.012, az = N.rz + 0.012; return R0.dirs.map((d) => { const t = 1 / Math.hypot(d[0] / ax, d[1] / az); return [d[0] * t, y, N.cz + d[1] * t]; }); },
       };
       const mr = clothRings(layers, sp, Lv);
-      parts.push(clothMesh(mr, sp, m.jag ? { ...Lv, hem: false } : Lv, (x, y) => torsoW(x, y), slotOf(m.slot, FIG_SLOT.top)));
+      // (its sides lie over the arms and go with them, by half below the elbow, where cloth hanging free lags: left on
+      // the chest, an arm swung out through it)
+      const sideW = (x, y, z) => {
+        if (!JOINED) return torsoW(x, y);
+        const k = smooth(0.14, 0.205, Math.abs(x)) * (1 - 0.35 * smooth(1.28, 1.05, y));
+        return mixW(trunkW(x, y), x >= 0 ? B.uarmL : B.uarmR, k + (shoulderShare(x, y, z) - k) * sharedAt(y));
+      };
+      parts.push(clothMesh(mr, sp, m.jag ? { ...Lv, hem: false } : Lv, sideW, slotOf(m.slot, FIG_SLOT.top)));
       layers.torso.push(clothLayer(mr));
     }
     // a hood down, bunched behind the neck, and its drawstrings down the front
@@ -5167,7 +5289,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   // the gear, over the outermost layer at its height
   if (G.belt && on.legs) {
     const sp = { name: 'belt', kind: 'torso', aux: FIG_PIECE.belt, y0: BELT.top, y1: BELT.foot, wraps: () => ['torso'], centre: (y) => [0, torsoSection(y).cz], ease: () => BELT.ease, hug: 0, drape: 9 };
-    parts.push(clothMesh(clothRings(layers, sp, Lv), sp, { ...Lv, hem: false }, (x, y) => torsoW(x, y), FIG_SLOT.gear));
+    parts.push(clothMesh(clothRings(layers, sp, Lv), sp, { ...Lv, hem: false }, (x, y, z) => torsoW(x, y, z), FIG_SLOT.gear));
   }
   if (G.strap) parts.push(strapMesh(layers, Lv));
   // the weapon they've got out, strapped on (the strap's provided: figureWorn turns it on for a long one)
@@ -5214,7 +5336,7 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   if (Lv.skin) {
     const covered = (name, y) => (cover[name] || []).some(([lo, hi]) => y > lo && y < hi);
     const bodyParts = [
-      bodyPart(PT.torso, Lv, (x, y) => torsoW(x, y), [0, T_TORSO.hi + 0.004, -0.022], TORSO_CAP),
+      bodyPart(PT.torso, Lv, (x, y, z) => torsoW(x, y, z), [0, T_TORSO.hi + 0.004, -0.022], TORSO_CAP),
       ...[1, -1].map((s) => { const L = s > 0 ? 'L' : 'R', P = PT['arm' + L], lean = deltoidLean(P, P.cap ? 0 : 0.5); const M = bodyPart(P, Lv, sculpt ? armWS(L) : (x, y) => armW(L)(y), armCapPoint(s, P), null); if (sculpt) M.A.fill(FIG_PIECE.sleeve); for (let i = 0; i < M.P.length; i += 3) { const q = lean([M.P[i], M.P[i + 1], M.P[i + 2]]); M.P[i + 1] = q[1]; } return M; }),
       ...[1, -1].map((s) => { const L = s > 0 ? 'L' : 'R'; return bodyPart(PT['leg' + L], Lv, (x, y) => legW(L)(y), null, null); }),
     ];
@@ -5228,6 +5350,15 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
         M.P[i + 1] = y + 0.02 * (z < N.cz ? 1 : 0.5) * smooth(2.4, 1, e) * smooth(1.392, 1.448, y);
       }
     }
+    // the arms' skin run into the torso's, or into a sleeveless top's cloth. Under a sleeve neither shows.
+    if (JOINED && !BD.robot) for (const s of [1, -1]) {
+      const L = s > 0 ? 'L' : 'R', arm = bodyParts[s > 0 ? 1 : 2];
+      if (covered('arm' + L, 1.36)) continue;
+      const over0 = parts.find((p) => p.name === 'top');
+      joinShoulder(covered('torso', 1.36) && over0 ? over0 : bodyParts[0], arm, s, torsoW, armWS(L));
+    }
+    // and each forearm's end and its hand's run into one wrist
+    if (sculpt && Lv.fingers && !BD.robot) for (const s of [1, -1]) joinWrist(bodyParts[s > 0 ? 1 : 2], parts.find((p) => p.name === (s > 0 ? 'handL' : 'handR')), s);
     // the nipples as form, for the mature layer only (`groin` set) and a bare chest: a low dome for the areola and
     // a small rounded nipple standing off it, each a blob half sunk in the torso at the bust's apex (bustApex, where
     // the shader paints the areola's tone), so the paint lands on the relief. A man's are smaller and flatter.
@@ -5355,10 +5486,19 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   if (Lv.cards && !sculpt) { const c = hairCards(style, Lv); if (c.I.length) { parts.push(c); cards = c; } }
   // a built body (flags.figure.robot) is drawn in place of every grown part: the robot, and its eye booms
   if (BD.robot) { parts.length = 0; parts.push(...robotMesh(Lv, !!BD.stalks)); if (BD.stalks) parts.push(...stalkMesh(Lv)); cards = null; }
+  // whatever else lies on the chest goes back with it where it nears the arm (joinShoulder did the top and the skin; a
+  // mantle hangs across from the chest to the arm, and what's over it lies on that)
+  if (JOINED && !BD.robot && !(C.mantle && on.top)) for (const p of parts) if (!/^(torso|top|arm|sleeve|under[LR]|hand|nipple|leg|shoe|foot)/.test(p.name)) for (const s of [1, -1]) tuck(p, s, true);
   const out = pack(parts, cards);
+  out.cap = levelCap(out);
   // the close-up levels light their forms off smoothed normals (formNormals); the crowd's bake doesn't
   // (the face, its ears and neck keep theirs from a quarter of the way, so the face holds its planes)
   if (Lv.skin) out.NF = formNormals(out, Lv.name === 'hd' ? 40 : 16, { at: Lv.name === 'hd' ? 10 : 5, mask: (v) => out.S[v] === FIG_SLOT.face || out.S[v] === FIG_SLOT.ear || out.S[v] === FIG_SLOT.neck });
+  if (JOINED && out.NF) for (const s of [1, -1]) {
+    const L = s > 0 ? 'L' : 'R', has = (n) => out.parts.some((p) => p.name === n);
+    const pair = has('sleeve' + L) ? ['top', 'sleeve' + L] : has('under' + L) ? ['top', 'under' + L] : [has('torso') && !has('top') ? 'torso' : 'top', 'arm' + L];
+    for (const N of [out.NF, out.N]) joinNormals(out, N, pair[0], pair[1], s);
+  }
   // THE EYE ARMS' INK NORMALS (gl/figure-hd.js INK_VS aNorI): their lathed parts split every vertex at a hard edge
   // (a cap and its side, each step of a scope), and the ink shell pushed out along each face's own normal tore open
   // there, so the line broke off wherever such an edge was the silhouette. The ink takes the normals of every vertex

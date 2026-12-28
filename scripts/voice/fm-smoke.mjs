@@ -534,8 +534,9 @@ function driveCurveOf(d) {
   check('a voice is deterministic', JSON.stringify(A._voiceFor('kesh')) === JSON.stringify(A._voiceFor('kesh')));
 
   // THE SPECTRUM. A speaker's sex places their voice: women about 200Hz on raised
-  // formants, men about 110, each spread wide enough that a few cross the middle (a deep
-  // woman, a high man), and one who crosses keeps their own tract. Unknown, the name's
+  // formants, men about 110, each spread wide enough that a few get near the middle. A deep
+  // woman crosses it and keeps her own tract; a man stops short of it, so nobody takes him
+  // for a woman (David, 2026-12-27). Unknown, the name's
   // coin picks a side, so about half are each. Sex never moves a draw: only the mapping.
   {
     const M = 148, N = 600;
@@ -545,9 +546,10 @@ function driveCurveOf(d) {
     const fMed = med(f.map(v => v.f0)), mMed = med(m.map(v => v.f0)), oMed = med(o.map(v => v.f0));
     check('women sit near 200Hz and men near 110', fMed > 185 && fMed < 215 && mMed > 100 && mMed < 120, `${fMed.toFixed(0)} / ${mMed.toFixed(0)} Hz`);
     check('anyone else sits between them', oMed > mMed * 1.2 && oMed < fMed * 0.85, `${oMed.toFixed(0)} Hz`);
-    const fLow = f.filter(v => v.f0 < M), mHigh = m.filter(v => v.f0 > M);
-    check('a few women are deeper than the middle and a few men higher', fLow.length / N > 0.004 && fLow.length / N < 0.06
-      && mHigh.length / N > 0.004 && mHigh.length / N < 0.06, `${fLow.length} women, ${mHigh.length} men of ${N}`);
+    const fLow = f.filter(v => v.f0 < M), mHigh = m.filter(v => v.f0 > 135), over = m.filter(v => v.f0 > 140);
+    check('a few women are deeper than the middle and a few men come near it', fLow.length / N > 0.004 && fLow.length / N < 0.06
+      && mHigh.length / N > 0.004 && mHigh.length / N < 0.12, `${fLow.length} women, ${mHigh.length} men of ${N}`);
+    check('and no man is up in a woman\'s register', over.length === 0, `${over.length} over 140 Hz`);
     // (on average: the tract has its own long tail, so the odd one may not)
     const avg = (a) => a.reduce((s, v) => s + v.fshift, 0) / (a.length || 1);
     check('those who cross keep their own tract', avg(fLow) > 1.05 && avg(mHigh) < 1.03 && avg(fLow) - avg(mHigh) > 0.06,

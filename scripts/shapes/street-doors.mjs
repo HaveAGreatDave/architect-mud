@@ -1,4 +1,4 @@
-// street-doors: the door a building with a Stage has in its street doorway (docs/reference/street-doors.md). Three
+// street-doors: the door a building with a Stage has in its street doorway (docs/reference/street-doors.md). Four
 // checks, no DB, no GL:
 //
 //   1. Every doorway a model records (windshield.js markDoorway, from windowBay doors, drawEntrance and the arms that
@@ -8,6 +8,7 @@
 //      fitted to the model's own doorway is the clean case; one that falls back to the room's width is listed.
 //   3. Every kind draws (glass/street-doors.js), shut, half open and open, by day and night, with the room drawn
 //      through it and without, dark and not: no throw, something on screen, no corner that isn't a number.
+//   4. From inside, nothing of a tall door is drawn past the head of the room's own doorway.
 //
 // `node scripts/shapes/street-doors.mjs [--list]`  (--list prints every Stage door's fit)
 import fs from 'node:fs';
@@ -21,7 +22,7 @@ const fail = (m) => fails.push(m);
 const W = await loadWindshield();
 const { measureDoorway } = await import('../../client/game/js/panels/glass/doorway-measure.js');
 const { drawStreetDoors } = await import('../../client/game/js/panels/glass/street-doors.js');
-const { DOOR_KINDS, streetDoorKind, streetDoorLook } = await import('../../client/shared/street-door.js');
+const { DOOR_KINDS, streetDoorKind, streetDoorLook, doorForType } = await import('../../client/shared/street-door.js');
 const fin = (...v) => v.every(Number.isFinite);
 
 // ── 1. every model's recorded doorways ──────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ for (const r of rooms) {
 if (!rooms.length) fail('no room in content/ has flags.room.street_door');
 
 // ── 2b. and the buildings whose entry room says nothing about its street door ────────────────────────
-// The server gives those a door too (plugins/roomstage streetDoorsNear: 'plain', or by the room's own opening), so one
+// The server gives those a door too (plugins/roomstage streetDoorsNear: 'hololock', or by the room's own opening), so one
 // whose doorway finds no wall is a door nobody can see.
 const all = new Map();
 for (const f of fs.readdirSync(zdir)) if (f.endsWith('.json')) { const z = JSON.parse(fs.readFileSync(path.join(zdir, f), 'utf8')); all.set(z.id, z); }
@@ -112,6 +113,13 @@ for (const b of new Set(walkPlans({ zones: all, maps, specOf: (z) => zoneSpecOf(
   const g = measureDoorway(f.grid_x, f.grid_y, cell, E, 1.2, W.groundObstructionAt, METRE, 0, W.doorBayAt(f.grid_x, f.grid_y, cell, 0), 0);
   fits.push(`${e.id.padEnd(28)} undeclared ${g.fit.padEnd(5)} ${((2 * g.half) / METRE).toFixed(2)} m wide, ${((g.top - g.sill) / METRE).toFixed(2)} m high`);
   if (!g.leaves) fail(`${e.id}: says nothing of its street door, and its doorway at ${f.grid_x},${f.grid_y} found no wall, so the door is drawn nowhere`);
+}
+
+// ── 2c. no street door swings (2026-12-28) ──
+// whatever a flag names, a kind there's no row for included, and whatever the building's trade
+{
+  for (const kind of [...Object.keys(DOOR_KINDS), 'plain', undefined]) { const k = streetDoorKind({ kind }); if (DOOR_KINDS[k]?.move === 'hinge') fail(`a street_door of kind '${kind}' is drawn as '${k}', which swings`); }
+  for (const bt of new Set(Object.values(world.cells).map((c) => c && c.bt).filter(Boolean))) { const { kind } = doorForType(bt); if (!DOOR_KINDS[kind] || DOOR_KINDS[kind].move === 'hinge') fail(`${bt}'s door is '${kind}', which swings or isn't a kind`); }
 }
 
 // ── 3. every kind draws ─────────────────────────────────────────────────────────────────────────────
@@ -132,6 +140,31 @@ for (const kind of Object.keys(DOOR_KINDS)) {
   }
 }
 if (bad) fail(`the door kinds projected ${bad} corner(s) that aren't numbers`);
+
+// ── 4. a door taller than its room's doorway, from inside ───────────────────────────────────────────
+// The leaves fill the opening the model drew, which can be three times the height of the room's. From inside, what's past
+// the room's own jambs and head is behind plaster, and the decal pass lets thin bars out through it, so nothing over the
+// line of sight past the head may be drawn (street-doors.js sightHead), and with a lower head less of the door is.
+{
+  const eyeY = 0.25, back = 0.459, headZ = 0.115, slope = (headZ - 0.09) / (back - eyeY);
+  let over = 0, seen = 0;
+  const inCam = { ...cam, fy: eyeY, proj: (x, y, z) => { seen++; if ((z - 0.09) / (y - eyeY) > slope + 1e-3) over++; return { sx: x * 400, sy: -z * 400, f: 1 }; } };
+  for (const kind of Object.keys(DOOR_KINDS)) for (const open of [0, 0.5, 1]) {
+    const draw = (extra) => { over = seen = 0; drawStreetDoors(ctx, inCam, { mapCenter: { x: 0, y: 0 }, streetDoors: [door(kind, { open, top: 0.4, w: 2.1, cx: 0, look: { glass: '#7f97a0', trim: '#5a4430' }, ...extra })] }, 1000, 0, new Set(['0,0'])); return [over, seen]; };
+    const [bare] = draw({}), [cut, n] = draw({ headZ });
+    if (!bare) fail(`${kind} (open ${open}): a 7 m door drew nothing over a 2 m doorway, so this check sees nothing`);
+    if (cut) fail(`${kind} (open ${open}): ${cut} corners drawn past the head of the room's own doorway`);
+    if (!n) fail(`${kind} (open ${open}): cut to the room's doorway, it drew nothing`);
+  }
+  const { frontHeadOf } = await import('../../client/game/js/panels/gl/room-mesh.js'), o = { kind: 'front', wall: 'front', a: -1, b: 1 };
+  const pane = (kind, a, b) => ({ wall: 'front', kind, a, b, y0: 0.1, y1: 3.4 });
+  for (const [what, got, want] of [
+    ['a plain door', frontHeadOf({ h: 5.2 }, o), 2.05],
+    ['a hotel pair with a fanlight', frontHeadOf({ h: 4 }, { ...o, swing: true }), 2.7],
+    ['a door in a glass wall', frontHeadOf({ h: 4, windows: [pane('curtain', -4, 4)] }, o), 3.4],
+    ['a door beside a window', frontHeadOf({ h: 4, windows: [pane('sash', 2, 4)] }, o), 2.05],
+  ]) if (Math.abs(got - want) > 1e-6) fail(`${what}: its head is ${got} m, not ${want}`);
+}
 
 if (LIST) for (const s of fits) console.log('  ' + s);
 if (fails.length) {

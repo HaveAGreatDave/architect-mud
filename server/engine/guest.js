@@ -48,6 +48,7 @@ export const GUEST_DENIED_VERBS = new Map([
   ['wager', 'bet against players'], ['takewager', 'bet against players'],
   ['rent', 'rent a room'],
   ['tag', 'tag walls'], ['spraycan', 'tag walls'], ['sprayapply', 'tag walls'],
+  ['scratch', 'scratch the walls'],
   ['spread', 'spread rumours'], ['rumor', 'spread rumours'],
   ['mint', 'mint cards'], ['mintquote', 'mint cards'],
   ['pirate', 'hijack a broadcast'],

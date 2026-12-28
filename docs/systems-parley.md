@@ -12,7 +12,7 @@ You type what you like to somebody, and they answer what you meant. It works the
 - The box has a 🎤 button wherever the browser can recognise speech (Chrome and Edge on desktop and Android, Safari on Mac and iPhone). Tap it and talk: the words fill the box as you speak and the line is sent when you stop. It needs no setting, because it listens only after a tap, and it sends what was heard as is, without the command repairs in `js/dictation.js`. The Voice Input setting's mic by the command box also works for `say` lines.
 - Text and log display modes use `say`; the answer is an ordinary say line.
 
-Every answer is voiced by ORACLE: in the panel through `voiceLine` (npc-bubbles.js), and in the room as a `.speech-line`, which npc-bubbles voices for everybody who hears it. The action half of a line (`*sets the glass down.*`) is shown, not spoken.
+Every answer is voiced: in the panel through `voiceLine` (npc-bubbles.js), and in the room as a `.speech-line`, which npc-bubbles voices for everybody who hears it. The action half of a line (`*sets the glass down.*`) is shown, not spoken.
 
 ## How a line is read
 

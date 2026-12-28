@@ -37,7 +37,7 @@ export function wardenRecords(eye, me, wcx, wcy, now, light) {
     const aim = wardenAim(s);
     let st = state.get(s.id);
     if (!st) { const sc = wardenScan(s.id, aim, tSec); st = { pan: sc.pan, tilt: sc.tilt, zoom: sc.zoom, t: now, track: null }; state.set(s.id, st); }
-    const dt = Math.min(0.1, Math.max(0, (now - st.t) / 1000)); st.t = now;
+    const dt = Math.min(0.25, Math.max(0, (now - st.t) / 1000)); st.t = now;
     const al = alarms.get(s.id), alarmed = !!al && now < al.until;
     // what it wants to look at: the suspect, the walker it picked up, or its sweep
     const scan = wardenScan(s.id, aim, tSec);
@@ -60,7 +60,7 @@ export function wardenRecords(eye, me, wcx, wcy, now, light) {
     st.tilt += (tilt - st.tilt) * Math.min(1, 4 * dt);
     st.zoom += (zoom - st.zoom) * Math.min(1, 3 * dt);
     const base = { beast: 1, k: 1, a: 1, lum: light.lum, lx: light.lx, ly: light.ly };
-    const at = (x, y, zM, hd, rear, tp) => ({ ...base, tp, id: s.id + tp, x: x - wcx, y: y - wcy, z: zM / TILE_M, hd, p: { rear } });
+    const at = (x, y, zM, hd, rear, tp) => ({ ...base, tp, id: s.id + tp, who: s.id + tp.replace(/^(warden_head).*/, '$1'), x: x - wcx, y: y - wcy, z: zM / TILE_M, hd, p: { rear } });
     out.push(at(px, py, 0, aim, 0, 'warden_pole'));
     const hx = px + Math.cos(aim) * D.ARM / TILE_M, hy = py + Math.sin(aim) * D.ARM / TILE_M;
     out.push(at(hx, hy, D.HEAD_Y, st.pan, -st.tilt, lit ? 'warden_head_' + lit : 'warden_head'));
@@ -107,10 +107,10 @@ export function hornLoop() {
       if (!s || !A?.playSfx) continue;
       const pos = seatSpot(s.x + s.ox, s.y + s.oy, D.HEAD_Y / TILE_M);
       try {
-        if (!pos) A.playSfx(HORN_CUE, 0.35);
+        if (!pos) A.playSfx(HORN_CUE, 0.35, { outside: 'loud' });
         else {
           const dm = Math.hypot(pos[0], pos[1]) * TILE_M;
-          if (dm < HEAR_M) A.playSfx(HORN_CUE, Math.max(0.05, 0.8 * (1 - dm / HEAR_M)), { position: pos, rolloff: 0 });
+          if (dm < HEAR_M) A.playSfx(HORN_CUE, Math.max(0.05, 0.8 * (1 - dm / HEAR_M)), { position: pos, rolloff: 0, outside: 'loud' });
         }
       } catch { /* a silent pole beats a dead page */ }
     }

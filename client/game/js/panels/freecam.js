@@ -152,6 +152,10 @@ const FOV_MAX = 3.2, FOV_STEP = 1.1;
 // of the step makes the step stop being its own inverse at the clamp, so a wheel down to the stop
 // and back up would never return to the 1 it started from.
 const FOV_MIN = Math.pow(FOV_STEP, -4);   // ≈0.683
+// An eyepiece (setLens `min` past 1): a notch of the wheel, how fast the lens slides to it (per second), and how many
+// times the naked eye's speed the picture goes by under the same drag.
+export const TUBE_STEP = 1.16;
+const TUBE_EASE = 6, TUBE_TURN = 1.25;
 // ── THE ORBIT ────────────────────────────────────────────────────────────────
 // Per pixel, and deliberately THE SAME NUMBERS THE CHASE CAMERA'S MIDDLE-DRAG USES (see cab-view's
 // extYaw/extPitch handler): this is the gesture a player has already learnt on the view they came
@@ -214,8 +218,8 @@ export function createFreeCam() {
     // The subject being followed ({ x, y, z, ox, oy, oz, d, want, cur, yawWant, pitchWant }, see
     // `track`), the lens the camera is easing toward, and the panel's answer to "how far is clear".
     trk: null, fovWant: null, reach: null,
-    // the long end of the lens: FOV_MAX, or a telescope's (setLens)
-    fovMax: FOV_MAX };
+    // the lens's two ends: the camera's own, or a telescope's (setLens)
+    fovMin: FOV_MIN, fovMax: FOV_MAX };
   const held = (k) => st.keys.has(k);
 
   // ── ONE PLACE WHERE THE EYE IS PUT SOMEWHERE ────────────────────────────────
@@ -306,6 +310,8 @@ export function createFreeCam() {
   // The short way round from one bearing to another, in degrees.
   const yawGap = (a, b) => ((b - a + 540) % 360) - 180;
   const untrack = () => { st.trk = null; st.fovWant = null; };
+  // what a turn is divided by for the lens it's seen through
+  const turnBy = () => Math.max(1, st.fov / (st.fovMin > 1 ? TUBE_TURN : FOV_MAX));
 
   // ── WHO HAS THE MOUSE ───────────────────────────────────────────────────────
   // Two states, and the camera opens in the first. HELD: the cursor is gone, pinned inside the view,
@@ -356,6 +362,7 @@ export function createFreeCam() {
       // `stand` mean "here" rather than "within half a tile of the middle of this tile".
       st.ax = seed.x || 0; st.ay = seed.y || 0;
       st.placed = false;   // being put down isn't a step, so nothing blocks it (walkBlock)
+      st.air = null; st.vx = st.vy = 0;
       place(seed.x || 0, seed.y || 0, seed.z != null ? seed.z : 0.45);
       // The lens comes back to the seat's own, for the reason the roll does: the shot you were
       // handed is the one the panel can honestly describe, and it cannot describe a zoom it has
@@ -445,7 +452,7 @@ export function createFreeCam() {
         // the camera is on, levelled off so it does not arrive straight up or straight down.
         const aimTo = clearAim([x, y, z], st.yaw, clamp(st.pitch, -0.5, 0.3));
         st.trk.yawWant = aimTo.yaw; st.trk.pitchWant = aimTo.pitch;
-        st.fovWant = clamp(Math.max(st.fov, TRACK_FOV), FOV_MIN, st.fovMax);
+        st.fovWant = clamp(Math.max(st.fov, TRACK_FOV), st.fovMin, st.fovMax);
         return true;
       }
       if (fresh) {
@@ -479,22 +486,26 @@ export function createFreeCam() {
       return true;
     },
     // The pinch: a continuous lens, where the wheel is a notch at a time. Same clamp as `zoom`.
-    // A telescope's lens: its long end `max` (a power of FOV_STEP keeps the wheel its own inverse) and where it
-    // starts. Bare, the camera's own lens back.
-    setLens(max = FOV_MAX, start = 1) {
-      st.fovMax = Math.max(FOV_MAX, max); st.fovWant = null;
-      st.fov = clamp(start, FOV_MIN, st.fovMax);
+    // A telescope's lens: its long end `max` (a power of FOV_STEP keeps the wheel its own inverse), where it starts and
+    // its short end `min`. Bare, the camera's own lens back.
+    // ⚠ A `min` PAST 1 IS AN EYEPIECE (`tube`): it can't be wound back to the naked eye, its zoom slides to where the
+    // wheel sends it rather than stepping there, and a drag turns it by the whole of its magnification.
+    setLens(max = FOV_MAX, start = 1, min = FOV_MIN) {
+      st.fovMax = Math.max(FOV_MAX, max); st.fovMin = clamp(min, FOV_MIN, st.fovMax); st.fovWant = null;
+      st.fov = clamp(start, st.fovMin, st.fovMax);
     },
+    get tube() { return st.fovMin > 1; },
     // Ease the lens to `f` (the fly-in's own easing); the wheel or a pinch takes it back at once.
     lensTo(f) {
       if (!st.on || !(f > 0)) return false;
-      st.fovWant = clamp(f, FOV_MIN, st.fovMax);
+      st.fovWant = clamp(f, st.fovMin, st.fovMax);
       return true;
     },
     zoomBy(f) {
       if (!st.on || !(f > 0)) return false;
+      if (st.fovMin > 1) { st.fovWant = clamp((st.fovWant ?? st.fov) * f, st.fovMin, st.fovMax); return true; }
       st.fovWant = null;
-      st.fov = clamp(st.fov * f, FOV_MIN, st.fovMax);
+      st.fov = clamp(st.fov * f, st.fovMin, st.fovMax);
       return true;
     },
     // One listener, told when the feet go down or come up, so the touch layer can hide its height
@@ -519,7 +530,8 @@ export function createFreeCam() {
     look(dx, dy) {
       if (!st.on) return false;
       // past the camera's own long end (a telescope's lens), a drag turns less, or 45x would swing a degree a pixel
-      const k = Math.max(1, st.fov / FOV_MAX);
+      // (and at an eyepiece by all of it, so the picture follows the hand at 4x and at 45x alike)
+      const k = turnBy();
       aim(dx / k, dy / k);
       return true;
     },
@@ -634,8 +646,9 @@ export function createFreeCam() {
     // stretch rather than as a lens.
     zoom(dir) {
       if (!st.on) return false;
+      if (st.fovMin > 1) return this.zoomBy(dir < 0 ? TUBE_STEP : 1 / TUBE_STEP);
       st.fovWant = null;   // the hand has the lens; a fly-in still easing it would fight the wheel
-      st.fov = clamp(st.fov * (dir < 0 ? FOV_STEP : 1 / FOV_STEP), FOV_MIN, st.fovMax);
+      st.fov = clamp(st.fov * (dir < 0 ? FOV_STEP : 1 / FOV_STEP), st.fovMin, st.fovMax);
       return true;
     },
 
@@ -662,7 +675,7 @@ export function createFreeCam() {
       // keyboard alone, not TURNED. The arrows always could, but a hand on WASD does not want to
       // leave it to aim, and "arrows look" read as pitch rather than as yaw. Q/E cost nothing to
       // reassign: they were a second way to go up and down, and R/F already does that.
-      const lk = LOOK / Math.max(1, st.fov / FOV_MAX);   // slower through a telescope's long lens, as look()
+      const lk = LOOK / turnBy();   // slower through a telescope's long lens, as look()
       if (held('arrowleft') || held('q')) st.yaw -= lk * d;
       if (held('arrowright') || held('e')) st.yaw += lk * d;
       if (held('arrowup')) st.pitch = Math.min(PITCH_LIM, st.pitch + lk * DEG * d);
@@ -692,7 +705,8 @@ export function createFreeCam() {
       // half a tile take the same time.
       const ease = 1 - Math.exp(-TRACK_EASE * d);
       if (st.fovWant != null) {
-        st.fov = clamp(st.fov * Math.pow(st.fovWant / st.fov, ease), FOV_MIN, st.fovMax);
+        const le = st.fovMin > 1 ? 1 - Math.exp(-TUBE_EASE * d) : ease;
+        st.fov = clamp(st.fov * Math.pow(st.fovWant / st.fov, le), st.fovMin, st.fovMax);
         if (Math.abs(st.fov / st.fovWant - 1) < 1e-3) { st.fov = st.fovWant; st.fovWant = null; }
       }
       // Following, the eye is the subject's to place and nothing below moves it: W/A/S/D/R/F have
@@ -748,6 +762,23 @@ export function createFreeCam() {
               st.y + fwd * -c * cp + right * s,
               st.z + fwd * sp2 + up);
       };
+      // IN THE AIR (setAir): you go on at the speed you left the ground at, whatever the keys do. They bend it a little,
+      // up to your own pace the way they point and never past it, so a run's jump keeps its run. It goes through
+      // `place` like any step, and what a wall took off it is gone: you slide down the wall, you don't lean on it.
+      if (st.stand && st.air) {
+        const A = st.air, stick = st.sx || st.sy;
+        const f = (held('w') ? 1 : 0) - (held('s') ? 1 : 0) + (stick ? st.sy : 0), r = (held('d') ? 1 : 0) - (held('a') ? 1 : 0) + (stick ? st.sx : 0);
+        const wx = f * s + r * c, wy = -f * c + r * s, n = Math.hypot(wx, wy);
+        if (n > 1e-3 && d > 0) {
+          const ux = wx / n, uy = wy / n, add = sp / d - (A.vx * ux + A.vy * uy);
+          if (add > 0) { const k = Math.min(add, A.steer * d); A.vx += ux * k; A.vy += uy * k; }
+        }
+        const x0 = st.x, y0 = st.y;
+        if (A.vx || A.vy) place(st.x + A.vx * d, st.y + A.vy * d, st.z);
+        if (d > 0) { A.vx = st.vx = (st.x - x0) / d; A.vy = st.vy = (st.y - y0) / d; }
+        return;
+      }
+      const fx0 = st.x, fy0 = st.y;
       if (held('w')) go(sp, 0, 0);
       if (held('s')) go(-sp, 0, 0);
       if (held('d')) go(0, sp, 0);
@@ -764,6 +795,8 @@ export function createFreeCam() {
         const k = st.stand && st.pace ? 1 + (st.pace.run - 1) * st.run : (BASE + (FAST - BASE) * st.run) / BASE;
         go(sp * k * st.sy, sp * k * st.sx, 0);
       }
+      // how fast that was, which is what a jump leaves the ground with (setAir)
+      if (d > 0) { st.vx = (st.x - fx0) / d; st.vy = (st.y - fy0) / d; }
     },
 
     // The shape `paintWindshield` reads as `v.freeCam`. x/y are a world-tile offset from the
@@ -802,6 +835,19 @@ export function createFreeCam() {
     // so the leash and the walk block hold it as they hold a step.
     carry(dx, dy) { if (!st.on || !st.stand || !Number.isFinite(dx) || !Number.isFinite(dy)) return false; place(st.x + dx, st.y + dy, st.z); return true; },
     setWalkBlock(fn) { st.walkBlock = typeof fn === 'function' ? fn : null; },
+    // OFF THE GROUND AND BACK ON IT (foot-jump.js): `a` { k, most, steer } leaves it at `k` times the speed of the last
+    // step, but no faster than `most` tiles a second (or than you were already going), and null lands. How high the eye
+    // is stays the caller's (setEye); this is only the way along the ground.
+    setAir(a) {
+      if (!a) { st.air = null; return true; }
+      if (!st.on || !st.stand) return false;
+      const v = Math.hypot(st.vx || 0, st.vy || 0), k = v > 1e-6 ? Math.max(1, Math.min(v * (a.k || 1), a.most ?? Infinity) / v) : 1;
+      st.air = { vx: (st.vx || 0) * k, vy: (st.vy || 0) * k, steer: a.steer || 0 };
+      return true;
+    },
+    // the speed of the last step, tiles a second
+    velocity() { return { x: st.vx || 0, y: st.vy || 0 }; },
+    pace() { return st.on ? Math.hypot(st.vx || 0, st.vy || 0) : 0; },
     // The pace of somebody on foot, changed while they walk (a crouch, freelook-view.js): `open`'s own `pace`.
     setPace(p) { if (!st.on || !st.stand || !p || !Number.isFinite(p.walk)) return false; st.pace = { walk: p.walk, run: Number(p.run) || 1.9 }; return true; },
     // The ground or seabed under the camera, from the view: it may not sink through it. Keeps the

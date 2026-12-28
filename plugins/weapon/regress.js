@@ -50,6 +50,8 @@ export default async function regress({ run, check, getPlayer }) {
 
   // Swing interval is the flat ms delta off the 5000 base, per stance.
   const expected = { berserk: 4000, aggressive: 4500, normal: 5000, cautious: 5500, pacifist: 6000 };
+  // Rested: a suite before this one walks the void, and in a storm that leaves the player winded, which slows a swing.
+  p.stamina = p.stamina_max = 100;
   let intervalsOk = true, intervalDetail = '';
   for (const [id, ms] of Object.entries(expected)) {
     p.combat_stance = id;

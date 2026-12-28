@@ -7,7 +7,7 @@
   ],
   "ambient_theme": "indoors",
   "bg_color": "#3a5a8a",
-  "description": "One open room with no doors on anything and a trench drain down the floor. Six shower heads on one pipe, four working, all on the same municipal timer. The tiles have gone the colour of a bad tooth, the grout black. A sheet of polished steel stands in for a mirror. Everything is visible from the doorway. The cell block is back <b>west</b>.",
+  "description": "One open room with no doors on anything. Six shower heads hang off one pipe, four of them working. The tiles have gone the colour of a bad tooth. A trench drain runs along under the showers and out through a steel grate at the end of the wall. Polished steel stands in for a mirror. Holding is back <b>west</b>.",
   "exits": {
     "west": "zone_mq_precinct_holding"
   },

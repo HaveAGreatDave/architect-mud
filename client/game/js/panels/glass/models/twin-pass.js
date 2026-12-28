@@ -9,7 +9,7 @@
 // is in docs/reference/world-rendering.md.
 import {
   AWNING_CLEAR, DETAIL_LIFT, FACE_EPS, MESH_SINK, SHAPE_SINK, awning, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawRing,
-  drawSmoke, emitFlat, emitSurfaceText, emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool, markDoorway, marqueeBand, motionOn,
+  drawSmoke, emitFlat, emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool, markDoorway, marqueeBand, motionOn,
   TILE_REACH, nearOrMesh, reserveSignBand, rgb, roofCross, windWheel,
 } from '../../windshield.js';
 import { drawEntrance } from '../entrance.js';
@@ -124,7 +124,7 @@ export const TWIN_PASS_ARMS = {
   chippy(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // BATTER DAYS FISH & CHIPS: the chip shop on the front
     // of the Codfather's fish works, on Greenside Row. The prose (zone_district_903_906) is the brief:
     // three storeys of harbour-blue render, orange awnings over a wide lit window, BATTER DAYS in
-    // orange across the front, picnic tables under the awnings, two floors of flats with a bay over
+    // orange across the front, picnic tables under the awnings, the dining room and a floor of flats with a bay over
     // the door, a slate roof, a steel flue up the back breathing steam, and the works behind it.
     //
     // Local frame: +y is Greenside Row, -y is the fish works, +x is Filament Yard, where the side
@@ -212,7 +212,9 @@ export const TWIN_PASS_ARMS = {
     //    stallriser. ⚠ THE GLASS IS A LAMP PALETTE, NOT A GLAZING ONE (the light seen through one
     //    sheet), it carries its own `yaw` and `fd` (or it is a cube in the road), and it stands
     //    proud of the render (flush is a coin toss the wall wins).
-    const sill = plinth + S * 0.06, glassTop = S * 0.50;
+    //    ⚠ THE DOOR IS A PERSON'S HEIGHT (2.2 m at this storey), or the street door ignores it and guesses
+    //    (doorway-measure.js HEAD_M). It stays under the awning, which hangs at AWNING_CLEAR.
+    const sill = plinth + S * 0.06, glassTop = Math.min(S * 0.64, AWNING_CLEAR - S * 0.04);
     { const [gx, gy] = F(0, FRONT + fh * 0.015);
       draw3DBoxAt(ctx, cam, gx, gy, fh * 0.64, sill, glassTop, 'ty_dw_lamp', seed + 8, night, alpha, false, YAW, fh * 0.03);
       glowPool(ctx, cam, gx, gy, (sill + glassTop) * 0.5, '255,214,150', 10, alpha * (night ? 0.60 : 0.20)); }
@@ -244,11 +246,11 @@ export const TWIN_PASS_ARMS = {
       draw3DBoxAt(ctx, cam, fx, fyy, SIDE, fasciaZ0, fasciaZ1, 'ty_bd_blue_dk', seed + 14, night, alpha, false, YAW, fh * 0.012); }
     reserveSignBand(SIDE * 0.92, (fasciaZ0 + fasciaZ1) * 0.5, { floor: fasciaZ0, wallTop: S * 0.96, wall: SIDE });
     if (frontVis && sign) {
-      const P = (u, z) => { const [wx, wy] = F(u, fy + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, fy + FACE_EPS); return [wx, wy, z]; };
       const x0 = -SIDE * 0.90, x1 = SIDE * 0.90, z0 = fasciaZ0 + S * 0.03, z1 = fasciaZ1 - S * 0.03;
       const q = [P(x0, z1), P(x1, z1), P(x1, z0), P(x0, z0)];
       const tex = bakeSignText(sign, m.neon || '#f08a2a', 0, false, true, true, { font: 'block' });
-      if (tex && q.every((pp) => pp.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     // 7) THE AWNINGS: orange canvas on steel arms along the front and down the Filament Yard side,
     //    each with a cream valance under its lip, on four posts at the outer corners.
@@ -894,22 +896,22 @@ export const TWIN_PASS_ARMS = {
       draw3DBoxAt(ctx, cam, bx, by, (x1 - x0) / 2 + e, z0 - h * 0.01, z1 + h * 0.01, 'ty_grind', seed + 10, night, alpha, true, yaw, fh * 0.015); }
     tcFlat(ctx, cam, W3, [[x0, yS + 0.001, z1], [x1, yS + 0.001, z1], [x1, yS + 0.001, z0], [x0, yS + 0.001, z0]], [0, 1, 0], [226, 214, 182], 'timber', alpha, dn);
     if (frontVis) {
-      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return [wx, wy, z]; };
       const m0 = z0 + (z1 - z0) * 0.06, m1 = z1 - (z1 - z0) * 0.06, L = m1 - m0, a = x0 + fh * 0.03, b = a + L;
       const logo = wattsLogoTex();
       const ql = [P(a, m1), P(b, m1), P(b, m0), P(a, m0)];
-      if (logo && ql.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, ql, logo, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (logo) emitSurfaceTextAt(ctx, cam, ql, logo, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       // Two rows of one height. `sub: false` keeps the kit from adding its own small trade line.
       const n0 = b + fh * 0.04, n1 = x1 - fh * 0.03, split = m0 + L * 0.48, gap = L * 0.04;
       const name = sign || 'WATTS THE DAMAGE', rowH = m1 - split - gap;
       const t1 = bakeSignText(name, '#a3261c', 0, false, true, true, { font: 'stencil', fit: (n1 - n0) / rowH, sub: false });
       const q1 = [P(n0, m1), P(n1, m1), P(n1, split + gap), P(n0, split + gap)];
-      if (t1 && q1.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q1, t1, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t1) emitSurfaceTextAt(ctx, cam, q1, t1, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       // REPAIRS gets the name's letter height, so its row is as wide as its share of the name's letters.
       const w2 = Math.min(n1 - n0, (n1 - n0) * 7 / Math.max(7, name.length)), c2 = (n0 + n1) / 2;
       const t2 = bakeSignText('REPAIRS', '#a3261c', 0, false, true, true, { font: 'stencil', fit: w2 / rowH, sub: false });
       const q2 = [P(c2 - w2 / 2, split - gap), P(c2 + w2 / 2, split - gap), P(c2 + w2 / 2, m0), P(c2 - w2 / 2, m0)];
-      if (t2 && q2.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q2, t2, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t2) emitSurfaceTextAt(ctx, cam, q2, t2, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     if (dn > 0) for (const u of [-0.45, 0.45]) {   // two gooseneck lamps off the wall over the board
       if (near) emitWire(ctx, cam, W3(fh * u, yF + fh * 0.006, z1 + h * 0.03), W3(fh * u, yS + fh * 0.08, z1 + h * 0.04), 1.6, 'rgba(48,50,52,0.95)', alpha, { pull: 0.02 });

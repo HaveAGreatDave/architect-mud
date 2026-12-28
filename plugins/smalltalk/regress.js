@@ -5,7 +5,7 @@ import { shareLevel, whatsUp } from './index.js';
 import { REFUSE, BRIEF, FULL } from './lines.js';
 import { npcDoingNow } from '../../server/engine/npc-doing.js';
 import { renderDialogueNode, checkDialogueChoice, noteDialogueFrame, clearDialogueFrame, dialogueTopicNode } from '../../server/engine/dialogue.js';
-import { getZoneNpcs } from '../../server/engine/world.js';
+import { getZoneNpcs, world } from '../../server/engine/world.js';
 
 const TOPIC = dialogueTopicNode('whatsup');
 const ALL_DAY = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, [{ from: 0, to: 24 }]]));
@@ -46,7 +46,15 @@ export default async function regress({ run, check, getPlayer }) {
 
   // ── What they're doing is read off the behaviour state ────────────────────
   const kind = (over) => npcDoingNow(mk(over)).kind;
+  const zoneAs = (id, flags) => world.zones.set(id, { id, name: id, flags, npcs: new Set(), enemies: new Set(), players: new Set() });
+  zoneAs('zone_regress_smalltalk', {});
+  check("standing at their post isn't at home, even when it's their home_zone", kind({ home_zone: 'zone_regress_smalltalk' }) === 'idle');
+  zoneAs('zone_regress_smalltalk', { is_dwelling: true });
   check('standing in their home zone is at home', kind({ home_zone: 'zone_regress_smalltalk' }) === 'at_home');
+  zoneAs('zone_regress_home', {});
+  check("walking back to a post that's their home_zone is out, not heading home",
+    kind({ home_zone: 'zone_regress_home', _ai: { patrolPath: ['x'], patrolTarget: 'zone_regress_home' } }) === 'out');
+  zoneAs('zone_regress_home', { is_apartment: true });
   check('walking toward home is heading home',
     kind({ home_zone: 'zone_regress_home', _ai: { patrolPath: ['x'], patrolTarget: 'zone_regress_home' } }) === 'heading_home');
   check('walking anywhere else is out',
@@ -151,4 +159,6 @@ export default async function regress({ run, check, getPlayer }) {
     r = await run(`whatsup ${here.name}`);
     check('whatsup at somebody present gets an answer or a pick list', r?.type === 'output' && !!r.message, r?.message);
   }
+  world.zones.delete('zone_regress_smalltalk');
+  world.zones.delete('zone_regress_home');
 }

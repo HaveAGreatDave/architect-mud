@@ -56,7 +56,7 @@ export const MERLIN_GLASS = {
 };
 // The doors: gull-wing doors, hinged along the roof rail (aHi). Their seams are a little outside
 // the glass; the top edge runs along the roof rail.
-export const MERLIN_DOOR = { f: [-0.20, 0.32], aLo: -40, aHi: 56, hingeF: -0.20 };
+export const MERLIN_DOOR = { f: [-0.20, 0.32], aLo: -40, aHi: 56, hinge: 'roof', swing: 112 };
 // Inside: the tub floor, the firewall behind the seats, and the seats either side of the tunnel.
 export const MERLIN_INSIDE = { floorH: -0.072, bulkheadF: -0.21, seatG: 0.098 };
 
@@ -67,7 +67,8 @@ export const MERLIN_DUCTS = {
   rOut: 0.128, rIn: 0.108, h0: -0.128, h1: -0.024, fanH: -0.07, fanR: 0.100,
 };
 // The ground under the feet, and the three feet: one under the nose, two under the engine.
-export const MERLIN_GROUND_H = -0.200;
+// It stands high enough to step into, and the legs telescope up by MERLIN_LEGS in the air.
+export const MERLIN_GROUND_H = -0.255, MERLIN_LEGS = 0.055;
 export const MERLIN_FEET = [[0.52, 0], [-0.42, 0.15], [-0.42, -0.15]];
 // The rear pusher, a small duct in the tail between the lights.
 export const MERLIN_PUSHER = { f: -0.80, h: 0.03, r: 0.05 };

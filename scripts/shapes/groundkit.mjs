@@ -51,6 +51,9 @@ ok(GROUND_GROWS.park[0] < GROUND_GROWS.parkland[0] && GROUND_GROWS.park[2] === 0
   const run = (raised) => groundKitMask(map, 3, 91, 41, (_seed, f) => pf[f], seedAt, raised), m = run(true);
   cells.forEach(([c, want, mow], i) => ok(m[i * 2] === want && (!c || m[i * 2 + 1] === mow), `the mask gives ${JSON.stringify(c)} ${m[i * 2]},${m[i * 2 + 1]}, not ${want},${mow}.`));
   ok(run(false)[4 * 2] === KEEP.none, 'with the cliffs drawn as models (groundZ 0), grass still grows through them.');
+  // a slum's dirt street is open ground, with no road's edge for the line to follow; the paved road beside it isn't
+  const lanes = groundKitMask([[{ road: 1, dirt: 1 }, { road: 1 }]].concat([[null, null]]), 2, 0, 0, () => 0, () => 0, true, (c) => !!c.dirt);
+  ok(lanes[0] === KEEP.all && lanes[1] === 0 && lanes[2] === KEEP.none && lanes[3] === 3, `a dirt street and a paved one mask as ${[...lanes.slice(0, 4)]}: stones belong on the first alone.`);
   // the stripes are mownBlocks', and the seed that picks a walk's way is drawParkTile's
   const w = read('windshield.js');
   ok(/const across = \(seed & 1\) === 1;\s*\n\s*const lit = night/.test(w) && /const across = \(seed & 2\) === 2;/.test(w), "windshield.js mownBlocks or the park's walk picks its way by another bit of the seed than groundKitMask reads.");

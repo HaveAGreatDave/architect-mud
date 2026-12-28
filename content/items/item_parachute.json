@@ -1,0 +1,13 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_parachute",
+  "name": "parachute",
+  "tags": {
+    "description": "A square nylon canopy packed into a rucksack, with a steel handle on the right strap and a box on the left that opens it if you leave it too late. The packing card has nine signatures. The last is a drawing of a duck.",
+    "parachute": true
+  },
+  "type": "gear",
+  "value": 180,
+  "weight": 6500
+}

@@ -1,0 +1,9 @@
+{
+  "a": "zone_mq_precinct_bullpen",
+  "b": "zone_mq_precinct_util",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_mq_precinct_bullpen_north_door",
+  "lockable": true,
+  "one_way": false
+}

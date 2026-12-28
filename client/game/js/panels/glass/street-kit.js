@@ -35,6 +35,7 @@
 import { BIRD_M_PER_TILE as TILE_M } from '../../../../shared/birds.js';
 import { floorsFor } from '../../../../shared/skyline-scale.js';
 import { KIT_LANDS, KIT_SPANS, SPAN, drawKitSpan, kitCamera } from './street-kit-spans.js';
+import { slumStuff } from './slum-kit.js';
 export const M = (m) => m / TILE_M;
 
 const TAU = Math.PI * 2;
@@ -107,8 +108,10 @@ const PAL = {
 //   PANEL   x, y 0 to 1 across and along the panel; z adds 100 for each class (0 polished, 1 worn plate, 2 a patch of
 //           something else) and the panel's own number, 0 to 63
 //   WALK    a walkway drawn without its panels (the middle and far tiers), or a kerb's cap, with its class
+// Near where the paving gives out into mud z also carries how muddy that corner is, 0 to 1: up to MUD_LANE on a lane, which
+// has no class or number to spare room for, and up to MUD, which rounds away, on the rest.
 // ⚠ SHARED TABLES, NEVER A LIST A FACE. A near tile has a hundred panels and three faces to most of them.
-export const SURF = Object.freeze({ LANE: 1000, PANEL: 2000, WALK: 3000, CLASS: 100, IDS: 64 });
+export const SURF = Object.freeze({ LANE: 1000, PANEL: 2000, WALK: 3000, CLASS: 100, IDS: 64, MUD_LANE: 900, MUD: 0.4 });
 const LANE_RUN = 50, LANE_M = K.LANE / 2, ARM_M = TILE_M / 2 - LANE_M;
 const surfLp = (pts, z) => Object.freeze(pts.map(([x, y]) => Object.freeze([x, y, z])));
 // in flatXY's order: (x0, y0), (x1, y0), (x1, y1), (x0, y1)
@@ -178,6 +181,35 @@ export function kitCell(c) {
 // people's walk, the raised kerb and the old road furniture all ask this rather than kitCell: at the
 // dirt level there's no lane to keep anybody out of.
 export const kitPaved = (c) => kitCell(c) && !LEVEL[c.sc].dirt;
+// The other one: a street nobody paved. The floor asks it, to lay mud on the tile (earthRoad in windshield.js).
+export const kitDirt = (c) => kitCell(c) && LEVEL[c.sc].dirt === true;
+// The ground a slab breaks up into: a street nobody paved, a camp, or bare dirt with nothing on it. One answer, for the
+// floor's broken slabs (slumEarth in windshield.js) and for the kit's own ends.
+export const kitMud = (c) => !!c && !c.bt && (kitDirt(c) || c.mark === 'camp' || (!c.road && !c.wv && (c.biome === 'dirt' || c.biome === 'oldcoldwater')));
+const SIDE = Object.freeze({ n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] });
+// The sides of an unmaintained tile where the paving gives out: `ends`, those a dirt street carries on from, and `mud`,
+// those with bare ground along the frontage. Only the bottom paved level lets go; above it somebody still lays an edge.
+function frayOf(at, rx, ry, c, seam) {
+  if (c.sc < 3 || LEVEL[c.sc].dirt) return NO_FRAY;
+  const rd = c.rd || '';
+  let ends = '', mud = '';
+  for (const d of 'nesw') {
+    const nb = at(rx + SIDE[d][0], ry + SIDE[d][1]);
+    if (rd.includes(d)) { if (kitDirt(nb)) ends += d; } else if (!seam.includes(d) && kitMud(nb)) mud += d;
+  }
+  return ends || mud ? { ends, mud } : NO_FRAY;
+}
+const NO_FRAY = Object.freeze({ ends: '', mud: '' });
+const FRAY_U = M(5);   // how far in from an end the strips, bollards and drains stop: past every slab that can have gone
+// How much of its height the paving has kept at a point of a tile, 0 to 1: somebody walking off the end of a walkway comes
+// down with the slabs instead of off a step.
+export function kitFray(P, lx, ly) {
+  let k = 1;
+  const ramp = (m, a, b) => { const t = Math.min(1, Math.max(0, (m - a) / (b - a))); k = Math.min(k, t * t * (3 - 2 * t)); };
+  for (const d of P.ends || '') ramp((0.5 - lx * SIDE[d][0] - ly * SIDE[d][1]) * TILE_M, 1.2, 4.2);
+  for (const d of P.mud || '') ramp((OUT - lx * SIDE[d][0] - ly * SIDE[d][1]) * TILE_M, 0, 1.4);
+  return k;
+}
 const KIT_RUN_MAX = 24;   // how far along the street a block is looked for, each way
 const PLACE = new WeakMap();
 // The sides of a tile with a paved kit tile beyond them that no road joins it to: the two halves of a
@@ -204,6 +236,7 @@ function seamOf(at, rx, ry, rd) {
 //          or null
 //   seam   the sides whose walkway runs on to the tile edge, 'e' and so on
 //   inner  which side of a straight tile is the middle of a two-wide street: -1, 1, or 0 on any other
+//   ends, mud   the sides where the paving breaks up (frayOf)
 export function kitPlace(at, rx, ry, wide) {
   const c = at(rx, ry);
   if (!kitCell(c)) return null;
@@ -211,7 +244,7 @@ export function kitPlace(at, rx, ry, wide) {
   if (was !== undefined) return was;
   const rd = c.rd || '';
   const axis = rd === 'ns' || rd === 'ew' ? rd : null;
-  const seam = seamOf(at, rx, ry, rd);
+  const seam = seamOf(at, rx, ry, rd), { ends, mud } = frayOf(at, rx, ry, c, seam);
   const across = (axis && wide && wide(rx, ry, axis)) || { width: 1, index: 0 };
   // A two-wide road's west or north half has its partner on the +v side. A partner that isn't a paved
   // kit tile, a lock lane say, leaves this half with nothing to join, and no kit.
@@ -230,9 +263,9 @@ export function kitPlace(at, rx, ry, wide) {
     let pin = -1;
     for (let k = -lo; k <= hi; k++) if (at(rx + sx * k, ry + sy * k)?.fb) { pin = lo + k; break; }
     const bridgeHere = (pin >= 0 ? run.i === pin : run.i === run.n - 1) && !c.nfb;
-    out = { axis, arms: rd, seam, inner, run, cross: paved && run.i === Math.floor((run.n - 1) / 2), bridge: paved && run.n >= 2 && bridgeHere,
+    out = { axis, arms: rd, seam, ends, mud, inner, run, cross: paved && run.i === Math.floor((run.n - 1) / 2), bridge: paved && run.n >= 2 && bridgeHere,
       span: spanOn(at, rx, ry, axis, run, inner), level: c.sc };
-  } else if (!axis && rd.length) out = { axis: null, arms: rd, seam, inner: 0, run: null, cross: false, bridge: false, span: null, level: c.sc };
+  } else if (!axis && rd.length) out = { axis: null, arms: rd, seam, ends, mud, inner: 0, run: null, cross: false, bridge: false, span: null, level: c.sc };
   PLACE.set(c, out);
   return out;
 }
@@ -282,7 +315,7 @@ export function kitMoves(P, near) {
 // nobody, which is Unmaintained.
 // `bollard` is true when the body touches a standing bollard (one knocked flat is stepped or driven over);
 // that needs `s0`, the tile centre's world coordinate along the street, as the build spaces them from it.
-export function kitFoot(P, lx, ly, seed, body = 0, s0 = null) {
+export function kitFoot(P, lx, ly, seed, body = 0, s0 = null, soil = false) {
   const LV = P && LEVEL[P.level];
   const out = { rail: false, belt: null, bollard: false };
   if (!LV || LV.dirt) return out;
@@ -293,7 +326,9 @@ export function kitFoot(P, lx, ly, seed, body = 0, s0 = null) {
       const v = (ns ? -s : s) * M(LV.speed);
       out.belt = ns ? [0, v] : [v, 0];
     }
-    if (s0 != null) out.bollard = kitBollardHit(P, LV, ns ? ly : lx, lat, s0, body);
+    const u = ns ? ly : lx;
+    if (soil && ((P.ends.includes(ns ? 's' : 'e') && u > 0.5 - FRAY_U) || (P.ends.includes(ns ? 'n' : 'w') && u < FRAY_U - 0.5))) return { ...out, belt: null };
+    if (s0 != null) out.bollard = kitBollardHit(P, LV, u, lat, s0, body);
     return out;
   }
   const arms = P.arms || '', RUN = M(K.RAIL_RUN), RIN = LANE_HW + M(0.3), r = M(0.05) + body;
@@ -305,8 +340,9 @@ export function kitFoot(P, lx, ly, seed, body = 0, s0 = null) {
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     if (LV.lean && hash(seed, sx * 3 + sy + 90) < 0.5) continue;
     const armX = arms.includes(sx > 0 ? 'e' : 'w'), armY = arms.includes(sy > 0 ? 's' : 'n');
-    if (armX && near(true, sx * LANE_HW, sx * Math.min(0.5, LANE_HW + RUN), sy * RIN)) out.rail = true;
-    if (armY && near(false, sy * LANE_HW, sy * Math.min(0.5, LANE_HW + RUN), sx * RIN)) out.rail = true;
+    const end = (d) => Math.min(soil && P.ends.includes(d) ? 0.5 - FRAY_U : 0.5, LANE_HW + RUN);
+    if (armX && near(true, sx * LANE_HW, sx * end(sx > 0 ? 'e' : 'w'), sy * RIN)) out.rail = true;
+    if (armY && near(false, sy * LANE_HW, sy * end(sy > 0 ? 's' : 'n'), sx * RIN)) out.rail = true;
   }
   return out;
 }
@@ -590,8 +626,21 @@ export function drawStreetKit(o) {
 
   const arms = P.arms || '';
   const has = (d) => arms.includes(d);
+  // Where the paving gives out (frayOf), when the floor has mud to lay under it: `uLo`..`uHi` is as much of a straight
+  // tile as still has its strips and bollards.
+  const ENDS = o.soil ? P.ends || '' : '', MUD = o.soil ? P.mud || '' : '';
+  const uLo = ENDS.includes(ns ? 'n' : 'w') ? FRAY_U - 0.5 : -0.5, uHi = ENDS.includes(ns ? 's' : 'e') ? 0.5 - FRAY_U : 0.5;
+  const uMid = (uLo + uHi) / 2, uHalf = (uHi - uLo) / 2;
+  const sideOf = (s) => (ns ? (s > 0 ? 'e' : 'w') : s > 0 ? 's' : 'n');   // which side of the tile +v or -v is
 
-  // A weed: a three-sided spike. Rust and dirt grow them, near to only.
+  // What lies about on the dirt (glass/slum-kit.js), its metres put down at this tile. `o.stuff` false is the plain boxes
+  // and spikes it was, for a device that can't spare the faces.
+  const stuff = o.stuff !== false && LV.dirt ? slumStuff((pts, rgb, mat, lp) => face(pts.map((p) => T(M(p[0]), M(p[1]), M(p[2]))), rgb, mat, alpha, lp), { lite: !near }) : null;
+
+  // A weed: a three-sided spike, or a clump of three together (slum-kit.js tuft). Rust and dirt grow them, near to only.
+  // ⚠ A RUSTY STREET HAS HUNDREDS, one clump to every hole in its paving, so a clump is three faces. As three of the
+  // slum's own weeds it was a hundred and fifty, and Marrow on foot sent 73% more faces for it (perf/footwork).
+  const grown = o.stuff !== false && !LV.dirt && LV.weeds ? slumStuff((pts, rgb, mat) => face(pts.map((p) => T(M(p[0]), M(p[1]), M(p[2]))), rgb, 'paint')) : null;
   const weed = (x, y, z, h) => {
     const r = M(0.06), a0 = hash(o.seed, x * 977 + y * 613) * TAU;
     const b = [0, 1, 2].map((i) => T(x + Math.cos(a0 + i * TAU / 3) * r, y + Math.sin(a0 + i * TAU / 3) * r, z));
@@ -611,38 +660,49 @@ export function drawStreetKit(o) {
   // no crossing, and no words: Old Coldwater carries none. The bridges still go over.
   if (LV.dirt) {
     if (doStatic) {
-      const brown = [106, 80, 52], rut = [64, 46, 28], water = [34, 58, 74];
-      flatXY(-0.5, 0.5, -0.5, 0.5, LANE_Z, brown, 'paint');
+      const brown = [106, 80, 52], rut = [64, 46, 28], water = [34, 58, 74], Z = o.soil ? 0 : LANE_Z;
+      if (!o.soil) flatXY(-0.5, 0.5, -0.5, 0.5, LANE_Z, brown, 'paint');
       const blob = (px, py, r, z, rgb, mat) => {
         const n = 8, pts = [];
         for (let k = 0; k < n; k++) pts.push(T(px + Math.cos(k / n * TAU) * r, py + Math.sin(k / n * TAU) * r * 0.6, z));
         face(pts, rgb, mat);
       };
       // Worn and churned patches, so it reads as ground and not as a brown floor.
-      if (!far) for (let i = 0; i < 7; i++) {
+      if (!far && !o.soil) for (let i = 0; i < 7; i++) {
         const px = (hash(o.seed, i * 3 + 21) - 0.5) * 0.8, py = (hash(o.seed, i * 3 + 22) - 0.5) * 0.8, r = M(1.2 + hash(o.seed, i * 3 + 23) * 2.2);
         blob(px, py, r, LANE_Z + M(0.005), i % 2 ? [92, 68, 44] : [120, 94, 64], 'paint');
       }
-      for (const e of [-1, 1]) {
+      if (!o.soil) for (const e of [-1, 1]) {
         if (!P.axis || P.axis === 'ns') flatXY(e * M(0.9) - M(0.35), e * M(0.9) + M(0.35), -0.5, 0.5, LANE_Z + M(0.01), rut, 'paint');
         if (!P.axis || P.axis === 'ew') flatXY(-0.5, 0.5, e * M(0.9) - M(0.35), e * M(0.9) + M(0.35), LANE_Z + M(0.01), rut, 'paint');
       }
       if (!far) {
-        for (let i = 0; i < 3; i++) {
+        if (!o.soil) for (let i = 0; i < 3; i++) {
           blob((hash(o.seed, i * 3 + 1) - 0.5) * 0.7, (hash(o.seed, i * 3 + 2) - 0.5) * 0.7, M(0.7 + hash(o.seed, i * 3 + 3) * 1.1), LANE_Z + M(0.02), water, 'metal');
         }
-        for (let i = 0; i < LV.junk; i++) {
+        // In the verge, off the ruts, so a hauler still has a way through: `side` is which verge, `off` how far out in
+        // metres and `run` where along the street. A junction has only its corners.
+        const verge = (side, off, run) => { const v = side * off, u = P.axis ? run : (run < 0 ? -1 : 1) * Math.max(3.4, Math.abs(run)); return P.axis === 'ew' ? [u, v] : [v, u]; };
+        if (stuff) for (let i = 0; i < LV.junk; i++) {
+          const a = hash(o.seed, i * 5 + 40), b = hash(o.seed, i * 5 + 41), c = hash(o.seed, i * 5 + 42), e = hash(o.seed, i * 5 + 43), sd = o.seed + i * 17;
+          // Three heaps, and then odd things on their own, down one verge and then the other.
+          const [x, y] = verge(i % 2 ? 1 : -1, 3.6 + c * 3.4, ((Math.floor(i / 2) + 0.2 + b * 0.6) / Math.ceil(LV.junk / 2) - 0.5) * 16);
+          if (i < 3) stuff.junk(x, y, e * TAU, sd);
+          else [stuff.drum, stuff.crate, stuff.tyre, stuff.bundle, stuff.blocks, stuff.bucket, stuff.jerrycan][Math.floor(a * 7)](x, y, e * TAU, sd);
+        } else for (let i = 0; i < LV.junk; i++) {
           const a = hash(o.seed, i * 5 + 40), b = hash(o.seed, i * 5 + 41);
-          // Off the ruts, so a hauler still has a way through.
-          junkAt((a < 0.5 ? -1 : 1) * (M(2.2) + hash(o.seed, i * 5 + 42) * M(5)), (b - 0.5) * 0.85, LANE_Z, hash(o.seed, i * 5 + 43));
+          junkAt((a < 0.5 ? -1 : 1) * (M(2.2) + hash(o.seed, i * 5 + 42) * M(5)), (b - 0.5) * 0.85, Z, hash(o.seed, i * 5 + 43));
         }
         // A burnt-out pod on one tile in eight, nose down in the verge.
-        if (hash(o.seed, 77) < 0.125) {
+        if (stuff && hash(o.seed, 77) < 0.125) {
+          const [x, y] = verge(hash(o.seed, 78) < 0.5 ? -1 : 1, 5.2, 0);
+          stuff.wreck(x, y, (P.axis === 'ew' ? Math.PI / 2 : 0) + (hash(o.seed, 79) - 0.5) * 0.9, o.seed + 5);
+        } else if (hash(o.seed, 77) < 0.125) {
           const px = (hash(o.seed, 78) < 0.5 ? -1 : 1) * M(4.5), n = near ? 10 : 6, rx = M(0.95), ry = M(1.9), zt = M(1.0);
           const shell = [58, 51, 48];
           for (let i = 0; i < n; i++) {
             const a = i / n * TAU, b = (i + 1) / n * TAU;
-            const lo = (t) => T(px + Math.cos(t) * rx, Math.sin(t) * ry, LANE_Z), hi = (t) => T(px + Math.cos(t) * rx * 0.55, Math.sin(t) * ry * 0.6, zt);
+            const lo = (t) => T(px + Math.cos(t) * rx, Math.sin(t) * ry, Z), hi = (t) => T(px + Math.cos(t) * rx * 0.55, Math.sin(t) * ry * 0.6, zt);
             face([lo(a), lo(b), hi(b), hi(a)], shell, 'paint');
           }
           const lid = []; for (let i = 0; i < n; i++) { const t = i / n * TAU; lid.push(T(px + Math.cos(t) * rx * 0.55, Math.sin(t) * ry * 0.6, zt)); }
@@ -651,7 +711,8 @@ export function drawStreetKit(o) {
       }
       if (near) for (let i = 0; i < LV.weeds; i++) {
         const a = hash(o.seed, i * 2 + 60), b = hash(o.seed, i * 2 + 61);
-        weed((a < 0.5 ? -1 : 1) * (M(2.4) + (a * 2 % 1) * M(5)), (b - 0.5) * 0.95, LANE_Z, M(0.2 + b * 0.4));
+        if (stuff) { const v = (a < 0.5 ? -1 : 1) * (2.6 + (a * 2 % 1) * 5.4), u = (b - 0.5) * 17; stuff.weeds(P.axis === 'ew' ? u : v, P.axis === 'ew' ? v : u, o.seed + i * 7, 0.22 + b * 0.3); } else
+        weed((a < 0.5 ? -1 : 1) * (M(2.4) + (a * 2 % 1) * M(5)), (b - 0.5) * 0.95, Z, M(0.2 + b * 0.4));
       }
     }
     if (P.span) spanOver();
@@ -666,14 +727,103 @@ export function drawStreetKit(o) {
     // panel in sixteen is an inspection hatch: duller, bolted at the corners, with a status pip.
     // Down the ladder a panel is patched, dented, lifted, missing or a door somebody laid in the gap.
     const surf = LV.marks === 'sheen' ? 0 : 1;   // SURF's class for this level's panels
+    // ── THE PAVING GIVES OUT ──
+    // On a side the mud comes up to, the panels nearest it have gone, further in on some rows than others; the ones left
+    // at the edge have heaved, and what broke off lies in the mud.
+    // Metres in from the edge that have gone, on side `d` at `lat` tiles across it.
+    const cutM = (d, lat) => {
+      const h = hash(o.seed, 900 + 'nesw'.indexOf(d) * 53 + Math.round(lat * TILE_M / 1.4));
+      return ENDS.includes(d) ? 1.2 + 3 * h : h < 0.55 ? 1.0 : 0;
+    };
+    const goneBy = (x, y) => {
+      for (const d of ENDS) if ((0.5 - x * SIDE[d][0] - y * SIDE[d][1]) * TILE_M < cutM(d, x * SIDE[d][1] + y * SIDE[d][0])) return true;
+      for (const d of MUD) if ((OUT - x * SIDE[d][0] - y * SIDE[d][1]) * TILE_M < cutM(d, x * SIDE[d][1] + y * SIDE[d][0])) return true;
+      return false;
+    };
+    // How much of the mud is carried this far in, 1 at the edge to 0 well up the street, and a surface's local points with
+    // that added (SURF.MUD): the shader lays it. These are lists of their own, on the few tiles with an edge like this.
+    const tracked = (x, y) => {
+      let k = 0;
+      for (const d of ENDS) k = Math.max(k, 1 - ((0.5 - x * SIDE[d][0] - y * SIDE[d][1]) * TILE_M - 0.6) / 9);
+      for (const d of MUD) k = Math.max(k, 0.8 - (OUT - x * SIDE[d][0] - y * SIDE[d][1]) * TILE_M / 6);
+      return Math.min(1, k);
+    };
+    const muddy = (lp, pts) => (ENDS || MUD ? lp.map((l, i) => { const k = tracked(pts[i][0], pts[i][1]); return [l[0], l[1], l[2] + (l[2] < SURF.PANEL ? SURF.MUD_LANE : SURF.MUD) * k]; }) : lp);
+    const boxLp = (lp, x0, x1, y0, y1) => (ENDS || MUD ? muddy(lp, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) : lp);
+    // A loose piece lying about: a box `2a` by `2b` turned by `ang` and tipped, `ta` and `tb` the rise at its ends.
+    const loose = (x, y, a, b, ang, ta, tb, z, th, rgb, mat, lp) => {
+      const c = Math.cos(ang), s = Math.sin(ang), at = (i, j, up) => T(x + c * i * a - s * j * b, y + s * i * a + c * j * b, z + i * ta + j * tb + up);
+      const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      face(Q.map(([i, j]) => at(i, j, 0)), rgb, mat, alpha, lp);
+      const side = rgb.map((v) => Math.round(v * 0.55));
+      for (let k = 0; k < 4; k++) { const [i, j] = Q[k], [m, n] = Q[(k + 1) % 4]; face([at(i, j, -th), at(m, n, -th), at(m, n, 0), at(i, j, 0)], side, 'paint'); }
+    };
+    // A broken lump, five-sided and never level.
+    const lump = (x, y, r, h, rgb, k) => {
+      const n = 5, a0 = hash(o.seed, k) * TAU, tip = (hash(o.seed, k + 1) - 0.5) * h, P5 = [];
+      for (let i = 0; i < n; i++) { const a = a0 + (i + 0.6 * hash(o.seed, k + 2 + i)) / n * TAU, q = r * (0.7 + 0.5 * hash(o.seed, k + 9 + i)); P5.push([x + Math.cos(a) * q, y + Math.sin(a) * q, h + tip * Math.cos(a)]); }
+      face(P5.map(([px, py, pz]) => T(x + (px - x) * 0.82, y + (py - y) * 0.82, pz)), rgb, 'paint');
+      const side = rgb.map((v) => Math.round(v * 0.62));
+      for (let i = 0; i < n; i++) { const p = P5[i], q = P5[(i + 1) % n]; face([T(p[0], p[1], 0), T(q[0], q[1], 0), T(x + (q[0] - x) * 0.82, y + (q[1] - y) * 0.82, q[2]), T(x + (p[0] - x) * 0.82, y + (p[1] - y) * 0.82, p[2])], side, 'paint'); }
+    };
+    // The lane over a piece of the tile. On a side the mud comes up to it stops in a broken line with a dark edge, lumps of
+    // it past that.
+    const lane = (x0, x1, y0, y1, lp) => {
+      const e = 1e-6, d = ENDS.includes('e') && x1 > 0.5 - e ? 'e' : ENDS.includes('w') && x0 < e - 0.5 ? 'w' : ENDS.includes('s') && y1 > 0.5 - e ? 's' : ENDS.includes('n') && y0 < e - 0.5 ? 'n' : null;
+      if (!d) { flatXY(x0, x1, y0, y1, LANE_Z, LV.lane, 'paint', boxLp(lp, x0, x1, y0, y1)); return; }
+      const ew = d === 'e' || d === 'w', hi = d === 'e' || d === 's', n = far ? 5 : 10;
+      const c0 = ew ? y0 : x0, cW = (ew ? y1 - y0 : x1 - x0), a0 = ew ? x0 : y0, a1 = ew ? x1 : y1, L = a1 - a0;
+      const mixLp = (a, b) => [0, 1, 2].map((i) => (lp[0][i] * (1 - a) + lp[1][i] * a) * (1 - b) + (lp[3][i] * (1 - a) + lp[2][i] * a) * b);
+      // a point `t` across (0..1) and `m` metres back from the end, or at the inner side
+      const pt = (t, m) => { const a = m == null ? (hi ? a0 : a1) : hi ? a1 - M(m) : a0 + M(m), c = c0 + t * cW; return ew ? [a, c] : [c, a]; };
+      const uv = ([x, y]) => mixLp((x - x0) / (x1 - x0), (y - y0) / (y1 - y0));
+      const cut = []; for (let i = 0; i <= n; i++) cut.push(0.4 + (i <= 1 || i >= n - 1 ? 1.2 : 2.7) * hash(o.seed, 950 + 'nesw'.indexOf(d) * 31 + i));
+      for (let i = 0; i < n; i++) {
+        const A = pt(i / n), B = pt((i + 1) / n), C = pt((i + 1) / n, cut[i + 1]), D = pt(i / n, cut[i]);
+        face([A, B, C, D].map(([x, y]) => T(x, y, LANE_Z)), LV.lane, 'paint', alpha, muddy([A, B, C, D].map(uv), [A, B, C, D]));
+        face([T(D[0], D[1], 0), T(C[0], C[1], 0), T(C[0], C[1], LANE_Z), T(D[0], D[1], LANE_Z)], LV.lane.map((v) => v >> 1), 'paint');
+      }
+      if (near && L > 0) for (let i = 0; i < 11; i++) {
+        const [x, y] = pt(0.05 + 0.9 * hash(o.seed, i * 7 + 1001), 2.6 * hash(o.seed, i * 7 + 1002) - 0.2), r = 0.10 + 0.30 * hash(o.seed, i * 7 + 1003) ** 2;
+        lump(x, y, M(r), M(0.05 + r * 0.25), LV.lane.map((v) => v + 10), i * 17 + 1100);
+      }
+    };
     const walk = (x0, x1, y0, y1, alongX) => {
-      if (!near) {
-        boxXY(x0, x1, y0, y1, 0, KERB_H, LV.slab, 'paint', LV.top, LV.topMat, false, WALK_LP[surf]);
-        if (far || !LV.gone) return;
-      } else boxXY(x0, x1, y0, y1, 0, KERB_H - M(K.PANEL_H), LV.slab, 'paint', LV.slab, 'paint', false, WALK_LP[2]);
       const W = alongX ? y1 - y0 : x1 - x0, L = alongX ? x1 - x0 : y1 - y0;
       const cols = Math.max(1, Math.round(W / M(K.PANEL_W))), rows = Math.max(1, Math.round(L / M(K.PANEL_L)));
       const cw = W / cols, rl = L / rows, g = M(K.PANEL_GAP) / 2;
+      const spot = (c, r) => (alongX ? [x0 + r * rl, y0 + c * cw] : [x0 + c * cw, y0 + r * rl]);
+      let lost = null;   // the panels that have gone with the ground under them, by column and row
+      if (ENDS || MUD) for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (goneBy(...spot(c + 0.5, r + 0.5))) (lost || (lost = new Set())).add(c * rows + r);
+      const isLost = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lost.has(c * rows + r);
+      if (lost) {
+        // The slab under the panels that are left, its broken corners pushed out past them by up to half a metre.
+        const zt = near ? KERB_H - M(K.PANEL_H) : KERB_H, top = near ? LV.slab : LV.top, lp = WALK_LP[near ? 2 : surf];
+        const node = (c, r) => {
+          const p = spot(c, r);
+          if (isLost(c - 1, r - 1) || isLost(c, r - 1) || isLost(c - 1, r) || isLost(c, r)) for (const d of ENDS + MUD) {
+            const h = M(0.55) * hash(o.seed, 1200 + c * 13 + r * 29 + 'nesw'.indexOf(d) * 7);
+            p[0] += SIDE[d][0] * h; p[1] += SIDE[d][1] * h;
+          }
+          return p;
+        };
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+          if (isLost(c, r)) continue;
+          const N = [node(c, r), node(c + 1, r), node(c + 1, r + 1), node(c, r + 1)];
+          face(N.map(([x, y]) => T(x, y, zt)), top, near ? 'paint' : LV.topMat, alpha, muddy(lp, N));
+          const by = [[c, r - 1], [c + 1, r], [c, r + 1], [c - 1, r]];
+          for (let k = 0; k < 4; k++) {
+            const [bc, br] = by[k];
+            if (bc >= 0 && br >= 0 && bc < cols && br < rows && !isLost(bc, br)) continue;
+            const a = N[k], b = N[(k + 1) % 4];
+            face([T(a[0], a[1], 0), T(b[0], b[1], 0), T(b[0], b[1], zt), T(a[0], a[1], zt)], LV.slab, 'paint');
+          }
+        }
+        if (!near && (far || !LV.gone)) return;
+      } else if (!near) {
+        boxXY(x0, x1, y0, y1, 0, KERB_H, LV.slab, 'paint', LV.top, LV.topMat, false, boxLp(WALK_LP[surf], x0, x1, y0, y1));
+        if (far || !LV.gone) return;
+      } else boxXY(x0, x1, y0, y1, 0, KERB_H - M(K.PANEL_H), LV.slab, 'paint', LV.slab, 'paint', false, boxLp(WALK_LP[2], x0, x1, y0, y1));
       for (let ci = 0; ci < cols; ci++) for (let ri = 0; ri < rows; ri++) {
         // (a, b) across and along the panel, 0..1, mapped to tile-local x, y.
         const q = (a, b, z) => {
@@ -683,6 +833,20 @@ export function drawStreetKit(o) {
         const ga = g / cw, gb = g / rl;
         const k = Math.round((x0 + x1) * 977 + (y0 + y1) * 613) + ci * 31 + ri * 7;
         const roll = hash(o.seed, k + 501);
+        if (lost && isLost(ci, ri)) {
+          if (!near) continue;
+          const [px, py] = spot(ci + 0.5, ri + 0.5), h = (i) => hash(o.seed, k + 1300 + i);
+          if (h(0) < 0.42) {
+            const own = Math.floor(h(1) * SURF.IDS), part = h(2) < 0.5 ? 1 : 0.55;
+            loose(px + M(h(3) - 0.5), py + M(h(4) - 0.5), M(0.6), M(0.9 * part), h(5) * TAU, M(0.07) * (h(6) - 0.5) * 2, M(0.09) * (h(7) - 0.5) * 2, M(0.05), M(0.05),
+              LV.panels[Math.floor(h(8) * LV.panels.length)], LV.panelMat, PANEL_LP[surf][own].map((l) => [l[0], l[1], l[2] + SURF.MUD * 0.8]));
+          }
+          for (let i = 0; i < 3; i++) if (h(10 + i) < 0.6) lump(px + M(1.5 * (h(13 + i) - 0.5)), py + M(1.8 * (h(16 + i) - 0.5)), M(0.10 + 0.22 * h(19 + i)), M(0.08 + 0.08 * h(22 + i)), LV.slab.map((v) => v + 34), k + 1400 + i * 23);
+          continue;
+        }
+        // Never one the strip runs over, which would come up through the belt.
+        const [mx, my] = spot(ci + 0.5, ri + 0.5), underBelt = !!P.axis && Math.abs(Math.abs(ns ? mx : my) - STRIP_V) < M(K.STRIP_W / 2) + cw / 2;
+        const heaved = !!lost && !underBelt && (isLost(ci - 1, ri) || isLost(ci + 1, ri) || isLost(ci, ri - 1) || isLost(ci, ri + 1));
         if (roll < LV.gone) {
           // From the middle distance a missing panel is a dark hole in the surface. Near to the slab
           // shows through anyway, and half the holes have something growing out of them.
@@ -692,14 +856,16 @@ export function drawStreetKit(o) {
             // The grid runs under the belt, and nothing grows up through a belt.
             const off = Math.abs(P.axis === 'ew' ? c[1] - dy : c[0] - dx);
             if (P.axis && Math.abs(off - STRIP_V) < M(K.STRIP_W / 2 + 0.3)) continue;
-            for (let i = 0; i < 3; i++) weed(c[0] - dx + M(i * 0.3 - 0.3), c[1] - dy + M(i * 0.2 - 0.2), KERB_H - M(K.PANEL_H), M(0.3 + i * 0.15));
+            if (grown) { const x = c[0] - dx, y = c[1] - dy; grown.tuft(x * TILE_M, y * TILE_M, o.seed + Math.round(x * 977 + y * 613), 0.3 + 0.22 * hash(o.seed, x * 41 + y * 59), (KERB_H - M(K.PANEL_H)) * TILE_M); }
+            else for (let i = 0; i < 3; i++) weed(c[0] - dx + M(i * 0.3 - 0.3), c[1] - dy + M(i * 0.2 - 0.2), KERB_H - M(K.PANEL_H), M(0.3 + i * 0.15));
           }
           continue;
         }
         if (!near) continue;
         // A lifted panel is a plane through its centre: the two slopes, and how high it sits.
-        const lift = LV.tilt ? M(LV.tilt) : 0, sa = lift * (hash(o.seed, k + 503) - 0.5) * 2, sb = lift * (hash(o.seed, k + 504) - 0.5) * 2;
-        const zOf = (a, b, up = 0) => KERB_H + up + sa * (a - 0.5) + sb * (b - 0.5);
+        const lift = heaved ? M(0.10) : LV.tilt ? M(LV.tilt) : 0, sa = lift * (hash(o.seed, k + 503) - 0.5) * 2, sb = lift * (hash(o.seed, k + 504) - 0.5) * 2;
+        const zUp = heaved ? (Math.abs(sa) + Math.abs(sb)) / 2 : 0;   // tipped up off the slab, never down into it
+        const zOf = (a, b, up = 0) => KERB_H + zUp + up + sa * (a - 0.5) + sb * (b - 0.5);
         const quad = (a0, a1, b0, b1, up, rgb, mat, lp) => face([q(a0, b0, zOf(a0, b0, up)), q(a1, b0, zOf(a1, b0, up)), q(a1, b1, zOf(a1, b1, up)), q(a0, b1, zOf(a0, b1, up))], rgb, mat, alpha, lp);
         if (roll < LV.gone + LV.door) {
           // A door, brown, with its handle still on.
@@ -712,7 +878,11 @@ export function drawStreetKit(o) {
         const patched = LV.patch && hash(o.seed, k + 505) < LV.patch;
         const rgb = isHatch ? LV.hatch : patched ? LV.patches[Math.floor(hash(o.seed, k + 506) * LV.patches.length)] : LV.panels[Math.floor(hash(o.seed, k + 507) * LV.panels.length)];
         const own = Math.floor(hash(o.seed, k + 508) * SURF.IDS);
-        quad(ga, 1 - ga, gb, 1 - gb, 0, rgb, patched ? 'paint' : LV.panelMat, PANEL_LP[patched ? 2 : surf][own]);
+        quad(ga, 1 - ga, gb, 1 - gb, 0, rgb, patched ? 'paint' : LV.panelMat, muddy(PANEL_LP[patched ? 2 : surf][own], [spot(ci, ri), spot(ci + 1, ri), spot(ci + 1, ri + 1), spot(ci, ri + 1)]));
+        if (heaved) {
+          const E = [[ga, gb], [1 - ga, gb], [1 - ga, 1 - gb], [ga, 1 - gb]], zb0 = KERB_H - M(K.PANEL_H);
+          for (let i = 0; i < 4; i++) { const [a, b] = E[i], [c, d] = E[(i + 1) % 4]; face([q(a, b, zb0), q(c, d, zb0), q(c, d, zOf(c, d)), q(a, b, zOf(a, b))], LV.slab, 'paint'); }
+        }
         const zb = M(0.008);
         if (isHatch) {
           // Four bolts and a status pip, and no bands: a hatch is a lid, not a mirror.
@@ -749,10 +919,21 @@ export function drawStreetKit(o) {
     // kerb) and `fs` which way it faces, -1 or +1 across.
     const CAP = M(K.CAP_W), DR = M(0.2), DR_IN = M(0.1);
     const kerb = (x0, x1, y0, y1, ax, fs) => {
+      // Where the walkway behind it has gone the kerb went too, or is lying in the lane.
+      for (const d of ENDS) {
+        if ((d === 'e' || d === 'w') !== ax) continue;
+        const c = M(1.9 + 2.3 * hash(o.seed, 1500 + 'nesw'.indexOf(d) * 11 + fs)), end = 0.5 - 1e-6;
+        const had = d === 'e' ? x1 > end : d === 'w' ? x0 < -end : d === 's' ? y1 > end : y0 < -end;
+        if (!had) continue;
+        if (d === 'e') x1 = 0.5 - c; else if (d === 'w') x0 = c - 0.5; else if (d === 's') y1 = 0.5 - c; else y0 = c - 0.5;
+        const at = 0.5 - c * 0.45, across = ax ? (y0 + y1) / 2 : (x0 + x1) / 2, off = fs * M(0.5 * hash(o.seed, 1520 + fs));
+        if (near) loose(SIDE[d][0] * at + (ax ? 0 : across + off), SIDE[d][1] * at + (ax ? across + off : 0), M(K.CAP_W / 2), M(0.55), (ax ? TAU / 4 : 0) + (hash(o.seed, 1530 + fs) - 0.5) * 1.3, 0, M(0.06), M(0.10), M(0.12), LV.cap, LV.capMat, WALK_LP[surf].map((l) => [l[0], l[1], l[2] + SURF.MUD * 0.8]));
+      }
+      if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return;
       // ⚠ A hair proud of the slab across the street and a hair short of the tile's ends along it: flush,
       // the cap's sides shared the walkway slab's planes and z-fought it down every kerb in the city.
       const hx = ax ? -M(0.002) : M(0.002), hy = ax ? M(0.002) : -M(0.002);
-      boxXY(x0 - hx, x1 + hx, y0 - hy, y1 + hy, 0, KERB_H + M(0.015), LV.cap, LV.capMat, LV.cap, LV.capMat, false, WALK_LP[surf]);
+      boxXY(x0 - hx, x1 + hx, y0 - hy, y1 + hy, 0, KERB_H + M(0.015), LV.cap, LV.capMat, LV.cap, LV.capMat, false, boxLp(WALK_LP[surf], x0, x1, y0, y1));
       const zl0 = M(0.09), zl1 = M(0.14), zt = KERB_H + M(0.015);
       if (line) {
         // The edge the lane sees, at the top and the foot, and near to the edge the walkway sees.
@@ -805,25 +986,25 @@ export function drawStreetKit(o) {
     if (P.axis) {
       // A straight tile: the lane the full length, one walkway each side.
       const ns = P.axis === 'ns';
-      if (ns) { flatXY(-LANE_HW, LANE_HW, -0.5, 0.5, LANE_Z, LV.lane, 'paint', LANE_LP.ns); cracks(-LANE_HW, LANE_HW, -0.5, 0.5); }
-      else { flatXY(-0.5, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.ew); cracks(-0.5, 0.5, -LANE_HW, LANE_HW); }
+      if (ns) { if (ENDS) { lane(-LANE_HW, LANE_HW, -0.5, 0, LANE_LP.ns); lane(-LANE_HW, LANE_HW, 0, 0.5, LANE_LP.ns); } else lane(-LANE_HW, LANE_HW, -0.5, 0.5, LANE_LP.ns); cracks(-LANE_HW, LANE_HW, uLo, uHi); }
+      else { if (ENDS) { lane(-0.5, 0, -LANE_HW, LANE_HW, LANE_LP.ew); lane(0, 0.5, -LANE_HW, LANE_HW, LANE_LP.ew); } else lane(-0.5, 0.5, -LANE_HW, LANE_HW, LANE_LP.ew); cracks(uLo, uHi, -LANE_HW, LANE_HW); }
       for (const s of [-1, 1]) {
         const a = s * LANE_HW, b = s * (s === P.inner ? 0.5 : OUT), lo = Math.min(a, b), hi = Math.max(a, b);
         const c0 = s > 0 ? LANE_HW : -LANE_HW - CAP;
         if (ns) { walk(lo, hi, -0.5, 0.5, false); kerb(c0, c0 + CAP, -0.5, 0.5, false, -s); }
         else { walk(-0.5, 0.5, lo, hi, true); kerb(-0.5, 0.5, c0, c0 + CAP, true, -s); }
         // The walkway's outer edge, against the frontage.
-        if (line && s !== P.inner) { if (ns) line(T(b, -0.5, KERB_H), T(b, 0.5, KERB_H)); else line(T(-0.5, b, KERB_H), T(0.5, b, KERB_H)); }
+        if (line && s !== P.inner && !MUD.includes(sideOf(s))) { if (ns) line(T(b, uLo, KERB_H), T(b, uHi, KERB_H)); else line(T(uLo, b, KERB_H), T(uHi, b, KERB_H)); }
       }
     } else {
       // A junction, a corner or an end: the lane down every arm and across the box, a walkway in
       // each quadrant (out to the tile edge along an arm, to the frontage otherwise), a strip of
       // walkway along every side with no arm, and a guard rail at each corner where a kerb turns.
-      flatXY(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.box);
-      if (has('n')) flatXY(-LANE_HW, LANE_HW, -0.5, -LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.n);
-      if (has('s')) flatXY(-LANE_HW, LANE_HW, LANE_HW, 0.5, LANE_Z, LV.lane, 'paint', LANE_LP.s);
-      if (has('w')) flatXY(-0.5, -LANE_HW, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.w);
-      if (has('e')) flatXY(LANE_HW, 0.5, -LANE_HW, LANE_HW, LANE_Z, LV.lane, 'paint', LANE_LP.e);
+      lane(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW, LANE_LP.box);
+      if (has('n')) lane(-LANE_HW, LANE_HW, -0.5, -LANE_HW, LANE_LP.n);
+      if (has('s')) lane(-LANE_HW, LANE_HW, LANE_HW, 0.5, LANE_LP.s);
+      if (has('w')) lane(-0.5, -LANE_HW, -LANE_HW, LANE_HW, LANE_LP.w);
+      if (has('e')) lane(LANE_HW, 0.5, -LANE_HW, LANE_HW, LANE_LP.e);
       cracks(-LANE_HW, LANE_HW, -LANE_HW, LANE_HW);
       const RUN = M(K.RAIL_RUN), RIN = LANE_HW + M(0.3);
       const edge = (d) => ((P.seam || '').includes(d) ? 0.5 : OUT);   // a seam's walkway runs to the tile edge
@@ -838,8 +1019,9 @@ export function drawStreetKit(o) {
         if (armY) { const c0 = sx > 0 ? LANE_HW : -LANE_HW - CAP; kerb(c0, c0 + CAP, y0, y1, false, -sx); }
         // Somebody has had one rail of each pair away for scrap, once nobody was looking after them.
         if (near && !(LV.lean && hash(o.seed, sx * 3 + sy + 90) < 0.5)) {
-          if (armX) rail(true, sx * LANE_HW, sx * Math.min(0.5, LANE_HW + RUN), sy * RIN);
-          if (armY) rail(false, sy * LANE_HW, sy * Math.min(0.5, LANE_HW + RUN), sx * RIN);
+          const end = (d) => Math.min(ENDS.includes(d) ? 0.5 - FRAY_U : 0.5, LANE_HW + RUN);
+          if (armX) rail(true, sx * LANE_HW, sx * end(sx > 0 ? 'e' : 'w'), sy * RIN);
+          if (armY) rail(false, sy * LANE_HW, sy * end(sy > 0 ? 's' : 'n'), sx * RIN);
         }
       }
       for (const [d, sx, sy] of [['n', 0, -1], ['s', 0, 1], ['w', -1, 0], ['e', 1, 0]]) {
@@ -878,7 +1060,7 @@ export function drawStreetKit(o) {
   const spaced = (every, off) => {
     const out = [];
     const lo = Math.ceil(((s0 - 0.5) * tm - off) / every), hi = Math.floor(((s0 + 0.5) * tm - off) / every - 1e-9);
-    for (let k = lo; k <= hi; k++) out.push(((k * every + off) / tm) - s0);
+    for (let k = lo; k <= hi; k++) { const u = ((k * every + off) / tm) - s0; if (!ENDS || (u > uLo && u < uHi)) out.push(u); }
     return out;
   };
   const nearCross = (u, m) => crossHere && Math.abs(u - CROSS_U) < M(m);
@@ -916,7 +1098,7 @@ export function drawStreetKit(o) {
       if (nearCross(u, K.ZEBRA_L / 2 + 1.45)) continue;   // no dash through the zebra
       box(u, 0, M(1.45), M(0.08), LANE_Z, LINE_Z, LV.guide, 'lit');
     }
-    if (near && LV.edge) for (const s of [-1, 1]) box(0, s * (LANE_HW - M(0.5)), 0.5, M(0.025), LANE_Z, LINE_Z, PAL.edge, 'lit');
+    if (near && LV.edge) for (const s of [-1, 1]) box(uMid, s * (LANE_HW - M(0.5)), uHalf, M(0.025), LANE_Z, LINE_Z, PAL.edge, 'lit');
     // ── THE METERED STRIP ──
     // A belt down the middle of each walkway in a steel housing, chevrons pointing the way it runs,
     // amber lights along the top of the housing. The belt on your right carries you forward: facing
@@ -924,13 +1106,13 @@ export function drawStreetKit(o) {
     // on a running belt the chevrons move, so they're drawn with what moves below.
     for (const s of [-1, 1]) {
       const v = s * STRIP_V, zt = KERB_H + M(K.STRIP_H);
-      box(0, v, 0.5, M(K.STRIP_W / 2), KERB_H, zt, LV.strip, 'paint', LV.strip, LV.stripMat);
+      box(uMid, v, uHalf, M(K.STRIP_W / 2), KERB_H, zt, LV.strip, 'paint', LV.strip, LV.stripMat);
       for (const e of [-1, 1]) {
         const ve = v + e * (M(K.STRIP_W / 2) + M(0.04));
-        if (far) { box(0, ve, 0.5, M(0.012), KERB_H, KERB_H + M(0.06), LV.amber, LV.amberMat); continue; }
-        box(0, ve, 0.5, M(0.04), KERB_H, KERB_H + M(0.08), PAL.skirt, 'metal');
-        box(0, ve, 0.5, M(0.012), KERB_H + M(0.08), KERB_H + M(0.092), LV.amber, LV.amberMat);
-        if (line) { const vo = ve + e * M(0.04); line(F(-0.5, vo, KERB_H + M(0.08)), F(0.5, vo, KERB_H + M(0.08))); }
+        if (far) { box(uMid, ve, uHalf, M(0.012), KERB_H, KERB_H + M(0.06), LV.amber, LV.amberMat); continue; }
+        box(uMid, ve, uHalf, M(0.04), KERB_H, KERB_H + M(0.08), PAL.skirt, 'metal');
+        box(uMid, ve, uHalf, M(0.012), KERB_H + M(0.08), KERB_H + M(0.092), LV.amber, LV.amberMat);
+        if (line) { const vo = ve + e * M(0.04); line(F(uLo, vo, KERB_H + M(0.08)), F(uHi, vo, KERB_H + M(0.08))); }
       }
       if (far || (near && beltMoves)) continue;
       chevrons(s, 0);
@@ -1040,9 +1222,10 @@ export function drawStreetKit(o) {
     // with a cyan status pip every 5 m near to.
     // A two-wide street's mall has no frontage, so only its outer side has a channel.
     if (!far) for (const s of (P.inner ? [-P.inner] : [-1, 1])) {
+      if (MUD.includes(sideOf(s))) continue;   // the lids went with the edge
       const v = s * (OUT - M(K.LID_W / 2));
-      box(0, v, 0.5, M(K.LID_W / 2), KERB_H - M(0.004), KERB_H + M(0.01), PAL.lid, LV.capMat);
-      if (line) { const vi = v - s * M(K.LID_W / 2); line(F(-0.5, vi, KERB_H + M(0.01)), F(0.5, vi, KERB_H + M(0.01))); }
+      box(uMid, v, uHalf, M(K.LID_W / 2), KERB_H - M(0.004), KERB_H + M(0.01), PAL.lid, LV.capMat);
+      if (line) { const vi = v - s * M(K.LID_W / 2); line(F(uLo, vi, KERB_H + M(0.01)), F(uHi, vi, KERB_H + M(0.01))); }
       if (near) for (const u of spaced(5, s > 0 ? 2.5 : 0)) box(u, v, M(0.05), M(0.05), KERB_H + M(0.01), KERB_H + M(0.016), LV.cyan, LV.cyanMat);
     }
 

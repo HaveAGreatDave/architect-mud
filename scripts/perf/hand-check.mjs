@@ -215,10 +215,14 @@ check(massFirst == null, `mass: ${massFirst}`);
 // nearly every group crosses a page's edge. Page edges cut one draw into several, so the floats are compared as one
 // sequence a layer draw, not draw by draw.
 // `order` the floats' hash in order, `sum` the triangles' in any: a play asks for what it's compared by.
+// ⚠ A CORNER'S PLACE IS SUMMED, NEVER ROUNDED AND HASHED. Two arenas with different anchors hold the same corner a ten-millionth
+// of a tile apart, and rounded to a thousandth the few that sit on an edge went two ways: three triangles in 54,000 failed a
+// walk that drew the same (2026-12-27). So everything else a triangle carries is hashed exactly, and its place goes into a
+// sum weighted by that hash and by the corner, which two plays have to agree on within PLACE_TOL.
+const PLACE_TOL = 0.002;   // tiles, summed over a whole draw: rounding is 0.0003, and one corner 4 cm out is over it
 function memGL(order = true, sum = true) {
   const bufs = new Map(), vaoBuf = new Map(), bound = {};
-  let vao = null, h = 0x811c9dc5 >>> 0, verts = 0, copies = 0, pagesMade = 0, tri = 0, shift = [0, 0];
-  const u32 = new Uint32Array(1), f32 = new Float32Array(u32.buffer);
+  let vao = null, h = 0x811c9dc5 >>> 0, verts = 0, copies = 0, pagesMade = 0, tri = 0, place = 0, shift = [0, 0];
   const make = () => ({});
   const ret = {
     getProgramParameter: () => true, getShaderParameter: () => true, getExtension: () => null, isContextLost: () => false,
@@ -243,16 +247,16 @@ function memGL(order = true, sum = true) {
       if (order) for (let i = first * e.st, end = (first + count) * e.st; i < end; i++) { const b = W[i]; h = Math.imul(h ^ (b === 0x80000000 ? 0 : b), 16777619) >>> 0; }
       verts += count;
       // and the same triangles whatever order they come in: each hashed alone, the hashes summed. The arena's points are
-      // less its anchor, and two arenas that rebuilt at different times have different ones, so a corner is hashed where
-      // the shader puts it: with uRetShift added back, to a thousandth of a tile (the offset keeps clear of an edge)
+      // less its anchor, and two arenas that rebuilt at different times have different ones, so a corner is taken where
+      // the shader puts it, with uRetShift added back
       if (sum) for (let i = first * e.st, end = (first + count) * e.st, st = e.st, T = 3 * st; i + T <= end; i += T) {
         let q = 0x811c9dc5;
-        for (let v = i; v < i + T; v += st) {
-          f32[0] = Math.round((f[v] + shift[0] + 0.000137) * 1e3); q = Math.imul(q ^ u32[0], 16777619);
-          f32[0] = Math.round((f[v + 1] + shift[1] + 0.000137) * 1e3); q = Math.imul(q ^ u32[0], 16777619);
-          for (let j = v + 2; j < v + st; j++) { const b = W[j]; q = Math.imul(q ^ (b === 0x80000000 ? 0 : b), 16777619); }
-        }
+        for (let v = i; v < i + T; v += st) for (let j = v + 2; j < v + st; j++) { const b = W[j]; q = Math.imul(q ^ (b === 0x80000000 ? 0 : b), 16777619); }
         tri = (tri + (q >>> 0)) >>> 0;
+        for (let v = i, c = q; v < i + T; v += st) {
+          c = Math.imul(c ^ (c >>> 15), 0x2c1b3c6d); place += (1 + (c >>> 0) / 4294967296) * (f[v] + shift[0]);
+          c = Math.imul(c ^ (c >>> 13), 0x297a2d39); place += (1 + (c >>> 0) / 4294967296) * (f[v + 1] + shift[1]);
+        }
       }
     },
   };
@@ -262,7 +266,7 @@ function memGL(order = true, sum = true) {
     if (k in ret) return ret[k];
     return (...args) => (k.startsWith('create') || k === 'getUniformLocation' ? make() : undefined);
   } });
-  return { gl, get hash() { return h + ':' + verts; }, get tris() { return tri + ':' + verts; }, get copies() { return copies; }, get vaos() { return pagesMade; } };
+  return { gl, get hash() { return h + ':' + verts; }, get tris() { const t = { is: tri + ':' + verts, place }; place = 0; return t; }, get copies() { return copies; }, get vaos() { return pagesMade; } };
 }
 let pageDraws = 0, pageCopies = 0, pageVaos = 0;
 {
@@ -284,7 +288,7 @@ let pageDraws = 0, pageCopies = 0, pageVaos = 0;
   pageDraws = A.per.length; pageCopies = B.copies; pageVaos = B.vaos - A.vaos;
   check(A.per.length > 0 && A.per.length === B.per.length && at < 0, `the solids' kept groups in pages draw other floats than in one buffer, at draw ${at} of ${A.per.length}`);
   // with the gaps used again (RENDER_TUNE.retainReuse) the groups lie in another order, so the same triangles, not the same order
-  const R = play(0.02, 1, false, true), rt = A.tri.findIndex((x, i) => x !== R.tri[i]);
+  const R = play(0.02, 1, false, true), rt = A.tri.findIndex((x, i) => x.is !== R.tri[i]?.is || !(Math.abs(x.place - R.tri[i].place) < PLACE_TOL));
   check(R.tri.length === A.tri.length && rt < 0, `the solids' kept groups in reused gaps draw other triangles than in one buffer, at draw ${rt} of ${A.tri.length}`);
   check(!R.copies, `the paged arena moved what it keeps with its gaps reused: ${R.copies} copies`);
 }

@@ -7,6 +7,8 @@
 //   follow  follow-through and overlap down each arm (Lasseter, 1987): the upper arm follows the clip on a quick
 //           spring, the forearm on a slower one and the hand slowest, all a little under-damped, so a gesture leads
 //           from the shoulder, the hand trails it and swings past where it stops before settling
+//   hang    an arm with nothing to do hangs as this person's does: each elbow a little bent, one more than the other, the
+//           forearm turned in so the back of the hand half faces ahead, and both of them never quite still
 //   noise   a slow, small drift of the neck and head, seeded from their id, so nobody stands as still as a statue
 //           and no two people drift alike
 //   react   a blow taken (`o.hit`, fight-strike.js's impact in their own frame): the spine, neck and head give along
@@ -21,9 +23,14 @@
 import { SecondOrder } from '../../../shared/second-order.js';
 import { FIGURE_BONES } from './figure.js';
 
-export const LAYERS = { on: true, lean: 1, breath: 1, noise: 1, follow: 1, react: 1 };
+export const LAYERS = { on: true, lean: 1, breath: 1, noise: 1, follow: 1, react: 1, hang: 1 };
 // each arm joint's spring: frequency Hz and damping ratio. Faster toward the shoulder, so the hand is last.
 export const FOLLOW = { uarm: [5, 0.7], farm: [3.4, 0.6], hand: [2.4, 0.55], most: 0.35 };
+// a hanging arm, in radians: the elbow's extra bend (from, and how much more by who they are), the least the upper arm is
+// turned in at the shoulder, so the bent elbow brings the hand ahead of the thigh and not out past the hip, the least the
+// forearm's turned in on top of it, the drift of the shoulder, the elbow and the forearm, and how fast they're walking when the clip's own
+// swing has the arm instead (m/s)
+export const HANG = { back: 0.075, backMore: 0.06, bend: 0.05, more: 0.13, in: 0.24, inMore: 0.18, turn: 0.1, turnMore: 0.22, sway: 0.02, elbow: 0.032, roll: 0.035, v0: 0.15, v1: 0.6, ease: 0.5 };
 if (typeof globalThis !== 'undefined') globalThis.__actorLayers = LAYERS;
 
 const BI = {};
@@ -39,6 +46,7 @@ export function layerState(seed = 0.5) {
     lean: new SecondOrder(1.6, 0.5, 0, [0, 0]),
     v: 0, a: 0, puff: 0, t: null, seed,
     ph: [seed * 7.1, seed * 3.3 + 1, seed * 5.9 + 2, seed * 2.7 + 3],
+    ht: null, hk: 0,        // the hang layer's clock, and how much of it's on
     arms: null, ft: null,   // the follow layer's springs, made on first use, and its clock
   };
 }
@@ -80,6 +88,8 @@ export function applyLayers(P, st, t, o = {}) {
     add('chest', PITCH, -0.035 * k * b); add('spine', PITCH, 0.012 * k * (1 + b));
     add('neck', PITCH, 0.02 * k * b);
   }
+  // (hands held somewhere, a pole or a reach, aren't hanging; nor is a sitter's arm)
+  if (LAYERS.hang) hangArms(r, st, t, LAYERS.hang, !o.seated && o.follow !== false, o.still ? 0 : 1);
   // a blow taken (`o.hit`, reactAt): before the arms' follow-through, so the arms' own springs lag the knock too
   if (LAYERS.react && o.hit) reactAt(r, o.hit, LAYERS.react * (o.seated ? 0.55 : 1));
   // `o.follow` false: the hands are holding something where they are (a pole, a reach, an arm of its own) and mustn't lag
@@ -95,6 +105,38 @@ export function applyLayers(P, st, t, o = {}) {
   }
 }
 
+// How much an arm in pose angles `r` is just hanging, 0 to 1: the upper arm near straight down and the elbow near straight.
+// A hand in a pocket, on a hip or at a mouth is a bent elbow, so it's left alone.
+const fall = (a, b, x) => { const u = clamp((b - x) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+export const hangOf = (r, L) => fall(0.22, 0.5, Math.abs(r[BI['uarm' + L]])) * fall(0.25, 0.55, Math.abs(r[BI['uarm' + L] + ROLL])) * fall(0.36, 0.75, Math.abs(r[BI['farm' + L]])) * fall(0.4, 0.9, Math.abs(r[BI['uarm' + L] + YAW]));
+// The standing clips drew both arms alike, straight down with the palms flat to the thighs, and held them there: a quarter
+// of all the clips never moved an elbow at all.
+function hangArms(r, st, t, k, free, live) {
+  // (let go of and taken up again over HANG.ease seconds, so a hand starting to reach doesn't drop the other arm's bend)
+  const H = HANG, dt = st.ht == null ? NaN : t - st.ht, want01 = free ? 1 : 0;
+  if (dt !== 0) { st.ht = t; st.hk = dt > 0 && dt < 0.5 ? clamp(want01, st.hk - dt / H.ease, st.hk + dt / H.ease) : want01; }
+  const go = st.hk * (1 - clamp((st.v - H.v0) / (H.v1 - H.v0), 0, 1)), s = st.seed;
+  if (go <= 0) return;
+  for (const [L, sd, q] of [['L', 1, 0], ['R', -1, 1]]) {
+    const u = BI['uarm' + L], f = BI['farm' + L], w = k * go * hangOf(r, L);
+    if (w <= 0) continue;
+    // this person's own, each side its own: one arm carried a little more bent than the other
+    const a = (s * 7.31 + q * 0.618) % 1, b = (s * 13.7 + q * 0.381) % 1, p = st.ph[q] + q * 2.3;
+    const n = (f1, f2, e) => 0.65 * Math.sin(TAU * f1 * t + p + e) + 0.35 * Math.sin(TAU * f2 * t + 1.7 * p + e);
+    // the elbow a little behind the shoulder, which is what puts the hand beside the thigh and not in front of it
+    r[u] += w * (H.back + H.backMore * b);
+    r[u] += w * live * H.sway * n(0.09 + 0.03 * a, 0.21 + 0.05 * b, 0);
+    r[u + ROLL] += w * live * sd * 0.4 * H.sway * (1 + n(0.07 + 0.03 * b, 0.17, 2));
+    // the elbow trails the shoulder, as the lower half of a pendulum does
+    r[f] -= w * (H.bend + H.more * a + live * H.elbow * (0.5 + 0.5 * n(0.09 + 0.03 * a, 0.21 + 0.05 * b, -0.9)));
+    const wantU = -(H.in + H.inMore * a), haveU = sd * r[u + YAW];
+    if (haveU > wantU) r[u + YAW] += w * sd * (wantU - haveU);
+    // turned in to at least their own amount: a captured arm that's further round already keeps its own
+    const want = -(H.turn + H.turnMore * b) + live * H.roll * n(0.06 + 0.02 * b, 0.14 + 0.04 * a, 1);
+    const have = sd * r[f + YAW];
+    if (have > want) r[f + YAW] += w * sd * (want - have);
+  }
+}
 const ARM = ['uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR'];
 function followArms(r, st, t, k) {
   const dt = st.ft == null ? NaN : t - st.ft;

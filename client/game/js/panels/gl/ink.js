@@ -20,6 +20,7 @@
 // A view that never sets uWeigh leaves it 0, which reads as 1: the line it always had.
 //
 // Vertex layout: arena-mesh.js's, position at location 0 and normal at 1.
+import { WARP_VS } from './warp-glsl.js';
 export const INK_VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
@@ -69,3 +70,14 @@ precision highp float;
 uniform vec3 uCol;
 out vec4 outColor;
 void main() { outColor = vec4(uCol, 1.0); }`;
+// The same line, cut off over a height in the mesh's own frame (`uCut`: the height, and 1 to cut), for a view that cuts
+// its bodies there: gl/interiors.js draws a room under your feet without its ceiling (uTop), and its ceiling's ink stayed.
+export const INK_CUT_VS = INK_VS.replace('void main() {', 'out float vInkY;\nvoid main() {\n  vInkY = aPos.y;');
+// And the one a room is inked with while its furniture's changing (gl/warp-glsl.js), or a piece's old outline would stand
+// where it was. Its own program, made only when it's wanted (gl/interiors.js takeVariant).
+export const INK_WARP_VS = (() => {
+  const [head, body] = INK_VS.split('void main() {');
+  return head + 'out float vInkY;\n' + WARP_VS + 'void main() {\n  vInkY = aPos.y;\n  vec3 wP = aPos, wN = aNor;\n  if (uWarpN > 0) warpVertex(wP, wN);\n'
+    + body.replace(/\baPos\b/g, 'wP').replace(/\baNor\b/g, 'wN');
+})();
+export const INK_CUT_FS = INK_FS.replace('void main() {', 'in float vInkY; uniform vec2 uCut;\nvoid main() {\n  if (uCut.y > 0.5 && vInkY > uCut.x) discard;\n ');

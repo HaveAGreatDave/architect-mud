@@ -13,16 +13,21 @@
     "is_building": true,
     "is_interior": true,
     "room": {
-      "w": 12,
-      "d": 9,
-      "h": 3.4,
-      "studio": false,
       "balcony": false,
+      "d": 9,
+      "face": 0,
+      "h": 3.4,
+      "stairwell": {
+        "at": -5.41,
+        "finish": "walnut",
+        "wall": "back"
+      },
       "street_door": {
         "kind": "swing",
         "w": 1.4
       },
-      "face": 0
+      "studio": false,
+      "w": 12
     },
     "window": {
       "description": "Green-painted windows with MULCAHY'S in gold leaf, backwards from in here. Halcyon Boulevard is outside, and the top of Hughson Way round the corner.",

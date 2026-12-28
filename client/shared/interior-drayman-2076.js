@@ -1,8 +1,8 @@
 // THE VACHON DRAYMAN 2076'S CAB, after the Strand in the Hover Rig Expo concept (docs/proposals/hover-rigs.md).
 //
-// A refit on the stock truck room, as the Courier 2076's is (`P.refit`): the wheel, gate, pedals,
-// doors, overhead and seats stay (truckFit in interior-fit.js), so every control and every trinket
-// keeps its place. What this file brings is cooler and plainer than the Courier's leather:
+// A refit on the stock truck's walls, as the Courier 2076's is (`P.refit`). The wheel, console, pedals,
+// doors, overhead and seats are interior-bigrig-kit.js, made to this file's `LOOK`: navy cloth, satin
+// black and a teal thread. What this file brings is cooler and plainer than the Courier's leather:
 //   - a flat satin slab door to door, a lit line along its lip and its top;
 //   - one band of glass, near upright, with five live pages and thirteen glass keys along its foot;
 //   - a status strip with NO COVER, lit whenever the power is on (the Strand is sold as a truck that
@@ -24,6 +24,7 @@ import { makeKit, clamp, lerp, SHINY, TEXTURE } from './interior-kit.js';
 import { hotspotHalo, eased, pressPulse, HALO, bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand,
   holoFrame, holoProjector, lensLamp, wallSec, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_LINE, HUD_AMBER, HUD_RED } from './interior-cockpit-kit.js';
 import { loft } from './interior-fit.js';
+import { surf, solid, boxPad, turned, facing, mug, flask, RUBBER, DARK, STEEL } from './interior-bigrig-kit.js';
 import { MPH_KMH } from './world-scale.js';
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -47,14 +48,31 @@ const SATIN = { lv: 1.0, spec: 0.34, pow: 24, grain: 0.004, tex: 'plastic' };
 // The room's surfaces: moulded panels, a tight cloth, a rubber floor. The grain is nearly off, as on
 // the Courier, because the stock stipple reads as concrete on anything but dark plastic.
 const ROOM_MATS = {
-  hard: { lv: 1.0, spec: 0.30, pow: 22, grain: 0.006, tex: 'plastic' }, soft: { lv: 1.08, spec: 0.18, pow: 10, grain: 0.010, tex: 'fabric' },
-  card: { lv: 1.12, spec: 0.22, pow: 14, grain: 0.008, tex: 'plastic' }, lower: { lv: 0.62, spec: 0.20, pow: 14, grain: 0.02, tex: 'carpet' },
-  fabric: { lv: 1.3, spec: 0, pow: 1, grain: 0.010, tex: 'fabric' }, floor: { lv: 0.48, spec: 0.08, pow: 6, grain: 0.02, tex: 'rubber' },
+  hard: { lv: 1.5, spec: 0.30, pow: 22, grain: 0.006, tex: 'plastic' }, soft: { lv: 1.08, spec: 0.18, pow: 10, grain: 0.010, tex: 'fabric' },
+  card: { lv: 1.55, spec: 0.22, pow: 14, grain: 0.008, tex: 'plastic' }, lower: { lv: 1.1, spec: 0.20, pow: 14, grain: 0.02, tex: 'carpet' },
+  fabric: { lv: 3.6, spec: 0, pow: 1, grain: 0.010, tex: 'fabric' }, floor: { lv: 2.8, spec: 0.08, pow: 6, grain: 0.02, tex: 'rubber' },
+};
+
+// The furniture (interior-bigrig-kit.js): black gloss, grey-blue cloth and suede, and light let into every edge,
+// after the navy body and its mask. No hood on the band: this one's glass from door to door.
+const GLOSS = solid([16, 19, 25], 'plastic', 0.8, 60), SATINM = solid([148, 156, 168], 'brushed', 0.8, 40), CLOTH = solid([74, 86, 106], 'fabric'), SUEDE = solid([42, 50, 66], 'suede');
+const LOOK = {
+  roll: surf('dash', { lv: 1.75, spec: 0.12, pow: 8, grain: 0.006, tex: 'suede' }), top: surf('dash', SATIN), knee: surf('dash', { ...SATIN, lv: 1.25 }), strip: GLOSS, metal: SATINM, bezel: solid([64, 70, 80], 'brushed', 0.6, 40), stitch: [52, 150, 148],
+  carpet: solid([58, 66, 82], 'carpet'), side: surf('dash', { ...SATIN, lv: 1.35 }), console: surf('dash', { ...SATIN, lv: 1.6 }),
+  seatA: solid([46, 54, 70], 'leather', 0.24, 14), seatB: CLOTH, piping: solid([44, 168, 162], 'paint', 0.3, 20), gaiter: SUEDE, quilt: SUEDE,
+  header: surf('dash', { ...SATIN, lv: 1.5 }), headliner: surf('hdr', ROOM_MATS.fabric), visor: SUEDE, curtain: solid([54, 66, 88], 'fabric'), handle: solid([40, 46, 58], 'leather', 0.24, 14),
+  shroud: GLOSS, mirror: solid([24, 32, 50], 'paint', 0.7, 50), mirrors: ['camera', 'camera'],
+  knob: solid([22, 25, 32], 'plastic', 0.8, 60), knobTop: [10, 12, 16], face: [8, 11, 15], ink: [206, 226, 232], needle: [64, 224, 212],
+  vents: [{ x: -0.43, w: 0.22 }, { x: 0.93, w: 0.20 }, { x: 1.56, w: 0.18 }], glove: [1.06, 1.44],
+  dials: [{ x: 0.480, name: 'FUEL', read: (L) => num(L.fuel, 1), warn: [0, 0.15], r: 0.034 }, { x: 0.605, name: 'BRAKE', read: (L) => num(L.brakeTemp), warn: [0.7, 1], r: 0.034 }, { x: 0.730, clock: true, r: 0.034 }],
+  wheel: { rim: solid([36, 42, 55], 'perf', 0.24, 14), rimB: GLOSS, tube: 0.0170, grips: [[66, 114], [246, 294]], spokes: [-90, 0, 180], spokeW: 1.2, spoke: GLOSS, slot: SATINM, boss: GLOSS, pad: solid([24, 28, 36], 'plastic', 0.4, 26), glow: true, word: 'VACHON', ink: [198, 224, 230], wordH: 0.0112 },
+  freight(S, E, z) { turned(E, [0.735, 0.035, z + 0.004], [0, 0, 1], [[0, 0.030], [0.004, 0.034], [0.120, 0.037], [0.128, 0.034], [0.132, 0]], solid([38, 44, 56], 'plastic', 0.5, 36), 18); turned(E, [0.735, 0.035, z + 0.060], [0, 0, 1], [[0, 0.0362], [0.034, 0.0370]], CLOTH, 18); },
 };
 
 export function drayman2076Profile(base) {
   return { ...base, label: 'Drayman 2076 cab',
-    refit: { tier: 2, dashToy: SLAB_TOY, mats: ROOM_MATS, fit: dr76Fit },
+    refit: { tier: 2, glow: [52, 214, 202], dashToy: SLAB_TOY, mats: ROOM_MATS, look: LOOK, fit: dr76Fit,
+      get band() { return { dash: DASH, curve: dashCurve, pages: SCREENS, v: PAGE_V, h: SCREEN_H }; } },
     hotspots(live) { return dr76Hotspots(this, live); } };
 }
 
@@ -287,12 +305,9 @@ export function dr76Fit(P, live, push) {
   sweep(K, ss.map((s) => { const c = curve(s); return [[0, 0], [-0.012, -0.004], [-0.018, -0.028], [-0.004, -0.060]].map(([f, z]) => at(c, f, z)); }), 'dash', 0.1, T.carbon);
   lightLine(K, ss.map((s) => { const c = curve(s); return at(c, -0.014, -0.004); }), 0.0026, al.rgb, lineK(0.85));
   lightLine(K, ss.slice(1, -1).map((s) => { const c = curve(s); return at(c, GT[0] + 0.12, GT[1] + 0.004); }), 0.0016, al.rgb, lineK(0.4));
-  // The same line along each door, at the shoulder and the sill, so an alert reaches the whole cab.
-  for (const x of [P.xCentre - P.halfW + 0.012, P.xCentre + P.halfW - 0.012]) {
-    lightLine(K, [[x, 0.46, -0.335], [x, -0.30, -0.335]], 0.0022, al.rgb, lineK(0.5));
-    lightLine(K, [[x, 0.46, P.floor + 0.05], [x, -0.30, P.floor + 0.05]], 0.0022, al.rgb, lineK(0.22));
-  }
 
+  // The same line along each door, in the bead under the pull, so an alert reaches the whole cab.
+  for (const x of [P.xCentre - P.halfW + 0.006, P.xCentre + P.halfW - 0.006]) lightLine(K, [[x, -0.40, -0.440], [x, 0.50, -0.440]], 0.0018, al.rgb, lineK(0.5));
   // ── THE BAND ──
   glassBand(K, curve, { h: DASH.h, lean: DASH.lean, segs: N, lit, light: al.rgb, lightK: lineK(1), substrate: T.screen });
   for (const sc of SCREENS) {

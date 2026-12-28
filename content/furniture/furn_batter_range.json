@@ -8,7 +8,20 @@
       "hood",
       "baskets",
       "oil"
-    ]
+    ],
+    "look": {
+      "arche": "hob",
+      "dims": [
+        2.7,
+        0.75,
+        0.95
+      ],
+      "form": "range"
+    },
+    "spot": {
+      "along": -0.4,
+      "wall": "back"
+    }
   },
   "id": "furn_batter_range",
   "name": "the fryers",

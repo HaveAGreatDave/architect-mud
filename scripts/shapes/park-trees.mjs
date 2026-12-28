@@ -15,7 +15,11 @@
 //     old tree's faces in as well, or sends no wind;
 //   · a tree on grass, in a forest or on open city ground (grownTreesGL) goes back to a flat card near the eye, is drawn
 //     both ways at once, stands on the line you walk, or grows past heroTreeFar;
-//   · the card it falls back to, or a rock's, a shrub's or a plant's, hangs head down inside the ground, where nobody sees it.
+//   · the card it falls back to, or a rock's, a shrub's or a plant's, hangs head down inside the ground, where nobody sees it;
+//   · the bark (RENDER_TUNE.treeTex) is cut down one side of a branch, runs across it, is wrung where the branch turns, or
+//     doesn't tile; a trunk ends at the ground with a gap under it, or loses its roots or its round outline;
+//   · the crown's egg, which says how much crown is between a leaf and the sun, misses the leaves it stands for;
+//   · the leaves glow at night, in rain or under cloud, or the switch is lost, on for a phone, or not in the bench list.
 //
 // Mutations it is checked against:
 //   · grow with Math.random                         → the same-tree check fires
@@ -26,12 +30,22 @@
 //   · grownTreesGL returns false                    → the grass, forest and city-ground checks fire
 //   · loneX and loneY return 0                      → the walking-line check fires
 //   · leave `up` off the tree cards, or the plants'  → the upright check fires
+//   · don't round the bark's repeats (woodTube's `turns`)      → the whole-repeats check fires
+//   · make each ring's frame afresh from its direction         → the wrung-bark check fires
+//   · start the trunk at z 0, or drop trunkShape               → the sunk-foot and the root checks fire
+//   · crownEgg's radius halved                                 → the egg check fires
+//   · treeSun without its night, or without its cloud          → the sun checks fire
+//   · read the bark with texture() inside its branch           → the derivatives check fires
 import { loadWindshield, stubCanvas } from './dom-stub.mjs';
+import { readFileSync } from 'node:fs';
+import { BARK_OF, TREE_MESHES, TRUNK_SUNK, FIR_VARIANT } from '../../client/game/js/panels/gl/tree-kit.js';
+import { BARK_FAMILIES, paintBark } from '../../client/game/js/panels/gl/core/detail/bark-families.js';
 import { growTree, bendPoint, TREE_STRIDE, TREE_VARIANTS, CONIFER_VARIANT, WILLOW_VARIANT, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from '../../client/game/js/panels/gl/tree-kit.js';
 import { PARK_TREES_GLSL } from '../../client/game/js/panels/gl/park-trees.js';
 import { cardEdges } from '../../client/game/js/panels/gl/billboards.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
 
+const DUSK = 0.45;   // the most sun a leaf can have at 17:42 (0.54 by the sun's height alone)
 const REPORT = process.argv.includes('--report');
 const problems = [];
 const report = [];
@@ -74,6 +88,68 @@ for (let lod = 0; lod < 2; lod++) for (const v of [...Array(TREE_VARIANTS).keys(
   if (longInk) problems.push(`${name}: ${longInk} ink vectors longer than a unit, which would widen the line past its most px`);
   // (a willow's branches carry a thin line and its whips the tress's, so only the others' wood is all inked)
   if (!wil && woodInk < wood * 0.99) problems.push(`${name}: ${wood - woodInk} of ${wood} wood vertices carry no ink, so the trunk has no outline`);
+  // ── THE BARK ──
+  // A tube is written two triangles a side, six corners: near ring k, k+1, far ring k+1, and near k, far k+1, far k. So the
+  // bark's corners are read straight off them.
+  {
+    const at = (i) => { const o = i * TREE_STRIDE; return { p: [D[o], D[o + 1], D[o + 2]], u: D[o + 7], v: D[o + 8], sh: D[o + 9], ax: [D[o + 11], D[o + 12], D[o + 13]], n: [D[o + 15], D[o + 16], D[o + 17]], b: D[o + 14] }; };
+    const seen = new Map();
+    let shade = 0, axis = 0, cut = 0, wrung = 0, sides = 0, sunk = 9;
+    const foot = [], rings = {};
+    for (let i = 0; i < t.verts; i++) {
+      const o = i * TREE_STRIDE;
+      if (D[o + 6] > 0.5 || D[o + 10] >= 0) continue;
+      const q = at(i);
+      if (!(q.sh > 0.3 && q.sh <= 1.0001)) shade++;
+      if (Math.abs(Math.hypot(...q.ax) - 1) > 1e-3) axis++;
+      // the same corner written twice, from the panel on each side of it: its bark has to be a whole repeat apart, or none
+      // (not a branch's tip, where every side comes to one point and the normal is the branch's own way)
+      if (q.n[0] * q.ax[0] + q.n[1] * q.ax[1] + q.n[2] * q.ax[2] > 0.999) continue;
+      const key = q.b + '|' + q.p.map((x) => x.toFixed(4)).join() + '|' + q.v.toFixed(3), u0 = seen.get(key);
+      if (u0 == null) seen.set(key, q.u); else { const d = Math.abs(q.u - u0); if (Math.abs(d - Math.round(d)) > 2e-3) cut++; }
+      if (q.b === 0) {
+        sunk = Math.min(sunk, q.p[2]);
+        (rings[q.v.toFixed(4)] = rings[q.v.toFixed(4)] || []).push(q);
+      }
+    }
+    // the trunk's second ring is the one at the ground
+    for (const q of rings[Object.keys(rings).sort((a, b) => a - b)[1]] || []) foot.push(Math.hypot(q.p[0], q.p[1]));
+    // a panel's near corner and the far one straight above it face the same way, once the branch's own turn between them is
+    // taken out. In a wrung tube they don't. (They're straight above each other when only the bark's lean parts their u. A tip and an
+    // elbow are left out: the normals there lean along the branch.)
+    for (let i = 0; i + 5 < t.verts; i += 3) {
+      const o = i * TREE_STRIDE;
+      if (D[o + 6] > 0.5 || D[o + 10] >= 0) continue;
+      const a = at(i), c = at(i + 2);
+      const dv = Math.abs(a.v - c.v);
+      if (dv < 1e-6 || Math.abs(a.u - c.u) > 0.06 * dv + 1e-4) continue;
+      const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      if (Math.abs(dot(a.n, a.ax)) > 0.35 * Math.hypot(...a.n) || Math.abs(dot(c.n, c.ax)) > 0.35 * Math.hypot(...c.n)) continue;
+      const g = dot(a.n, c.ax) / Math.max(1e-3, 1 + dot(a.ax, c.ax)), n = a.n.map((x, k) => x - g * (a.ax[k] + c.ax[k]));
+      if (dot(n, c.n) < 0.3 * Math.hypot(...n) * Math.hypot(...c.n)) wrung++;
+    }
+    sides = new Set(foot.map((r, i) => r.toFixed(5))).size;
+    if (shade) problems.push(`${name}: ${shade} wood vertices have a shade outside 0.3 to 1`);
+    if (axis) problems.push(`${name}: ${axis} wood vertices don't say which way their branch runs, so the bark can't be lit`);
+    if (cut) problems.push(`${name}: the bark is cut at ${cut} corners: a whole number of repeats doesn't go round`);
+    if (wrung) problems.push(`${name}: ${wrung} panels of wood are wrung, so the bark twists round the branch there`);
+    if (Math.abs(sunk + TRUNK_SUNK) > 1e-6) problems.push(`${name}: the trunk starts at ${sunk.toFixed(2)} m, not ${TRUNK_SUNK} m under the ground`);
+    const most = Math.max(...foot), least = Math.min(...foot);
+    if (!(most > least * 1.1)) problems.push(`${name}: the foot is round to within ${((most / least - 1) * 100).toFixed(0)}%: it has no roots`);
+    if (!lod && sides < 12) problems.push(`${name}: the foot has ${sides} corners, so a near trunk shows its sides`);
+    // ── THE CROWN'S EGG ── nearly every leaf is in it, and it isn't much bigger than they are
+    const [cz, R, hz, taper] = t.egg;
+    let inside = 0, all = 0, reach = 0;
+    for (let i = 0; i < t.verts; i += 3) {
+      const o = i * TREE_STRIDE;
+      if (D[o + 6] < 0.5) continue;
+      const up = (D[o + 2] - cz) / hz, r = R * Math.max(0.12, 1 - taper * Math.min(1, Math.max(0, up * 0.5 + 0.5))), e = Math.hypot(Math.hypot(D[o], D[o + 1]) / r, up);
+      all++; if (e < 1.3) inside++; if (e > 0.75) reach++;
+    }
+    if (inside < all * 0.9) problems.push(`${name}: ${all - inside} of ${all} leaves are outside the crown's egg, so they'd be taken as in full sun`);
+    if (reach < all * 0.1) problems.push(`${name}: the crown's egg is far bigger than the crown, so no leaf would be in the sun`);
+    report.push(`${name}: foot ${least.toFixed(2)} to ${most.toFixed(2)} m, ${sides} corners; egg ${t.egg.map((x) => x.toFixed(2)).join(' ')}, ${(inside / all * 100).toFixed(0)}% of its leaves in it`);
+  }
   // ── THE BEND ──
   let foot = 0, gale = 0, calmWood = 0;
   const step = lod ? 3 : 7;
@@ -113,6 +189,30 @@ for (const [n, a] of [['LEAN', WIND_LEAN], ['SWING', WIND_SWING], ['FREQ', WIND_
 if (!V.includes('0.32 * sin(uWind.w * 0.71 - along * 1.9) + 0.16 * sin(uWind.w * 1.93 - along * 4.3 + 1.7)')) problems.push(`the shader's gust isn't treeGust's`);
 if (!V.includes(`- ${lit([WHIP_LAG])} * u)`) || !V.includes(`${lit([WHIP_GIVE])} * mix(${lit([WHIP_ROOT])}, 1.0, u)`)) problems.push(`the shader's whip isn't the kit's (WHIP_ROOT, WHIP_LAG, WHIP_GIVE)`);
 if (!V.includes(`i < ${TREE_DEPTH}`)) problems.push(`the shader's branch loop isn't ${TREE_DEPTH} deep`);
+
+// ── THE BARK'S LAYERS AND THE SHADER THAT READS THEM ─────────────────────────
+if (BARK_OF.length !== TREE_MESHES) problems.push(`${BARK_OF.length} barks for ${TREE_MESHES} kinds of tree`);
+if (BARK_OF.some((b) => !(b.layer >= 0 && b.layer < BARK_FAMILIES.length))) problems.push('a tree names a bark that isn\'t painted');
+if (new Set([0, 3, FIR_VARIANT, WILLOW_VARIANT].map((v) => BARK_OF[v].layer)).size !== 4) problems.push('the broadleaf, the poplar, the fir and the willow don\'t each have a bark of their own');
+for (const f of BARK_FAMILIES) {
+  const n = 128, { a } = paintBark(f, n), h = (x, y) => a[((y % n) * n + (x % n)) * 4 + 3];
+  let seam = 0, inner = 0, mean = 0, lo = 255, hi = 0, lean = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.abs(h(x + 1, y) - h(x, y)) + Math.abs(h(y, x + 1) - h(y, x)), o = (y * n + x) * 4;
+    if (x === n - 1) seam += d; else inner += d;
+    mean += a[o]; lo = Math.min(lo, a[o + 3]); hi = Math.max(hi, a[o + 3]); lean += Math.hypot(a[o + 1] - 128, a[o + 2] - 128) / 127;
+  }
+  seam /= n; inner /= n * (n - 1); mean /= n * n * 128; lean /= n * n;
+  if (seam > inner * 2.5 + 4) problems.push(`the ${f} bark doesn't tile: ${seam.toFixed(1)} across its edge, ${inner.toFixed(1)} within it`);
+  if (Math.abs(mean - 1) > 0.03) problems.push(`the ${f} bark's mean is ${mean.toFixed(2)}, not 1, so it tints the wood`);
+  if (hi - lo < 90 || lean < (f === 'smooth' ? 0.02 : 0.08)) problems.push(`the ${f} bark is flat: heights ${lo} to ${hi}, leaning ${lean.toFixed(3)}`);
+  report.push(`${f} bark: edge ${seam.toFixed(1)}, within ${inner.toFixed(1)}, heights ${lo} to ${hi}, leaning ${lean.toFixed(2)}`);
+}
+const F = PARK_TREES_GLSL.FRAG, main = F.slice(F.indexOf('void glassMain()'));   // (compose.js names it so)
+const once = (s, w) => F.split(s).length - 1 === w;
+if (!(main.indexOf('dFdx(vBk.xy)') > 0 && main.indexOf('dFdx(vBk.xy)') < main.indexOf('if (uTreeF.x') && once('textureGrad(uBark', 1) && !F.includes('texture(uBark'))) problems.push('the bark isn\'t read with derivatives taken before its branch, so it shimmers along every trunk\'s edge');
+if (!once('propShadow(vW', 1)) problems.push('the shadow map is read in more than one place, and each copy is compiled in full (gl:shader-inline)');
+if (!V.includes('if (uTree > 0.0)') || !main.includes('if (uTreeF.x > 0.0)')) problems.push('with treeTex 0 the shader still does the bark\'s work');
 
 // ── THE RECORDS: parkSolidsGL ─────────────────────────────────────────────────
 const ws = await loadWindshield();
@@ -165,6 +265,26 @@ else {
   const w = near.wind;
   if (!w || ![w.dx, w.dy, w.s, w.t, w.ox, w.oy].every(Number.isFinite)) problems.push('the bay list carries no usable treeWind');
   else if (Math.abs(Math.hypot(w.dx, w.dy) - 1) > 1e-6 || !(w.s > 0 && w.s <= 1)) problems.push(`the tree wind is (${w.dx}, ${w.dy}) at ${w.s}, not a unit direction and a strength`);
+}
+// ── THE SUN ON THEM: a direction and how much of it there is, none at night, in rain or under cloud ──
+{
+  const sunAt = (o) => { const w0 = { ...BASE }; Object.assign(BASE, o); try { return collect(2)?.wind; } finally { Object.assign(BASE, w0); } };
+  const day = sunAt({ hour: 10 });
+  if (!day || !(day.tex > 0) || !day.sun || !(day.sun[3] > 0.95)) problems.push(`at ten on a clear day the trees have ${day?.sun ? day.sun[3].toFixed(2) : 'no'} sun`);
+  else if (Math.abs(Math.hypot(day.sun[0], day.sun[1], day.sun[2]) - 1) > 1e-6 || !(day.sun[2] > 0.5)) problems.push(`at ten the sun is at (${day.sun.slice(0, 3).map((x) => x.toFixed(2))}), not a unit up in the sky`);
+  for (const [what, o] of [['at midnight', { hour: 0 }], ['in rain', { hour: 12, weather: 'rain' }], ['under cloud', { hour: 12, weather: 'overcast' }]]) {
+    const w = sunAt(o);
+    if (!w?.sun || w.sun[3] > 0.02) problems.push(`${what} the leaves have ${w?.sun ? w.sun[3].toFixed(2) : 'no'} sun, so they${w?.sun ? '\'d glow' : ' weren\'t told'}`);
+  }
+  // and it goes as the sky does: at 17:42 the sun is still up, and the night has begun
+  const low = sunAt({ hour: 17.7 })?.sun;
+  report.push(`the sun on the leaves at 17:42: ${low ? low[3].toFixed(3) + ' at a height of ' + low[2].toFixed(3) : 'none'}`);
+  if (!low || !(low[2] > 0) || low[3] > DUSK) problems.push(`at 17:42 the leaves still have ${low ? low[3].toFixed(2) : 'no'} sun, over ${DUSK}`);
+  const tw = ws.RENDER_TUNE.treeTex; ws.RENDER_TUNE.treeTex = 0;
+  const offW = collect(2)?.wind; ws.RENDER_TUNE.treeTex = tw;
+  if (offW?.tex || offW?.sun) problems.push('treeTex 0 still sends the bark and the sun');
+  if (!(tw > 0) || ws.PHONE_TIER.treeTex !== 0) problems.push('treeTex isn\'t on by default and 0 on a phone');
+  if (!/\['treeTex', '[^']+', ONOFF\]/.test(readFileSync(new URL('../../client/game/js/panels/tablet-os.js', import.meta.url), 'utf8'))) problems.push('treeTex has no line in the bench list (tablet-os.js)');
 }
 // the hand-over to the old tree, probed with the reach pinned short (the game's reaches past the park draw range)
 const farWas = ws.RENDER_TUNE.heroTreeFar; ws.RENDER_TUNE.heroTreeFar = 6;

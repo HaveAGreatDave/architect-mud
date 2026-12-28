@@ -126,6 +126,10 @@
       },
       "face": 0,
       "h": 7,
+      "stairwell": {
+        "at": 17.4,
+        "wall": "right"
+      },
       "stand": {
         "at": [
           1.5,
@@ -138,6 +142,12 @@
         "water": true,
         "wid": 4.5
       },
+      "street_door": {
+        "kind": "hololock",
+        "leaf": "#40584a",
+        "trim": "#2c2a26",
+        "w": 1.2
+      },
       "studio": false,
       "tone": {
         "accent": "#6a5a44",
@@ -146,14 +156,7 @@
         "wall": "#5e4a36"
       },
       "w": 12,
-      "windowless": true,
-      "street_door": {
-        "lite": "half",
-        "kind": "plain",
-        "w": 1.2,
-        "leaf": "#40584a",
-        "trim": "#2c2a26"
-      }
+      "windowless": true
     },
     "window": {
       "description": "Two doors the full height of the shed, propped open onto the slot and the Basin. Rain blows in when the wind is in the north.",

@@ -1,0 +1,41 @@
+{
+  "description": "The third row back, nearest the way out. Whoever has to be up early sits here.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "aisle row"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        5.2,
+        4.05
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_seats_back_first",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the row by the aisle",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

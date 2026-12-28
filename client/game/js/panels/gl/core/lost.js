@@ -20,6 +20,9 @@ function hubFor(canvas) {
   h.onLost = (e) => {
     e?.preventDefault?.();
     if (h.lost) return;
+    // Everybody watching has said they're done, so the context was thrown away on purpose (loseContext frees it). That's
+    // not a crash, and saying so would have every cache that listens below drop good pictures.
+    if (!h.subs.size) return;
     h.lost = true; h.losses++;
     const rec = { at: new Date().toISOString(), hidden: typeof document !== 'undefined' ? document.hidden : null, views: [] };
     for (const s of h.subs) {
@@ -31,7 +34,7 @@ function hubFor(canvas) {
     // Caches that hold GPU-backed pictures (worker ImageBitmaps) listen for this: a GPU process crash blanks them, and a
     // rebuilt scene would upload the blanks (room-interiors.js pics).
     try { window.dispatchEvent(new CustomEvent('gl:lost', { detail: rec })); } catch { /* no window */ }
-    if (h.subs.size) console.error('[gl] context lost', rec.views.length === 1 ? rec.views[0] : rec);
+    console.error('[gl] context lost', rec.views.length === 1 ? rec.views[0] : rec);
     for (const s of [...h.subs]) { try { s.onLost?.(rec); } catch (err) { console.error('[gl] onLost', s.name, err); } }
   };
   h.onRestored = () => {

@@ -349,6 +349,9 @@ const KIT_DECLINE = { meridian: ['signRoof', 'wall', 'pier'],   // 'wall' and 'p
   strip: ['wall', 'signRoof', 'stair', 'paint'],   // and nobody's tags on the club's walls
   // ⚠ These draw their own door (glass/entrance.js); their lowest box isn't a shop.
   grindhouse: ['ground'], winter_garden: ['ground'],
+  // And these two stand on a plinth under two metres high, which the kit took for a shop: a canopy at your waist across
+  // the street door, and on the marina a second door a metre tall in front of the real one (2026-12-25).
+  boathouse: ['ground'], police: ['ground'],
   off_licence: ['ground', 'wall'],
   // ⚠ The institute is a drum with one box (a frieze plate high up); the fish works has no glazing.
   institute: ['ground', 'wall'], fishmonger: ['ground', 'wall'],

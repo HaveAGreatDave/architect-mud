@@ -50,7 +50,7 @@ function compare(name, fresh, disk) {
     for (let j = 0; j < a.faces.length; j++) {
       const fa = a.faces[j], fb = b.faces[j];
       if (fa.kind !== fb.kind || fa.texKey !== fb.texKey || fa.mat !== fb.mat || fa.p.length !== fb.p.length
-        || String(fa.rgb) !== String(fb.rgb) || String(fa.rgbN) !== String(fb.rgbN) || fa.flat !== fb.flat) return `${at}: face ${j} differs`;
+        || String(fa.rgb) !== String(fb.rgb) || String(fa.rgbN) !== String(fb.rgbN) || fa.flat !== fb.flat || fa.trim !== fb.trim) return `${at}: face ${j} differs`;
       for (let k = 0; k < fa.p.length; k++) for (let c = 0; c < 3; c++) if (!near(fa.p[k][c], fb.p[k][c], 1e-3)) return `${at}: face ${j} has moved`;
     }
     if (!sameRec(a.recs, b.recs, 2e-3)) return `${at}: its signs, lights or masts differ`;
@@ -73,6 +73,24 @@ else {
   const have = new Set((disk.chunks || []).map((c) => c.file)), want = new Set(index.chunks.map((c) => c.file));
   for (const f of want) if (!have.has(f)) fail.push(`index.json doesn't list ${f}`);
   for (const f of have) if (!want.has(f)) fail.push(`index.json lists ${f}, which the bake no longer writes`);
+}
+
+// One lamp, one record. The bake looks from four sides, and a light kept once per side is drawn four times over: the
+// copies differ in `r` (its size from that side's eye) and in nothing else but strength.
+const twice = [];
+for (const [, f] of files) for (const t of decodeChunk(f.bin).tiles) for (const n of ['n0', 'n1']) {
+  const at = new Map();
+  for (const s of t.recs[n].sp) {
+    if (!s.sz) continue;
+    const id = JSON.stringify({ ...s, r: 0, a: 0 });
+    if (at.has(id) && at.get(id) !== s.r) { twice.push(`${t.bn || t.bt} (${t.x},${t.y})`); break; }
+    at.set(id, s.r);
+  }
+}
+if (twice.length) {
+  console.log(`✗ lite:smoke: ${twice.length} building set(s) hold one light more than once: ${[...new Set(twice)].slice(0, 6).join(', ')}`);
+  console.log('  See lightId in scripts/lite/bake.mjs: nothing that depends on the eye may tell two lights apart.');
+  process.exit(1);
 }
 
 if (fail.length) {

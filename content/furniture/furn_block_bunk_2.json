@@ -1,0 +1,28 @@
+{
+  "description": "A steel bunk with two beds, seen through the bars.",
+  "flags": {
+    "look": {
+      "arche": "bed",
+      "form": "bunk",
+      "wear": 0.8
+    },
+    "mundane": true,
+    "spot": {
+      "at": [
+        -1.9300000000000002,
+        2.88
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_block_bunk_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "cell 2 bunk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_block"
+}

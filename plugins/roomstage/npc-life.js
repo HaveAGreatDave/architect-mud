@@ -26,6 +26,7 @@
 // the clip for each beat. The ritual owns the timing: this only draws it, and they carry on afterwards.
 
 import { getZoneNpcs, world } from '../../server/engine/world.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { isNpcAsleep, formatChitchat } from '../../server/engine/ai-behaviour.js';
 import { isNpcScheduledNow } from '../../server/engine/broadcast-bridge.js';
@@ -266,9 +267,9 @@ export function createNpcLife({ viewers, annexOf, mainOf, specOf, roomPieces, se
 
   const here = (main) => { const annex = annexOf(main); return [...getZoneNpcs(main), ...(annex ? getZoneNpcs(annex.id) : [])]; };
   // (an animal is never a resident here: a pet's day is its own, plugins/pets and client/shared/cat-life.js)
-  const free = (n, main) => !n._dead && !n._combatTargetId && !n.flags?.no_home_life && !n.flags?.animal && !n.onFurniture && !n.sittingOn
+  const free = (n, main) => !n._dead && !n._combatTargetId && !n._heldBy && !n.flags?.no_home_life && !n.flags?.animal && !n.onFurniture && !n.sittingOn
     && (n.posture || 'standing') === 'standing' && !n._ai?.dosedOut && !isNpcAsleep(n) && !isNpcScheduledNow(n.id)
-    && !!n.home_zone && mainOf(n.home_zone) === main;
+    && !!n.home_zone && (mainOf(n.home_zone) === main || isHomeOf(n, main));
 
   async function layoutOf(main) {
     const spec = specOf(main);

@@ -1,0 +1,35 @@
+{
+  "description": "A swivel chair with a cushion tied to the seat and VEGA stencilled on the back.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "seat",
+      "vega",
+      "cushion"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "office"
+    },
+    "spot": {
+      "at": [
+        -3.33,
+        1.55
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_press_chair_one",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "Vega's chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_pressbox"
+}

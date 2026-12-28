@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_bld_899_1171_f3_east_cy05",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

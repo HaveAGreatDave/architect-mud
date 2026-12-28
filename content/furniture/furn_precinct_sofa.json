@@ -1,0 +1,35 @@
+{
+  "description": "A brown sofa with both arms worn through, facing the television. There is a folded blanket down one end of it.",
+  "flags": {
+    "aliases": "sofa,couch",
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        1.9,
+        0.85,
+        0.8
+      ],
+      "fabric": "#5a4434",
+      "form": "sofa",
+      "wear": 0.9
+    },
+    "spot": {
+      "along": 8.6,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_sofa",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "bullpen sofa",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_bullpen"
+}

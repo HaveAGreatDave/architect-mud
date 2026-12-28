@@ -286,7 +286,7 @@ export function announceWear(player, row, band) {
     : band.id === 'broken'
     ? `<span class="msg-system">Your ${name} gives out for the last time and falls apart. It's gone.</span>`
     : `<span class="msg-system">Your ${name} is looking <span style="color:${band.colour}">${band.label.toLowerCase()}</span>.</span>`;
-  sendToPlayer(player.id, { type: 'output', message: line });
+  sendToPlayer(player.id, { type: 'output', message: line, body: true });   // `body`: away.js
 }
 
 /** Repair. Async — a repair is a deliberate act, never on a hot path. */

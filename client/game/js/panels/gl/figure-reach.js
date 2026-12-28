@@ -61,7 +61,9 @@ export const HELD = Object.freeze({
   pen: { len: 0.026, back: 0.115, r: 0.0045 },
   note: { len: 0.054, back: 0.014, r: 0.001 }, wad: { len: 0.054, back: 0.014, r: 0.004 }, card: { len: 0.074, back: 0.014, r: 0.001 },
   deck: { len: 0.044, back: 0.044, r: 0.008 }, pad: { len: 0.075, back: 0.075, r: 0.004 },
-  book: { len: 0.09, back: 0.09, r: 0.012 }, remote: { len: 0.1, back: 0.07, r: 0.011 }, controller: { len: 0.06, back: 0.06, r: 0.02 },
+  book: { len: 0.09, back: 0.09, r: 0.012 }, sheet: { len: 0.2, back: 0.02, r: 0.001 },
+  // a folded jumpsuit in the fist, on its way to somebody (gl/room-held.js `kit`)
+  kit: { at: [0.045, 0.07, 0], axis: 'f', len: 0.14, back: 0.14, r: 0.06 },  remote: { len: 0.1, back: 0.07, r: 0.011 }, controller: { len: 0.06, back: 0.06, r: 0.02 },
   // a fighter's weapon (fight-strike.js WEAPONS), along the grip's x from the fist out past the thumb to its head
   w_knife: { len: 0.2, back: 0.07, r: 0.014 }, w_sword: { len: 0.85, back: 0.13, r: 0.015 }, w_club: { len: 0.6, back: 0.2, r: 0.017 },
   w_pistol: { len: 0.06, back: 0.06, r: 0.014 }, w_rifle: { len: 0.06, back: 0.06, r: 0.016 },
@@ -121,6 +123,8 @@ const POLE = Object.freeze({ pole: true });
 export const CLIP_HANDS = Object.freeze({
   // the X-90 in your right hand (freelook-view.js heldClipNow): the fingers closed on it (figure-grips.js x90)
   holdOut: { R: H('cup', { hold: 'x90' }) },
+  // an officer throwing a prisoner their jumpsuit, and holding out the charge sheet (plugins/jail/arrival.js)
+  tossKit: { R: H('cup', { hold: 'kit' }) }, giveSheet: { R: H('pinch', { hold: 'sheet' }) },
   eat: EAT, sitEat: EAT,
   drink: DRINK, sitDrink: { ...DRINK, cup: true },
   smoke: SMOKE, sitSmoke: SMOKE, sitBarSmoke: SMOKE, leanSmoke: SMOKE, walkSmoke: SMOKE,
@@ -161,6 +165,8 @@ export const CLIP_HANDS = Object.freeze({
   // a shovel (actor3d.js digPose): both fists round the handle, the left on the top; gl/room-held.js draws it through both
   dig: { L: H('fist', { hold: 'shovel' }), R: H('fist') },
   liePress: { L: H('fist', { hold: 'bar' }), R: H('fist', { hold: 'bar' }) },
+  // round the bars of a cell (actor3d.js holdBarsPose)
+  holdBars: { L: H('fist'), R: H('fist') },
   phoneScroll: SCROLL, sitScroll: SCROLL,
   dealerLean: DEALER_PHONE, dealerStand: DEALER_PHONE,
   ...Object.fromEntries(['mo.', 'sitMo.'].flatMap((m) => ['L', 'R'].flatMap((s) => [1, 2, 3].map((z) => [m + 'phone.' + s + z, glance(s, momentWin(z))])))),
@@ -333,6 +339,38 @@ function twistOf(M, L) {
   if (a < -Math.PI) a += 2 * Math.PI;
   return a;
 }
+// THE ELBOW'S HINGE. An elbow only bends one way, in the plane its upper arm faces, and the palm turns by the two bones
+// of the forearm crossing along its whole length. The clips don't keep to that: a wave was keyed as an elbow bending
+// sideways, and a palm turned over by the whole forearm spinning at the elbow, which wrung the skin there like a cloth.
+// So, last of all, each arm is put right without moving where its elbow or its hand is: the upper arm is turned about
+// its own length until the forearm bends in its hinge's plane, and the forearm's turn is taken off its bone and handed
+// to `tw`, which the shader spreads from the elbow to the wrist (gl/figure-hd.js handXf).
+// An arm hanging straight has no plane, so the turn comes on over the first 25 degrees of bend; and one bent backward
+// isn't turned right round to suit, since that's a clip to mend (scripts/shapes/figure-arm.mjs finds them).
+export const HINGE = Object.freeze({ on0: 0.1, on1: 0.44, off0: 1.9, off1: 2.6 });
+const spinY = (m, a) => { const c = Math.cos(a), n = Math.sin(a), o = Array.from(m); for (let r = 0; r < 3; r++) { const x = m[r], z = m[8 + r]; o[r] = x * c - z * n; o[8 + r] = x * n + z * c; } return o; };
+// a bone turned about its own long axis, through a bind-space point on it
+function spinBone(M, b, a, j) { const p = at(M[b], j), o = spinY(M[b], a), q = at(o, j); for (let k = 0; k < 3; k++) o[12 + k] += p[k] - q[k]; M[b] = o; }
+export function hingeArms(M, tw) {
+  for (const [L, s] of [['L', 1], ['R', -1]]) {
+    const iu = BN['uarm' + L], ifa = BN['farm' + L], u = M[iu], f = M[ifa], w = unit([f[4], f[5], f[6]]);
+    // the way the forearm points, along the upper arm's own side, front and length
+    const dx = -dot(unit([u[0], u[1], u[2]]), w), dz = -dot(unit([u[8], u[9], u[10]]), w), dy = dot(unit([u[4], u[5], u[6]]), w);
+    const bend = Math.acos(Math.max(-1, Math.min(1, dy))), a = Math.atan2(dx, dz);
+    const k = ease((bend - HINGE.on0) / (HINGE.on1 - HINGE.on0)) * (1 - ease((Math.abs(a) - HINGE.off0) / (HINGE.off1 - HINGE.off0)));
+    if (k > 0 && Math.abs(a) > 1e-3) spinBone(M, iu, a * k, jointOf(s, 'E'));
+    // what's left of the forearm's turn about its own line, from where its upper arm alone would have it
+    const q = quatOf(mulM(invRigid(unscaled(M[iu])), unscaled(M[ifa])));
+    let t = 2 * Math.atan2(q[1], q[3]);
+    if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
+    if (Math.abs(t) < 1e-3) continue;
+    spinBone(M, ifa, -t, jointOf(s, 'E'));
+    tw[L] += s * t;
+  }
+  return M;
+}
+// a bone's turn without the stretch a person's own proportions put on it
+function unscaled(m) { const o = Array.from(m); for (const c of [0, 4, 8]) { const l = Math.hypot(m[c], m[c + 1], m[c + 2]) || 1; o[c] /= l; o[c + 1] /= l; o[c + 2] /= l; } return o; }
 // THE WRIST'S REACH. However the clip keyed it and whatever the reach and the grips did to it after, a hand ends within
 // what a wrist can do: bent toward the palm up to WRIST.flex, back up to WRIST.ext, toward the thumb WRIST.radial and
 // toward the little finger WRIST.ulnar, the two together inside the ellipse they make (a wrist bent hard back can
@@ -1489,6 +1527,8 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     if (!hit || !reached[L]) break;
     reachTo(M, s, L, reached[L].pt, reached[L].to);
   }
+  if (M === S) M = Array.from(S);
+  hingeArms(M, tw);
   // a clawed hand with nothing in it hooks instead of balling up, so its claws stay out of its palm (clawedHand)
   // (not a hand that reached with a point on it, which was found on the shape it reached with)
   if (key.body?.claws) for (const L of ['L', 'R']) if (!hold[L] && !gripHold[L] && !reached[L]) shapes[L] = clawedHand(shapes[L]);

@@ -7,7 +7,7 @@
   ],
   "ambient_theme": "indoors",
   "bg_color": "#3a5a8a",
-  "description": "A room of mismatched desks shoved together, each buried under case files no one will close and coffee cups fossilizing into archaeology. A corkboard maps the district's gangs in red string that has long since become its own conspiracy. Half the overhead lights are dead and no one has requisitioned bulbs. The officers who work here have the specific exhaustion of people paid to hold a line that moved years ago.",
+  "description": "A long office with four mismatched desks shoved together in the middle, all of them buried in case files and old coffee cups. A corkboard on the wall maps the district's gangs in red string. Half the lights are dead. The far end belongs to the District 9 Goons: a sofa, a television, a purple banner and a team photo.",
   "exits": {
     "north": "zone_mq_precinct_util",
     "south": "zone_mq_precinct_lobby"
@@ -22,8 +22,8 @@
         "mags": [
           {
             "at": [
-              0.6,
-              4.4
+              0.35,
+              8.5
             ],
             "n": 6,
             "seed": 21

@@ -1,0 +1,11 @@
+{
+  "description": "Five glass globes on brass rods, one over each table, a little yellow from years of frying.",
+  "flags": {},
+  "id": "furn_light_zone_batter_dining",
+  "light_type": "overhead",
+  "lumen_output": 2400,
+  "name": "the globe lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "zone_id": "zone_batter_dining"
+}

@@ -17,6 +17,7 @@
 //
 // Nothing is stored. `wornLayers` returns the same array back while nothing changes, so the figure's cache
 // (figure-text.js npcFigure) keys off it. Examine, the figure, the Room Stage and the strip club all read it.
+import { pdRgb } from './pd-colours.js';
 
 let duty = null; // (npc, change) => bool
 let employed = null; // (npc) => bool: has a shift at all
@@ -52,12 +53,12 @@ const NAVY = [30, 38, 72], BLACK = [24, 24, 28], WHITE = [232, 232, 228];
 export const WORK_WEAR = {
   police: { change: 'home', looks: /\bpolice\b|\bpatrol\b|\bbadge\b|\bduty belt\b|\btac-?vest\b|\bstab vest\b/i,
     male: [
-      v(['a black stab vest stencilled POLICE', 'a navy uniform shirt with the force number on the shoulder', 'a duty belt with a baton, cuffs and a radio', 'navy uniform trousers and black boots', 'a navy peaked cap'], { cut: 'uniform', top: NAVY, legs: NAVY, hat: 'cap', hat_col: NAVY, shoes: BLACK }),
-      v(['a navy patrol jacket with POLICE across the back in reflective letters', 'a navy uniform shirt', 'a duty belt', 'navy uniform trousers and black boots'], { cut: 'uniform', top: NAVY, legs: NAVY, shoes: BLACK }),
+      v(['a black stab vest with POLICE across it in purple', 'a deep purple uniform shirt with the force number on the shoulder', 'a duty belt with a baton, cuffs and a radio', 'black uniform trousers and black boots', 'a black peaked cap with a purple band'], { cut: 'stabvest', top: pdRgb('black'), shirt: pdRgb('purple'), legs: pdRgb('black'), hat: 'cap', hat_col: pdRgb('black'), shoes: BLACK }),
+      v(['a black patrol jacket with POLICE across the back in reflective purple', 'a deep purple uniform shirt', 'a duty belt', 'black uniform trousers with a purple stripe and black boots'], { cut: 'uniform', top: pdRgb('black'), legs: pdRgb('black'), shirt: pdRgb('purple'), shoes: BLACK }),
     ],
     female: [
-      v(['a black stab vest stencilled POLICE', 'a navy uniform shirt with the force number on the shoulder', 'a duty belt with a baton, cuffs and a radio', 'navy uniform trousers and black boots', 'a navy peaked cap'], { cut: 'uniform', top: NAVY, legs: NAVY, hat: 'cap', hat_col: NAVY, shoes: BLACK }),
-      v(['a navy patrol jacket with POLICE across the back in reflective letters', 'a navy uniform shirt', 'a duty belt', 'navy uniform trousers and black boots'], { cut: 'uniform', top: NAVY, legs: NAVY, shoes: BLACK }),
+      v(['a black stab vest with POLICE across it in purple', 'a deep purple uniform shirt with the force number on the shoulder', 'a duty belt with a baton, cuffs and a radio', 'black uniform trousers and black boots', 'a black peaked cap with a purple band'], { cut: 'stabvest', top: pdRgb('black'), shirt: pdRgb('purple'), legs: pdRgb('black'), hat: 'cap', hat_col: pdRgb('black'), shoes: BLACK }),
+      v(['a black patrol jacket with POLICE across the back in reflective purple', 'a deep purple uniform shirt', 'a duty belt', 'black uniform trousers with a purple stripe and black boots'], { cut: 'uniform', top: pdRgb('black'), legs: pdRgb('black'), shirt: pdRgb('purple'), shoes: BLACK }),
     ],
   },
   security: { change: 'home', looks: /\bsecurity\b|\bearpiece\b|\bguard'?s\b|\bbomber\b|\bhouse blazer\b|\bfatigues\b|\bplate carrier\b/i,

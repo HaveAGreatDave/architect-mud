@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "A private box off the club level, done in white leather and pale wood with a platinum stripe round the walls. A buffet runs along one side and a bar along the other, both full, and a television the width of the room hangs over a sofa. The glass to the box seats is north.",
+  "description": "A private box off the club level, done in white leather and pale wood with a platinum stripe round the walls. A buffet runs along the north wall and a bar along the south, both full, and a television as wide as the sofa hangs opposite it. Your seats are through the door north.",
   "exits": {
     "north": "zone_hughson_platinum_box",
     "west": "zone_hughson_club"
@@ -13,11 +13,118 @@
     "is_interior": true,
     "open_all_hours": true,
     "room": {
-      "w": 12,
-      "d": 9,
+      "balcony": false,
+      "d": 8,
+      "decor": {
+        "art": [
+          {
+            "at": 1.2,
+            "h": 1,
+            "seed": 211,
+            "w": 1.3,
+            "wall": "left",
+            "y": 1.85
+          },
+          {
+            "at": 6.6,
+            "h": 1,
+            "seed": 224,
+            "w": 1.3,
+            "wall": "left",
+            "y": 1.85
+          },
+          {
+            "at": -3.2,
+            "h": 0.9,
+            "seed": 237,
+            "w": 1.1,
+            "wall": "back",
+            "y": 1.85
+          }
+        ],
+        "downlights": true,
+        "frieze": {
+          "h": 0.16,
+          "hex": "#c8ccd4",
+          "line": "#ffffff",
+          "y": 2.95
+        },
+        "lights": [
+          {
+            "at": [
+              0.4,
+              4
+            ],
+            "drop": 0.7,
+            "k": 1.3,
+            "kind": "tiers",
+            "r": 0.7,
+            "tiers": 4
+          }
+        ],
+        "plants": [
+          [
+            -4.4,
+            7.4,
+            1.2
+          ],
+          [
+            4.4,
+            7.4,
+            1.1
+          ]
+        ],
+        "rug": false,
+        "walls": {
+          "hex": "#cdb592",
+          "kind": "walnut",
+          "rail": 1.1,
+          "y1": 1.1
+        }
+      },
+      "door_w": {
+        "north": 1.8
+      },
+      "doors": {
+        "north": -3.2,
+        "west": -2.4
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "carpet",
       "h": 3.4,
+      "rug": false,
+      "stadium": {
+        "accent": "#c8ccd4",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#a8acb2",
+        "ink": "#3a3e44",
+        "plate": "#f4f2ec",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": -3.2,
+            "h": 0.34,
+            "kind": "gilt",
+            "text": "Your Seats",
+            "w": 1.9,
+            "wall": "front",
+            "y": 2.62
+          }
+        ],
+        "sub": "Italiana"
+      },
       "studio": false,
-      "balcony": false
+      "tone": {
+        "accent": "#c8ccd4",
+        "ceiling": "#f4f2ec",
+        "floor": "#a9a7ad",
+        "trim": "#a8acb2",
+        "wall": "#ece8e0"
+      },
+      "w": 10,
+      "windowless": true
     },
     "ticketed": "zone_hughson_platinum_box",
     "world_exit_zone": "zone_ballpark_896_920"

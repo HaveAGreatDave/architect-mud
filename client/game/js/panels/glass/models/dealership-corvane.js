@@ -18,7 +18,7 @@
 // ⚠ NO FACE EXISTS BY NIGHT ONLY, and a flat is lit after dark only if its night colour says so (dealership.js).
 // ⚠ NOTHING MOVES. The aeroplane is held still in its dive, and that's the whole of the show.
 import {
-  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt, emitFlat, emitPane, emitSurfaceText,
+  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt, emitFlat, emitPane, emitSurfaceTextAt,
   emitWire, faceYaw, flatsDropped, helideck, markDoorway, massDropped, nearOrMesh, reserveSignBand, rgb,
 } from '../../windshield.js';
 import { displayCar, normalOf } from './dealership.js';
@@ -176,8 +176,8 @@ function salon(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, boa
     if (!tex) return;
     // left to right from outside: the front's viewer has +x on the right, the +x side's has -y
     const Q = sd === 'f' ? (u, z) => [...FB(u, d), z] : (u, z) => [...FB(d, u0 + u1 - u), z];
-    const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => cam.proj(...Q(u, z)));
-    if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+    const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => Q(u, z));
+    emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
   };
   if (!off) {
     const [ax, ay] = FB(XE, 0), [bx, by] = FB(XE + 1, 0);

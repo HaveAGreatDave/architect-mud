@@ -1,8 +1,8 @@
 // THE ORLOV CONTINENTAL 2076'S CAB: the big rig's cab to the 2076 bar (docs/proposals/hover-rigs.md).
 //
-// A refit on the stock truck room, as the Courier 2076's is (`P.refit`): the wheel, gate, pedals, doors,
-// overhead and seats stay (truckFit in interior-fit.js), so every control and every trinket keeps its
-// place. This file brings the board, and it's built for work rather than for show:
+// A refit on the stock truck's walls, as the Courier 2076's is (`P.refit`). The wheel, console, pedals,
+// doors, overhead and seats are interior-bigrig-kit.js, made to this file's `LOOK`: quilted black hide,
+// brushed steel and hazard orange. This file brings the board, and it's built for work rather than for show:
 //   - a squared dash with a rubber top and a steel lip, a hazard stripe along the passenger's side;
 //   - one band of glass in a bolted steel frame, four live pages on it and thirteen rubber keys under it;
 //   - a hitch page with the jackknife zone striped off, and the brakes' fade point on the same page;
@@ -23,6 +23,7 @@ import { makeKit, clamp, lerp, SHINY, TEXTURE, PANE } from './interior-kit.js';
 import { hotspotHalo, eased, pressPulse, HALO, bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand,
   holoFrame, holoProjector, lensLamp, wallSec, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_AMBER, HUD_RED } from './interior-cockpit-kit.js';
 import { loft } from './interior-fit.js';
+import { surf, solid, boxPad, turned, facing, mug, flask, RUBBER, DARK, STEEL } from './interior-bigrig-kit.js';
 import { MPH_KMH } from './world-scale.js';
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -51,12 +52,29 @@ const PAD = { lv: 0.92, spec: 0.16, pow: 8, grain: 0.02, tex: 'rubber' };
 const ROOM_MATS = {
   hard: { lv: 1.02, spec: 0.30, pow: 16, grain: 0.02, tex: 'rubber' }, soft: { lv: 1.0, spec: 0.22, pow: 10, grain: 0.015, tex: 'leather' },
   card: { lv: 1.16, spec: 0.40, pow: 24, grain: 0.012, tex: 'paint' }, lower: { lv: 0.72, spec: 0.38, pow: 20, grain: 0.02, tex: 'tread' },
-  fabric: { lv: 1.45, spec: 0, pow: 1, grain: 0.02, tex: 'fabric' }, floor: { lv: 0.62, spec: 0.40, pow: 22, grain: 0.02, tex: 'tread' },
+  fabric: { lv: 2.7, spec: 0, pow: 1, grain: 0.02, tex: 'fabric' }, floor: { lv: 2.2, spec: 0.40, pow: 22, grain: 0.02, tex: 'tread' },
+};
+
+// The furniture (interior-bigrig-kit.js): black hide and bare steel, with the works' orange where it warns you or
+// where a hand goes, after the gunmetal body.
+const IRON = solid([124, 129, 138], 'brushed', 0.7, 36), BLACK = solid([30, 31, 34], 'leather', 0.24, 14), ORANGE = solid([214, 98, 22], 'leather', 0.26, 14);
+const LOOK = {
+  roll: solid([34, 35, 38], 'leather', 0.24, 14), top: surf('dash', PAD), knee: solid([28, 29, 32], 'leather', 0.2, 12), strip: solid([72, 77, 85], 'brushed', 0.6, 30), metal: IRON, bezel: solid([92, 97, 106], 'cast', 0.6, 30), stitch: [222, 112, 34],
+  carpet: solid([58, 60, 65], 'carpet'), side: surf('dash', { lv: 1.16, spec: 0.34, pow: 20, grain: 0.01, tex: 'paint' }), console: surf('dash', { lv: 1.06, spec: 0.36, pow: 22, grain: 0.01, tex: 'paint' }),
+  seatA: BLACK, seatB: solid([42, 43, 47], 'quilt', 0.24, 14), piping: solid(T.hazard, 'paint'), seat2A: BLACK, gaiter: BLACK,
+  header: surf('dash', { lv: 1.22, spec: 0.34, pow: 20, grain: 0.01, tex: 'paint' }), headliner: surf('hdr', ROOM_MATS.fabric), visor: BLACK, quilt: solid([36, 37, 41], 'quilt', 0.24, 14), curtain: solid([58, 60, 66], 'fabric'), handle: solid([200, 92, 20], 'rubber', 0.12, 10),
+  shroud: solid([30, 31, 34], 'plastic', 0.3, 18), mirror: solid([62, 66, 74], 'paint', 0.5, 36), mirrors: ['case', 'case'],
+  knob: solid([208, 94, 20], 'plastic', 0.6, 40), knobTop: [18, 18, 20], face: [12, 13, 15], ink: [232, 236, 238], needle: [255, 122, 26],
+  vents: [{ x: -0.46, w: 0.15 }, { x: 0.275, w: 0.11 }, { x: 0.90, w: 0.13 }, { x: 1.585, w: 0.14 }], glove: [1.0, 1.48],
+  dials: [{ x: 0.415, name: 'FUEL', read: (L) => num(L.fuel, 1), warn: [0, 0.15] }, { x: 0.565, name: 'BRAKE', read: (L) => num(L.brakeTemp), warn: [0.7, 1] }, { x: 0.715, clock: true }],
+  wheel: { rim: solid([28, 29, 32], 'leather', 0.24, 14), rimB: ORANGE, tube: 0.0185, grips: [[82, 98]], spokes: [-122, -58, 0, 180], spokeW: 1.12, spoke: IRON, hub: 'square', boss: solid([56, 60, 67], 'cast', 0.6, 30), word: 'ORLOV', ink: [226, 230, 234], wordH: 0.0145 },
+  freight(S, E, z) { flask(E, [0.735, 0.135, z + 0.004], solid([70, 82, 74], 'paint', 0.5, 36), IRON); boxPad(E, [0.312, 0.352], [0.0, 0.09], [z + 0.004, z + 0.034], 0.006, solid([196, 88, 20], 'plastic', 0.4, 26)); S.K.rod([0.320, 0.088, z + 0.030], [0.320, 0.150, z + 0.036], 0.0032, 'dash', 0.1, RUBBER.rgb, 0, 6); },
 };
 
 export function continental2076Profile(base) {
   return { ...base, label: 'Continental 2076 cab',
-    refit: { tier: 3, dashToy: SHELF_TOY, mats: ROOM_MATS, fit: cn76Fit },
+    refit: { tier: 3, glow: [255, 140, 42], dashToy: SHELF_TOY, mats: ROOM_MATS, look: LOOK, fit: cn76Fit,
+      get band() { return { dash: DASH, curve: dashCurve, pages: SCREENS, v: PAGE_V, h: SCREEN_H, hood: { x: -0.03, w: 0.225, rise: 0.026 } }; } },
     hotspots(live) { return cn76Hotspots(this, live); } };
 }
 
@@ -338,11 +356,8 @@ export function cn76Fit(P, live, push) {
   sweep(K, ss.map((s) => [head(s, -0.012), head(s, 0.008), add(head(s, 0.008), [0, 0, 0.008]), add(head(s, -0.012), [0, 0, 0.008])]), 'dash', 0.2, T.steelDk);
   for (let i = 1; i < 14; i++) K.rod(add(head(i / 14, -0.002), [0, 0, 0.008]), add(head(i / 14, -0.002), [0, 0, 0.012]), 0.004, 'dash', 0.2, T.bolt, 0, 6, true);
   lightLine(K, ss.map((s) => { const c = curve(s); return at(c, -0.022, -0.007); }), 0.0026, al.rgb, lineK(0.85));
-  // The same line carried back along each door and under the sill, so the alert reaches the whole cab.
-  for (const x of [P.xCentre - P.halfW + 0.012, P.xCentre + P.halfW - 0.012]) {
-    lightLine(K, [[x, 0.46, -0.335], [x, -0.30, -0.335]], 0.0022, al.rgb, lineK(0.5));
-    lightLine(K, [[x, 0.46, P.floor + 0.05], [x, -0.30, P.floor + 0.05]], 0.0022, al.rgb, lineK(0.22));
-  }
+  // The same line along each door, in the bead under the pull, so an alert reaches the whole cab.
+  for (const x of [P.xCentre - P.halfW + 0.006, P.xCentre + P.halfW - 0.006]) lightLine(K, [[x, -0.40, -0.440], [x, 0.50, -0.440]], 0.0018, al.rgb, lineK(0.5));
   lipStripe(K, P, curve, at);
   grabBar(K, curve, at);
   pillarHandle(K, P);

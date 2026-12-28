@@ -3,7 +3,7 @@
 // seats and stations, the `room` verb's gating, the position relay and `arrange`. Every row it makes is in a
 // throwaway zone and removed in the finally.
 import { emit, on, off } from '../../server/engine/events.js';
-import { world, getZone, setApartmentCache, getZoneFurniture, deleteFurnitureWhere, insertFurniture, deleteFurniture, setDoorCache, deleteDoorCache, doorOnLink } from '../../server/engine/world.js';
+import { world, getZone, registerTransientZone, removeTransientZone, setApartmentCache, getZoneFurniture, deleteFurnitureWhere, insertFurniture, updateFurniture, deleteFurniture, setDoorCache, deleteDoorCache, doorOnLink } from '../../server/engine/world.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { getItem, getItemCache } from '../../server/engine/items-cache.js';
 import { giveItemById } from '../../server/engine/inventory.js';
@@ -505,6 +505,29 @@ export default async function regress({ run, check, getPlayer }) {
     emit('room.pos', { playerId: p.id, at: [99, -4], yaw: 1.2, seat: 2 });
     const w = _test.where.get(p.id);
     check('a settled position is clamped into the room', w?.at[0] === 2 && w?.at[1] === 0 && w?.seat === 2, JSON.stringify(w));
+    await new Promise((q) => setTimeout(q, 160));   // past the relay's own rate limit
+    emit('room.pos', { playerId: p.id, zone: 'zone_some_other_room', at: [0, 1], yaw: 0, seat: null });
+    check("a position measured in another room isn't taken for this one", _test.where.get(p.id)?.at[0] === 2);
+    await new Promise((q) => setTimeout(q, 160));
+    emit('room.pos', { playerId: p.id, zone: APT, at: [0.5, 1], yaw: 0, seat: null });
+    check('and one measured in this room is', _test.where.get(p.id)?.at[0] === 0.5 && _test.peopleIn(APT, []).find((x) => x.id === p.id)?.at?.[1] === 1);
+
+    // a jump: to everybody else with the room open and nobody outside it, their body stood where they left the floor
+    {
+      const pal = 'regress_room_pal', got = [], was = getBroadcast(), wait = () => new Promise((q) => setTimeout(q, 260));
+      setBroadcast((z, m, ex, to) => { if (m?.type === 'foot_jump') got.push({ to, m }); else return was?.(z, m, ex, to); });
+      _test.viewers.get(APT).add(pal);
+      try {
+        emit('foot.jump', { playerId: p.id, zone: APT, at: [-99, 2], yaw: 1, lead: 'R' });
+        check('a jump in a room goes to the others in it, inside the walls', got.length === 1 && got[0].to === pal && got[0].m.who === p.id && got[0].m.zone === APT && got[0].m.at[0] === -2 && got[0].m.lead === 'R', JSON.stringify(got));
+        check('and they\'re where they jumped from', _test.where.get(p.id)?.at[0] === -2 && _test.where.get(p.id)?.seat === null, JSON.stringify(_test.where.get(p.id)));
+        got.length = 0; emit('foot.jump', { playerId: p.id, zone: APT, at: [0, 2] }); check('two at once are one', !got.length); await wait();
+        emit('foot.jump', { playerId: p.id, zone: 'zone_some_other_room', at: [0, 2] }); emit('foot.jump', { playerId: p.id, zone: APT, at: 'here' }); emit('foot.jump', { playerId: p.id, zone: null, x: 0, y: 0 });
+        check('nor one in a room you\'re not in, or with no place, or on the street', !got.length, JSON.stringify(got));
+        p.posture = 'sitting'; emit('foot.jump', { playerId: p.id, zone: APT, at: [0, 2] }); p.posture = 'standing'; check('nor sat down', !got.length);
+        emit('foot.jump', { playerId: p.id, zone: APT, at: [0.5, 1] }); check('and the next one goes', got.length === 1);
+      } finally { setBroadcast(was); _test.viewers.get(APT)?.delete(pal); }
+    }
 
     // what they're doing with their hands (acts.js): a beat of their ritual, relayed to the room; a dose from the
     // log plays its route; an act that isn't one is refused
@@ -593,6 +616,20 @@ export default async function regress({ run, check, getPlayer }) {
         _test.clearBuildings();
         const bld = _test.buildingOfRoom(H2);
         check('a building whose entry has a Stage is one walk', bld?.b.walk.length === 3 && _test.buildingOfRoom(H1) === bld && !bld.plan.problems.length, JSON.stringify(bld?.b.walk));
+        // somebody's copy of an instanced room, a void room or a dream comes and goes without planning the world again
+        registerTransientZone({ id: '__roomstage_test_copy__', name: 'Copy', map_id: MAP, flags: { room }, exits: { south: H3 } });
+        const withCopy = _test.buildingOfRoom(H2);
+        removeTransientZone('__roomstage_test_copy__');
+        check('a transient room leaves the building plans standing', withCopy === bld && _test.buildingOfRoom(H2) === bld);
+        // a room's layout is kept until something in it changes
+        {
+          const lay = () => _test.layKept(H1, _test.specOf(H1)), spots = (l) => l.stamps.map((s) => s.id || s);
+          await _test.roomPieces(H1, _test.specOf(H1), { stamp: true });
+          const one = lay(), two = lay();
+          check("an unchanged room's layout is kept, not worked out again", one === two && !spots(one).length, JSON.stringify(one.stamps));
+          await updateFurniture(PIECE, { name: 'test pan next door, moved' });
+          check('and a change to a piece in it lays it out again', lay() !== one);
+        }
         const v2 = await _test.viewPayload(p, H2, _test.specOf(H2));
         const ops = v2.spec.openings || [];
         check('a middle room carries both its doorways, each with the way through', ops.filter((o) => o.kind === 'door').map((o) => o.dir).sort().join() === 'north,south' && v2.building?.id === MAP, JSON.stringify(ops));
@@ -708,6 +745,50 @@ export default async function regress({ run, check, getPlayer }) {
       }
     }
 
+    // a stairs door (`flags.room.stairwell`): the ways up and down with no flight, one door on the wall for both, a real
+    // lock on one of them sent with the room, and a cellar with no 3-D that shuts the view and opens it again at the door
+    {
+      const MAP = '__roomstage_test_wmap__', T = '__roomstage_test_wtile__', S0 = '__roomstage_test_w0__', S1 = '__roomstage_test_w1__', S2 = '__roomstage_test_w2__', DOOR = '__roomstage_test_wdoor__';
+      const mkw = (id, map, flags, exits) => world.zones.set(id, { id, name: id === S0 ? 'Test House: Cellar' : id, description: `Room ${id}.`, map_id: map, flags, exits, players: new Set(), npcs: new Set(), enemies: new Set(), corpses: new Set() });
+      const sw = { wall: 'left', at: 5 }, base = { w: 6, d: 8, h: 3, studio: false, balcony: false };
+      mkw(T, 'map_world', {}, { north: S1 });
+      mkw(S0, MAP, {}, { up: S1 });
+      mkw(S1, MAP, { room: { ...base, face: 0, stairwell: sw } }, { south: T, up: S2, down: S0 });
+      mkw(S2, MAP, { room: { ...base, stairwell: sw } }, { down: S1 });
+      world.maps.set(MAP, { id: MAP, name: 'Test Stairwell', parent_zone_id: T, entry_zone_id: S1 });
+      const sent = [], was = getBroadcast(), saved = p.current_zone, rung = p.displayRung, heard = [], hear = (e) => heard.push(e);
+      setBroadcast((z, msg, ex, to) => { if (to === p.id) sent.push(msg); return was?.(z, msg, ex, to); });
+      on('roomstage.textroom', hear);
+      const goes = async (dir, zone) => { sent.length = 0; await run(dir); for (let i = 0; i < 80 && p.current_zone !== zone; i++) await new Promise((res) => setTimeout(res, 50)); await new Promise((res) => setTimeout(res, 80)); };
+      try {
+        _test.clearBuildings(); p.displayRung = 'visual';
+        const v = await _test.viewPayload(p, S1, _test.specOf(S1)), ops = (v.spec.openings || []).filter((o) => o.kind === 'stairwell');
+        check('a stairs door has both ways behind it, on the one stretch of wall, with where each goes', ops.length === 2 && ops.every((o) => o.wall === 'left' && o.a === ops[0].a && o.b === ops[0].b) && ops.find((o) => o.dir === 'up')?.to === S2 && ops.find((o) => o.dir === 'down')?.name === 'Cellar', JSON.stringify(ops));
+        check('with no lock on either way it needs no reader', !v.locks, JSON.stringify(v.locks));
+        setDoorCache(DOOR, { id: DOOR, zone_id: S1, exit_dir: 'down', target_zone: S0, name: 'cellar door', hp: 10, max_hp: 10, is_open: 0, lock_state: 'locked', tags: { 'lock:hololock': { canHack: true, difficulty: 5 } } });
+        const lk = (await _test.viewPayload(p, S1, _test.specOf(S1))).locks || [];
+        check('a real lock on a way goes with the room, marked as the stairs door\'s, to hack or open', lk.length === 1 && lk[0].stairs === true && lk[0].dir === 'down' && lk[0].to === S0 && lk[0].locked && lk[0].hack && lk[0].pass === false, JSON.stringify(lk));
+        deleteDoorCache(DOOR);
+        world.zones.get(p.current_zone)?.players.delete(p.id);
+        p.current_zone = S1; world.zones.get(S1).players.add(p.id);
+        await run('room');
+        await goes('up', S2);
+        const up = sent.find((m) => m.type === 'room_view');
+        check('up through it the view stays open on the next floor, told the way you came', p.current_zone === S2 && up?.zone === S2 && up.via === S1 && !sent.some((m) => m.type === 'room_close'), JSON.stringify(sent.map((m) => [m.type, m.zone, m.via])));
+        await goes('down', S1);
+        await goes('down', S0);
+        check('down into a cellar with no 3-D the view is shut, not left in the room above', p.current_zone === S0 && heard.length === 1 && heard[0].from === S1 && sent.some((m) => m.type === 'freelook_close'), JSON.stringify([heard.length, sent.map((m) => m.type)]));
+        await goes('up', S1);
+        const back = sent.find((m) => m.type === 'room_view');
+        check('and back up it opens again, at the stairs door you came through', p.current_zone === S1 && back?.zone === S1 && back.via === S0, JSON.stringify(sent.map((m) => [m.type, m.zone, m.via])));
+      } finally {
+        off('roomstage.textroom', hear); deleteDoorCache(DOOR); setBroadcast(was); p.displayRung = rung;
+        for (const id of [S0, S1, S2]) { world.zones.get(id)?.players.delete(p.id); _test.viewers.delete(id); world.zones.delete(id); }
+        world.zones.delete(T); world.maps.delete(MAP); _test.clearBuildings();
+        p.current_zone = saved; world.zones.get(saved)?.players.add(p.id);
+      }
+    }
+
     // a flight of stairs between two floors (docs/proposals/building-stage.md "Stairs"): both rooms get it, each sees
     // the other through the well, and going up it is the ordinary `up`, with the Stage kept open
     {
@@ -809,6 +890,22 @@ export default async function regress({ run, check, getPlayer }) {
         await wait(() => sent.some((m) => m.type === 'room_view' && m.zone === LOBBY));
         const lobby = [...sent].reverse().find((m) => m.type === 'room_view' && m.zone === LOBBY);
         check("the lobby's street door is a doorway onto its facade", lobby?.spec.openings?.some((o) => o.kind === 'front' && o.dir === 'south' && o.to === FACADE), JSON.stringify(lobby?.spec?.openings));
+        // the view from a high window is 256 KB, so it goes only to a client that asks, for a room it has open
+        {
+          const views = () => sent.filter((m) => m.type === 'room_outlook').length;
+          check('a room opens without the city round it', views() === 0);
+          emit('room.outlook', { playerId: p.id, zone: A8 });
+          check("asking about a room you don't have open gets nothing", views() === 0);
+          emit('room.outlook', { playerId: p.id, zone: LOBBY });
+          emit('room.outlook', { playerId: p.id, zone: LOBBY });
+          check('asking for it gets it, once however fast you ask', views() === 1 && sent.at(-1).zone === LOBBY && sent.at(-1).map?.length > 1, String(views()));
+        }
+        // a building the walker already holds isn't worked out again; one that goes a floor at a time still is
+        {
+          const all = buildingRoomsNear(915, 908, 4), have = new Set(all.map((b) => b.tile.x + ',' + b.tile.y)), again = buildingRoomsNear(915, 908, 4, null, have);
+          check('a step leaves out the buildings you already hold, but not the ones sent by the floor',
+            all.length > again.length && again.length > 0 && again.every((b) => b.band !== undefined) && all.filter((b) => b.band !== undefined).length === again.length, `${all.length} then ${again.length}`);
+        }
         sent.length = 0;
         await run('south');
         await wait(() => sent.some((m) => m.type === 'freelook_open'));
@@ -1021,6 +1118,15 @@ export default async function regress({ run, check, getPlayer }) {
         check('a flat with an en-suite carries its locks with no building plan needed', !!(await _test.viewPayload(p, FLAT, spec)).locks?.some((k) => k.annex));
       } finally { p.current_zone = was; if (bolt) bolt.lock_state = shot; }
     }
+  }
+
+  // ── ONE DOOR ON ONE SPOT ──
+  // A building's street door is drawn by the street view, from both sides, so its lock goes to the room as `glass`: the
+  // reader and the hologram, and no leaves. Eight buildings' weren't, and two pairs of leaves stood in one doorway
+  // (2026-12-25).
+  {
+    const doors = _test.streetLocks(), twice = doors.filter((d) => d.locks.length > 1 || d.locks.some((k) => !k.glass)).map((d) => d.entry);
+    check('street doors: every one is drawn once, by the street, and the room behind it draws no leaves of its own', doors.length > 40 && !twice.length, `${doors.length} doors; twice: ${twice.join(', ')}`);
   }
 
   // ── WHO YOU CAN SEE INTO FROM THE STREET (sight.js) ──

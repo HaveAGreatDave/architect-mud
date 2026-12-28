@@ -1,0 +1,178 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A quiet room off the rotunda, walnut to the shoulder and lit low. The Deadball cup stands in a glass case in the middle. A lit board on the far wall is for whoever won it last. Along the north wall are the things Sir Charles kept: a photograph, and three envelopes in a frame. The Rotunda is east.",
+  "exits": {
+    "east": "zone_hughson_rotunda"
+  },
+  "flags": {
+    "building_name": "Charles B. Hughson Coliseum",
+    "building_type": "ballpark",
+    "floor": "tile",
+    "is_building": true,
+    "is_interior": true,
+    "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 8,
+      "decor": {
+        "downlights": false,
+        "floor": {
+          "border": "#1e1c1a",
+          "field": "#c8b898",
+          "inset": 0.4,
+          "line": "#c49a52",
+          "medallion": [
+            0,
+            4,
+            1.7
+          ],
+          "ray": "#a87c40",
+          "rays": 24,
+          "star": "sunburst",
+          "w": 0.24
+        },
+        "frieze": {
+          "h": 0.28,
+          "hex": "#1e1c1a",
+          "line": "#c49a52",
+          "y": 3.6
+        },
+        "lights": [
+          {
+            "at": [
+              0,
+              4
+            ],
+            "drop": 0.9,
+            "k": 1.2,
+            "kind": "tiers",
+            "r": 0.55,
+            "tiers": 4
+          }
+        ],
+        "pilasters": {
+          "hex": "#3a2a1c",
+          "points": [
+            [
+              "front",
+              -1.5
+            ],
+            [
+              "front",
+              1.5
+            ],
+            [
+              "back",
+              -1.5
+            ],
+            [
+              "back",
+              1.5
+            ],
+            [
+              "left",
+              1.4
+            ],
+            [
+              "left",
+              6.6
+            ]
+          ],
+          "trim": "#c49a52",
+          "w": 0.32,
+          "y1": 3.5
+        },
+        "rug": false,
+        "sconces": {
+          "kind": "fan",
+          "points": [
+            [
+              "front",
+              -4
+            ],
+            [
+              "front",
+              4
+            ],
+            [
+              "back",
+              -3.6
+            ],
+            [
+              "back",
+              3.6
+            ],
+            [
+              "right",
+              1.4
+            ],
+            [
+              "right",
+              6.6
+            ]
+          ],
+          "y": 2.5
+        },
+        "walls": {
+          "hex": "#4e3220",
+          "kind": "walnut",
+          "rail": 1,
+          "y1": 2.6
+        }
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "terrazzo",
+      "h": 4.4,
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 4,
+            "h": 0.5,
+            "kind": "gilt",
+            "sub": "Won here",
+            "text": "Hall of Champions",
+            "w": 3.4,
+            "wall": "left",
+            "y": 3.95
+          },
+          {
+            "at": 4,
+            "h": 0.42,
+            "kind": "gilt",
+            "text": "Rotunda",
+            "w": 2.2,
+            "wall": "right",
+            "y": 3
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#1e1a16",
+        "trim": "#c49a52",
+        "wall": "#2c2620"
+      },
+      "w": 9,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_ballpark_896_920"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_hughson_hall",
+  "map_id": "map_int_hughson",
+  "name": "The Coliseum — Trophy Hall",
+  "parent_zone": "zone_ballpark_896_920"
+}

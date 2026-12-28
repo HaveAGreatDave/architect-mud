@@ -15,6 +15,7 @@
  */
 import { randomUUID } from 'crypto';
 import { wakeFromDream } from '../../server/engine/dreamscape.js';
+import { isAway } from '../../server/engine/away.js';
 import { query, logActivity } from '../../server/models/db.js';
 import { getZoneEnemies, getZonePlayers, getZoneNpcs, getLivePlayer, getZone, createCorpse } from '../../server/engine/world.js';
 import { setFlag } from '../../server/engine/flags.js';
@@ -408,6 +409,13 @@ export async function cmdAttack(targetStr, player, broadcast, { keepAct = false 
 		if (isOnCooldown(player.id, 'attack'))
 			return { type: "error", message: `You're still recovering. (${(getCooldownRemaining(player.id, 'attack') / 1000).toFixed(1)}s)` };
 		player.pvpTargetId = targetPlayer.id;
+		// Away in their head on a dissociative: the body's here and nobody's in it. It doesn't fight back, and they're
+		// told nothing till they come round (engine/away.js).
+		if (isAway(targetPlayer)) {
+			broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} attacks ${targetPlayer.handle} where they lie!` }, player.id);
+			emit('player.attacked', { attacker: player, target: targetPlayer });
+			return { type: "combat", message: `You start on ${targetPlayer.handle}, who doesn't move.` };
+		}
 		targetPlayer.pvpTargetId = player.id;
 		if (targetPlayer.sleeping) {
 			// Wake the sleeping player so they can fight back.

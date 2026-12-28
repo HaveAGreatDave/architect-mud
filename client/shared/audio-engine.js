@@ -53,6 +53,15 @@
   const LIMIT_MAKEUP = Math.pow(1 / Math.pow(10, LIMIT_FULL_RANGE_DB / 20), 0.6);
   let _limiter = null, _limitTrim = null;
 
+  // The world's sounds (sfx and ambient) are held together before the master: 4 to 1 over -3 dB, so a street
+  // full of traffic or a gunfight presses on itself. Without it the sum went into the limiter, which turned
+  // the music, the speech and the interface down with it. One cue at full level loses under 1 dB.
+  const GLUE = { threshold: -3, knee: 0, ratio: 4, attack: 0.004, release: 0.18 };
+  const GLUE_MAKEUP = Math.pow(1 / Math.pow(10, (GLUE.threshold - GLUE.threshold / GLUE.ratio) / 20), 0.6);
+  const GLUED = new Set(['sfx', 'ambient']);
+  let _glue = null, _glueTrim = null;
+  const _busOut = (name) => (GLUED.has(name) ? _glue : masterGain);
+
   // Each bus: slider gain (_applyGains only) then duck gain (duck() only), so
   // neither overwrites the other. A cue with its own `send` uses lazy dry/wet
   // copies of the chain whose gains follow the originals.
@@ -75,7 +84,7 @@
     const dk = ctx.createGain();
     slider.gain.value = b.slider[0].gain.value;
     dk.gain.value = b.duck[0].gain.value;
-    slider.connect(dk).connect(kind === 'wet' ? reverbSend : masterGain);
+    slider.connect(dk).connect(kind === 'wet' ? reverbSend : _busOut(name));
     b.slider.push(slider);
     b.duck.push(dk);
     b.paths[kind] = slider;
@@ -88,7 +97,8 @@
     if (ctx) return ctx;
     const AC = global.AudioContext || global.webkitAudioContext;
     if (!AC) return null;
-    ctx = new AC();
+    // The buffer is the browser's smallest unless an earlier session kept running dry (_learnBuffer).
+    try { const s = _savedBuffer(); ctx = s > 0 ? new AC({ latencyHint: s }) : new AC(); } catch { ctx = new AC(); }
     masterGain = ctx.createGain();
     _limiter = ctx.createDynamicsCompressor();
     for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) _limiter[k].value = LIMIT[k];
@@ -103,10 +113,15 @@
     _monoNode.channelInterpretation = 'speakers';
     _monoNode.connect(ctx.destination);
     _limitTrim.connect(_mono ? _monoNode : ctx.destination);
+    _glue = ctx.createDynamicsCompressor();
+    for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) _glue[k].value = GLUE[k];
+    _glueTrim = ctx.createGain();
+    _glueTrim.gain.value = 1 / GLUE_MAKEUP;
+    _glue.connect(_glueTrim).connect(masterGain);
     for (const name of BUS_NAMES) {
       const slider = ctx.createGain();
       const dk = ctx.createGain();
-      slider.connect(dk).connect(masterGain);
+      slider.connect(dk).connect(_busOut(name));
       buses[name] = { slider: [slider], duck: [dk], paths: {}, holds: [] };
     }
     musicGain = buses.music.slider[0];
@@ -215,6 +230,32 @@
     ballpark: { seconds: 0.18, damp: 0.60, pre: 3,  wet: 0.16, slap: { ms: 120, level: 1.0, spread: 7 } },
   };
 
+  // A ROOM BY ITS SIZE. `w`, `d`, `h` in metres and `absorb` (0 bare tile .. 1 padded): the tail is Sabine's
+  // (0.161 V / A seconds to -60 dB) and the first reflection off each wall is at its own distance, so a
+  // bathroom, a flat and a hangar don't share three presets. Sizes go to half a metre, so walking about in
+  // one room is one impulse. Returns the space's name, for setRoom.
+  const SHAPE_KEEP = 10;
+  const _shapes = [];
+  function roomShape({ w = 5, d = 5, h = 2.8, absorb = 0.2 } = {}) {
+    const half = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round((Number(v) || 0) * 2) / 2));
+    const W = half(w, 1, 80), D = half(d, 1, 80), H = half(h, 2, 40), A = Math.round(Math.max(0.03, Math.min(0.9, Number(absorb) || 0.2)) * 50) / 50;
+    const name = `shape:${W}:${D}:${H}:${A}`;
+    if (SPACES[name]) return name;
+    const rt = Math.max(0.12, Math.min(3.2, 0.161 * W * D * H / (2 * (W * D + W * H + D * H) * A)));
+    // you're never stood in the exact middle, or the walls' echoes arrive together and whistle
+    const walls = [0.38 * W, 0.62 * W, 0.44 * D, 0.56 * D, 1.6, Math.max(0.4, H - 1.6)];
+    SPACES[name] = {
+      seconds: rt, damp: Math.max(0.15, Math.min(0.9, 0.3 + A * 1.6)), pre: Math.max(1, Math.min(35, 1000 * Math.min(W, D) / 343)),
+      wet: Math.max(0.08, Math.min(0.32, 0.09 + 0.085 * rt)),
+      early: walls.map((m) => ({ ms: 2000 * m / 343, level: (1 - A) / (1 + m) })),
+    };
+    _shapes.push(name);
+    if (_shapes.length > SHAPE_KEEP) for (const old of _shapes.filter((n) => n !== _space && n !== _roomOverride && n !== name).slice(0, _shapes.length - SHAPE_KEEP)) {
+      _shapes.splice(_shapes.indexOf(old), 1); delete SPACES[old]; _irCache.delete(old);
+    }
+    return name;
+  }
+
   function buildReverb() {
     reverbNode = ctx.createConvolver();
     reverbSend = ctx.createGain();
@@ -267,6 +308,16 @@
         const env = Math.pow(1 - t, 2.2);
         lp += damp * ((rand() * 2 - 1) - lp);
         d[pre + i] = lp * env;
+      }
+      if (s.early) {
+        // the walls: a 0.7 ms burst each, against the tail's peak, one a little later in the other ear
+        let peak = 0;
+        for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+        const n = Math.max(2, Math.floor(sr * 0.0007));
+        s.early.forEach((e, j) => {
+          const at = Math.floor(sr * (e.ms / 1000) * (1 + (ch ? 0.02 : 0) * (j % 2 ? 1 : -1)));
+          for (let i = 0; i < n; i++) if (at + i < d.length) d[at + i] += (peak || 1) * 2.2 * e.level * (j % 2 ? -1 : 1) * Math.pow(1 - i / n, 2);
+        });
       }
       if (s.slap) {
         // Scaled against the tail's own peak, so `level` is damping-independent.
@@ -321,6 +372,8 @@
     _applySpace(name, opts);
   }
   function setRoom(name, opts = {}) {
+    // a room's size and softness in place of a name: roomShape
+    if (name && typeof name === 'object') name = roomShape(name);
     _roomOverride = name && SPACES[name] ? name : null;
     _applySpace(_roomOverride || _zoneSpace, opts);
   }
@@ -589,10 +642,54 @@
     return 'sfx';
   }
 
+  // ── THE OUTSIDE, FROM WHERE YOU ARE ──────────────────────────────────────
+  // Weather, traffic, birds and the sea ask for `outside: true` (a send option, or `config.outside` on a bed
+  // the server sends), and reach their bus through two lowpasses and a gain that everything outside shares.
+  // `open` is how much of the outside gets to you: 1 in the street or on a balcony, which changes nothing; 0 in
+  // a shut room, where a wall takes 12 dB off all of it and the rest of what's over 300 Hz at 24 dB an octave.
+  // The server says which kind of place it is (setOutside(open)); a 3-D view that knows where the windows and
+  // doors are says better (`{ view: true }`) and wins until it says null.
+  // see docs/systems-procedural-audio.md#the-outside-from-indoors
+  // (`outside: 'loud'` for what's made to carry, a siren or a clap of thunder: a wall takes less off it)
+  const OUTSIDE = { shut: 300, open: 20000, wall: 0.24, loudShut: 850, loudWall: 0.36 };
+  const _outs = new Map();   // 'ambient:bus' -> { input, lps, gain }
+  let _outZone = 1, _outView = null;
+  const outsideOpen = () => _outView ?? _outZone;
+  function outsideShape(open, loud = false) {
+    const o = Math.max(0, Math.min(1, open)), shut = loud ? OUTSIDE.loudShut : OUTSIDE.shut, wall = loud ? OUTSIDE.loudWall : OUTSIDE.wall;
+    return { freq: shut * Math.pow(OUTSIDE.open / shut, o), gain: wall * Math.pow(1 / wall, Math.sqrt(o)) };
+  }
+  function _outsideVia(at, dest, loud) {
+    const key = loud ? at + ':loud' : at, had = _outs.get(key);
+    if (had) return had.input;
+    const { freq, gain } = outsideShape(outsideOpen(), loud);
+    const top = Math.min(freq, ctx.sampleRate * 0.45);
+    const lps = [0, 1].map(() => { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = -3.01; _slow(f.frequency); f.frequency.value = top; return f; });
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    lps[0].connect(lps[1]).connect(g).connect(dest);
+    _outs.set(key, { input: lps[0], lps, gain: g, loud });
+    return lps[0];
+  }
+  // `tau` seconds: a door is quick, walking away from a window is as long as the walk
+  function setOutside(open, { view = false, tau = 0.18 } = {}) {
+    const was = outsideOpen(), v = open == null ? null : Math.max(0, Math.min(1, Number(open) || 0));
+    if (view) _outView = v; else _outZone = v ?? 1;
+    const now = outsideOpen();
+    if (!ctx || Math.abs(now - was) < 0.004) return;
+    const t = ctx.currentTime;
+    for (const o of _outs.values()) {
+      const { freq, gain } = outsideShape(now, o.loud), top = Math.min(freq, ctx.sampleRate * 0.45);
+      for (const f of o.lps) f.frequency.setTargetAtTime(top, t, Math.max(0.01, tau));
+      o.gain.gain.setTargetAtTime(gain, t, Math.max(0.01, tau));
+    }
+  }
+
   // A cue with its own reverb `send`: the bus's dry copy plus `send` into its wet copy.
-  function cueBus(category, send) {
+  function cueBus(category, send, outside = false) {
+    const via = outside && ctx ? (kind, node) => _outsideVia(category + ':' + kind, node, outside === 'loud') : (kind, node) => node;
     const dest = busFor(category);
-    if (!(Number.isFinite(send) && send >= 0) || !ctx) return dest;
+    if (!(Number.isFinite(send) && send >= 0) || !ctx) return via('bus', dest);
     const name = busName(category);
     const sub = category === 'tv_voice' ? 'voice' : category === 'tv_fx' ? 'fx' : null;
     const entry = (kind) => {
@@ -608,11 +705,11 @@
       return g;
     };
     const cue = ctx.createGain();
-    cue.connect(entry('dry'));
+    cue.connect(via('dry', entry('dry')));
     if (send > 0) {
       const s = ctx.createGain();
       s.gain.value = send;
-      cue.connect(s).connect(entry('wet'));
+      cue.connect(s).connect(via('wet', entry('wet')));
     }
     return cue;
   }
@@ -661,52 +758,120 @@
   // ⚠ MAX_VOICES must stay above MAX_CHANNELS: a tracker step takes a voice per
   // channel, and equal-priority stealing would let a song and a fight evict
   // each other. see docs/systems-procedural-audio.md#the-voice-pool
-  const MAX_VOICES = 32;
+  //
+  // One-shots and loops have slots of their own and never take each other's. They shared 32, a bed sits at the
+  // bottom of the priorities, and so a busy street stole the rain, the city and every car's engine and nothing
+  // started them again: that was the sound cutting out.
+  const MAX_SHOTS = 64, MAX_LOOPS = 40, MAX_VOICES = MAX_SHOTS + MAX_LOOPS;
   const MAX_CHANNELS = 16; // tracker songs play at most 16 channels; extras are ignored
-  const voices = new Array(MAX_VOICES).fill(null); // {priority, startedAt, stop()} | null
+  const voices = new Array(MAX_VOICES).fill(null); // {priority, rank, cost, startedAt, stop()} | null
 
   // Counters, because a dropped cue is silent. Read with _voiceStats().
-  const vstat = { played: 0, stolen: 0, dropped: 0, peak: 0 };
+  const vstat = { played: 0, stolen: 0, dropped: 0, peak: 0, slept: 0, woken: 0, unheard: 0, shed: 0 };
 
-  function allocateVoice(priority) {
-    let live = 0;
-    let free = -1;
+  // ── WHAT THE AUDIO THREAD CAN CARRY ──
+  // Slots don't stop it running dry: 60 plain voices are nothing and 60 modulated ones are most of a core, and
+  // past that every sound breaks up at once. So a voice has a cost, in per cent of a core, and there's a budget.
+  // The costs are measured (an OfflineAudioContext in Chrome 156, 2026-12-27): a filter or an oscillator with
+  // something patched into it is several plain ones, and an HRTF panner is five equal-power ones.
+  const COST = { base: 0.05, osc: 0.05, noise: 0.05, sample: 0.05, filter: 0.05, moved: 0.06, fm: 0.12, shaper: 0.54, comp: 0.54, band: 0.045,
+    phaser: 0.5, chorus: 0.2, echo: 0.1, tremolo: 0.06, mode: 0.06, hrtf: 0.3, panner: 0.06, grain: 0.35, retro: 0.4 };
+  function layerCost(l) {
+    if (!l || l.mute) return 0;
+    if (l.modes) return COST.base + COST.mode * Math.min(8, l.modes.partials?.length || 4);
+    let c = COST.base;
+    if (l.sample) c += l.grain ? COST.grain : COST.sample * (l.wide > 0 ? 2 : 1);
+    else {
+      const mix = l.noiseMix ?? (l.waveform === 'noise' ? 1 : 0);
+      if (mix > 0) c += COST.noise;
+      if (mix < 1) c += COST.osc + (l.sub?.level > 0 ? COST.osc : 0) + (l.fm ? COST.fm * (l.fm.op2 ? 2 : 1) : 0) + (l.vibrato?.rate ? COST.moved + COST.osc : 0);
+    }
+    if (Array.isArray(l.formants)) c += COST.band * l.formants.length;
+    else if (l.filter) c += COST.filter * (l.filter.slope === 24 ? 2 : 1);
+    if (Array.isArray(l.mods)) c += l.mods.length * (COST.osc + COST.moved);
+    if (l.drive > 0) c += COST.shaper;
+    if (l.fold) c += COST.shaper;
+    if (l.eq) c += COST.filter * 3;
+    if (l.comp) c += COST.comp;
+    for (const k of ['phaser', 'chorus', 'echo', 'tremolo']) if (l[k]) c += COST[k];
+    return c;
+  }
+  function cueCost(config, opts) {
+    if (!config) return 0.2;
+    const layers = Array.isArray(config.layers) && config.layers.length ? config.layers : [config];
+    // a stand-in only sounds until its recording is there
+    const rec = layers.some((l) => l.sample);
+    let c = config.retro ? COST.retro : 0;
+    for (const l of layers) if (!(rec && l.alt)) c += layerCost(l);
+    if (opts?.position != null) c += _hrtfLive < hrtfCap() ? COST.hrtf : COST.panner;
+    return c;
+  }
+  // The loops may have LOOP_SHARE of the budget and the one-shots have the rest and whatever the loops leave, so
+  // neither can shut the other out. `k` is what the governor (_checkHealth) lets it have on this machine now.
+  const BUDGET = 36, BUDGET_COMPACT = 16, LOOP_SHARE = 0.6;
+  const _load = { k: 1, shots: 0, loops: 0, cutAt: 0, strain: 0, checkedAt: 0, under: null, clock: null, badSeconds: 0 };
+  let _compact = null;
+  function budget() {
+    if (_compact === null) _compact = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    return (_compact ? BUDGET_COMPACT : BUDGET) * _load.k;
+  }
+  const _room = (loop) => (loop ? budget() * LOOP_SHARE : budget() - Math.min(_load.loops, budget() * LOOP_SHARE));
+
+  // How much a voice matters: its priority, less up to 3 for being too quiet to miss (one step for every 12 dB).
+  function voiceRank(priority, level = 1) {
+    return priority + Math.max(-3, Math.min(0, 20 * Math.log10(Math.max(1e-6, level)) / 12));
+  }
+  function _drop(i) {
+    const v = voices[i];
+    if (!v) return null;
+    voices[i] = null;
+    const k = i >= MAX_SHOTS ? 'loops' : 'shots';
+    _load[k] = Math.max(0, _load[k] - v.cost);
+    return v;
+  }
+  // the least of the voices in a range that rank under `rank` (a one-shot takes its equals too, the oldest first)
+  function _weakest(loop, rank) {
+    let at = -1;
+    for (let i = loop ? MAX_SHOTS : 0, to = loop ? MAX_VOICES : MAX_SHOTS; i < to; i++) {
+      const v = voices[i];
+      if (!v || (loop ? v.rank >= rank - 0.01 : v.rank > rank)) continue;
+      if (at === -1 || v.rank < voices[at].rank - 1e-6 || (Math.abs(v.rank - voices[at].rank) <= 1e-6 && v.startedAt < voices[at].startedAt)) at = i;
+    }
+    return at;
+  }
+
+  // A slot for a sound, or -1. `o`: { loop, cost, level (0..1, how loud it is where you are), steal: false (only a
+  // free slot will do) }
+  function allocateVoice(priority, o = {}) {
+    const loop = !!o.loop, cost = Number.isFinite(o.cost) ? o.cost : 0.4, rank = voiceRank(priority, o.level), k = loop ? 'loops' : 'shots';
+    _tend();
+    let live = 0, free = -1;
     for (let i = 0; i < MAX_VOICES; i++) {
       if (voices[i]) live++;
-      else if (free === -1) free = i;
+      else if (free === -1 && (i >= MAX_SHOTS) === loop) free = i;
     }
-    if (free !== -1) {
-      vstat.played++;
-      if (live + 1 > vstat.peak) vstat.peak = live + 1;
-      return free;
+    // (with none of its kind playing it goes ahead whatever it costs)
+    while (free === -1 || (_load[k] > 0 && _load[k] + cost > _room(loop))) {
+      const at = o.steal === false ? -1 : _weakest(loop, rank);
+      if (at === -1) { vstat.dropped++; return -1; }
+      vstat.stolen++;
+      _drop(at).stop(true);
+      live--;
+      free = at;
     }
-    vstat.peak = MAX_VOICES;
-    // Steal the lowest-priority, oldest active voice — but only if it's no
-    // more important than the incoming sound. Otherwise the sound is dropped.
-    let stealIdx = -1;
-    for (let i = 0; i < MAX_VOICES; i++) {
-      const v = voices[i];
-      if (v.priority > priority) continue;
-      if (stealIdx === -1 || v.priority < voices[stealIdx].priority ||
-          (v.priority === voices[stealIdx].priority && v.startedAt < voices[stealIdx].startedAt)) {
-        stealIdx = i;
-      }
-    }
-    if (stealIdx === -1) { vstat.dropped++; return -1; }
-    vstat.stolen++;
     vstat.played++;
-    voices[stealIdx].stop(true);
-    voices[stealIdx] = null;
-    return stealIdx;
+    if (live + 1 > vstat.peak) vstat.peak = live + 1;
+    return free;
   }
 
   // ⚠ Slots are recycled: a releaser must prove ownership with its token, or a
   // stolen cue's pending end timer frees whoever inherited the slot.
   let _voiceToken = 0;
 
-  function occupyVoice(idx, priority, stopFn) {
-    const token = ++_voiceToken;
-    voices[idx] = { priority, startedAt: ctx.currentTime, stop: stopFn, token };
+  function occupyVoice(idx, priority, stopFn, o = {}) {
+    const token = ++_voiceToken, cost = Number.isFinite(o.cost) ? o.cost : 0.4;
+    voices[idx] = { priority, rank: voiceRank(priority, o.level), cost, startedAt: ctx.currentTime, stop: stopFn, token };
+    _load[idx >= MAX_SHOTS ? 'loops' : 'shots'] += cost;
     return token;
   }
 
@@ -715,7 +880,96 @@
     const v = voices[idx];
     if (!v) return;
     if (token != null && v.token !== token) return;   // recycled: not ours to free
-    voices[idx] = null;
+    _drop(idx);
+    _tend();
+  }
+
+  // ── THE GOVERNOR ──
+  // Whether the sound card has been left with nothing to play, from the browser's own count where it keeps one
+  // (AudioContext.playbackStats), else from the context's clock falling behind. Seconds with a gap in them close
+  // together, or one with a big gap, cut the budget by a quarter and shed down to it; it comes back a tenth at a time
+  // from 8 seconds after the last cut, and never under half: a full street is 15 units, which half still holds.
+  // ⚠ ONLY WHEN THE SOUND IS WHAT'S HEAVY, by the whole budget and not by what's left of it. The street being built
+  // drops a buffer now and then with six units of 36 playing, and playing less doesn't help that: cutting for each one
+  // took the budget to its floor on every load and kept it there, asleep loops and all (measured in the game, 2026-12-27).
+  // ⚠ No timer: it's looked at when sounds start and end and when the listener moves, so a silent page does nothing.
+  const HEALTH = { everyS: 1, gapS: 0.008, lagS: 0.03, bigS: 0.1, strain: 1.5, calm: 0.25, light: 0.25, floor: 0.5, cleanS: 8, stepS: 3, learnSeconds: 8 };
+  let _tendAt = -1;
+  function _tend() {
+    if (!ctx || _rendering) return;
+    const now = _nowS();
+    if (now - _tendAt < 0.25 && now >= _tendAt) return;
+    _tendAt = now;
+    _checkHealth(now);
+    _balanceLoops(now);
+  }
+  function _checkHealth(now) {
+    const H = _load, gap = now - H.checkedAt;
+    if (gap < HEALTH.everyS) return;
+    H.checkedAt = now;
+    const st = ctx.playbackStats, under = st && Number.isFinite(st.underrunDuration) ? st.underrunDuration : null, clock = ctx.currentTime;
+    const was = H.under, wasClock = H.clock;
+    H.under = under; H.clock = clock;
+    // (a page that slept, or a context just started, has nothing to compare with)
+    if (gap > 3 || wasClock == null || ctx.state !== 'running' || (typeof document !== 'undefined' && document.hidden)) return;
+    const counted = under != null && was != null, lost = counted ? under - was : gap - (clock - wasClock);
+    if (lost > (counted ? HEALTH.gapS : HEALTH.lagS)) {
+      H.badSeconds++;
+      _learnBuffer(H.badSeconds);
+      H.strain += lost > HEALTH.bigS ? 2 : 1;
+      if (H.strain < HEALTH.strain) return;
+      H.strain = 1;   // (the next one cuts again)
+      if (H.shots + H.loops > (budget() / H.k) * HEALTH.light) { H.k = Math.max(HEALTH.floor, H.k * 0.75); H.cutAt = now; _shed(); }
+      return;
+    }
+    H.strain = Math.max(0, H.strain - HEALTH.calm);
+    if (H.k < 1 && now - H.cutAt > HEALTH.cleanS) { H.k = Math.min(1, H.k + 0.1); H.cutAt = now - HEALTH.cleanS + HEALTH.stepS; }
+  }
+  // Down to the budget: the least of each kind goes, a loop to sleep and a one-shot for good.
+  function _shed() {
+    for (const loop of [true, false]) {
+      const k = loop ? 'loops' : 'shots';
+      while (_load[k] > _room(loop)) {
+        const at = _weakest(loop, Infinity);
+        if (at === -1) break;
+        vstat.shed++;
+        _drop(at).stop(true);
+      }
+    }
+  }
+  // A machine that keeps running dry starts its next session with a bigger buffer, a step at a time: 20 ms, then
+  // 30. It can't be changed on a live context, and everybody else keeps the short one, which is what makes a
+  // footstep land with the foot.
+  const BUFFER_KEY = 'audioBuffer', BUFFER_STEPS = [0, 0.02, 0.03];
+  function _savedBuffer() { try { return Number(global.localStorage?.getItem(BUFFER_KEY)) || 0; } catch { return 0; } }
+  let _learned = false;
+  function _learnBuffer(badSeconds) {
+    if (_learned || badSeconds < HEALTH.learnSeconds) return;
+    _learned = true;
+    try { const next = BUFFER_STEPS.find((b) => b > _savedBuffer() + 1e-6); if (next) global.localStorage?.setItem(BUFFER_KEY, String(next)); } catch { /* no storage */ }
+  }
+
+  // ⚠ A param something slow is patched into is read once a block (2.7 ms), not every sample: a biquad works its
+  // coefficients out again for every sample otherwise, and a car's four fans were 12 filters doing it for a
+  // doppler that takes a second to move. Never on one an audio-rate source goes into.
+  function _slow(param) { try { if (param && 'automationRate' in param) param.automationRate = 'k-rate'; } catch { /* fixed on this node */ } }
+  const _fastMods = (mods, held) => !!mods && mods.some((m) => (m?.type === 'lfo' && !(m.rate <= 30)) || (m?.type === 'rand' && !(m.rate <= 200)) || (m?.type === 'env' && !held));
+
+  // THE CUT. Every voice goes through one gain of its own, first after its layers, so a stolen one is gone in
+  // CUT_S and costs nothing from then on. It used to be let go of on its own release, up to seconds of it.
+  const CUT_S = 0.03;
+  function voiceCut(dest, level = 1) {
+    const g = ctx.createGain();
+    if (level !== 1) g.gain.value = level;
+    g.connect(dest);
+    return g;
+  }
+  function cutVoice(g, sound, fade = CUT_S) {
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(0, t, fade / 4);
+    sound?.release?.(t + fade * 2);
+    setTimeout(() => { try { g.disconnect(); } catch { /* already gone */ } }, fade * 2000 + 60);
   }
 
   // layer: { waveform, freq, detune, noiseMix, filter:{type,freq,q,to,time},
@@ -983,7 +1237,7 @@
       const osc = ctx.createOscillator();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(p.freq, time);
-      if (_dopSink) _dopSink.push(osc.detune);
+      if (_dopSink) { _slow(osc.detune); _dopSink.push(osc.detune); }
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, time);
       g.gain.linearRampToValueAtTime(level, time + contact);
@@ -1059,6 +1313,7 @@
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, time);
     let tone = null, sub = null;
+    const slowParams = [];   // detunes only something slow is patched into (_slow)
     const noiseMix = layer.noiseMix ?? (layer.waveform === 'noise' ? 1 : 0);
 
     if (noiseMix < 1) {
@@ -1068,6 +1323,7 @@
       tone.frequency.setValueAtTime(freq, time);
       if (layer.detune) tone.detune.setValueAtTime(layer.detune, time);
       modTarget(P, 'pitch', tone.detune, 1);
+      if (!(layer.vibrato?.rate > 30)) slowParams.push(tone.detune);
       if (_dopSink) _dopSink.push(tone.detune);
       if (layer.pitchBend?.to) {
         tone.frequency.setTargetAtTime(layer.pitchBend.to, time, Math.max(0.01, (layer.pitchBend.time || 0.2) / 3));
@@ -1083,6 +1339,7 @@
           sub.frequency.setTargetAtTime(layer.pitchBend.to / div, time, Math.max(0.01, (layer.pitchBend.time || 0.2) / 3));
         }
         modTarget(P, 'pitch', sub.detune, 1);
+        if (!(layer.vibrato?.rate > 30)) slowParams.push(sub.detune);
         if (_dopSink) _dopSink.push(sub.detune);
       }
       if (layer.vibrato?.rate) {
@@ -1139,6 +1396,7 @@
           m2.connect(g2).connect(mod.frequency);
           modTarget(P, 'op2.index', g2.gain, r2);
           modTarget(P, 'op2.ratio', m2.detune, 1);
+          slowParams.push(m2.detune);
           if (_dopSink) _dopSink.push(m2.detune);
           m2.start(time);
           nodes.push(m2);
@@ -1147,6 +1405,7 @@
         modTarget(P, 'fm.index', modGain.gain, modRate);
         modTarget(P, 'fm.ratio', mod.detune, 1);
         // Doppler moves the modulators with the carrier, so a ratio stays a ratio.
+        slowParams.push(mod.detune);
         if (_dopSink) _dopSink.push(mod.detune);
         mod.start(time);
         nodes.push(mod);
@@ -1224,6 +1483,7 @@
       }
       mixPoint = sum;
       modTarget(P, 'ring.freq', ro.detune, 1);
+      slowParams.push(ro.detune);
       if (_dopSink) _dopSink.push(ro.detune);
       ro.start(time);
       nodes.push(ro);
@@ -1255,6 +1515,7 @@
       // cutoff moves on detune (cents): the same interval at any cutoff
       modTarget(P, 'filter.cutoff', filter.detune, 1);
       modTarget(P, 'filter.q', filter.Q, 1);
+      slowParams.push(filter.detune);
       if (_dopSink) _dopSink.push(filter.detune);
       // `slope: 24`: a second flat stage; the resonance stays the first stage's.
       if (layer.filter.slope === 24 && SLOPE_FILTERS.has(filter.type)) {
@@ -1269,6 +1530,7 @@
         mixPoint.connect(f2);
         mixPoint = f2;
         modTarget(P, 'filter.cutoff', f2.detune, 1);
+        slowParams.push(f2.detune);
         if (_dopSink) _dopSink.push(f2.detune);
       }
     }
@@ -1473,6 +1735,7 @@
       nodes.push(noiseSrc);
     }
 
+    if (!_fastMods(mods, holdSeconds == null)) for (const p of slowParams) _slow(p);
     // Mods go last, after every stage registered. 30 s is playSfx's hold cap.
     const span = holdSeconds != null
       ? (layer.adsr?.a ?? 0.01) + (layer.adsr?.d ?? 0.05) + holdSeconds + (layer.adsr?.r ?? 0.15)
@@ -1645,9 +1908,77 @@
     return out;
   }
 
+  // GRAINS: `grain: { every, size, rate: [lo, hi], spread, from, to }` on a sample layer. In place of a loop, short
+  // overlapping pieces of the recording taken from anywhere between `from` and `to` seconds, one every `every`
+  // seconds and `size` long, each at its own speed and its own place across the stereo (`spread` 0..1). A loop is
+  // heard as a loop in a minute; this never comes round again, so eight seconds of a bar is a bar all evening.
+  const GRAIN_AHEAD = 0.9;   // seconds laid down ahead of the clock
+  function buildGrainLayer(layer, buf, destination, time, holdSeconds) {
+    const G = layer.grain, every = Math.max(0.02, G.every ?? 0.12), size = Math.max(0.03, Math.min(2, G.size ?? 0.35));
+    const from = Math.max(0, G.from ?? 0), to = Math.max(from + 0.01, Math.min(buf.duration - size - 0.02, G.to ?? buf.duration));
+    const [r0, r1] = Array.isArray(G.rate) ? G.rate : [0.96, 1.04], spread = Math.max(0, Math.min(1, G.spread ?? 0.7));
+    const adsr = layer.adsr || {}, a = adsr.a ?? 0.4, r = Math.max(0.05, adsr.r ?? 0.6);
+    const gain = ctx.createGain();
+    let into = gain;
+    if (layer.filter?.freq) {
+      const f = ctx.createBiquadFilter();
+      f.type = layer.filter.type || 'lowpass'; f.frequency.value = layer.filter.freq; f.Q.value = layer.filter.q ?? 0.7;
+      f.connect(gain); into = f;
+    }
+    gain.gain.setValueAtTime(0, time);
+    gain.gain.linearRampToValueAtTime(layer.gain ?? 1, time + a);
+    gain.connect(destination);
+    // how many sound at once, so a cloud is as loud as the recording it's from
+    const level = 1 / Math.sqrt(Math.max(1, size / every)), end = holdSeconds != null ? time + a + holdSeconds + r : Infinity;
+    const c = ctx;
+    let next = time, timer = null, over = false;
+    // four panners shared by all of them: a grain's place is which one it goes to
+    const pans = c.createStereoPanner && spread > 0 ? [-1, -0.35, 0.35, 1].map((x) => { const p = c.createStereoPanner(); p.pan.value = x * spread; p.connect(into); return p; }) : [into];
+    const lay = () => {
+      timer = null;
+      const until = Math.min(end, c.currentTime + GRAIN_AHEAD);
+      next = Math.max(next, c.currentTime);
+      while (next < until && !over) {
+        const s = c.createBufferSource(), g = c.createGain(), k = r0 + Math.random() * (r1 - r0), len = size * (0.8 + Math.random() * 0.4), on = len / k;
+        s.buffer = buf;
+        s.playbackRate.value = k;
+        g.gain.setValueAtTime(0, next);
+        g.gain.linearRampToValueAtTime(level, next + on * 0.35);
+        g.gain.setValueAtTime(level, next + on * 0.65);
+        g.gain.linearRampToValueAtTime(0, next + on);
+        s.connect(g).connect(pans[Math.floor(Math.random() * pans.length)]);
+        s.start(next, from + Math.random() * Math.max(0, to - from), len + 0.02);
+        s.stop(next + on + 0.02);
+        next += every * (0.6 + Math.random() * 0.8);
+      }
+      if (!over && next < end && !_rendering) timer = setTimeout(lay, GRAIN_AHEAD * 450);
+    };
+    lay();
+    const release = (at) => {
+      if (over) return;
+      over = true;
+      if (timer) clearTimeout(timer);
+      const t = Math.max(at, c.currentTime);
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0, t, r / 4);
+      setTimeout(() => { try { gain.disconnect(); } catch { /* gone */ } }, (t - c.currentTime + r * 1.5) * 1000);
+    };
+    return { release, gainNode: gain };
+  }
+
   function buildSampleLayer(layer, destination, time, holdSeconds) {
     const buf = fieldBuffer(layer.sample);
     if (!buf) return null;
+    if (layer.grain) return buildGrainLayer(layer, buf, destination, time + (layer.delay || 0), holdSeconds);
+    // `wide` (0..1) on a loop: two of it, half a loop apart and that far left and right. The recordings are mono,
+    // and a mono bed sits in the middle of your head; two stretches of the same rain are two sides of a street.
+    if (layer.wide > 0 && Array.isArray(layer.loop) && ctx.createStereoPanner) {
+      const { wide, ...one } = layer, [a, b] = layer.loop, half = (b - a) / 2, w = Math.min(1, wide), at = layer.offset ?? a + Math.random() * half;
+      const sum = ctx.createGain();
+      sum.connect(destination);
+      const pair = [-1, 1].map((side, i) => buildSampleLayer({ ...one, pan: side * w, offset: at + i * half, gain: (layer.gain ?? 1) * 0.78 }, sum, time, holdSeconds));
+      return { release: (t) => pair.forEach((p) => p?.release(t)), gainNode: sum };
+    }
     if (layer.delay) time += layer.delay;
     let dest = destination;
     if (Number.isFinite(layer.pan) && layer.pan !== 0 && ctx.createStereoPanner) {
@@ -1809,7 +2140,8 @@
     if (!c || !buf) return;
     const adsr = def.config?.adsr ?? { a: 0.01, d: 0, s: 1, r: 0.3 };
     const peak = (def.config?.gain ?? 1) * (opts.gain ?? 1);
-    const idx = allocateVoice(def.priority ?? 5);
+    const vo = { cost: 0.2 + (opts.position != null ? COST.hrtf : 0), level: Math.min(1, opts.gain ?? 1) };
+    const idx = allocateVoice(def.priority ?? 5, vo);
     if (idx === -1) return;
 
     // MIDI note to playback rate; the warmth lowpass tightens as the pitch rises
@@ -1864,8 +2196,9 @@
     } else {
       warmth.connect(gainNode);
     }
-    const sp = spatialOpen(opts.destination || busFor(def.category), opts, def.config);
-    gainNode.connect(sp ? sp.input : (opts.destination || busFor(def.category)));
+    const dest = opts.destination || cueBus(def.category, undefined, opts.outside ?? def.config?.outside);
+    const sp = spatialOpen(dest, opts, def.config);
+    gainNode.connect(sp ? sp.input : dest);
     spatialBind(sp, [srcNode.detune]);
 
     srcNode.start(schedTime);
@@ -1877,7 +2210,7 @@
       gainNode.gain.cancelScheduledValues(c.currentTime);
       gainNode.gain.setTargetAtTime(0, c.currentTime, 0.02);
     };
-    const voiceToken = occupyVoice(idx, def.priority ?? 5, stopFn);
+    const voiceToken = occupyVoice(idx, def.priority ?? 5, stopFn, vo);
     const msUntilFree = Math.max(100, (endAt - c.currentTime + 0.1) * 1000);
     setTimeout(() => { freeVoice(idx, voiceToken); spatialClose(sp); }, msUntilFree);
 
@@ -1910,6 +2243,8 @@
   // `sustain: true` (playSfx) hands the note's ending to the caller.
   // ⚠ A normal cue can't be released later: buildLayer's release() latches, and
   // holdSeconds already calls it at build time.
+
+  const UNHEARD = 0.0006;   // -64 dB
 
   // When a game cue last started, for ui-sound.js (so a click doesn't get two cues).
   let _lastSfxAt = 0;
@@ -1951,7 +2286,19 @@
   };
   // _settings.spatialAudio. 'hrtf' is 'auto' without the phone cap; 'stereo' has no doppler.
   const SPATIAL_MODES = ['auto', 'hrtf', 'equalpower', 'stereo'];
-  const _listener = { p: [0, 0, 0], f: [0, 1, 0], u: [0, 0, 1], r: [1, 0, 0], v: [0, 0, 0], mpu: 1, t: null, set: false };
+  const _newListener = () => ({ p: [0, 0, 0], f: [0, 1, 0], u: [0, 0, 1], r: [1, 0, 0], v: [0, 0, 0], mpu: 1, t: null, set: false });
+  const _listener = _newListener();
+  // ⚠ ONE HEAD, MORE THAN ONE MAP. Walking a room, the street outside is placed in tiles from your feet and the
+  // room's own sounds in metres on its plan, both at once. There was one listener, the two took turns setting it,
+  // and whatever was placed in the other's map was somewhere else 9 frames in 10. So a pose is for a frame, a sound
+  // says which it's in (`frame`, default 'world'), and each is heard against its own.
+  const _frames = new Map([['world', _listener]]);
+  function _frame(name) {
+    const k = name || 'world';
+    let L = _frames.get(k);
+    if (!L) _frames.set(k, (L = _newListener()));
+    return L;
+  }
   const _spatial = new Set();
   let _hrtfLive = 0;
   // While a positioned cue builds, buildLayer pushes every detune it makes here.
@@ -1977,9 +2324,9 @@
   function hrtfCap() {
     const m = spatialMode();
     if (m === 'equalpower' || m === 'stereo' || _mono) return 0;
-    if (m === 'hrtf') return SPATIAL.hrtfCap;
-    const compact = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    return compact ? SPATIAL.hrtfCapCompact : SPATIAL.hrtfCap;
+    const compact = m !== 'hrtf' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    // fewer of them on a machine that's running dry, and none at the bottom
+    return Math.floor((compact ? SPATIAL.hrtfCapCompact : SPATIAL.hrtfCap) * (_load.k < 0.5 ? 0 : _load.k));
   }
 
   // A gap over 0.5 s or a speed past 4x sound is a teleport: reset, don't swoop.
@@ -2002,8 +2349,9 @@
 
   // The seat's camera each frame, in world units. ⚠ `right` defaults to fwd × up
   // (right-handed); a map frame (y south) is left-handed and must pass `right`.
-  // `vel` is derived when omitted. Null resets.
-  function setListenerPose(pose) {
+  // `vel` is derived when omitted. Null resets. `frame` is the map the pose is on (see _frames).
+  function setListenerPose(pose, frame = 'world') {
+    const _listener = _frame(frame);
     if (!pose) {
       Object.assign(_listener, { p: [0, 0, 0], f: [0, 1, 0], u: [0, 0, 1], r: [1, 0, 0], v: [0, 0, 0], t: null, set: false });
       return;
@@ -2018,16 +2366,18 @@
     _listener.f = f; _listener.u = u; _listener.r = r;
     _trackVelocity(_listener, _vec(pose.pos, _listener.p), pose.vel ? _vec(pose.vel, null) : null, pose.t ?? _nowS());
     _listener.set = true;
-    for (const s of _spatial) _place(s, false);
+    for (const s of _spatial) if (s.L === _listener) _place(s, false);
+    _tend();
   }
 
   // Where a source is for the listener: x right, y up, z forward.
-  function _relative(p) {
+  function _relative(p, _listener) {
     const d = _sub(p, _listener.p);
     return [_dot(d, _listener.r), _dot(d, _listener.u), _dot(d, _listener.f)];
   }
 
   function _dopplerRatio(s) {
+    const _listener = s.L;
     const d = _sub(s.p, _listener.p);
     const u = _norm(d);
     if (!u) return s.ratio;
@@ -2041,8 +2391,13 @@
   function _place(s, first) {
     if (!ctx || s.closed) return;
     const t = ctx.currentTime;
-    const rel = _relative(s.p);
+    const rel = _relative(s.p, s.L);
     s.rel = rel;
+    if (s.lp) {
+      const f = _airCut(Math.hypot(rel[0], rel[1], rel[2]) * s.L.mpu * s.air, s.occ), loss = 1 - 0.55 * s.occ;
+      if (first) { s.lp.frequency.setValueAtTime(f, t); s.thin.gain.setValueAtTime(loss, t); }
+      else { s.lp.frequency.setTargetAtTime(f, t, 0.12); s.thin.gain.setTargetAtTime(loss, t, 0.12); }
+    }
     if (s.panner) {
       // Web Audio's frame: x right, y up, -z ahead.
       const xyz = [rel[0], rel[1], -rel[2]];
@@ -2067,7 +2422,23 @@
     }
   }
 
+  // What the air and a wall leave of the top: 20 kHz beside you, about 9 at 60 m, 3 at 250 m; and what's behind a
+  // building comes round it with nothing over 700 Hz (`occ` 0..1, how much of the way there is wall).
+  function _airCut(metres, occ = 0) {
+    const f = 20000 / (1 + Math.pow(Math.max(0, metres) / 55, 1.15));
+    return Math.max(250, Math.min(ctx.sampleRate * 0.45, f * Math.pow(700 / 20000, occ)));
+  }
+  // How loud a positioned sound is where the listener is, 0..1, by the panner's own rule
+  function _heard(pos, opts, L) {
+    const ref = opts.ref > 0 ? opts.ref : 1, roll = opts.rolloff >= 0 ? opts.rolloff : 1, rel = _relative(_vec(pos, [0, 0, 0]), L);
+    const d = Math.min(opts.maxDistance > 0 ? opts.maxDistance : 10000, Math.hypot(rel[0], rel[1], rel[2]));
+    return ref / (ref + roll * Math.max(0, d - ref));
+  }
+
   // Null when `opts.position` is absent.
+  //   opts.frame      whose map the position is on (setListenerPose), default 'world'
+  //   opts.air        1: the air takes the top off with distance, as it does; 0 or absent: it doesn't
+  //   opts.occlusion  0..1, how much building is in the way; moveLoop and move() can change it
   //   opts.position  where it is, world units
   //   opts.velocity  units per second; left out, derived from move() calls
   //   opts.ref       distance at full level (default 1 unit)
@@ -2076,8 +2447,9 @@
   //                  config.doppler, else 1
   function spatialOpen(dest, opts, config) {
     if (!opts || opts.position == null || !ctx) return null;
-    const mode = spatialMode();
+    const mode = spatialMode(), L = _frame(opts.frame);
     const s = {
+      L, air: opts.air > 0 ? +opts.air : 0, occ: Math.max(0, Math.min(1, +opts.occlusion || 0)), lp: null, thin: null,
       p: _vec(opts.position, [0, 0, 0]), v: _vec(opts.velocity, [0, 0, 0]), t: _nowS(), mpu: 1,
       ref: opts.ref > 0 ? opts.ref : 1, rolloff: opts.rolloff >= 0 ? opts.rolloff : 1,
       autoVel: opts.velocity == null, ratio: 1, rel: [0, 0, 0],
@@ -2101,6 +2473,16 @@
       s.stereo.connect(s.att).connect(dest);
       s.input = s.stereo;
     } else return null;
+    // (before the panner, where it's one channel)
+    if (s.air > 0 || opts.occlusion != null) {
+      s.lp = ctx.createBiquadFilter();
+      s.lp.type = 'lowpass';
+      s.lp.Q.value = -3.01;
+      _slow(s.lp.frequency);
+      s.thin = ctx.createGain();
+      s.lp.connect(s.thin).connect(s.input);
+      s.input = s.lp;
+    }
     const amt = opts.doppler === false ? 0 : Number.isFinite(opts.doppler) ? opts.doppler
       : config && config.doppler === false ? 0 : Number.isFinite(config?.doppler) ? config.doppler : 1;
     s.dopAmt = Math.max(0, Math.min(1, amt));
@@ -2109,7 +2491,7 @@
       s.dop.offset.value = 0;
       s.dop.start(ctx.currentTime);
     }
-    s.mpu = _listener.mpu;
+    s.mpu = L.mpu;
     _spatial.add(s);
     _place(s, true);
     return s;
@@ -2119,9 +2501,10 @@
     if (!s || !s.dop || !params) return;
     for (const p of params) { try { s.dop.connect(p); } catch { /* a param this browser lacks */ } }
   }
-  function spatialMove(s, pos, vel) {
+  function spatialMove(s, pos, vel, occlusion) {
     if (!s || s.closed || pos == null) return;
-    s.mpu = _listener.mpu;
+    if (occlusion != null) s.occ = Math.max(0, Math.min(1, +occlusion || 0));
+    s.mpu = s.L.mpu;
     _trackVelocity(s, _vec(pos, s.p), vel != null ? _vec(vel, null) : null, _nowS());
     _place(s, false);
   }
@@ -2153,16 +2536,22 @@
     if (!c || !def?.config) return null;
     if (opts.sustain !== true && notYetHeard(c)) return null;
     if (_tvMute && (opts.tv || _isTvCat(def.category))) return null;
+    // Too far off or too quiet to be heard: nothing's built for it
+    const sustain = opts.sustain === true;
+    const level = Math.min(1, Math.max(Math.abs(gainMultiplier), opts.swell ? opts.swell.to : 0) * (opts.position != null ? _heard(opts.position, opts, _frame(opts.frame)) : 1));
+    if (!sustain && level < UNHEARD) { vstat.unheard++; return null; }
+    const vo = { cost: cueCost(def.config, opts), level };
     // a fresh draw of the cue's `vary` on every play (none without it)
     if (def.config.vary) { const v = varyConfig(def.config); def = { ...def, config: v.config }; gainMultiplier *= v.gain; }
     if (def.category !== 'ui') _lastSfxAt = performance.now();
     const priority = def.priority ?? 5;
-    const idx = allocateVoice(priority);
-    if (idx === -1) return null; // dropped — all higher/equal-priority voices busy
-    const time = c.currentTime;
+    const idx = allocateVoice(priority, vo);
+    if (idx === -1) return null; // dropped: everything playing matters more
+    // `at`: seconds from now it's wanted, for a sound with a moment of its own to land on (a footfall)
+    const time = c.currentTime + Math.max(0, Math.min(0.5, Number(opts.at) || 0));
     const duration = def.config.duration ?? 0.4;
     // `send` overrides the bus's reverb send (0 dry, 1 as sfx/ambient carry).
-    let destination = cueBus(def.category, def.config.send ?? opts.send);
+    let destination = cueBus(def.category, def.config.send ?? opts.send, opts.outside ?? def.config.outside);
     // From another room (server's propagateAudio): `pan` is the doorway, `muffle`
     // the walls, `distance` rooms crossed, `shut` closed doors, `room` the source
     // reverb. ⚠ Send options, never cue keys: they belong to the listener.
@@ -2203,19 +2592,17 @@
       destination = p;
     }
     // `swell: { to, time }` ramps gain from gainMultiplier to `to` over `time` s.
+    const cut = voiceCut(destination);
     if (gainMultiplier !== 1 || opts.swell) {
-      const g = c.createGain();
-      g.gain.setValueAtTime(gainMultiplier, time);
-      if (opts.swell) g.gain.linearRampToValueAtTime(opts.swell.to, time + Math.max(0.01, opts.swell.time));
-      g.connect(destination);
-      destination = g;
+      cut.gain.setValueAtTime(gainMultiplier, time);
+      if (opts.swell) cut.gain.linearRampToValueAtTime(opts.swell.to, time + Math.max(0.01, opts.swell.time));
     }
-    const sustain = opts.sustain === true;
+    destination = cut;
     const into = def.config.retro ? retroStage(c, def.config.retro, def.config, destination, time + duration + cueTail(def.config)) : destination;
     _probe = typeof opts.probe === 'function' ? opts.probe : null;
     let sound;
     try { sound = _buildPositioned(sp, () => buildSound(def.config, into, time, sustain ? null : duration)); } finally { _probe = null; }
-    const voiceToken = occupyVoice(idx, priority, () => sound.release(c.currentTime));
+    const voiceToken = occupyVoice(idx, priority, () => cutVoice(cut, sound), vo);
     // `duck` ducks other buses for the cue's duration, or until a held cue releases.
     const dk = def.config.duck;
     const cueDuck = dk ? duck(dk.buses || [], dk.dB ?? -9, {
@@ -2234,18 +2621,18 @@
       };
       // ⚠ Keyups get lost; this cap is the only guard against a stuck drone.
       const capT = setTimeout(end, (opts.maxHold ?? 30) * 1000);
-      if (sp) return { release: end, move: (pos, vel) => spatialMove(sp, pos, vel), state: () => spatialState(sp) };
+      if (sp) return { release: end, move: (pos, vel, occ) => spatialMove(sp, pos, vel, occ), state: () => spatialState(sp) };
       return { release: end };
     }
     // Hold the slot for the longest per-layer release.
     const tail = Math.max(def.config.adsr?.r ?? 0,
       ...(def.config.layers || []).map(l => (l.delay ?? 0) + (l.adsr?.r ?? 0)), 0.15);
-    setTimeout(() => { freeVoice(idx, voiceToken); spatialClose(sp); }, (duration + tail + 0.1) * 1000);
-    return sp ? { move: (pos, vel) => spatialMove(sp, pos, vel), state: () => spatialState(sp) } : null;
+    setTimeout(() => { freeVoice(idx, voiceToken); spatialClose(sp); }, (time - c.currentTime + duration + tail + 0.1) * 1000);
+    return sp ? { move: (pos, vel, occ) => spatialMove(sp, pos, vel, occ), state: () => spatialState(sp) } : null;
   }
 
   // Offline render through playSfx's graph. `ctx` is swapped only for the
-  // synchronous build. renderSfx opts: { seconds, sampleRate, gain }.
+  // synchronous build. renderSfx opts: { seconds, sampleRate, gain, channels } (channels: 2 keeps the pans and `wide`).
   function cueTail(config) {
     const layers = Array.isArray(config.layers) && config.layers.length ? config.layers : [config];
     return Math.max(0.15, ...layers.map((l) => (l.delay ?? 0) + (l.adsr?.a ?? 0.01) + (l.adsr?.d ?? 0.05) + (l.adsr?.r ?? 0.15)));
@@ -2262,7 +2649,7 @@
     const sr = opts.sampleRate || (ctx && ctx.sampleRate) || 48000;
     const duration = config.duration ?? 0.4;
     const seconds = opts.seconds || duration + cueTail(config) + 0.05;
-    const off = new OAC(1, Math.max(1, Math.ceil(sr * seconds)), sr);
+    const off = new OAC(opts.channels === 2 ? 2 : 1, Math.max(1, Math.ceil(sr * seconds)), sr);
     if (config.retro) await loadRetro(off);
     const live = ctx;
     ctx = off; _rendering++;
@@ -2287,7 +2674,8 @@
     return out.buffer;
   }
 
-  const activeLoops = new Map(); // id -> { voiceIdx, release }
+  // id -> { id, def, opts, priority, fraction, level, pos, live }. ⚠ `live` is null while a loop's asleep (loopSound)
+  const activeLoops = new Map();
 
   // `jitter` is a fraction (0.1 = ±10%) on freq and pitchBend; clones, never mutates.
   function _jitterLayers(layers, jitter) {
@@ -2302,11 +2690,28 @@
     });
   }
 
-  // Bypasses the voice pool: a sparkle must never steal from its own bed.
-  function _playAmbientOneShot(layers, duration, gainMult, category, into = null) {
+  // Bypasses the voice pool: a sparkle must never steal from its own bed. At most SPARKS at once, and half that
+  // on a machine that's running dry.
+  const SPARKS = 14;
+  let _sparks = 0;
+  // A SPARKLE SOMEWHERE (`scatter: { near, far, up }`, metres on its spec): each one lands at a place of its own round
+  // you, that far off, duller and with more of the street on it the further it is, and stays put while you turn.
+  function _scatterInto(sc, dest) {
+    const L = _listener, near = Math.max(0.5, sc.near ?? 6), far = Math.max(near, sc.far ?? 40);
+    const m = near + Math.pow(Math.random(), 0.7) * (far - near), a = Math.random() * 2 * Math.PI, up = (sc.up ?? 0) * Math.random();
+    const k = 1 / L.mpu, x = Math.cos(a) * m * k, y = Math.sin(a) * m * k;
+    const sp = spatialOpen(dest, { position: [0, 1, 2].map((i) => L.p[i] + L.r[i] * x + L.f[i] * y + L.u[i] * up * k), ref: near * k, rolloff: 1, air: 1, doppler: false }, null);
+    return sp;
+  }
+  function _playAmbientOneShot(layers, duration, gainMult, category, into = null, scatter = null) {
     const c = ctx;
-    if (!c) return;
+    if (!c || _sparks >= SPARKS * (_load.k < 0.7 ? 0.5 : 1)) return;
     let destination = into || busFor(category === 'tv' ? 'tv' : 'ambient');
+    const sp = scatter ? _scatterInto(scatter, destination) : null;
+    if (sp) destination = sp.input;
+    _sparks++;
+    const life = Math.max(duration ?? 0.2, ...layers.map((l) => (l.delay || 0) + (l.sample ? (l.length || 0) / (l.rate || 1) : 0))) + Math.max(0, ...layers.map((l) => l.adsr?.r ?? 0.15)) + 0.2;
+    setTimeout(() => { _sparks = Math.max(0, _sparks - 1); spatialClose(sp); }, life * 1000);
     if (gainMult != null && gainMult !== 1) {
       const g = c.createGain();
       g.gain.value = gainMult;
@@ -2334,7 +2739,9 @@
           if (!alive) return;
           if (Math.random() < (spec.prob ?? 1)) {
             const g = (spec.gain ?? 1) * (0.7 + Math.random() * 0.6);
-            _playAmbientOneShot(_jitterLayers(spec.layers || [], spec.jitter ?? 0.12), spec.duration, g, category, into);
+            // `pick: true`: one of its layers each time, not all of them (several takes of one thing)
+            const all = spec.layers || [], some = spec.pick && all.length ? [all[Math.floor(Math.random() * all.length)]] : all;
+            _playAmbientOneShot(_jitterLayers(some, spec.jitter ?? 0.12), spec.duration, g, category, into, spec.scatter);
           }
           schedule();
         }, wait);
@@ -2350,19 +2757,46 @@
   // `opts.whole`: the loop goes through one gain node of its own, starting at
   // `opts.gain` (0-1, default 1), and setLoopGain scales that, so every layer
   // follows. Without it setLoopGain reaches the first layer's envelope only.
+  //
+  // A LOOP IS NEVER LOST. One with no slot, or whose slot went to something that matters more, or that nobody
+  // could hear for a few seconds, goes to SLEEP: its nodes go and it stays here with its level and its place,
+  // which setLoopGain and moveLoop go on changing. _balanceLoops starts it again, from silent, as soon as there's
+  // room and it can be heard. isLooping and loopState answer for it all the while, so a caller that starts a loop
+  // needn't watch it. A loop used to be dropped or stolen for good, and nobody but the seats ever looked.
+  const SLEEP_S = 5, SLEEP_LEVEL = 0.0008, WAKE_LEVEL = 0.0016, WAKE_FADE = 0.8;
   function loopSound(def, opts = {}) {
     const c = init();
     if (!c || !def) return;
     const id = def.id || def.name;
     if (activeLoops.has(id)) return;
-    const priority = def.priority ?? 1;
-    const idx = allocateVoice(priority);
-    if (idx === -1) return;
+    const wholeDef = !!def.config?.whole && !opts.whole;
+    const entry = {
+      id, def, opts, priority: def.priority ?? 1, fraction: 1, touched: false, live: null, starting: false, quietAt: 0, asleepAt: 0,
+      pos: opts.position ?? null, vel: opts.velocity ?? null, occ: opts.occlusion ?? null, cost: cueCost(def.config, opts),
+      // how far up it's meant to be now, a duck included: what it wakes to
+      level: wholeDef ? 0 : opts.whole ? Math.max(0, Math.min(1, Number.isFinite(opts.gain) ? opts.gain : 1)) : 1,
+    };
+    activeLoops.set(id, entry);
+    _startLoop(entry, false);
+  }
+
+  const _loopHeard = (e) => e.level * (e.pos != null ? _heard(e.pos, e.opts, _frame(e.opts.frame)) : 1);
+
+  // Its nodes, on a slot of its own. False with no room. `waking`: from silent up to its level.
+  function _startLoop(entry, waking, steal = true) {
+    const c = ctx, { id, def, priority } = entry;
+    const opts = entry.pos != null ? { ...entry.opts, position: entry.pos, ...(entry.vel != null ? { velocity: entry.vel } : {}), ...(entry.occ != null ? { occlusion: entry.occ } : {}) } : entry.opts;
+    const vo = { loop: true, cost: entry.cost, level: waking ? _loopHeard(entry) : Math.max(0.05, _loopHeard(entry)), steal };
+    // (asking for a slot looks round at the loops, this one among them)
+    entry.starting = true;
+    const idx = allocateVoice(priority, vo);
+    entry.starting = false;
+    if (idx === -1) { entry.asleepAt ||= _nowS(); return false; }
     const time = c.currentTime;
     // Loops default to the ambient bus. Overrides: 'tv' (TV toggle) and 'sfx'
     // (a held control like a horn is an effect, not a bed).
     const loopCat = def.category === 'tv' || def.category === 'tv_fx' ? def.category : def.category === 'sfx' ? 'sfx' : 'ambient';
-    let bus = cueBus(loopCat, def.config?.send), tvGate = null;
+    let bus = cueBus(loopCat, def.config?.send, opts.outside ?? def.config?.outside), tvGate = null;
     if (_isTvCat(loopCat) || opts.tv) {
       tvGate = c.createGain(); tvGate.gain.value = _tvMute ? 0 : 1; tvGate.connect(bus);
       _tvLoopGates.add(tvGate); bus = tvGate;
@@ -2374,52 +2808,111 @@
     const wholeDef = !!def.config?.whole && !opts.whole;
     if (opts.whole || wholeDef) {
       whole = c.createGain();
-      whole.gain.setValueAtTime(wholeDef ? 0 : Math.max(0, Math.min(1, Number.isFinite(opts.gain) ? opts.gain : 1)), time);
+      whole.gain.setValueAtTime(waking ? entry.level : wholeDef ? 0 : Math.max(0, Math.min(1, Number.isFinite(opts.gain) ? opts.gain : 1)), time);
       whole.connect(into);
       into = whole;
     }
+    const cut = voiceCut(into, waking ? 0 : 1);
+    if (waking) { cut.gain.setValueAtTime(0, time); cut.gain.linearRampToValueAtTime(1, time + WAKE_FADE); }
+    into = cut;
     const sound = _buildPositioned(sp, () => buildSound(def.config || {}, into, time, null));
     const baseGain = whole ? 1 : def.config?.gain ?? 1;
     const sparkleCancels = Array.isArray(def.config?.sparkle) && def.config.sparkle.length
-      ? _startSparkles(def.config.sparkle, def.category, whole)
+      ? _startSparkles(def.config.sparkle, def.category, cut)
       : null;
-    const entry = { voiceIdx: idx, release: sound.release, gainNode: whole || sound.gainNode, baseGain, sparkleCancels, sp, fraction: 1, tvGate };
-    activeLoops.set(id, entry);
-    entry.voiceToken = occupyVoice(idx, priority, () => { sound.release(c.currentTime); if (sparkleCancels) sparkleCancels.forEach(fn => fn()); activeLoops.delete(id); _closeLater(sp); _tvLoopGates.delete(tvGate); });
+    const live = { voiceIdx: idx, release: sound.release, gainNode: whole || sound.gainNode, baseGain, sparkleCancels, sp, tvGate };
+    entry.live = live;
+    entry.asleepAt = 0; entry.quietAt = 0;
+    // stolen, shed or gone quiet: to sleep
+    live.token = occupyVoice(idx, priority, () => {
+      cutVoice(cut, sound, 0.12);
+      if (sparkleCancels) sparkleCancels.forEach(fn => fn());
+      _closeLater(sp); _tvLoopGates.delete(tvGate);
+      if (entry.live === live) { entry.live = null; entry.asleepAt = _nowS(); vstat.slept++; }
+    }, vo);
+    // (a plain loop's level is its first layer's own, which its attack has just been scheduled on)
+    if (waking && !whole && entry.touched) setLoopGain(id, entry.level, 0.05, true);
+    return true;
+  }
+
+  // The loops against each other: the ones nobody can hear asleep, the ones that can be heard awake while there's
+  // room, and one swap at a time where a sleeping one matters more than the least of those playing.
+  function _balanceLoops(now) {
+    const waiting = [];
+    for (const e of activeLoops.values()) {
+      const heard = _loopHeard(e);
+      if (e.live) {
+        const v = voices[e.live.voiceIdx];
+        if (!v || v.token !== e.live.token) continue;
+        v.rank = voiceRank(e.priority, heard);
+        if (heard >= SLEEP_LEVEL) e.quietAt = 0;
+        else if (!e.quietAt) e.quietAt = now;
+        else if (now - e.quietAt > SLEEP_S) _drop(e.live.voiceIdx).stop(true);
+      } else if (!e.starting && heard >= WAKE_LEVEL && now - e.asleepAt > 0.4) waiting.push([voiceRank(e.priority, heard), e]);
+    }
+    if (!waiting.length) return;
+    waiting.sort((a, b) => b[0] - a[0]);
+    let swapped = false;
+    for (const [rank, e] of waiting) {
+      // (a fifth of the room kept back, or one that was shed is back the moment it's gone)
+      if (_load.loops + e.cost <= _room(true) * 0.85 && _startLoop(e, true, false)) { vstat.woken++; continue; }
+      if (swapped) continue;
+      const at = _weakest(true, rank - 0.5);
+      if (at === -1 || ctx.currentTime - voices[at].startedAt < 2) continue;
+      _drop(at).stop(true);
+      swapped = true;
+      if (_startLoop(e, true, false)) vstat.woken++;
+    }
   }
 
   // A positioned voice's panner outlives its release by the release itself.
   function _closeLater(sp) { if (sp) setTimeout(() => spatialClose(sp), 2000); }
 
   // Move a positioned loop: `pos` in the seat's world units, `vel` optional.
-  function moveLoop(id, pos, vel) {
+  function moveLoop(id, pos, vel, occlusion) {
     const loop = activeLoops.get(id);
-    if (loop?.sp) spatialMove(loop.sp, pos, vel);
+    if (!loop || loop.pos == null || pos == null) return;
+    loop.pos = pos; loop.vel = vel ?? null;
+    if (occlusion != null) loop.occ = occlusion;
+    if (loop.live?.sp) spatialMove(loop.live.sp, pos, vel, occlusion);
   }
-  const loopState = (id) => spatialState(activeLoops.get(id)?.sp);
+  function loopState(id) {
+    const e = activeLoops.get(id);
+    if (!e || e.pos == null) return null;
+    return e.live ? spatialState(e.live.sp) : { rel: _relative(_vec(e.pos, [0, 0, 0]), _frame(e.opts.frame)), ratio: 1, cents: 0, model: 'asleep', closed: false };
+  }
 
   function stopLoop(id) {
-    const loop = activeLoops.get(id);
+    const loop = activeLoops.get(id), live = loop?.live;
     if (!loop) return;
-    if (loop.sparkleCancels) loop.sparkleCancels.forEach(fn => fn());
-    // Only touch the slot if this loop still owns it.
-    const v = voices[loop.voiceIdx];
-    if (v && v.token === loop.voiceToken) { v.stop(false); freeVoice(loop.voiceIdx, loop.voiceToken); }
-    else loop.release?.(ctx ? ctx.currentTime : 0);
     activeLoops.delete(id);
-    _closeLater(loop.sp);
-    _tvLoopGates.delete(loop.tvGate);
+    if (!live) return;   // asleep: there's nothing of it to stop
+    loop.live = null;
+    if (live.sparkleCancels) live.sparkleCancels.forEach(fn => fn());
+    // on its own release, as it was written
+    live.release?.(ctx ? ctx.currentTime : 0);
+    freeVoice(live.voiceIdx, live.token);
+    _closeLater(live.sp);
+    _tvLoopGates.delete(live.tvGate);
   }
 
   // fraction 0-1 of the loop's own gain. ⚠ Must cancel scheduled values first,
   // or the loop's attack/decay ramp snaps gain back to sustain.
   function setLoopGain(id, fraction, rampSeconds = 0.05, _duck = false) {
     const loop = activeLoops.get(id);
-    if (!loop?.gainNode) return;
-    if (!_duck) loop.fraction = Math.max(0, Math.min(1, fraction));
-    const target = loop.baseGain * Math.max(0, Math.min(1, fraction));
+    if (!loop) return;
+    loop.level = Math.max(0, Math.min(1, fraction));
+    loop.touched = true;
+    if (!_duck) loop.fraction = loop.level;
+    if (!loop.live) {
+      // asleep, and wanted: it needn't wait for the next look round
+      if (!loop.starting && _loopHeard(loop) >= WAKE_LEVEL && loop.asleepAt && _nowS() - loop.asleepAt > 0.4 && _load.loops + loop.cost <= _room(true) * 0.85 && _startLoop(loop, true, false)) vstat.woken++;
+      return;
+    }
+    if (!loop.live.gainNode) return;
+    const target = loop.live.baseGain * loop.level;
     const now = ctx.currentTime;
-    const g = loop.gainNode.gain;
+    const g = loop.live.gainNode.gain;
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
     g.linearRampToValueAtTime(target, now + Math.max(rampSeconds, 0.01));
@@ -2621,12 +3114,13 @@
         if (freq == null) return;
         const rows = step.len > 1 ? step.len : 1;
         ringsUntil = Math.max(ringsUntil, time + rows * stepSeconds + SONG_TAIL);
-        const idx = offline ? -2 : allocateVoice(priority);
+        const vo = { cost: cueCost(instrument.config || instrument) };
+        const idx = offline ? -2 : allocateVoice(priority, vo);
         if (idx === -1) return;
         const sound = songNote(instrument, step, freq, channelGains[chIdx], time, stepSeconds);
         channelVoice[chIdx] = { cut: (t) => sound.release(t), srcNode: null };
         if (offline) return;
-        const voiceToken = occupyVoice(idx, priority, () => sound.release(c.currentTime));
+        const voiceToken = occupyVoice(idx, priority, () => sound.release(c.currentTime), vo);
         const ms = Math.max(0, (time - c.currentTime) * 1000) + (rows * stepSeconds * 1000) + 200;
         setTimeout(() => freeVoice(idx, voiceToken), ms);
       });
@@ -5037,7 +5531,10 @@ return out;
     // (the login greeting) is a warm female voice. f0 and fshift move together:
     // the PH table is adult male formants, and a female pitch needs ~15% higher.
     const NAMED_VOICES = {
+      // (`sibyl`: the clear American woman whose own pitch is nearest this one's, so she's hardly moved off it. The
+      // head that comes out of the ceiling, architect-head.js, is another voice altogether and asks for ORACLE.)
       architect: {
+        sibyl: 'p333', sibylPitch: 1.02,
         f0: 190, fshift: 1.14, speed: 1.16, ring: 0,
         oq: 0.70,            // open and soft
         jitter: 0.004, breath: 0.006,
@@ -5052,6 +5549,8 @@ return out;
       // pace, lilt and fall on VCTK's readers' range (the old 1.04-1.42 / 0.04-0.13 read flat and slow,
       // as the chrome attendant's did), each keeping its place in it (Leland still the slowest and
       // stillest), with a less pressed source (oq) and less brightness, mic squash and sell.
+      // `sibyl` is who says them with Realistic Voices on: one speaker, or a mix ([[id, share], ...]), chosen from
+      // the clear speakers (SIBYL_CLEAR), no two the same at the same pitch; `sibylPitch` is how far off their own they're set. A new presenter needs both.
       // Deadball's play-by-play man: a baritone in a booth, talking all night to
       // people who can't see the game. Low and warm (a male pitch on male
       // formants, a touch long in the tract), brisk but never gabbling, pressed
@@ -5061,6 +5560,7 @@ return out;
       // shade of booth mic: a faint ring and the least grit, no growl and none
       // of the synthetic characters. He reads "Rats – Kings" as "versus".
       'chip vega': {
+        sibyl: 'g53', sibylPitch: 1,   // David chose him by ear (2026-12-25), and the other men on air are built round him
         f0: 108, fshift: 0.96, speed: 1.76, ring: 0,
         oq: 0.6,
         jitter: 0.003, breath: 0.004,
@@ -5073,6 +5573,7 @@ return out;
       // open, breathy voice with a smoker's wobble, a narrow lilt (he drawls,
       // he doesn't sing) and a long fall at the end of a thought.
       'dusty merriman': {
+        sibyl: [['g53', 0.55], ['g48', 0.45]], sibylPitch: 0.98,
         f0: 96, fshift: 0.93, speed: 1.48, ring: 0,
         oq: 0.65,
         jitter: 0.005, breath: 0.006,
@@ -5085,7 +5586,8 @@ return out;
       // and pressed, the most lilt in the booth because hockey never stops; a
       // tight voice with a little edge and no breath to spare. Standard accent: 'nw' was too hard to follow at his pace (David 2026-12-10).
       'tug brennan': {
-        f0: 124, fshift: 1.0, speed: 1.87, ring: 0,
+        sibyl: [['g53', 0.6], ['l8629', 0.4]], sibylPitch: 1,
+        f0: 114, fshift: 1.0, speed: 1.87, ring: 0,
         oq: 0.56,
         jitter: 0.003, breath: 0.003,
         lilt: 0.26, decl: 0.18,
@@ -5097,6 +5599,7 @@ return out;
       // times: the deepest voice in either booth, a broad chest (long tract),
       // unhurried, flat in pitch, with a little gravel from the sub-harmonic.
       'rennie gault': {
+        sibyl: [['g53', 0.55], ['g46', 0.45]], sibylPitch: 0.9,
         f0: 88, fshift: 0.9, speed: 1.5, ring: 0,
         oq: 0.62,
         jitter: 0.004, breath: 0.004,
@@ -5111,6 +5614,7 @@ return out;
       // one so the joke lands. Full human variation, some jitter and a little air:
       // a man at a desk late at night, not a booth. No mic colour at all.
       'john akerson': {
+        sibyl: [['g53', 0.6], ['l4898', 0.4]], sibylPitch: 0.97,
         f0: 114, fshift: 0.98, speed: 1.52, ring: 0,
         oq: 0.64,
         jitter: 0.008, breath: 0.009,
@@ -5123,6 +5627,7 @@ return out;
       // carries, unhurried. Less lilt than John (he announces, he doesn't sell) but a
       // long, sure fall. A close studio mic (`mic`) and nothing synthetic.
       'graham mercer': {
+        sibyl: [['g53', 0.6], ['g22', 0.4]], sibylPitch: 0.9,
         f0: 97, fshift: 0.93, speed: 1.45, ring: 0,
         oq: 0.58,
         jitter: 0.003, breath: 0.002,
@@ -5141,6 +5646,7 @@ return out;
       // The accent ('can') does the rest, Rickyisms and the odd "uh" included. No
       // mic: it's a laptop on a priest's WiFi.
       'neil mcmanistan': {
+        sibyl: [['g53', 0.6], ['g28', 0.4]], sibylPitch: 0.95,
         f0: 112, fshift: 0.98, speed: 1.12, ring: 0,
         oq: 0.72,
         jitter: 0.009, breath: 0.014,
@@ -5154,6 +5660,7 @@ return out;
       // the tract shortened to match (fshift), a soft open source with some air
       // in it, and a wide sing-song lilt that sells every line. A light studio mic.
       'bijou pace': {
+        sibyl: 'p297',
         f0: 212, fshift: 1.18, speed: 1.52, ring: 0,
         oq: 0.74,
         jitter: 0.004, breath: 0.012,
@@ -5167,6 +5674,7 @@ return out;
       // Raptor News's anchor: a big, pressed, sure baritone that sells outrage on
       // every line, hot in the mic.
       'brick hardline': {
+        sibyl: [['g53', 0.6], ['l4788', 0.4]], sibylPitch: 0.88,
         f0: 100, fshift: 0.94, speed: 1.52, ring: 0,
         oq: 0.56,
         jitter: 0.003, breath: 0.002,
@@ -5177,6 +5685,7 @@ return out;
       },
       // His co-anchor: the pretty blonde, a high, bright newsreader voice, pressed and quick.
       'chastity vale': {
+        sibyl: 'p339',
         f0: 238, fshift: 1.22, speed: 1.55, ring: 0,
         oq: 0.64,
         jitter: 0.003, breath: 0.004,
@@ -5187,6 +5696,7 @@ return out;
       },
       // The network's promo voice: the deepest, slowest read on the channel, all chest.
       'the voice of raptor': {
+        sibyl: [['g53', 0.5], ['g46', 0.5]], sibylPitch: 0.91,
         f0: 82, fshift: 0.88, speed: 1.35, ring: 0,
         oq: 0.6,
         jitter: 0.003, breath: 0.002,
@@ -5198,6 +5708,7 @@ return out;
       // DOOMCAST: an excited young man, high for a male voice, quick, with a
       // wide bouncing lilt and a floor of sell so every line sounds like good news.
       'dex rime': {
+        sibyl: [['g53', 0.6], ['l374', 0.4]], sibylPitch: 1.06,
         f0: 142, fshift: 1.0, speed: 1.62, ring: 0,
         oq: 0.6,
         jitter: 0.004, breath: 0.003,
@@ -5208,6 +5719,7 @@ return out;
       },
       // Jackpot Protocol: a warm game-show host who believes in it.
       'marisa okoye': {
+        sibyl: 'p318',
         f0: 188, fshift: 1.13, speed: 1.5, ring: 0,
         oq: 0.66,
         jitter: 0.004, breath: 0.006,
@@ -5218,6 +5730,7 @@ return out;
       },
       // The Last Lot: a shopping-channel pitchman, quick and bright, always selling.
       'emory vosk': {
+        sibyl: [['g53', 0.6], ['g47', 0.4]], sibylPitch: 0.93,
         f0: 118, fshift: 0.98, speed: 1.6, ring: 0,
         oq: 0.58,
         jitter: 0.004, breath: 0.004,
@@ -5228,6 +5741,7 @@ return out;
       },
       // Coldwater A.M.'s other half: a flat, even reader of numbers.
       'hal dorn': {
+        sibyl: [['g53', 0.6], ['g9', 0.4]], sibylPitch: 0.95,
         f0: 110, fshift: 0.97, speed: 1.48, ring: 0,
         oq: 0.58,
         jitter: 0.004, breath: 0.005,
@@ -5238,6 +5752,7 @@ return out;
       },
       // The Quiet Hour's CONTROL VOICE: slow, still and close on the mic, no sell.
       'leland vey': {
+        sibyl: [['g53', 0.5], ['g14', 0.5]], sibylPitch: 0.9,
         f0: 94, fshift: 0.92, speed: 1.3, ring: 0,
         oq: 0.6,
         jitter: 0.002, breath: 0.004,
@@ -5315,15 +5830,18 @@ return out;
     // (fshift: the PH table is adult male formants), and how wide each spreads. Measured
     // adult speaking pitch is about 110Hz for men and 200 for women, each about two and
     // a half semitones either way, with female formants some 15% up. The spread is
-    // logistic, not normal, so its tails are long: about one voice in fifty crosses the
-    // middle (a deep woman, a high man), and one in twelve gets well toward it. A voice
-    // that crosses keeps its own tract, so a deep woman still sounds like a woman.
+    // logistic, not normal, so its tails are long: about one woman in fifty is deeper than
+    // the middle, and one in twelve gets well toward it. She keeps her own tract, so she
+    // still sounds like a woman. A man stops short of it (MALE_F0_MAX).
     // Anyone else ('other', 'nonbinary', 'none') sits in the middle and spreads wider.
     const VOICE_SPECTRUM = {
       female: { f0: 200, st: 2.4, ft: 1.12, ftSd: 0.035, oq: [0.58, 0.68, 0.78, 0.78] },
       male:   { f0: 110, st: 2.4, ft: 0.96, ftSd: 0.035, oq: [0.48, 0.58, 0.68, 0.78], declK: 1.35 },
       other:  { f0: 148, st: 3.6, ft: 1.04, ftSd: 0.05,  oq: [0.48, 0.58, 0.68, 0.78], declK: 1.15 },
     };
+    // A man's voice stops here, whatever he rolled: the tail put one in fifty of them where a woman's voice sits, and
+    // David wants every man heard as one (2026-12-27). A deep woman is still let through: her tract is a woman's.
+    const MALE_F0_MAX = 140;
     // A uniform draw to a logistic deviate scaled to unit sd.
     const logisticZ = u => { const p = Math.max(0.001, Math.min(0.999, u)); return 0.5513 * Math.log(p / (1 - p)); };
 
@@ -5363,7 +5881,7 @@ return out;
       // Half the ringing voices ring at half depth (David, 2026-12-07): its own hash, so no other roll moved.
       const ringK = mulberry32(hashName((name || '') + '|ring'))() < 0.5 ? 0.5 : 1;
       return Object.assign({
-        f0:     Math.max(75, Math.min(290, S.f0 * 2 ** (S.st * zP / 12))),
+        f0:     Math.max(75, Math.min(sex === 'male' ? MALE_F0_MAX : 290, S.f0 * 2 ** (S.st * zP / 12))),
         // a higher voice tends to a smaller tract, loosely
         fshift: S.ft * (1 + S.ftSd * (0.35 * zP + 0.94 * logisticZ(r()))),
         // speed, lilt and decl centre on the VCTK-fitted voices (data/voice/natural-*.json: 1.616,
@@ -6268,8 +6786,11 @@ return out;
     // Until it's ready, or for good on a device too slow for it, ORACLE sounds the line itself.
     const SIBYL_MIN_RATE = 3;                                  // seconds of speech a second must make, beside a game
     const SIBYL_TIMING = ['speed', 'pause', 'durs', 'final', 'finalCoda', 'finalU', 'stressLen', 'lilt', 'decl', 'vs', 'mic', 'sell', 'level', 'verb', 'pitchMax', 'natural', 'jitter', 'breath'];
-    // A voice fitted by hand to be itself, which a VCTK speaker would replace.
-    const SIBYL_NOT = new Set(['architect']);
+    // Who announces. The women are VCTK's American ones who aren't breathy (2026-12-24). The men are Lombard Grid's (g) and
+    // LibriTTS's (l): VCTK's American men have gravel in their own recordings, 18 to 25% of it against 4 to 11, and an
+    // announcer has to be clear and resonant (2026-12-25). SIBYL_ON_AIR keeps those men for the mic, so nobody else is cast as one.
+    const SIBYL_ON_AIR = /^[gl]\d/;
+    const SIBYL_CLEAR = new Set(['g53', 'g14', 'g46', 'g48', 'l4898', 'l4788', 'l8629', 'p297', 'p299', 'p300', 'p301', 'p307', 'p310', 'p312', 'p317', 'p318', 'p333', 'p339']);
     let _sib = null, _sibMake = () => new Worker(new URL('sibyl/worker.js', _SELF_SRC), { type: 'module' });
     function loadSibyl() {
       if (_sib) return;
@@ -6283,7 +6804,7 @@ return out;
         else if (m.type === 'ready') {
           if (m.rate < SIBYL_MIN_RATE) return fail(`this device makes ${m.rate.toFixed(1)} s of speech a second`);
           // the first piece's time over again, since the game is busy too
-          Object.assign(sb, { state: 'on', plan: m.plan, speakers: m.speakers, rate: m.rate, lead: Math.max(0.12, Math.min(0.6, 0.06 + m.lead * 2)) });
+          Object.assign(sb, { state: 'on', plan: m.plan, speakers: m.speakers, rate: m.rate, effort: !!m.effort, lead: Math.max(0.12, Math.min(0.6, 0.06 + m.lead * 2)) });
         }
       };
       sb.fail = fail;
@@ -6291,41 +6812,77 @@ return out;
     // Who a name is, among SIBYL's speakers: one or two of their sex, mixed, off the name alone, so
     // somebody sounds the same every day and on every machine. Their own pitch, near enough.
     const _sibCast = new Map();
-    // `who` is a speaker a named voice asks for by VCTK's name for them.
-    function sibylVoice(name, sex, f0, accent, who) {
+    // `who` is what a named voice asks for: a speaker by their name in the recordings, or a mix, [[id, share], ...], and
+    // `at` how far off their own pitch, 1 being theirs; without it, it's whatever brings them to the voice's f0.
+    // `clear` draws from SIBYL_CLEAR alone (an announcer); an accent with nobody on that list draws from everyone.
+    function sibylVoice(name, sex, f0, accent, who, clear, at) {
       const rp = isBritish(accent) && _sib.speakers.some(s => s.accent === 'rp' && s.sex === sex) ? 'rp' : undefined;
-      const key = name + '|' + sex + '|' + (rp || '');
+      const key = name + '|' + sex + '|' + (rp || '') + (clear ? '|clear' : '');
       let v = _sibCast.get(key);
       if (!v) {
-        const d = mulberry32(hashName(name + '|sibyl')), pool = _sib.speakers.map((s, i) => [s, i]).filter(([s]) => s.sex === sex && (s.accent || undefined) === rp).map(x => x[1]);
-        const own1 = who ? _sib.speakers.findIndex(s => s.id === who) : -1;
-        const a = own1 >= 0 ? own1 : pool.splice(Math.floor(d() * pool.length), 1)[0], b = pool[Math.floor(d() * pool.length)], k = own1 >= 0 || d() < 0.4 || b == null ? 1 : 0.55 + 0.35 * d();
-        const mix = k === 1 ? [[a, 1]] : [[a, k], [b, 1 - k]];
+        const d = mulberry32(hashName(name + '|sibyl')); let pool = _sib.speakers.map((s, i) => [s, i]).filter(([s]) => s.sex === sex && (s.accent || undefined) === rp && (clear || !SIBYL_ON_AIR.test(s.id))).map(x => x[1]);
+        const own1 = who ? (Array.isArray(who) ? who : [[who, 1]]).map(([id, w]) => [_sib.speakers.findIndex(s => s.id === id), w]) : null;
+        let mix = own1 && own1.every(([i]) => i >= 0) ? own1 : null;
+        if (!mix) {
+          if (clear) { const c = pool.filter(i => SIBYL_CLEAR.has(_sib.speakers[i].id)); if (c.length) pool = c; }
+          const a = pool.splice(Math.floor(d() * pool.length), 1)[0], b = pool[Math.floor(d() * pool.length)], k = d() < 0.4 || b == null ? 1 : 0.55 + 0.35 * d();
+          mix = k === 1 ? [[a, 1]] : [[a, k], [b, 1 - k]];
+        }
         const own = Math.exp(mix.reduce((x, [i, w]) => x + w * Math.log(_sib.speakers[i].f0), 0));
-        v = { mix, pitch: Math.max(0.88, Math.min(1.14, f0 / own)), sex, accent: rp };
+        v = { mix, pitch: mix === own1 && at || Math.max(0.88, Math.min(1.14, f0 / own)), sex, accent: rp };
         _sibCast.set(key, v);
       }
       return v;
     }
-    // The line's SIBYL voice, or null for ORACLE's own: a robot's, a whisper (nobody whispered in the
-    // recordings), a voice being mixed or doubled, and Read Aloud, which has its own pace to keep.
-    function sibylFor(c, opt, V, ui) {
-      if (!_settings.sibyl || ui || opt._layer || opt.layers || opt.blend || opt.mods || (V.mods && !V.sibyl) || (opt.backend || 'worklet') !== 'worklet') return null;
-      if (V.steps || V.buzz > 0 || V.rmod > 0 || V.crush > 0 || opt.delivery?.whisper > 0.3 || SIBYL_NOT.has(String(opt.seed || '').toLowerCase().trim())) return null;
+    // The line's SIBYL voice, or null for ORACLE's own: a robot's, a voice being mixed or doubled, and a caller that
+    // asks for ORACLE (`sibyl: false`: the Architect's head, whose voice is several ORACLE renders laid together).
+    function sibylFor(c, opt, V) {
+      if (!_settings.sibyl || opt.sibyl === false || opt._layer || opt.layers || opt.blend || opt.mods || (V.mods && !V.sibyl) || (opt.backend || 'worklet') !== 'worklet') return null;
+      if (V.steps || V.buzz > 0 || V.rmod > 0 || V.crush > 0) return null;
       loadSibyl();
       if (_sib.state !== 'on' || _wkState.get(c) !== true) return null;
       const sex = opt.sex === 'male' || opt.sex === 'female' ? opt.sex : V.f0 >= 145 ? 'female' : 'male';
-      return sibylVoice(String(opt.seed || 'voice'), sex, V.f0, opt.accent || V.accent, V.sibyl);
+      return sibylVoice(String(opt.seed || 'voice'), sex, V.f0, opt.accent || V.accent, V.sibyl, !!(opt.announcer || opt.pa), V.sibylPitch);
+    }
+    // Fetches the voice before anybody speaks, for a login: it's 7 MB, and the first line would be ORACLE's while it came.
+    // Not for a player who'd never hear it.
+    function warmSibyl() { if (_settings.enabled && _settings.sibyl && (_settings.tv || _settings.npcVoices !== false)) loadSibyl(); }
+    // Something about to speak on air asks this first: a promise while SIBYL is still loading (it starts it), so the
+    // first lines aren't said in ORACLE's voice and the rest in SIBYL's; null when there's nothing to wait for. It
+    // resolves when the voice is on or has given up, or after `ms`. `who` is who's asking, and each waits only once:
+    // the login's greeting giving up on a slow line doesn't cost the TV its own wait.
+    const SIBYL_WAIT_MS = 8000;
+    let _sibWait = new Map(), _sibWaited = new Set();
+    function whenVoiceReady(who = 'tv', ms = SIBYL_WAIT_MS) {
+      if (_sibWaited.has(who) || !_settings.enabled || !_settings.tv || !_settings.sibyl) return null;
+      const c = ensureContext(); if (!c) return null;
+      loadOracleWorklet(c); loadSibyl();
+      const loading = () => { const wk = _wkState.get(c); return !!wk && (_sib.state === 'loading' || (_sib.state === 'on' && wk !== true)); };   // (wk: a promise while it loads; false or missing, SIBYL can't play here)
+      if (!loading()) return null;
+      if (!_sibWait.has(who)) _sibWait.set(who, new Promise((ok) => {
+        const until = Date.now() + ms;
+        const look = () => { if (loading() && Date.now() < until) return void setTimeout(look, 60); _sibWaited.add(who); _sibWait.delete(who); ok(); };
+        look();
+      }));
+      return _sibWait.get(who);
     }
 
-    // A sold line out of SIBYL. Its network takes a line's pitch and pace, and was trained on people reading
-    // calmly, so an excited line came out high, quick and calm. What raising your voice does to the sound
+    // How hard SIBYL is told a line is said, for its `excite`: 0 is the speaker's middle, 2 about as hard as anybody
+    // in the recordings (tools/voice-fit/neural/effort.py). delivery.js's effort, a yell or a mood's, adds to it.
+    const SIBYL_EFFORT = 2;
+    // A sold line out of a SIBYL with no effort input (a voice.bin from before 2026-12-24). That network was trained on people
+    // reading calmly, so an excited line came out high, quick and calm. What raising your voice does to the sound
     // itself is put on after it: the source's top end comes up and its bottom drops back (a flatter tilt),
     // F1's region opens, a little of it is pushed into a soft clip (strain), and it's louder. `e` is the line's
     // `excite`, 0 to 1; at 0 this is the line as it was. Returns the last node.
-    function sibylEffort(c, from, e) {
+    //
+    // `told` is a network with the effort input. It does the rest by itself and comes out short of the top end its speakers
+    // have when they really raise their voices (by 3 to 5 dB, 2026-12-25), so it gets that and nothing else: taking
+    // bass out thins a resonant voice, and strain turns to rasp.
+    function sibylEffort(c, from, e, told) {
       if (!(e > 0.05)) return from;
       const eq = (type, f, q, db) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db * e; return b; };
+      if (told) { const top = eq('highshelf', 3000, 0.7, 5); from.connect(top); return top; }
       const low = eq('lowshelf', 240, 0.7, -3), open = eq('peaking', 950, 0.8, 2.5), top = eq('highshelf', 2000, 0.7, 5.5);
       const out = c.createGain(), push = c.createGain(), clip = c.createWaveShaper(), wet = c.createGain();
       out.gain.value = 10 ** (2.5 * e / 20); push.gain.value = 2; clip.curve = driveCurve(0.1); wet.gain.value = 0.16 * e;
@@ -6364,7 +6921,7 @@ return out;
     const REC = { createOscillator: recNode, createGain: recNode, createBiquadFilter: recNode, createBufferSource: recNode };
 
     // Posts a line to SIBYL's worker and plays its pieces from t0. Returns the line's stop.
-    function playSibyl(c, who, line, t0, end, dest, mods) {
+    function playSibyl(c, who, line, t0, end, dest, mods, whisper = 0) {
       const sb = _sib, id = ++sb.n, playing = new Set();
       let gone = false;
       const done = () => { gone = true; sb.lines.delete(id); };
@@ -6383,7 +6940,7 @@ return out;
         playing.add(n);
         if (miss > 0) n.start(0, miss); else n.start(at);
       });
-      sb.w.postMessage({ type: 'line', id, line, mix: who.mix, pitch: who.pitch, register: sb.plan[who.sex].register, mods, due: Math.max(0, t0 - c.currentTime) * 1000 }, [line.tracks.buffer]);
+      sb.w.postMessage({ type: 'line', id, line, mix: who.mix, pitch: who.pitch, register: sb.plan[who.sex].register, mods, whisper, due: Math.max(0, t0 - c.currentTime) * 1000 }, [line.tracks.buffer]);
       setTimeout(done, Math.max(0, end + 2 - c.currentTime) * 1000);
       return () => { if (!gone) { sb.w.postMessage({ type: 'cancel', id }); done(); } for (const n of playing) { try { n.stop(); } catch { /* over */ } } };
     }
@@ -6392,7 +6949,8 @@ return out;
     // in a book it's a span.
     const readMatchups = (text) => String(text).replace(/(\p{L})\s*–\s*(?=\p{Lu})/gu, '$1 versus ');
 
-    // speak(text, { seed, voice, lex, accent, pa, channel, excite, budget, gain }).
+    // speak(text, { seed, voice, lex, accent, pa, announcer, channel, excite, budget, gain }).
+    // `announcer`: somebody announcing with no voice of their own (a narrator, the PA), so never a breathy one.
     // `excite` -1..1 (see deliveryFor). `gain` 0-1 sits a voice under others on its
     // bus; Read Aloud ignores it. `position` (with `ref`, `rolloff`, `maxDistance`)
     // puts the line where the speaker is for the listener, through the seat panner;
@@ -6439,7 +6997,7 @@ return out;
       if (V.vs) text = readMatchups(text);
       // SIBYL plans in the voice its network was trained on and keeps this one's timing and tune, so a
       // line is as long either way. A British line goes to its English speakers, in RP, if the file has any.
-      const SB = sibylFor(c, opt, V, ui), SBmods = SB && Array.isArray(V.mods) ? V.mods : null;   // its worker does these
+      const SB = sibylFor(c, opt, V), SBmods = SB && Array.isArray(V.mods) ? V.mods : null;   // its worker does these
       // A named voice can carry its accent; the caller's wins.
       let accent = opt.accent || V.accent;
       if (SB) {
@@ -6472,7 +7030,9 @@ return out;
         // `pitchMax`: how far a mood or effort may lift this voice's register (1 keeps it where it was fitted)
         if (V.pitchMax != null) D.pitch = Math.min(D.pitch, Math.max(1, +V.pitchMax));
       }
-      const whisperAmt = DV ? Math.max(0, Math.min(1, +DV.whisper || 0)) : 0;
+      // (SIBYL is planned as if voiced and takes the voice out itself, voice.js `hush`: nobody whispered in its
+      // recordings, so tracks with no voicing in them are nothing it knows)
+      const hushed = DV ? Math.max(0, Math.min(1, +DV.whisper || 0)) : 0, whisperAmt = SB ? 0 : hushed;
       // A voice's own pause length, apart from its speed: pauses are divided by `speed`
       // like every sound, but a fast talker doesn't pause less (tools/voice-fit fits this).
       if (V.pause) D.pause = (D.pause || 1) * Math.max(0.5, Math.min(4, +V.pause));
@@ -7665,8 +8225,8 @@ return out;
         if (plist && plist.length && cnet) applyConsonantNet(cnet, plist, tracks, frames, WK.frame, NP);
         if (SB) {
           // After the presence peak, which was tuned for the formant synth.
-          sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibylEffort(c, sibOut, D.e).connect(comp);
-          const stop = playSibyl(c, SB, { tracks, frames, frame: WK.frame, trace: trace.slice() }, t0, end, sibOut, SBmods);
+          sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibylEffort(c, sibOut, D.e, _sib.effort).connect(comp);
+          const stop = playSibyl(c, SB, { tracks, frames, frame: WK.frame, trace: trace.slice(), effort: Math.max(-1.5, Math.min(2.5, SIBYL_EFFORT * D.e + (+DV?.effort || 0))) }, t0, end, sibOut, SBmods, hushed);
           src.length = 0;
           src.push(lfo, { stop: (when) => { if (when === undefined) stop(); } });
         } else {
@@ -7821,8 +8381,8 @@ return out;
       out.push({ p: 'END', at: Math.max(0, end - 0.08 - t0) });
       return out;
     };
-    return { speak, cancel, loadSibyl, sibylState: () => _sib && { state: _sib.state, rate: _sib.rate, lead: _sib.lead, late: _sib.late }, 
-      setSibylWorker: (make) => { _sib = null; _sibCast.clear(); _sibMake = make; }, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
+    return { speak, cancel, loadSibyl, warmSibyl, whenVoiceReady, sibylState: () => _sib && { state: _sib.state, rate: _sib.rate, lead: _sib.lead, late: _sib.late }, 
+      setSibylWorker: (make) => { _sib = null; _sibWait.clear(); _sibWaited.clear(); _sibCast.clear(); _sibMake = make; }, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
       wk: WK, loadWorklet: loadOracleWorklet, setWorkletUrl: (u) => { _wkUrl = u || ''; },
       setFormantNet: (d) => { _formantNet = d || null; }, setFormantUrl: (u) => { _fnUrl = u || ''; }, formantLogs,
       setSourceNet: (d) => { _sourceNet = d || null; }, sourceLogs: (doc, codes, at, acc) => { const xs = headRun(doc, codes, at, acc);
@@ -7860,12 +8420,19 @@ return out;
     // Named spaces: plugins/audio owns the world's vocabulary, never this file.
     setSpace,
     setRoom,
-    spaceNames: () => Object.keys(SPACES),
+    spaceNames: () => Object.keys(SPACES).filter((n) => !n.startsWith('shape:')),
+    roomShape, spaceOf: (name) => (SPACES[name] ? { ...SPACES[name] } : null),
     duck,
     setTvBalance,
     // For the test proving Read Aloud's bus has no reverb send.
     _speechBus: () => { ensureContext(); return busFor('ui'); },
-    _voiceStats: () => ({ ...vstat, size: MAX_VOICES, live: voices.filter(Boolean).length, priorities: voices.filter(Boolean).map((v) => v.priority) }),
+    // (`size` is every slot, `shots` and `loops` its two kinds; `load` is what's playing against the budget)
+    _voiceStats: () => ({ ...vstat, size: MAX_VOICES, shots: MAX_SHOTS, loops: MAX_LOOPS, live: voices.filter(Boolean).length, priorities: voices.filter(Boolean).map((v) => v.priority),
+      asleep: [...activeLoops.values()].filter((e) => !e.live).length, load: { shots: _load.shots, loops: _load.loops, budget: budget(), k: _load.k, badSeconds: _load.badSeconds }, sparks: _sparks }),
+    _cueCost: (config, opts) => cueCost(config, opts),
+    // for the gate: the governor's look round, and what it goes by
+    _tend: () => { _tendAt = -1; _tend(); },
+    _loops: () => [...activeLoops.values()].map((e) => ({ id: e.id, live: !!e.live, level: e.level, heard: _loopHeard(e), cost: e.cost })),
     speak: (text, opt) => Speech.speak(text, opt),
     // no channel stops all; 'ui' only Read Aloud
     cancelSpeech: (channel) => Speech.cancel(channel),
@@ -7878,6 +8445,8 @@ return out;
     loadVoiceWorklet: () => Speech.loadWorklet(),
     // SIBYL: how it stands on this device, and a stand-in worker for the gate
     sibylState: () => Speech.sibylState(),
+    whenVoiceReady: (who, ms) => Speech.whenVoiceReady(who, ms),
+    warmVoice: () => Speech.warmSibyl(),
     _setSibylWorker: (make) => Speech.setSibylWorker(make),
     voiceWorkletTuning: Speech.wk,
     _setVoiceWorkletUrl: (url) => Speech.setWorkletUrl(url),
@@ -7902,7 +8471,9 @@ return out;
     _phones: () => Speech.phones(),
     // context, bus (by category, ambient default) and shared noise for a custom synth
     // `{ tv: true }` (or a tv category) routes it through the TV mute
-    engineNodes: (category, o) => { const c = ensureContext(); if (!c) return null; category ||= 'ambient'; return { ctx: c, bus: o?.tv || _isTvCat(category) ? _tvGate(category) : busFor(category), noise: getNoiseBuffer() }; },
+    engineNodes: (category, o) => { const c = ensureContext(); if (!c) return null; category ||= 'ambient'; return { ctx: c, bus: o?.tv || _isTvCat(category) ? _tvGate(category) : cueBus(category, null, !!o?.outside), noise: getNoiseBuffer() }; },
+    // how much of the outside gets to you, 0 a shut room .. 1 the street (setOutside)
+    setOutside, outsideOpen, outsideShape,
     // the mute on every TV set; a 'tv-mute' window event says when it changes
     setTvMuted, tvMuted: () => _tvMute,
     // the music slot's bass, mids, top and kick, 0..1, for lights that move to it (null with nothing playing)
@@ -7915,13 +8486,14 @@ return out;
     setListenerPose, moveLoop, loopState,
     setSpatialAudio: (mode) => { _settings.spatialAudio = SPATIAL_MODES.includes(mode) ? mode : 'auto'; },
     spatialModes: () => SPATIAL_MODES.slice(),
-    _spatialStats: () => ({ live: _spatial.size, hrtf: _hrtfLive, cap: hrtfCap(), mode: spatialMode(), listener: { ..._listener } }),
+    _spatialStats: (frame) => ({ live: _spatial.size, hrtf: _hrtfLive, cap: hrtfCap(), mode: spatialMode(), listener: { ..._frame(frame) } }),
     // read-only views for the audio gates
     _graph: () => {
       ensureContext();
       return {
         master: masterGain, limiter: _limiter, limitTrim: _limitTrim, limit: { ...LIMIT, makeup: LIMIT_MAKEUP },
         buses, tvVoice: tvVoiceGain, tvFx: tvFxGain, reverbSend, reverbNode,
+        glue: _glue, glueTrim: _glueTrim, glueSet: { ...GLUE, makeup: GLUE_MAKEUP }, outs: _outs,
         space: _space, zoneSpace: _zoneSpace, roomOverride: _roomOverride,
         sourceRooms: _sourceRooms, sourceRoomCap: SOURCE_ROOM_CAP,
       };

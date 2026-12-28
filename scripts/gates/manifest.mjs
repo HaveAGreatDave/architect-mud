@@ -64,16 +64,20 @@ export const GROUPS = [
     gates: [
       'scripts/client/parse-smoke.mjs',
       'scripts/client/prebuild-smoke.mjs',
+      'scripts/client/build-cache-smoke.mjs',   // sw.js: a kept file is served only if this build lists its hash, and a deploy downloads only what it changed
       'scripts/client/boot-graph.mjs',   // what the server preloads on every cold load, minified and brotli'd, under a ceiling
       'scripts/client/bake-lazy-view.mjs --check',   // with --check it only reads files
       'scripts/client/automation-smoke.mjs',
       'scripts/client/bootscreen-smoke.mjs',
       'scripts/client/freelook-smoke.mjs',
       'scripts/client/foot-worker-smoke.mjs',   // the street on foot's worker: what the host posts, when the page takes it back
+      'scripts/client/live-movers.mjs',   // birds, K9s, drones and flocks move on every frame the street's worker draws
+      'scripts/client/smoke-puffs.mjs',   // a stack's smoke is one source the smoke layer draws, and a wall's word stays up with one end behind you
       'scripts/client/fight-fx3d-smoke.mjs',   // what a blow throws into the street: each weapon's effects, postable to the worker (fight-fx-3d.md)
       'scripts/client/helm-smoke.mjs',   // the helm seat mounts, paints the chase pose, steers and comes down
       'scripts/client/bigscreen-smoke.mjs',
       'scripts/client/seatkeys-smoke.mjs',
+      'scripts/client/foot-jump.mjs',   // Space on foot: how high, how far and how long, what it gets you onto, a wall still a wall, no higher than the ceiling
       'scripts/client/keybinds-smoke.mjs',   // the keymapper's registry: no default clashes, and a rebind reads as the handlers expect
       'scripts/client/boatseat-smoke.mjs',
       'scripts/client/maintbay-smoke.mjs',   // the bay controller's rules, and all four depots' bays walked job by job
@@ -113,6 +117,8 @@ export const GROUPS = [
       'scripts/content/build-tonight-band.mjs --check',   // and the house band's bits match their score
       'scripts/content/build-holo-ads.mjs --check',   // the hologram adverts baked for the client match their media_graphics rows
       'scripts/content/building-stage.mjs',   // every building whose entry has a Room Stage spec can be walked from its front door (docs/proposals/building-stage.md)
+      'scripts/content/fit-stair-doors.mjs --check',   // no way up or down in a walked room that you have to type: a flight, a lift or a stairs door, and that door's wall and floor clear
+      'scripts/content/fit-shop-locks.mjs --check',   // every way into a shop has a lock on its door, a store that never shuts included
       'scripts/content/scenes.mjs',   // every cutscene passes checkScene and its room and cast are in content/ (plugins/scenes)
       'scripts/content/work-wear.mjs',   // the work clothes table is sound, people change on shift and back, every flags.trade is known (docs/npc-clothing.md)
     ],
@@ -169,6 +175,12 @@ export const GROUPS = [
       'scripts/shapes/scene-editor.mjs', // the Broadcast Studio's scene editor: every piece boxed to pick, the ray, and its edits on a set, a skin and a dressed beat
       'scripts/shapes/room-stage.mjs',   // the suite's layout as frozen, every room form builds, placeSpot never stacks pieces
       'scripts/shapes/street-doors.mjs', // every model's recorded doorway is an opening, every Stage door resolves on its model, every door kind draws
+      'scripts/client/door-walk.mjs 1/3',   // every street door walked in at and out of three ways, one of them with its room 1.5 s late: no cover, no jump, nothing in the way
+      'scripts/client/door-walk.mjs 2/3',
+      'scripts/client/door-walk.mjs 3/3',
+      'scripts/client/door-sight.mjs',   // every door you can see from any room of any building is drawn, on a slow frame too: no empty doorway till you walk up
+      'scripts/client/way-out.mjs',      // facing a wall with no way out in view the city isn't drawn, and from every room of every building that never hides one
+      'scripts/client/lift-walk.mjs',   // every lift called, waited for, ridden and got out of with W held: shut doors are a wall, and a car that goes as you step in puts you back
       'scripts/shapes/npc-doors.mjs',    // a person on the street goes in by a building's front only, at its model's doorway, and every type's door draws
       'scripts/shapes/room-stand.mjs',   // a depot's stand: each kind called up comes out into its box, blocks the walker and offers its key beside it
       'scripts/shapes/bake-depot-shed.mjs --check',   // the truck shed ROOM draws (client/shared/depot-shed.js) is GLASS's shed as it is now
@@ -179,6 +191,8 @@ export const GROUPS = [
       'scripts/shapes/visemes.mjs',  // the mouth's timeline for a line: ORACLE's phonemes, shut on M B P, coarticulated, never snaps, the mood under it
       'scripts/shapes/face-beats.mjs',  // the brows, nods and blinks on a line's stresses, the same voiced or not, and one mood for the voice and the face
       'scripts/shapes/figure-fitted.mjs', // the fitted body (FIGURE_TUNE.anatomy, on): sound at every man's build, follows figure-body-ref.js, women and the old key untouched
+      'scripts/shapes/figure-shoulder.mjs', // the torso and the arm as one surface (figure-shoulder.js): the shoulder's line only falls, the chest isn't out over the arm, the seam is skinned alike on both sides, every build one mesh
+      'scripts/shapes/figure-arm.mjs', // the arm (figure-arm.js): the size of a person's, one surface at the wrist, an elbow that comes to a point; and every clip bends it the way it goes and snaps from nowhere to nowhere
       'scripts/shapes/figure-proportion.mjs', // each person's leg and torso length: every row a turn, a scale and a stretch, the joints met, the feet where the clip put them
       'scripts/shapes/physique.mjs', // each person's own muscle: most low to middling, moved by their words and work, one body on every screen, a player's slider only goes up
       'scripts/shapes/variety.mjs', // clothes that go together: no two patterns, no shorts or knee pads under a jacket, gear by trade, and what's named left alone
@@ -188,11 +202,14 @@ export const GROUPS = [
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
       'scripts/shapes/actor-turn.mjs', // a turn on the spot (actor-turn.js): past 35 degrees the feet step round and plant, the chest leads, and the plan is the clock's alone
       'scripts/shapes/actor-seat.mjs', // sitting down and standing up (actor-seat.js) as one path with planted feet, through a room too, and the ways of sitting: three a person, hips level, nobody alike
+      'scripts/shapes/actor-stand.mjs', // ways of standing (actor-stand.js): on one leg as often as people are, feet as far apart, the standing knee straight, the shoulders against the hips, and no slide or lurch changing over
       'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says
       'scripts/shapes/clip-lab.mjs',    // the Clip Lab's edits over people's clips: baked fresh, feet planted, blows on their marks, a smear on one drawing
+      'scripts/shapes/balance.mjs',  // the weight over the feet: no captured walk, run or idle, nor the crouch, about to topple
       'scripts/shapes/foot-lock.mjs', // a planted foot held through a change of clip (actor-footlock.js), and a stop taken a foot at a time
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
       'scripts/shapes/actor-feet.mjs', // every standing clip, dancers too: a foot on the floor doesn't slide, and none hovers unless it's meant to
+      'scripts/shapes/ride-seats.mjs', // getting on a hover bike and into a hover car: hands on the bars, his head under the roof, and the numbers on the rows are the mesh's
       'scripts/shapes/actor-moments.mjs', // every moment a person's day asks for is a clip, the day is pure, and nobody is stuck in one humour
       'scripts/shapes/pole-fit.mjs',   // a dancer at her pole: no part of her through it, pressed to it where the clip means, her hands round it
       'scripts/cats/cat-smoke.mjs',  // the cat kit: every Cattery cat carved in every pose, on the floor, skinned without tearing
@@ -210,13 +227,16 @@ export const GROUPS = [
       'scripts/shapes/pathreuse.mjs',
       'scripts/shapes/framecost.mjs',
       'scripts/perf/alloc.mjs',          // MB allocated a frame over real Coldwater, against scripts/perf/alloc.json
-      'scripts/perf/footwork.mjs',       // the work a frame on foot on Marrow does (records streamed, floats written, arms run), against scripts/perf/footwork.json
+      'scripts/perf/footwork.mjs',       // the work a frame on foot does on Marrow and in Halcyon (records streamed, floats written, arms run), against scripts/perf/footwork.json
+      'scripts/perf/mass-step-check.mjs', // buildings changing detail a few a frame in the kept city buffer: each drawn once, with a fresh pack's floats, holes closed on the GPU
+      'scripts/perf/optimizable.mjs',    // no renderer function is past V8's 61,440 bytes of bytecode, over which it's never optimised
       'scripts/shapes/glparity.mjs',
       'scripts/shapes/glmirror.mjs',
       'scripts/shapes/atlasfit.mjs',
       'scripts/shapes/glmesh.mjs',
       'scripts/shapes/house-style.mjs',   // the comic look's one switch: off changes nothing, on is the house numbers
       'scripts/shapes/vehicle-ink.mjs',   // the own ship's comic lines: the edge classifier, and every vehicle builds a list
+      'scripts/shapes/cabin-room.mjs',   // every seat with its instruments moving: a cockpit that sends and inks only what changed holds what a whole one would
       'scripts/shapes/face-atlas-feed.mjs',   // the street, park and rink get the right face atlas when the comic look flips
       'scripts/shapes/comic-replay.mjs',   // the comic replay's length, camera, panels, words, page and painters
       'scripts/shapes/rink-comic.mjs',     // the rink's comic replays: words, the replay's held clock, and a real game's goals, saves, hits and fights
@@ -230,6 +250,7 @@ export const GROUPS = [
       'scripts/shapes/glcolour.mjs',
       'scripts/shapes/signtext.mjs',
       'scripts/shapes/signfit.mjs',
+      'scripts/shapes/signclose.mjs',   // a sign on any building stays up when you stand right beside it, whichever way you look
       'scripts/shapes/signswim.mjs',
       'scripts/shapes/sea.mjs',
       'scripts/shapes/coastwarp.mjs',  // the coast's bend never folds, and the floor and the sea share the one copy
@@ -285,6 +306,7 @@ export const GROUPS = [
       'scripts/fish/smoke.mjs',          // fish.js is pure, every catch is raw_fish, schools swim true and every marina has fish
       'scripts/fish/sonar-smoke.mjs',    // every mark on the sounder is a fish the server would bite on, and it never names one
       'scripts/fish/fight-sim.mjs',      // the reel's fight, played by a simulated angler: an easy fish is easy and a sturgeon isn't
+      'scripts/flight/skydive-smoke.mjs', // the fall and the parachute, held to published speeds, and the map they're drawn on
       'scripts/fight/beat-sim.mjs',      // the order of blows (fight-beat.js): you then them, never together, never two of theirs in a row
       'scripts/shapes/perch.mjs',
       'scripts/shapes/skyline.mjs',
@@ -301,6 +323,7 @@ export const GROUPS = [
       'scripts/shapes/kit-coplanar.mjs',   // the street kit's bridges: no two faces z-fight in one plane
       'scripts/shapes/street-systems.mjs',   // Coldwater Streets: the strip, the kiosk and the room text keep the doc's decisions
       'scripts/shapes/lamppool.mjs',
+      'scripts/shapes/lampground.mjs',      // one night for grass, road and walkway: the lamps' map, the city's dark, and every ground asking it
       'scripts/shapes/walltag.mjs',
       'scripts/shapes/tagfit.mjs',
       'scripts/shapes/glself.mjs',
@@ -410,6 +433,9 @@ export const GROUPS = [
       'scripts/shapes/bolt.mjs',
       'scripts/shapes/weatherfx-smoke.mjs',
       'scripts/shapes/drugfx-smoke.mjs',
+      'scripts/shapes/altered-smoke.mjs',    // the drug effects over the 3-D view (gl/altered.js): every name reaches the shader, every drug shows, no strobe, reduced motion stills it
+      'scripts/shapes/tripspace-smoke.mjs',  // the places a dissociative puts you (client/shared/trip-space.js): every one drawn, walkable out of, yours alone, and still with motion off
+      'scripts/shapes/warp-smoke.mjs',       // furniture that changes while you're on something (room-warp.js): every shape, skin and stand-in, and two minutes of every mood
       'scripts/shapes/clouds.mjs',
       'scripts/shapes/rainceiling.mjs',
       'scripts/shapes/raincolumns.mjs',
@@ -457,11 +483,13 @@ export const GROUPS = [
       'scripts/voice/accent-smoke.mjs',    // where the accents go: nucleus, given/new, minor breaks, compounds
       'scripts/voice/contour-smoke.mjs',   // what the accents sound like: nuclear fall, downstep, minor-break reset
       'scripts/voice/timing-smoke.mjs',    // segment durations against Klatt's rules; estimateDuration matches the schedule
+      'scripts/voice/read-time-smoke.mjs', // the broadcast's guess at a line's length against speak(): a drift is silence on every show
       'scripts/voice/fm-smoke.mjs',
       'scripts/voice/formant-smoke.mjs',   // the formant controller: JS matches PyTorch, every phone covered, only F1-F3 move
       'scripts/voice/heads-smoke.mjs',     // the source and consonant controllers: the same checks, on their own tracks
       'scripts/voice/worklet-smoke.mjs',   // the worklet back end: track list, fallback, stability, formants; synthiness; tension and creak
       'scripts/voice/sibyl-smoke.mjs',     // SIBYL: never loads when off, who falls back to ORACLE, pieces in time, cancel, the voice file itself
+      'scripts/voice/cast-sex.mjs',        // everybody who speaks has a sex on record, and no man's voice is up in a woman's register
       'scripts/voice/fitted-smoke.mjs',    // the fitted voice (data/voice/fitted-voice.json) still sounds like its speaker
     ],
   },
@@ -476,6 +504,10 @@ export const GROUPS = [
       'scripts/audio/hockey-smoke.mjs',
       { run: 'scripts/audio/deadball-smoke.mjs', budget: 90, why: '61 to 68 s of CPU alone (2026-11-25), 878 checks green: the limited Sound Detail tier, the default, now plays every sound including footsteps and the park, so each tier scene renders the full mix. Make it cheaper by sharing the scene renders between the tier checks' },
       'scripts/audio/footstep-smoke.mjs',  // your own steps on the street on foot, by surface and gait
+      'scripts/audio/ambience-smoke.mjs',  // the zone beds (city, land, weather) and the sounds off the buildings round you
+      'scripts/audio/horn-smoke.mjs',      // the cars' recorded horns: held loops with no click or throb, taps, doubles, one each
+      'scripts/audio/foot-gait-smoke.mjs',  // a step sounds as the drawn foot lands; how much of the street gets into a room
+      'scripts/audio/pool-smoke.mjs',      // many sounds at once: loops kept, the budget, the outside path, frames, rooms by size
       'scripts/audio/limiter-smoke.mjs',   // 1: the master limiter, and nothing around it
       'scripts/audio/duck-smoke.mjs',      // 2: duck gains per bus, and duck()'s schedule
       'scripts/audio/speech-channels-smoke.mjs',  // 3: a typed command stops Read Aloud, not the TV

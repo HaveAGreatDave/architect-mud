@@ -21,7 +21,7 @@ import {
   pushCtrlSurface, addMissileBody, ceFoil, cubFoil, CP_TW as _CP_TW, CP_TH as _CP_TH,
   compileMesh, resolveRotors, wingTipStation, animFacePoints, carryMeshSource,
 } from '../../../shared/vehicle-mesh.js';
-import { MESH_ROWS } from '../../../shared/vehicle-meshes.js';
+import { MESH_ROWS, MESH_FACTS } from '../../../shared/vehicle-meshes.js';
 import { defaultLivery, aircraftLiveryModel } from '../../../shared/livery-sets.js';
 import { skiffFrame, skiffLayout } from '../../../shared/interior-skiff.js';
 import { legend } from '../../../shared/legend-font.js';
@@ -1644,7 +1644,8 @@ export const PROP_STATIONS = {
 // Unlisted classes default to 1.
 export const MODEL_SCALE = { ultralight: 0.52, prop: 1.0, gunship: 0.82, heavy: 1.7, heli: 0.42, wreck: 0.28, grasshopper: 0.42, locust: 0.40, divebomber: 0.72, truck: 1.15, hydro: 1.0 };
 // A mesh-file-only class carries its scale in `classFacts.modelScale`. `??=` so a file can't resize a listed class.
-for (const [id, row] of Object.entries(MESH_ROWS)) if (row.classFacts?.modelScale != null) MODEL_SCALE[id] ??= row.classFacts.modelScale;
+// Off MESH_FACTS and not the rows, since reading a row parses its whole mesh.
+for (const [id, facts] of Object.entries(MESH_FACTS)) if (facts.modelScale != null) MODEL_SCALE[id] ??= facts.modelScale;
 
 // ── Animated prop and rotor blades ──
 // An effect layer each renderer draws through its own camera: `projFn([f,g,h])` gives {sx, sy} or null.
@@ -1823,7 +1824,8 @@ function spinDisc(ctx, projFn, C, U, V, r, spin, disc, spool, parked, blades, le
   if (FX_SINK) {
     const mdl = (a, rad, wPerp) => {
       const ca = Math.cos(a), sa = Math.sin(a);
-      return [0, 1, 2].map((k) => C[k] + (U[k] * ca + V[k] * sa) * rad + (V[k] * ca - U[k] * sa) * wPerp);
+      const u = ca * rad - sa * wPerp, v = sa * rad + ca * wPerp;
+      return [C[0] + U[0] * u + V[0] * v, C[1] + U[1] * u + V[1] * v, C[2] + U[2] * u + V[2] * v];
     };
     sinkDisc(at, mdl, r, spin, disc, spool, parked, blades, lead, bladeFade, angs);
     return;
@@ -1894,15 +1896,17 @@ function sinkDisc(at, mdl, r, spin, disc, spool, parked, blades, lead, bladeFade
   }
   const dFade = clampN(disc * 3.5, 0, 1);
   if (dFade > 0.01) {
-    const NS = Math.max(16, Math.min(96, Math.ceil(Math.PI * Math.sqrt(Math.max(1, rpx) / 0.8))));
+    const NS = Math.max(rpx > 0 && rpx < 5 ? 8 : 16, Math.min(96, Math.ceil(Math.PI * Math.sqrt(Math.max(1, rpx) / 0.8))));
     const rim = ring(NS, r);
     FX_SINK.poly(rim, `rgba(205,216,226,${dFade * (0.06 + disc * 0.09)})`);
     FX_SINK.line([...rim, rim[0]], `rgba(228,238,246,${dFade * (0.14 + disc * 0.16)})`, 1);
   }
   const bladeVis = 1 - bladeFade * clampN((disc - 0.5) / 0.45, 0, 1);
-  const ghosts = spool > 0.55 ? 3 : spool > 0.18 ? 2 : 1;
-  if (bladeVis > 0.02) for (let i = 0; i < blades; i++) {
-    for (let k = 0; k < ghosts; k++) blade(spin + i * step - k * 0.17 * spool, `rgba(36,41,47,${lead * bladeVis * Math.pow(0.42, k)})`);
+  // under 10 px across the disc a blade is less than half a pixel wide, so its ghosts aren't sent
+  const ghosts = rpx > 0 && rpx < 5 ? 1 : spool > 0.55 ? 3 : spool > 0.18 ? 2 : 1;
+  if (bladeVis > 0.02) for (let k = 0; k < ghosts; k++) {
+    const fill = `rgba(36,41,47,${lead * bladeVis * Math.pow(0.42, k)})`;
+    for (let i = 0; i < blades; i++) blade(spin + i * step - k * 0.17 * spool, fill);
   }
   cap(0.045, 6, 'rgba(30,34,40,0.9)');
   if (dFade > 0.05) {
@@ -2157,6 +2161,8 @@ export function bodyVariantFor(cls, variant, armed = false) {
   return aid ? variantMeshFor(aid, variant) : null;
 }
 export function meshParams(id) { return meshRow(id); }
+// a mesh's `classFacts` without parsing the mesh, for a walk over every id
+export function meshFacts(id) { return _meshOverride.has(id) ? _meshOverride.get(id)?.classFacts : MESH_FACTS[id]; }
 export function meshIds() { return [...new Set([...Object.keys(MESH_ROWS), ..._meshOverride.keys()])]; }
 export function setMeshOverride(id, params) {
   if (params == null) _meshOverride.delete(id); else _meshOverride.set(id, params);
@@ -3502,8 +3508,8 @@ function finishTruck(faces, { str, detail, solo, parked, tractorFaces, pods, D }
   // ⚠ It's the clear panel aft of the B-post and under the chrome spear and beltline strip. If you move the spear, move this.
   // `g` is the flank half-width.
   const cab1 = D.geom.cab1, cab0 = D.geom.cab0;
-  const doorF1 = cab1 - 0.052 - shift, doorF0 = cab1 - 0.104 - shift;
-  const doorZ0 = D.hi * 0.185 - drop, doorZ1 = D.hi * 0.345 - drop;
+  // A body whose door isn't the stock cab's says where its panel is (`truck.door`, in the file's own frame).
+  const DR = D.door || { f0: cab1 - 0.104, f1: cab1 - 0.052, z0: D.hi * 0.185, z1: D.hi * 0.345, g: D.w };
   // ── The kingpin ── Middle of the fifth wheel in the centred frame; the articulation turns about it.
   // Null on a solo box, which is already anchored on its pin.
   TRUCK_META.set(str + ':' + detail, {
@@ -3512,7 +3518,7 @@ function finishTruck(faces, { str, detail, solo, parked, tractorFaces, pods, D }
     // The clearance check's inputs, published so a test can catch the gap behind the cab closing up.
     cabBack: solo ? null : cab0 - shift,
     boxHalf: D.boxHalf,   // the corner that swings is the NOSE corner, which the box tapers in to clear
-    door: solo ? null : { f0: doorF0, f1: doorF1, z0: doorZ0, z1: doorZ1, g: D.w },
+    door: solo ? null : { f0: DR.f0 - shift, f1: DR.f1 - shift, z0: DR.z0 - drop, z1: DR.z1 - drop, g: DR.g },
   });
   return faces;
 }
@@ -3547,14 +3553,18 @@ function truckMeshFaces(row, variant, detail) {
   const faces = [], ids = new Map();
   let tractorFaces = -1;
   for (const f of all) {
-    if (f.when && !on(f.when)) continue;
+    // The inside of the cab keeps its channel, since a renderer decides it each frame (visorHidden): it's drawn
+    // where the glass is glass.
+    const cabin = f.when === 'cabin';
+    if (f.when && !cabin && !on(f.when)) continue;
     if (f.whenNot && on(f.whenNot)) continue;
     if (body && f.when === 'trailer') continue;
     // A fitting's faces are skipped by the centring, so a bolt-on never moves the lamps, door or pin.
     if (f.when && f.when.startsWith('fit_')) f.fit = 1;
     // The trailer is last in the file, so its first face is where the tractor ends.
     if (f.when === 'trailer' && tractorFaces < 0) tractorFaces = faces.length;
-    delete f.when; delete f.whenNot;
+    if (!cabin) delete f.when;
+    delete f.whenNot;
     // Parts are numbered in the order drawn, over what this variant draws (the painter's part sort).
     if (!ids.has(f.part)) ids.set(f.part, ids.size + 1);
     f.part = ids.get(f.part);
@@ -3756,14 +3766,15 @@ export function overlayJazz(ctx, P, uv, img) {
 }
 
 // Glass sheen: a sky wash, a specular streak and a darker lower edge on each pane. Shared by every renderer.
-export function glassSheen(ctx, pts) {
+// `cells`: the faces of one curved pane, sheened together. Face by face, a bowed windscreen came out woven.
+export function glassSheen(ctx, pts, cells = [pts]) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const q of pts) { if (q.sx < x0) x0 = q.sx; if (q.sx > x1) x1 = q.sx; if (q.sy < y0) y0 = q.sy; if (q.sy > y1) y1 = q.sy; }
+  for (const c of cells) for (const q of c) { if (q.sx < x0) x0 = q.sx; if (q.sx > x1) x1 = q.sx; if (q.sy < y0) y0 = q.sy; if (q.sy > y1) y1 = q.sy; }
   if (x1 - x0 < 1.5 || y1 - y0 < 1.5) return;   // sub-pixel pane — not worth it
   ctx.save();
-  ctx.beginPath(); ctx.moveTo(pts[0].sx, pts[0].sy);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
-  ctx.closePath(); ctx.clip();
+  ctx.beginPath();
+  for (const c of cells) { ctx.moveTo(c[0].sx, c[0].sy); for (let i = 1; i < c.length; i++) ctx.lineTo(c[i].sx, c[i].sy); ctx.closePath(); }
+  ctx.clip();
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
   g.addColorStop(0, 'rgba(196,222,238,0.34)');    // sky reflection, top-left
   g.addColorStop(0.42, 'rgba(120,150,170,0.04)');
@@ -5133,8 +5144,10 @@ function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0
     const E = clampN(elev, 0.04, 1.35), cosE = Math.cos(E), sinE = Math.sin(E);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const camDist = 3.5, focal = Math.min(w, h) * 1.75 * zoom;
+    // ⚠ The eye is ahead of the nose looking back, so the craft's right is on the viewer's LEFT: g goes in negated.
+    // Until 2026-12-27 it didn't, and every card was a mirror image, which only lettering gives away.
     proj = (f, g, hh) => {
-      const g1 = g * cro - hh * sro, h1 = g * sro + hh * cro;            // static wreck roll
+      const g1 = -(g * cro - hh * sro), h1 = g * sro + hh * cro;         // static wreck roll
       const fx = f * cy - g1 * sy, gy = f * sy + g1 * cy, hz = h1;       // yaw about up
       const camY = hz * cosE - fx * sinE, camZ = fx * cosE + hz * sinE;  // ¾ camera tilt
       const z = camDist - camZ;
@@ -5212,6 +5225,9 @@ function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0
     else drawn.sort((a, b) => b.avgZ - a.avgZ);
   }
   ctx.lineJoin = 'round';
+  // A truck's curved pane is many faces of one part, and it gets one sheen, at its first face (see glassSheen).
+  const panes = new Map();
+  if (rasterOK && cls === 'truck') for (const fc of drawn) if (fc.role === 'glass' && fc.part != null && fc.seen) { const l = panes.get(fc.part); if (l) l.push(fc.P); else panes.set(fc.part, [fc.P]); }
   for (const fc of drawn) {
     if (rasterOK && !fc.seen) continue;                 // hidden: its detail would paint over the winner
     if (rasterOK && !skin && !fc.uv && !fc.cuv && !fc.offBuf) continue;   // a player's own pattern still goes on
@@ -5223,7 +5239,11 @@ function paintTurntable(ctx, { cls, armed = false, variant = '', livery, yaw = 0
     if (fc.uv) overlayJazz(ctx, fc.P, fc.uv, jazzImg);           // Memphis splatter, mapped in body space
     else if (skin && TEXTURED.has(fc.role)) overlayHull(ctx, fc.P, texStr);   // procedural panel/rivet detail
     if (fc.cuv) drawCanopyGlass(ctx, fc.P, fc.cuv, fc.cart);          // greenhouse: mullions, sky reflection, the crew behind the glass
-    if (!wreck && (fc.role === 'glass' || fc.role === 'window')) glassSheen(ctx, fc.P);   // glassy specular on canopy/windows
+    if (!wreck && (fc.role === 'glass' || fc.role === 'window')) {   // glassy specular on canopy/windows
+      const cells = fc.role === 'glass' ? panes.get(fc.part) : null;
+      if (!cells) glassSheen(ctx, fc.P);
+      else if (cells[0] === fc.P) glassSheen(ctx, fc.P, cells);
+    }
     // ⚠ No outline over a depth-buffered model: the stroke would draw the hidden half of every box.
     if (!rasterOK || fc.offBuf) { ctx.strokeStyle = 'rgba(8,10,14,0.55)'; ctx.lineWidth = 1; ctx.stroke(); }
     if (!wreck && livery?.finish === 'gloss' && fc.role === 'body') {

@@ -29,13 +29,22 @@ import { headMesh, hairMesh, HEAD_LEVELS, HAIR_STYLES, FACE, HAIRLINE_GLSL } fro
 import { faceLeaned } from '../form-normals.js';
 import { headMorphBuilder } from '../head-morph.js';
 import { FACE_ATLAS, FACE_GLSL } from '../actor-faces.js';
-import { createFaceAtlasFeed } from './face-atlas.js';
+import { createFaceAtlasFeed, HALF_ATLAS } from './face-atlas.js';
 import { texture2D as coreTexture2D, filterBound } from './core/texture.js';
 import { declareProgram, takeWarm } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
 import { TOON_GLSL, TOON_INK_GLSL, TOON_INK_UNIFORMS, bindToonInk } from './toon.js';
 import { createActorSmoke } from './actor-smoke.js';
+// a clip only the close-up figure has, for the moment before that figure's ready: somebody falling lies out flat, not stood in the air
+const STAND_IN = { skyFall: 'swim', skyTrack: 'swim', skyHead: 'swim' };
+// and somebody getting on a bike or into a car (actor-rides.js) isn't drawn at all: laid out at the saddle, any clip the
+// crowd has would stand them up through the machine
+// A fall plays once and is held at its end. The bake blends each frame into the next and the last back into the first, so
+// at 0.999 a fallen body was standing on guard again: its phase stops at the last frame baked.
+const HELD = new Set(['die']);
+export const phaseHeld = (clip, len, ph) => (HELD.has(clip) ? Math.min(ph || 0, (len - 1) / len) : ph || 0);
+const sizeOf = (r, clips) => (/^(bikeOn|carIn)/.test(r.clip || '') && !clips[r.clip] ? 0 : r.s);
 
 // Per instance: x, y, z, tiles per metre | clip A row0, frames, phase, heading | clip B row0, frames,
 // phase, share of B | coat rgb | trousers rgb | skin rgb | hair rgb | shoes rgb | brightness, alpha |
@@ -763,19 +772,6 @@ void main() {
   outColor = vec4(c * alpha, alpha);
 }`, 'outColor');
 
-// The face atlas, one feed a context (gl/face-atlas.js), plain or the comic look's inked one. A
-// phone-class screen (GL_TIER's test in windshield.js, which this can't import) takes the half-size
-// copy, whose cells sit on 32-texel boundaries, so it stops a mip sooner.
-const HALF_ATLAS = (() => {
-  try {
-    const mm = globalThis.matchMedia, sc = globalThis.screen;
-    if (typeof mm !== 'function' || !sc) return false;
-    if (globalThis.localStorage?.getItem('architect_gl_tier') === 'full') return false;
-    const shortSide = Math.min(sc.width || 0, sc.height || 0);
-    return mm('(pointer: coarse)').matches && shortSide > 0 && shortSide < 600;
-  } catch { return false; }
-})();
-
 function compile(gl, type, src, label) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
@@ -910,6 +906,8 @@ export function createActorLayer(gl) {
   // face is a one-texel stand-in that reads as plain skin: shade 1 (R × 1.5), no hair, lips or eyes.
   // The feed hands over an atlas when one has loaded, and again when the comic look flips it.
   let boneT = null, faceT = null;
+  // One feed a context, plain or the comic look's inked atlas. A phone's half-size copy has its cells on 32-texel
+  // boundaries, so it stops a mip sooner.
   const faceFeed = createFaceAtlasFeed({ half: HALF_ATLAS });
   // ── People's own faces (OWN_FACES): the painted cells are the module's (ownCells), a layer's texture holds the
   // ones it's drawing ──
@@ -1174,11 +1172,11 @@ export function createActorLayer(gl) {
     for (let j = 0; j < recs.length; j++) {
       const r = recs[j], M = mOf[j], bk = M.bk, data = M.data;
       const c = (o, rgb) => { data[o] = rgb[0] / 255; data[o + 1] = rgb[1] / 255; data[o + 2] = rgb[2] / 255; };
-      const A = bk.clips[r.clip] || bk.clips.idle, Bc = r.clip2 ? bk.clips[r.clip2] : null;
+      const A = bk.clips[r.clip] || bk.clips[STAND_IN[r.clip]] || bk.clips.idle, Bc = r.clip2 ? bk.clips[r.clip2] : null;
       const o = M.n * STRIDE;
-      data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z || 0; data[o + 3] = r.s;
-      data[o + 4] = A.row0; data[o + 5] = A.len; data[o + 6] = r.ph || 0; data[o + 7] = r.hd || 0;
-      data[o + 8] = Bc ? Bc.row0 : 0; data[o + 9] = Bc ? Bc.len : 1; data[o + 10] = r.ph2 || 0; data[o + 11] = Bc ? (r.mix || 0) : 0;
+      data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z || 0; data[o + 3] = sizeOf(r, bk.clips);
+      data[o + 4] = A.row0; data[o + 5] = A.len; data[o + 6] = phaseHeld(r.clip, A.len, r.ph); data[o + 7] = r.hd || 0;
+      data[o + 8] = Bc ? Bc.row0 : 0; data[o + 9] = Bc ? Bc.len : 1; data[o + 10] = Bc ? phaseHeld(r.clip2, Bc.len, r.ph2) : 0; data[o + 11] = Bc ? (r.mix || 0) : 0;
       c(o + 12, (M.own && r.o.coatOwn) || r.o.coat); c(o + 15, (M.own && r.o.legsOwn) || r.o.legs); c(o + 18, r.o.skin); c(o + 21, r.o.hair); c(o + 24, r.o.shoes);
       // drawn close up by gl/street-hd.js: the brightness goes negative, for uHideHD
       data[o + 27] = (r.lum == null ? 1 : r.lum) * (r.close ? -1 : 1); data[o + 28] = r.a == null ? 1 : r.a;
@@ -1214,10 +1212,10 @@ export function createActorLayer(gl) {
     for (const r of recs) {
       if (r.lod && bake.far) continue;
       const b = hb(r), o = (hat[b] + hc[b]++) * HSTRIDE, F = r.o.face;
-      const A = bake.clips[r.clip] || bake.clips.idle, Bc = r.clip2 ? bake.clips[r.clip2] : null;
-      hdata[o] = r.x; hdata[o + 1] = r.y; hdata[o + 2] = r.z || 0; hdata[o + 3] = r.s;
-      hdata[o + 4] = A.row0; hdata[o + 5] = A.len; hdata[o + 6] = r.ph || 0; hdata[o + 7] = r.hd || 0;
-      hdata[o + 8] = Bc ? Bc.row0 : 0; hdata[o + 9] = Bc ? Bc.len : 1; hdata[o + 10] = r.ph2 || 0; hdata[o + 11] = Bc ? (r.mix || 0) : 0;
+      const A = bake.clips[r.clip] || bake.clips[STAND_IN[r.clip]] || bake.clips.idle, Bc = r.clip2 ? bake.clips[r.clip2] : null;
+      hdata[o] = r.x; hdata[o + 1] = r.y; hdata[o + 2] = r.z || 0; hdata[o + 3] = sizeOf(r, bake.clips);
+      hdata[o + 4] = A.row0; hdata[o + 5] = A.len; hdata[o + 6] = phaseHeld(r.clip, A.len, r.ph); hdata[o + 7] = r.hd || 0;
+      hdata[o + 8] = Bc ? Bc.row0 : 0; hdata[o + 9] = Bc ? Bc.len : 1; hdata[o + 10] = Bc ? phaseHeld(r.clip2, Bc.len, r.ph2) : 0; hdata[o + 11] = Bc ? (r.mix || 0) : 0;
       c(o + 12, r.o.skin); c(o + 15, r.o.hair);
       c(o + 18, F ? F.lip : r.o.skin); c(o + 21, F ? F.lipstick : r.o.skin); c(o + 24, F ? F.iris : [60, 44, 32]);
       hdata[o + 27] = (r.lum == null ? 1 : r.lum) * (r.close ? -1 : 1); hdata[o + 28] = r.a == null ? 1 : r.a;

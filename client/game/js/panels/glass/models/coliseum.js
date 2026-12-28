@@ -57,7 +57,7 @@
 // night, so every lit face is emitted at every hour and only its colour follows the hour.
 import {
   DETAIL_LIFT, FLAT_OFF, MESH_SINK, SHAPE_SINK, _place, bakeSignText, blinkLight, clamp,
-  draw3DBoxAt, drawFacetDrum, dutyPhase, emitDecoFill, emitFlat, emitSurfaceText, emitWire,
+  draw3DBoxAt, drawFacetDrum, dutyPhase, emitDecoFill, emitFlat, emitSurfaceTextAt, emitWire,
   emitPane, facePals, faceYaw, flatsDropped, glowPool, markDoorwayAt, massDropped, materialIdOf, nearOrMesh, rgb, windFlag,
   parkFigures, PARK_CLIP,
 } from '../../windshield.js';
@@ -321,8 +321,8 @@ export function embossText(ctx, cam, quad, text, face, shadow, night, alpha, opt
   const sh = bakeSignText(text, shadow, 0, false, true, undefined, opts);
   const fc = bakeSignText(text, face, night ? 1 : 0, false, true, undefined, opts);
   const S = quad(1, -1), Fq = quad(0, 0);
-  if (sh && S.every((p) => p.f > 0.065)) emitSurfaceText(ctx, cam, S, sh, false, alpha * 0.85);
-  if (fc && Fq.every((p) => p.f > 0.065)) emitSurfaceText(ctx, cam, Fq, fc, false, alpha);
+  if (sh) emitSurfaceTextAt(ctx, cam, S, sh, alpha * 0.85);
+  if (fc) emitSurfaceTextAt(ctx, cam, Fq, fc, alpha);
 }
 
 export const COLISEUM_ARMS = {
@@ -611,8 +611,8 @@ export const COLISEUM_ARMS = {
         at += wl;
         if (!inTile((ta + tb) / 2, n[1] * (OUT - 0.01))) return;
         const quad = (ox, oz, dd, g = 0, gz = g) => [[ta - r * g, zb + gz], [tb + r * g, zb + gz], [tb + r * g, za - gz], [ta - r * g, za - gz]]
-          .map(([t, z]) => B3(...SPT(n, t + r * ox, BAND.d + dd, z + oz))).map((p) => cam.proj(p[0], p[1], p[2]));
-        const lay = (tex, q, a) => { if (tex && q.every((p) => p.f > 0.065)) emitSurfaceText(ctx, cam, q, tex, false, a); };
+          .map(([t, z]) => B3(...SPT(n, t + r * ox, BAND.d + dd, z + oz)));
+        const lay = (tex, q, a) => { if (tex) emitSurfaceTextAt(ctx, cam, q, tex, a); };
         // BACKLIT AFTER DARK, as halo-lit letters are: a warm light on the band behind the name, so
         // each letter stands dark on a glow and its edges catch it. The word lit (baked at night 1,
         // so it's one texture and the bloom finds it) is laid wide and faint for the spill, then
@@ -985,6 +985,9 @@ export const COLISEUM_ARMS = {
         face([[gu + sg * 0.010 - 0.002, yd + 0.0004, 0.10], [gu + sg * 0.010 + 0.002, yd + 0.0004, 0.10], [gu + sg * 0.010 + 0.002, yd + 0.0004, 0.06], [gu + sg * 0.010 - 0.002, yd + 0.0004, 0.06]], [0, 1, 0], giltCol);
       }
       face([[gu - ow, yd, 0.173], [gu + ow, yd, 0.173], [gu + ow, yd, 0.165], [gu - ow, yd, 0.165]], [0, 1, 0], giltCol);
+      // their doorway, for the street door that moves in it (windshield.js doorBayAt): the doors and not the fanlight over
+      // them. ⚠ UNRECORDED, IT STOOD AT THE TILE'S MIDDLE, 1.9 m along from the portal and half its size, in front of these.
+      markDoorwayAt(B3(gu - ow, gf, 0), B3(gu + ow, gf, 0), B3(gu, gf + 0.006, 0), 0, 0.165 * ZK);
       {   // the sunburst fanlight over the doors: a half-disc of glass and seven bronze rays
         const r = ow - 0.006, zb = 0.173, fanPts = [[gu, yd, zb]];
         for (let k = 0; k <= 16; k++) { const t = Math.PI * k / 16; fanPts.push([gu + Math.cos(t) * r, yd, zb + Math.sin(t) * r]); }
@@ -1029,7 +1032,7 @@ export const COLISEUM_ARMS = {
       if (facing(0, 1, gu, yp)) {
         const hw = phw - 0.024, za = pz0 + inn + 0.004, zb = pz1 - inn - 0.004;
         const quad = (ox, oz) => { const y = yg + (ox ? 0.001 : 0.002), sx = ox * 0.0016, sz = oz * 0.0016;
-          return [B3(gu - hw + sx, y, zb + sz), B3(gu + hw + sx, y, zb + sz), B3(gu + hw + sx, y, za + sz), B3(gu - hw + sx, y, za + sz)].map((p) => cam.proj(p[0], p[1], p[2])); };
+          return [B3(gu - hw + sx, y, zb + sz), B3(gu + hw + sx, y, zb + sz), B3(gu + hw + sx, y, za + sz), B3(gu - hw + sx, y, za + sz)]; };
         embossText(ctx, cam, quad, 'GRANDSTAND', '#ecc97e', '#120c06', night, alpha, { font: 'deco', fit: (2 * hw * SH) / ((zb - za) * ZK) });
       }
       // floodlit from below after dark, and backlit
@@ -1075,6 +1078,9 @@ export const COLISEUM_ARMS = {
       }
       for (const bu of [gu - 0.07, gu + 0.07]) {
         face([[bu + 0.045, yd, 0.19], [bu - 0.045, yd, 0.19], [bu - 0.045, yd, 0], [bu + 0.045, yd, 0]], [0, -1, 0], mixRgb([30, 26, 22], [140, 104, 64], dn * 0.6));
+        // its doorway, for the street door that moves in it (windshield.js doorBayAt). ⚠ BOTH OF THE PAIR RECORD, and the
+        // street door is the one whose middle is on the door's tile: the other stands over the next one and stays a shut gate.
+        markDoorwayAt(B3(bu + 0.045, gf, 0), B3(bu - 0.045, gf, 0), B3(bu, gf - 0.008, 0), 0, 0.19 * ZK);
         box(bu - 0.054, bu + 0.054, gf - 0.008, gf + 0.01, 0.19, 0.205, TRIM, true, 460);
         for (const sg of [-1, 1]) box(bu + sg * 0.05 - 0.005, bu + sg * 0.05 + 0.005, gf - 0.008, gf + 0.01, 0, 0.19, TRIM, true, 462);
         if (NEAR) for (let k = -3; k <= 3; k++) emitWire(ctx, cam, B3(bu + k * 0.012, yd - 0.002, 0.005), B3(bu + k * 0.012, yd - 0.002, 0.185), 1.2, 'rgba(30,32,34,0.92)', alpha, { pull: 0.004 });
@@ -1092,7 +1098,7 @@ export const COLISEUM_ARMS = {
         // ⚠ READ FROM THE BOULEVARD, so the left edge is the east one: the quad runs +u to −u.
         const hw = 0.125, za = pz0 + 0.016, zb = pz1 - 0.016;
         const quad = (ox, oz) => { const y = yg - (ox ? 0.001 : 0.002), sx = -ox * 0.0016, sz = oz * 0.0016;
-          return [B3(gu + hw + sx, y, zb + sz), B3(gu - hw + sx, y, zb + sz), B3(gu - hw + sx, y, za + sz), B3(gu + hw + sx, y, za + sz)].map((p) => cam.proj(p[0], p[1], p[2])); };
+          return [B3(gu + hw + sx, y, zb + sz), B3(gu - hw + sx, y, zb + sz), B3(gu - hw + sx, y, za + sz), B3(gu + hw + sx, y, za + sz)]; };
         embossText(ctx, cam, quad, 'BLEACHERS', '#ecc97e', '#120c06', night, alpha, { font: 'deco', fit: (2 * hw * SH) / ((zb - za) * ZK) });
       }
       if (dn > 0.05) pool(ctx, cam, ...P(gu, gf - 0.05), pz0 - 0.03, '255,214,150', 14, alpha * 0.4 * dn);
@@ -1131,7 +1137,7 @@ export const COLISEUM_ARMS = {
           // the reader's left: north is on your right facing west, south facing east
           const r = -g.side, lw = hw - 0.016, ya = za + 0.009, yb = zb - 0.009;
           const quad = (ox, oz) => { const dd = d + (ox ? 0.0018 : 0.0026), sx = ox * 0.0016, sz = oz * 0.0016;
-            return [[-lw, yb], [lw, yb], [lw, ya], [-lw, ya]].map(([t, z]) => B3(...SPT(n, g.v + r * (t + sx), dd, z + sz))).map((p) => cam.proj(p[0], p[1], p[2])); };
+            return [[-lw, yb], [lw, yb], [lw, ya], [-lw, ya]].map(([t, z]) => B3(...SPT(n, g.v + r * (t + sx), dd, z + sz))); };
           embossText(ctx, cam, quad, g.label, '#ecc97e', '#120c06', night, alpha, { font: 'deco', fit: (2 * lw * SH) / ((yb - ya) * ZK) });
         }
         if (dn > 0.05) {

@@ -188,7 +188,8 @@ has already learned it.
   can put a hand or a thumb on. ⚠ **One owner**: a drag SETS `st.lever` and the W integration is
   skipped while a finger is down, or a hand dragging it down against a held key watches it climb
   out from under them — the same two-owners bug this panel's own wheel note is a record of.
-- **The chase camera on V (and F).** ⚠ **Nothing new draws a boat.** This seat has passed
+- **The chase camera on V.** H gets you out (`panels/seat-exit.js`): it docks her in a slip, steps you
+  off at a pontoon, puts you over the side on open water, and with her moving you're in the water at that speed and she runs on (`jumpFromBoat`). The horn is F. ⚠ **Nothing new draws a boat.** This seat has passed
   `cls: 'hydro'` since day one, so the outside view is `external/extYaw/extPitch/extZoom` on a
   payload `paintWindshield` already reads, and `pushInteriorShell` already returns early on
   `v.external`. ⚠ **The orbit rides the EXISTING look drag** rather than a second set of listeners

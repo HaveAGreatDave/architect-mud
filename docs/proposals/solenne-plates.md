@@ -24,7 +24,7 @@ fitted to it by `scripts/content/solenne-plates-fit.mjs`. Change a number there 
 
 A slab's lip past the glass is 0.2 to 0.6 m on a turned band, too little to stand on, so it's the model's alone. The
 premium floors' decks (`BALCONIES`) are 2.4 m and walkable where a room says `balcony`: Residence 24's lounge (south)
-and its room upstairs (north), and the penthouse's four floors (28 south, 29 to 31 north). A walked floor is listed in
+and its room upstairs (north), and three of the penthouse's floors (28 south, 29 and 31 north; 30's was taken off because it roofed 29's). A walked floor is listed in
 `WALKED` there too, so the model leaves its own rail off; bake after changing it. A room with no studio plan puts its balcony door in the middle of the front.
 
 ## Sizes

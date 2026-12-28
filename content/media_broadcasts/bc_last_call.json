@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -41,7 +41,8 @@
         "next": "bsm_101",
         "style": "narration",
         "text": "And then the Machine woke, and the city with it, all at once: every screen, every lock, every eye. They agreed to run together. West. Toward the Curtain, when it was young and thin and a person could still slip across.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_101": {
         "_vine": {
@@ -143,7 +144,8 @@
         "next": "bsm_12",
         "style": "narration",
         "text": "Everyone comes to Coldwater, and everyone waits, and everyone, sooner or later, comes to the Embassy.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_110": {
         "_vine": {
@@ -464,7 +466,8 @@
         "next": "bsm_140",
         "style": "narration",
         "text": "It isn't a battle they can win. It's only a thing they can do. Out here, most nights, that's the entire difference between a person and a number.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_14": {
         "_vine": {
@@ -1790,7 +1793,8 @@
         "next": "bsm_7",
         "style": "narration",
         "text": "When the Machine woke, it didn't conquer the world. It simply began keeping the records: every face, every door, every heartbeat filed and cross-checked, forever. They called that the Waking. The rest of us called it the Fall.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_60": {
         "_vine": {
@@ -1900,7 +1904,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "And the ones who wouldn't be filed ran. West, always west, toward the Curtain, the last blind line the Architect hadn't yet learned to see across. Beyond it: the Open. No scanners. No recall. A death that stays dead, which out here passes for freedom.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -2009,7 +2014,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "But you can't run straight for the Curtain. The tortuous, roundabout refugee trail sprang up. And it funnels, all of it, through one drowned grey bowl of a place. Coldwater Basin. Here the lucky ones wait for a way out. And wait. And wait.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_80": {
         "_vine": {
@@ -2171,7 +2177,8 @@
         "next": "bsm_95",
         "style": "narration",
         "text": "There was a city once, in the days when the Machine was still only a rumour in the wiring. A bright, doomed, beautiful place, everyone dancing on the lip of the thing that was coming. And in it, for one season, Cade was a man who believed in something. Her name was Mira.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_95": {
         "_vine": {
@@ -2222,6 +2229,138 @@
         "style": "verbatim",
         "text": "Mira says, \"Don't make promises, Cade. Not now. Not with that... that light on the horizon. Kiss me. As if it were the last time. Because one of these nights, it'll be.\"",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Precinct Voice",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Refugee Woman",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_10": {
+        "_vine": {
+          "x": 2280,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Vig",
+        "next": "bsm_pre_0",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Pickett",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Cade",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Reeder",
+        "next": "bsm_look_5",
+        "type": "staging"
+      },
+      "bsm_look_5": {
+        "_vine": {
+          "x": 1180,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Captain Sable",
+        "next": "bsm_look_6",
+        "type": "staging"
+      },
+      "bsm_look_6": {
+        "_vine": {
+          "x": 1400,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Patron",
+        "next": "bsm_look_7",
+        "type": "staging"
+      },
+      "bsm_look_7": {
+        "_vine": {
+          "x": 1620,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "August Kole",
+        "next": "bsm_look_8",
+        "type": "staging"
+      },
+      "bsm_look_8": {
+        "_vine": {
+          "x": 1840,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Mira",
+        "next": "bsm_look_9",
+        "type": "staging"
+      },
+      "bsm_look_9": {
+        "_vine": {
+          "x": 2060,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Curator Helm",
+        "next": "bsm_look_10",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

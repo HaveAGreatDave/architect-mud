@@ -1,0 +1,17 @@
+{
+  "connection_id": "conn_hf_mulcahy_bar_south",
+  "door_type": "basic",
+  "exit_dir": "south",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_room_mulcahy_bar_south",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": null,
+  "name": null,
+  "tags": {},
+  "target_zone": "zone_mulcahy_snug",
+  "zone_id": "zone_mulcahy_bar"
+}

@@ -253,6 +253,7 @@ const OWNER = {
   'freelook-view.js': { owner: 'freelook-view.js', why: 'the camera with no vehicle under it' },
   'helm-view.js': { owner: 'helm-mode.js', why: 'helm-view paints the chase; helm-mode owns .helm-root and closeHelm' },
   'podracer-view.js': { owner: 'podracer-view.js', why: 'the podracer paints and owns .pod-root, its own chrome and closePodracer, the boat arrangement' },
+  'skydive-view.js': { owner: 'skydive-view.js', why: 'somebody falling, or under a parachute: it paints and owns .sky-root and takes its own keys' },
   'boat-view.js': { owner: 'boat-view.js', why: 'the race boat paints and owns .boat-root, its own chrome and closeBoat — the cab arrangement, not the wheelhouse split' },
 };
 if (!seats.length) { ck('found any seats at all', false, 'has windshieldHTML been renamed?'); }

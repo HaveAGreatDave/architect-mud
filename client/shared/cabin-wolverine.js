@@ -43,10 +43,11 @@ export const WOLVERINE = makeCabin({
     // The rear screen, behind the firewall: seen from outside only.
     rear: { f: [-0.56, -0.36], a: [45, 135] },
   },
-  door: { f: [-0.40, 0.14], aLo: -40, aHi: 38, hinge: 'scissor', swing: 58 },
+  // The roof over each seat goes up with its door.
+  door: { f: [-0.40, 0.14], aLo: -40, aHi: 38, hinge: 'scissor', swing: 58, roof: { f: [-0.36, -0.08], a: 63 } },
   inside: { floorH: -0.075, bulkheadF: -0.42, seatG: 0.11, eyeF: -0.22, eyeM: 0.80 },
   ducts: { at: [[0.52, 0.365], [-0.52, 0.365]], rOut: 0.142, rIn: 0.120, h0: -0.135, h1: -0.020, fanH: -0.07, fanR: 0.112 },
-  groundH: -0.205,
+  groundH: -0.260, legs: 0.055,
   feet: [[0.54, 0], [-0.44, 0.16], [-0.44, -0.16]],
   pusher: { f: -0.82, h: 0.035, r: 0.055 },
   lengthM: 4.7,

@@ -32,6 +32,7 @@
       "hh": 0.056,
       "kind": "windowBay",
       "pal": "ty_unit_board",
+      "room": "empty",
       "z": 0.152
     },
     {
@@ -45,6 +46,7 @@
       "hh": 0.056,
       "kind": "windowBay",
       "pal": "ty_unit_board",
+      "room": "empty",
       "z": 0.152
     },
     {
@@ -58,6 +60,7 @@
       "hh": 0.078,
       "kind": "windowBay",
       "pal": "ty_unit_shut",
+      "room": "empty",
       "z": 0.128
     },
     {

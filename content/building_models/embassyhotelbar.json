@@ -105,6 +105,7 @@
       "kind": "windowBay",
       "pal": "ty_embassy_cream",
       "transom": 0.72,
+      "room": "eatery",
       "z": 0.138
     },
     {
@@ -119,6 +120,7 @@
       "kind": "windowBay",
       "pal": "ty_embassy_cream",
       "transom": 0.72,
+      "room": "eatery",
       "z": 0.138
     },
     {

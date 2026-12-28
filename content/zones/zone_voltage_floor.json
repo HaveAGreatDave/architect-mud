@@ -20,19 +20,18 @@
     "floor": "boards",
     "is_interior": true,
     "room": {
-      "w": 12,
+      "balcony": false,
       "d": 9,
       "h": 3.4,
-      "studio": false,
-      "balcony": false,
       "street_door": {
-        "lite": "porthole",
-        "kind": "plain",
-        "w": 1.4,
+        "dark": true,
+        "kind": "hololock",
         "leaf": "#14161c",
         "trim": "#5cd6ff",
-        "dark": true
-      }
+        "w": 1.4
+      },
+      "studio": false,
+      "w": 12
     },
     "window": {
       "description": "A full-height pane onto the street, kept just clean enough to trade through. Whatever the weather is doing out there, it's doing it in plain view.",

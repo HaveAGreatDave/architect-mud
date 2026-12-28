@@ -29,5 +29,8 @@
       "name": "what's still coming through"
     }
   ],
+  "space": {
+    "kind": "low"
+  },
   "weather": "There's weather, and it has been attenuated until it's only information."
 }

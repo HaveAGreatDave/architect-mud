@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildingGraph, buildingLayout, zoneSpecOf } from '../../client/shared/building-graph.js';
+import { buildingGraph, buildingLayout, stairDoorOn, zoneSpecOf } from '../../client/shared/building-graph.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
 const OUT = path.join(ROOT, 'client/game/assets/plan/floors.json');
@@ -43,8 +43,11 @@ export function bakeFloorplans(zones, maps) {
       const m = z?.marker != null ? String(z.marker).trim() : '';
       if (m) F.marks[m] = (F.marks[m] || 0) + 1;
     }
+    // a stairs door (`flags.room.stairwell`) is marked once on each floor it's on, where it stands on the wall
+    for (const rid of Object.keys(L.rooms).sort()) { const p = stairDoorOn(L, rid); if (p) floorOf(L.rooms[rid].floor).doors.push([r1(p[0]), r1(p[1]), 'stair']); }
     for (const d of L.doors) {
       if (!Array.isArray(d.at) || d.kind === 'shut') continue;
+      if (d.kind === 'stairs' && !d.flight && [d.from, d.to].some((q) => L.rooms[q]?.stairwell)) continue;
       const kind = d.kind === 'front' ? 'front' : d.kind === 'stairs' ? 'stair' : d.kind === 'lift' ? 'lift' : 'door';
       floorOf(d.at[1]).doors.push([r1(d.at[0]), r1(d.at[2]), kind]);
     }

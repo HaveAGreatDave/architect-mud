@@ -382,4 +382,18 @@ export default async function regress({ run, check, getPlayer }) {
     check('hub text: an empty network says so and points at plant',
       /No devices/.test(empty) && /plant/.test(empty), empty);
   }
+
+  // ── A head start ── (somebody out through a drain: nobody knows where it comes out yet)
+  {
+    const { dispatchAction } = await import('../../server/engine/actions.js');
+    const me = getPlayer(), s = SV.wantedState(me.id), was = { ...s };
+    try {
+      s.pursuitStartTs = 0; const t0 = Date.now();
+      await dispatchAction({ type: 'WANTED_RAISE', actor: me, params: { amount: 1, reason: 'a jailbreak', head_start: 60_000 } });
+      check('head start: the police set off that much later', s.pursuitStartTs >= t0 + 60_000, String(s.pursuitStartTs - t0));
+      s.hunters.add('regress_hunter'); const at = s.pursuitStartTs;
+      await dispatchAction({ type: 'WANTED_RAISE', actor: me, params: { amount: 1, reason: 'a jailbreak', head_start: 600_000 } });
+      check('head start: none for somebody they\'re already after', s.pursuitStartTs <= at, String(s.pursuitStartTs - at));
+    } finally { s.hunters.delete('regress_hunter'); Object.assign(s, was); await dispatchAction({ type: 'WANTED_CLEAR', actor: me }); }
+  }
 }

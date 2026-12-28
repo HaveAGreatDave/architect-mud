@@ -171,6 +171,11 @@
           "y1": 2.7
         }
       ],
+      "stairwell": {
+        "at": -5.61,
+        "finish": "bronze",
+        "wall": "back"
+      },
       "street_door": {
         "crest": "solenne",
         "handle": "s",
@@ -185,9 +190,9 @@
       "tone": {
         "accent": "#c9a14a",
         "ceiling": "#121214",
+        "floor": "#0e0e10",
         "trim": "#0a0a0b",
-        "wall": "#141416",
-        "floor": "#0e0e10"
+        "wall": "#141416"
       },
       "w": 15
     },

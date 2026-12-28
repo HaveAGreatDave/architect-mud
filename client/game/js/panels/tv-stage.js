@@ -257,6 +257,9 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
         player.liveLine(m[1].trim(), m[2].trim(), dl); caption?.(m[1].trim(), m[2].trim()); return false;
       }
       if (!t) return true;
+      // A voice-over (`vo`, a script's NARRATOR: line): nobody on the set says it, but it's read out and captioned
+      // like any line, over whatever the picture's holding on. Returns false, so tv.js shows and reads it.
+      if (dl?.vo) { dropCard(); player.liveLine('', t); caption?.('', t); return false; }
       // "Neil slams his fist on the table." is Neil doing it, not the announcer saying it
       if (player.liveAct(t)) { dropCard(); return true; }
       // A line with no speaker is direction for an actor or the camera ("Gil walks on.", "Silence."): it keeps

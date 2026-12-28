@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_solenne_skydeck_east_1n05",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

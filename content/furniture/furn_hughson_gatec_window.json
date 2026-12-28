@@ -1,0 +1,45 @@
+{
+  "description": "A window in a bronze frame with a grille over the glass and a slot under it. It was shut for years, and then it opened one game night with the light on. Nobody has been seen behind it.",
+  "flags": {
+    "aliases": [
+      "ticket window",
+      "window",
+      "tickets",
+      "slot",
+      "grille"
+    ],
+    "interactions": [
+      "buyticket"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.2,
+        0.8,
+        2.5
+      ],
+      "form": "boxoffice",
+      "label": "Tickets"
+    },
+    "spot": {
+      "at": [
+        -2.1,
+        0.42
+      ],
+      "turn": 180
+    },
+    "ticket_window": {
+      "stands": "zone_hughson_stands"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_gatec_window",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the ticket window",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughsongc_hall"
+}

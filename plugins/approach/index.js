@@ -22,6 +22,8 @@ import { getZoneNpcs, getZone, getLivePlayer } from '../../server/engine/world.j
 import { getRelation, relationTier, relationAtLeast, adjustRelation } from '../../server/engine/relations.js';
 import { isNpcAsleep, isNpcAtWork } from '../../server/engine/ai-behaviour.js';
 import { ownsZone } from '../../server/engine/zone-filth.js';
+import { isDwellingZone } from '../../server/engine/zone-tags.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { setNpcMood, npcMoodOf } from '../../server/engine/npc-mood.js';
 import { isAnimal, handlers as social } from '../../server/engine/commands/social.js';
@@ -62,6 +64,7 @@ const ON_DUTY = new Set(['guard', 'police']);
 function able(npc) {
   if (!npc || isAnimal(npc) || npc.flags?.parley === false || npc.flags?.approach === false) return false;
   if (npc.flags?.consort) return false;                  // plugins/consort owns them
+  if (npc._heldBy) return false;                         // a plugin has them where they are: somebody locked in a cell can't come over, and it isn't their front room
   if (npc.flags?.personality === 'robot') return false;
   if (npc.npc_type === 'enemy' || npc.flags?.hostile) return false;
   if (isNpcAsleep(npc)) return false;
@@ -102,7 +105,9 @@ export function whoApproaches(player, zoneId, { now = Date.now(), npcs = null, z
   // Their home, and you don't live here. A street or open ground isn't anybody's
   // home to defend, even when a vagrant's home_zone is the tile they sleep on.
   const outdoors = !!(z?.flags?.terrain || z?.flags?.street_life);
-  const residents = outdoors ? [] : here.filter((n) => n.home_zone === zoneId);
+  // Nor is a counter or a duty desk: most of the cast has their post as home_zone, so ask isDwellingZone, as
+  // home life and ambient-life's intrusion do, or an officer in the precinct lobby wants you out of his house.
+  const residents = outdoors || !isDwellingZone(z) ? [] : here.filter((n) => isHomeOf(n, zoneId));
   if (residents.length && !ownsZone(zoneId, player.id) && !player.flags?.guest_of?.includes?.(zoneId)) {
     if (now - (forced.get(zoneId) || 0) < 10 * 60_000) return null;    // burglary has it
     if (now - (lastHome.get(`${player.id}|${zoneId}`) || 0) < HOME_COOLDOWN_MS) return null;
@@ -117,7 +122,7 @@ export function whoApproaches(player, zoneId, { now = Date.now(), npcs = null, z
   // Out in public: somebody who knows you, isn't working, and hasn't said hello lately.
   let best = null;
   for (const n of here) {
-    if (n.home_zone === zoneId && !outdoors) continue;
+    if (!outdoors && isHomeOf(n, zoneId)) continue;
     if (ON_DUTY.has(n.flags?.personality) || isNpcAtWork(n)) continue;
     const rel = getRelation(player, n.id);
     if (!relationAtLeast(rel, 'known')) continue;

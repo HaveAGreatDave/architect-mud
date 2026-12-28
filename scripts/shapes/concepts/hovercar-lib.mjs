@@ -5,7 +5,8 @@
 // feet, glass frame and doors are built here off the car's cabin (client/shared/cabin-<id>.js, made by
 // cabin-hovercar.js), so they are the same machinery on every car and sit where that car says.
 //
-// The Merlin's script (merlin.mjs) is older than this file and keeps its own copies.
+// The Merlin's script (merlin.mjs) is older than this file: it takes its doorways, its doors and its legs
+// from here and keeps its own copies of the rest.
 //
 // Frame: f fore, g right, h up, in the cabin's model units.
 import { writeFileSync } from 'node:fs';
@@ -58,11 +59,32 @@ export function emblem(maker, [f, g, h], s, paints) {
   return HOVER_EMBLEMS[maker].map((pc) => faceOut(pc.p.map(([x, y]) => [f + (pc.tone === 'mark' ? 0.0008 : 0), g + x * s, h + y * s]), [1, 0, 0], { paint: paints[pc.tone], sh: 1 }));
 }
 
+// A car's three legs, each with a mag-lock puck on its foot: `groundH` is where they stand, and
+// `legs` how far they telescope up in the air (0 a fixed leg).
+export function legs({ groundH: GZ, feet, legs: up = 0 }) {
+  // The outer pair lean out, so the car is seen to stand on something: from the pavement a leg straight down
+  // from under the cabin is behind the sill.
+  const g0 = -0.08, fold = GZ + up, SPLAY = 1.55;
+  return feet.flatMap(([f, gTop], i) => {
+    const g = R(gTop * SPLAY), k = (fold + 0.018 - g0) / (GZ + 0.016 - g0), dg = up ? (gTop - g) * up / (g0 - GZ - 0.016) : 0;
+    const anim = up ? { anim: { ch: 'legs', slide: [0, R(dg), up], def: 0 } } : null;
+    return [
+    tube('foot sleeve ' + (i + 1), [[f, gTop, g0], [f, lerp(gTop, g, k), fold + 0.018]], 0.0125, { role: 'gear', paint: 'metal', sides: 8, ...FINE }),
+    tube('foot leg ' + (i + 1), [[f, gTop, g0 - 0.004], [f, g, GZ + 0.016]], 0.0085, { role: 'gear', paint: 'metal', sides: 6, ...FINE, ...anim }),
+    { kind: 'drum', name: 'mag-lock puck ' + (i + 1), f, g, r: 0.026, n: 14, z: [R(GZ), R(GZ + 0.016)], role: 'gear', paint: 'puck', sh: { base: 0.5, alt: 0.1 }, top: { sh: 0.75 }, bottom: { sh: 0.2 }, ...FINE, ...anim },
+    { kind: 'drum', name: 'puck ring ' + (i + 1), f, g, r: 0.028, n: 14, z: [R(GZ + 0.004), R(GZ + 0.008)], role: 'gear', paint: 'led', sh: { base: 1 }, ...FINE, ...anim },
+    ];
+  });
+}
+
 // The tint every hover car's glass takes unless its script says otherwise.
 export const SMOKED = [12, 14, 18];
 
-export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
+// `doorPaint(a)`: the paint a door's skin takes at `a` degrees round the body, where the roof is another colour.
+export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } = {}) {
   const ST = C.stations, D = C.ducts, DR = C.door, W = C.glass.windscreen, SG = C.glass.side, RW = C.glass.rear;
+  // The hole the door leaves (cabin-hovercar.js doorwayOf): the body is cut to it and the door laps it.
+  const WAY = C.doorway;
   const at = (f, a, out = 0) => skin(ST, f, a * DEG, out);
   // The stations a run of faces starts at: a loft region's `at` names the band from that station aft.
   const bandsIn = (f0, f1) => ST.map((s) => s.f).filter((f) => f <= f1 + 1e-9 && f > f0 + 1e-9);
@@ -89,7 +111,22 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     reg.push({ at: bandsIn(W.f[0], W.f[1]), k: C.faceKs(W.a[0], W.a[1]), role: 'glass', tint: glassTint });
     reg.push({ at: bandsIn(SG.f[0], SG.f[1]), k: [...C.faceKs(SG.a[0], SG.a[1]), ...C.faceKs(180 - SG.a[1], 180 - SG.a[0])], role: 'glass', tint: glassTint });
     if (RW) reg.push({ at: bandsIn(RW.f[0], RW.f[1]), k: C.faceKs(RW.a[0], RW.a[1]), role: 'glass', tint: glassTint });
-    return loft('body', C.sides, ST, { ...FINE, paint: 'hull', note, capFore, capAft, regions: [...reg, ...regions], shade });
+    const cut = cutDoorways([...reg, ...regions]);
+    return loft('body', C.sides, cut.stations, { ...FINE, paint: 'hull', note, capFore, capAft, regions: cut.regions, shade });
+  }
+  // The doorways cut out of the shell: a station at each edge of the hole (the section there is the
+  // loft's own, so the shape doesn't change), every other panel carried across the new stations, and
+  // the faces inside the hole left out.
+  function cutDoorways(regions) {
+    const edges = [...WAY.f, ...(WAY.roof ? WAY.roof.f : [])].filter((f) => !ST.some((s) => Math.abs(s.f - f) < 1e-6)).map((f) => R(f));
+    const stations = [...ST, ...edges.map((f) => { const s = C.section(f); return { f, rg: R(s.rg), rvT: R(s.rvT), rvB: R(s.rvB), cz: R(s.cz), boxy: R(s.boxy) }; })].sort((a, b) => b.f - a.f);
+    const bandOf = (f) => ST.filter((s) => s.f >= f - 1e-9).pop().f;
+    const at = (list) => [...list, ...edges.filter((f) => list.includes(bandOf(f)))].sort((a, b) => b - a);
+    const hole = (f, a) => {
+      const bands = stations.map((s) => s.f).filter((q) => q <= f[1] + 1e-6 && q > f[0] + 1e-6);
+      return { at: bands, k: [...C.faceKs(a[0], a[1]), ...C.faceKs(180 - a[1], 180 - a[0])], omit: true };
+    };
+    return { stations, regions: [hole(WAY.f, WAY.a), ...(WAY.roof ? [hole(WAY.roof.f, [WAY.a[1], WAY.roof.a])] : []), ...regions.map((r) => ({ ...r, at: at(r.at) }))] };
   }
 
   // ── The glasshouse frame: the screen's surround, the pillars, the waist line ───
@@ -101,9 +138,10 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     if (wiper) out.push(FR('wiper', [at(W.f[1] - 0.006, 72, 0.004), at(lerp(W.f[1], W.f[0], 0.3), 96, 0.004)], 0.0028));
     out.push(...LR((A, side) => [
       FR('A-pillar (' + side + ')', alongF(range(W.f[0], W.f[1], 6), A(W.a[0]), 0.004), r + 0.001),
-      FR('roof rail (' + side + ')', alongF(range(SG.f[0] - 0.006, Math.min(SG.f[1], W.f[0]), 5), A(SG.a[1]), 0.004), r),
-      FR('waist line (' + side + ')', alongF(range(SG.f[0] - 0.006, SG.f[1] + 0.004, 10), A(SG.a[0]), 0.004), r - 0.0005),
-      FR('B-pillar (' + side + ')', roundF(SG.f[0] - 0.005, range(A(SG.a[0]), A(SG.a[1]), 4)), r + 0.0015),
+      // Round the door glass: whatever of it is on the door goes with the door.
+      ...onDoor('roof rail', side, range(SG.f[0] - 0.006, Math.min(SG.f[1], W.f[0]), 10).map((f) => [f, SG.a[1] - 0.01]), r, 'frame'),
+      ...onDoor('waist line', side, range(SG.f[0] - 0.006, SG.f[1] + 0.004, 10).map((f) => [f, SG.a[0]]), r - 0.0005, 'frame'),
+      ...onDoor('B-pillar', side, range(SG.a[0], SG.a[1] - 0.01, 4).map((a) => [SG.f[0] - 0.005, a]), r + 0.0015, 'frame'),
     ]));
     if (RW) out.push(FR('rear screen header', roundF(RW.f[1] - 0.003, range(RW.a[0], RW.a[1], 10)), r), FR('rear screen foot', roundF(RW.f[0] + 0.003, range(RW.a[0], RW.a[1], 10)), r),
       ...LR((A, side) => [FR('C-pillar (' + side + ')', alongF(range(RW.f[0], RW.f[1], 4), A(RW.a[0]), 0.004), r)]));
@@ -124,7 +162,7 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
   // ── The doors ──────────────────────────────────────────────────────────────────
   // Each door's seam round its edge, its hinge knuckles, a dark aperture behind it and the leaf itself
   // (skin below the waist, glass above), swung on the `door` channel about the hinge the cabin names.
-  // `sign` is which way round the axis opens it outward; `finish` checks it and says to flip it.
+  // `finish` checks that it opens outward.
   function doorHinge(A, sg) {
     const mid = (DR.f[0] + DR.f[1]) / 2;
     if (DR.hinge === 'roof') { const a = at(DR.f[0], A(DR.aHi)), b = at(DR.f[1], A(DR.aHi)); return { pivot: a, axis: [b[0] - a[0], b[1] - a[1], b[2] - a[2]], knuckles: [DR.f[0] + 0.08, DR.f[1] - 0.08].map((f) => [f, DR.aHi]) }; }
@@ -132,29 +170,84 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     const fH = DR.hinge === 'rear' ? DR.f[0] : DR.f[1], a = at(fH, A(DR.aLo + 8)), b = at(fH, A(SG.a[0]));
     return { pivot: a, axis: [b[0] - a[0], b[1] - a[1], b[2] - a[2]], knuckles: [[fH, DR.aLo + 14], [fH, SG.a[0] - 5]], mid };
   }
-  function doors({ sign = 1, handleF, extras } = {}) {
+  // How a door's parts move, by side ('right', 'left'): on its own channel about its hinge, or on `door`, which is
+  // both of them. Somebody getting in opens the one they use (ride-shot.js).
+  // Which way round the axis opens it is tried and seen: a gull wing and a scissor door go up, the others out.
+  const doorAnim = (side) => {
+    const sg = side === 'left' ? -1 : 1, H = doorHinge((a) => (sg < 0 ? 180 - a : a), sg), up = DR.hinge === 'scissor' || DR.hinge === 'roof';
+    const ch = sg < 0 ? 'doorL' : 'doorR', anim = (k) => ({ ch, or: 'door', pivot: P3(H.pivot), axis: P3(H.axis), ang: [0, R(k * DR.swing, 1)], def: 0 });
+    const from = at(DR.hinge === 'front' || DR.hinge === 'scissor' ? DR.f[0] : DR.f[1], sg < 0 ? 180 : 0), [to] = animFacePoints({ p: [from], anim: anim(1) }, { [ch]: 0.3 });
+    return anim((up ? to[2] - from[2] : (to[1] - from[1]) * sg) > 0 ? 1 : -1);
+  };
+  // A line laid along the skin through `fas` ([f, right-side angle] each), cut where it crosses the
+  // doorway's edge: what's on the door swings with it, and the rest stays on the body.
+  function onDoor(name, side, fas, r, paint, { o = 0.004, sides = 5, sh = 0.5, role = 'nacelle' } = {}) {
+    const A = (a) => (side === 'left' ? 180 - a : a), dense = [];
+    fas.forEach((p, i) => {
+      if (!i) { dense.push(p); return; }
+      const q = fas[i - 1], n = Math.max(1, Math.ceil(Math.hypot((p[0] - q[0]) / 0.004, (p[1] - q[1]) / 1)));
+      for (let k = 1; k <= n; k++) dense.push([lerp(q[0], p[0], k / n), lerp(q[1], p[1], k / n)]);
+    });
+    const runs = [];
+    for (const p of dense) {
+      const on = WAY.has(p[0], p[1]), L = runs[runs.length - 1];
+      if (L && L.on === on) L.pts.push(p); else runs.push({ on, pts: [p] });
+    }
+    // Back to about as many points as were asked for: straight runs of a curve need no more.
+    const thin = (pts) => { const k = Math.max(1, Math.round(pts.length / Math.max(2, Math.ceil(pts.length / dense.length * fas.length)))); return pts.filter((_, i) => i % k === 0 || i === pts.length - 1); };
+    return runs.filter((L) => L.pts.length > 2).map((L) => tube(name + (L.on ? ' on the door (' : ' (') + side + ')', thin(L.pts).map(([f, a]) => at(f, A(a), o)), r,
+      { role, paint, sh, sides, ...FINE, ...(L.on ? { anim: doorAnim(side) } : null) }));
+  }
+  function doors({ handleF, extras } = {}) {
     return LR((A, side, sg) => {
       const seam = (name, pts) => tube(name + ' (' + side + ')', pts, 0.0026, { role: 'nacelle', paint: 'seam', sh: 0.4, sides: 4, ...FINE });
       const H = doorHinge(A, sg);
       // The pull: at the edge away from the hinge, where your hand finds it.
       const hf = handleF ?? (DR.hinge === 'rear' ? DR.f[1] - 0.05 : DR.hinge === 'roof' || DR.hinge === 'scissor' ? DR.f[1] - 0.045 : DR.f[0] + 0.05);
-      const gTop = Math.min(SG.a[1], DR.aHi - 2);
       return [
-        seam('door front seam', roundF(DR.f[1], range(A(DR.aLo), A(DR.aHi), 12), 0.0026)),
-        seam('door rear seam', roundF(DR.f[0], range(A(DR.aLo), A(DR.aHi), 12), 0.0026)),
-        seam('door sill seam', alongF(range(DR.f[0], DR.f[1], 10), A(DR.aLo), 0.0026)),
+        seam('door seam', WAY.outline(0.005).map(([f, a]) => at(f, A(a), 0.0026))),
         ...H.knuckles.map(([f, a]) => tube('door hinge (' + side + ')', [at(f, A(a - 3), 0.003), at(f, A(a + 3), 0.006)], 0.007, { role: 'nacelle', paint: 'metal', sh: 0.8, sides: 6, ...FINE })),
-        // The opening behind the door: parked inside the shell while the door is shut and brought out
-        // flush as it starts to open, so the open door shows a hole and not more body.
-        poly('door aperture (' + side + ')', patch(range(DR.f[0] + 0.004, DR.f[1] - 0.004, 6), range(A(DR.aLo + 3), A(DR.aHi - 3), 6), { paint: 'interior', sh: 0.12 }, 0.0028),
-          { ...FINE, anim: { ch: 'door', slide: [0, R(-sg * 0.04), 0], span: [0.06, 0], def: 0 } }),
+        // The edge of the hole: the thickness of the body between its skin and the cabin's lining.
+        poly('door jamb (' + side + ')', rim(WAY.outline(), A, 0.0004, -WALL, { paint: 'seam', sh: 0.75 }), FINE),
+        // Far off the cabin isn't drawn (windshield.js carCabin puts the real one in near you), so a dark
+        // board stands in the hole in its place.
+        poly('door aperture (' + side + ')', holeCells().map(([f0, f1, a0, a1]) => quad(at(f1, A(a0), -0.003), at(f0, A(a0), -0.003), at(f0, A(a1), -0.003), at(f1, A(a1), -0.003), { paint: 'interior', sh: 0.12 })),
+          { ...FINE, whenNot: 'cabin' }),
         poly('door leaf (' + side + ')', [
-          ...patch(range(DR.f[0] + 0.003, DR.f[1] - 0.003, 6), range(A(DR.aLo + 2), A(SG.a[0]), 3), { paint: 'hull', sh: 0.62 }, 0.0034),
-          ...patch(range(Math.max(DR.f[0] + 0.003, SG.f[0]), Math.min(DR.f[1] - 0.003, SG.f[1]), 6), range(A(SG.a[0]), A(gTop), 4), { role: 'glass', tint: glassTint, sh: 0.9 }, 0.0034),
+          ...leaf(A),
+          ...rim(WAY.outline(0.003), A, 0.0034, -WALL, { paint: 'hull', sh: 0.5 }),
           ...patch([hf - 0.02, hf + 0.02], range(A(SG.a[0] - 9), A(SG.a[0] - 5), 1), { paint: 'metal', sh: 0.9 }, 0.0052),
           ...(extras ? extras(A, side, sg) : []),
-        ], { ...FINE, anim: { ch: 'door', pivot: P3(H.pivot), axis: P3(H.axis), ang: [0, R(sign * sg * DR.swing, 1)], def: 0 } }),
+        ], { ...FINE, anim: doorAnim(side) }),
       ];
+    });
+  }
+  // How thick the body is at the doorway: the cockpit's lining stands this far in (interior-hovercar-kit.js WALL_M).
+  const WALL = 0.03 * modelLength() / C.lengthM;
+  function modelLength() { return ST[0].f - ST[ST.length - 1].f; }
+  // A strip round an outline, from `o0` off the skin to `o1`.
+  const rim = (fas, A, o0, o1, extra) => fas.slice(1).map(([f, a], i) => { const [g, b] = fas[i]; return quad(at(g, A(b), o0), at(f, A(a), o0), at(f, A(a), o1), at(g, A(b), o1), extra); });
+  // The doorway as a grid of [f0, f1, a0, a1], cut on every line that matters: its own edges (grown by
+  // `by`), the loft's stations, its faces and the edges of the glass.
+  function holeCells(by = 0) {
+    const g = by * 60, out = [];
+    const cell = (F, Aa) => {
+      const fs = [F[0], ...ST.map((s) => s.f).concat(C.panes().flatMap((p) => p.f)).filter((f) => f > F[0] + 0.004 && f < F[1] - 0.004), F[1]].sort((x, y) => x - y).filter((f, i, l) => !i || f - l[i - 1] > 1e-6);
+      const as = [Aa[0]], st = 360 / C.sides;
+      for (let a = Math.ceil((Aa[0] + 0.5) / st) * st; a < Aa[1] - 0.5; a += st) as.push(a);
+      as.push(Aa[1]);
+      for (let i = 0; i < fs.length - 1; i++) for (let j = 0; j < as.length - 1; j++) out.push([fs[i], fs[i + 1], as[j], as[j + 1]]);
+    };
+    cell([WAY.f[0] - by, WAY.f[1] + by], [WAY.a[0] - g, WAY.a[1] + (WAY.roof ? 0 : g)]);
+    if (WAY.roof) cell([WAY.roof.f[0] - by, WAY.roof.f[1] + by], [WAY.a[1], WAY.roof.a + g]);
+    return out;
+  }
+  // The door's own skin: the piece of body cut out of the hole, glazed where the body was glazed.
+  function leaf(A, o = 0.0034) {
+    return holeCells(0.003).map(([f0, f1, a0, a1]) => {
+      const am = (a0 + a1) / 2, glass = C.glassAt((f0 + f1) / 2, Math.min(am, WAY.a[1] - 0.5)) && !(WAY.roof && am > WAY.a[1]);
+      const extra = glass ? { role: 'glass', tint: glassTint, sh: 0.9 } : { paint: doorPaint(am), sh: R(0.6 + 0.38 * Math.max(0, Math.sin(am * DEG)), 2) };
+      return quad(at(f1, A(a0), o), at(f0, A(a0), o), at(f0, A(a1), o), at(f1, A(a1), o), extra);
     });
   }
 
@@ -284,18 +377,14 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
   ];
 
   // ── The feet: three legs with mag-lock pucks ───────────────────────────────────
-  function feet() {
-    const GZ = C.groundH;
-    return C.feet.flatMap(([f, g], i) => [
-      tube('foot leg ' + (i + 1), [[f, g, -0.08], [f, g, GZ + 0.016]], 0.009, { role: 'gear', paint: 'metal', sides: 6, ...FINE }),
-      { kind: 'drum', name: 'mag-lock puck ' + (i + 1), f, g, r: 0.026, n: 14, z: [R(GZ), R(GZ + 0.016)], role: 'gear', paint: 'puck', sh: { base: 0.5, alt: 0.1 }, top: { sh: 0.75 }, bottom: { sh: 0.2 }, ...FINE },
-      { kind: 'drum', name: 'puck ring ' + (i + 1), f, g, r: 0.028, n: 14, z: [R(GZ + 0.004), R(GZ + 0.008)], role: 'gear', paint: 'led', sh: { base: 1 }, ...FINE },
-    ]);
-  }
+  // A leg is two tubes, a sleeve and the rod in it. In the air the rod slides up into the sleeve
+  // (`legs`, 0 stood on them and 1 folded: cockpit.js classAnim, windshield.js for a parked car).
+  function feet() { return legs(C); }
 
   // ── The cabin seen through the glass: two seats, a dash, the wheel, the tunnel ──
+  // Near you the car's own cockpit is drawn in their place (windshield.js carCabin, the `cabin` channel).
   function cabinInside({ dashF, dashH, wheelR = 0.05 } = {}) {
-    const I = C.inside, out = [];
+    const I = C.inside, out = [], FINE = { minDetail: 1, whenNot: 'cabin' };
     for (const g of [I.seatG, -I.seatG]) out.push(poly('seat', [...boxAt([I.eyeF + 0.06, g, I.floorH + 0.05], [0.13, 0.11, 0.03], { paint: 'seat' }), ...boxAt([I.eyeF - 0.03, g, I.floorH + 0.14], [0.03, 0.11, 0.18], { paint: 'seat' })], FINE));
     out.push(poly('dash', boxAt([dashF, 0, dashH], [0.06, 0.38, 0.04], { paint: 'interior' }), FINE));
     out.push(poly('wheel', [discAt([dashF - 0.05, I.seatG, dashH + 0.025], wheelR, [-0.9, 0, 0.44], 12, { paint: 'carbon' })], FINE));
@@ -327,11 +416,11 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     if (v.warnings?.length) console.log('warnings', v.warnings.slice(0, 8));
     const near = compileMesh(doc.params, { detail: 1 }).faces, far = compileMesh(doc.params, { detail: 0 }).faces;
     for (const sg of [1, -1]) {
-      const leaf = near.filter((f) => f.anim && f.anim.ch === 'door' && f.anim.ang && f.p.every((q) => q[1] * sg > 0));
+      const leaf = near.filter((f) => f.anim && f.anim.or === 'door' && f.anim.ang && f.p.every((q) => q[1] * sg > 0));
       let dg = 0, dh = 0, n = 0;
       for (const f of leaf) { const q = animFacePoints(f, { door: 1 }); f.p.forEach((p, i) => { dg += (q[i][1] - p[1]) * sg; dh += q[i][2] - p[2]; n++; }); }
       const good = DR.hinge === 'scissor' || DR.hinge === 'roof' ? dh > 0 : dg > 0;
-      if (!n || !good) { console.log('ERROR: the ' + (sg > 0 ? 'right' : 'left') + ' door opens into the car (' + n + ' points, out ' + (dg / (n || 1)).toFixed(3) + ', up ' + (dh / (n || 1)).toFixed(3) + '): flip doors({ sign })'); process.exit(1); }
+      if (!n || !good) { console.log('ERROR: the ' + (sg > 0 ? 'right' : 'left') + ' door opens into the car (' + n + ' points, out ' + (dg / (n || 1)).toFixed(3) + ', up ' + (dh / (n || 1)).toFixed(3) + ')'); process.exit(1); }
     }
     let f0 = Infinity, f1 = -Infinity, g1 = 0, h0 = Infinity, h1 = -Infinity;
     for (const f of near) { if (f.role === 'rotor') continue; for (const q of f.p) { f0 = Math.min(f0, q[0]); f1 = Math.max(f1, q[0]); g1 = Math.max(g1, Math.abs(q[1])); h0 = Math.min(h0, q[2]); h1 = Math.max(h1, q[2]); } }
@@ -340,5 +429,5 @@ export function hoverCarKit(C, { glassTint = SMOKED } = {}) {
     console.log('mesh_' + doc.id + '.json:', near.length, 'faces near,', far.length, 'far;', C.lengthM.toFixed(2) + ' m long, ' + (2 * g1 * m).toFixed(2) + ' wide, ' + ((h1 - h0) * m).toFixed(2) + ' tall');
   }
 
-  return { at, bandsIn, patch, alongF, roundF, LR, FR, body, glassFrame, mirrors, doors, ductRing, ducts, rotors, pusherDuct, jets, feet, cabinInside, coarse, navLamps, finish };
+  return { onDoor, doorAnim, cutDoorways, at, bandsIn, patch, alongF, roundF, LR, FR, body, glassFrame, mirrors, doors, ductRing, ducts, rotors, pusherDuct, jets, feet, cabinInside, coarse, navLamps, finish };
 }

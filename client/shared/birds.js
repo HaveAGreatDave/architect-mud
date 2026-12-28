@@ -56,11 +56,17 @@ export function flockAt(wx, wy, density = 1, species = 'goose', ground = null) {
   return on && ground != null ? { ax: wx, ay: wy, sp: species, roost: on.includes(ground) ? 1 : 0 } : { ax: wx, ay: wy, sp: species };
 }
 
-/** Every flock within `R` tiles of a centre. `isHabitat(wx, wy)` is the caller's map question. */
-export function flocksNear(wcx, wcy, R, density = 1, isHabitat = null) {
+/**
+ * Every flock within `R` tiles of a centre. `isHabitat(wx, wy)` is the caller's map question.
+ * `kept(wy)` lets a caller that has searched most of this ground answer for it: { x0, x1, flocks } says a
+ * row's tiles x0 to x1 hold just those flocks, in order of x, and they're copied in unasked; null asks every tile.
+ */
+export function flocksNear(wcx, wcy, R, density = 1, isHabitat = null, kept = null) {
   const out = [];
   for (let wy = Math.ceil(wcy - R); wy <= Math.floor(wcy + R); wy++) {
+    const K = kept ? kept(wy) : null;
     for (let wx = Math.ceil(wcx - R); wx <= Math.floor(wcx + R); wx++) {
+      if (K && wx === K.x0) { for (const f of K.flocks) out.push({ ...f }); wx = K.x1; continue; }
       // The callback answers true (a goose), a species id, or { sp, ground } (for `grand.on`).
       const h = isHabitat ? isHabitat(wx, wy) : true;
       if (!h) continue;

@@ -1,10 +1,11 @@
 {
   "ambient_theme": "indoors",
-  "description": "A round hall inside the main gate, floored in terrazzo with a brass sunburst laid in it, worn grey in front of the turnstiles. A bronze of Sir Charles stands in the middle on a granite plinth, with a plaque on the wall behind him. The ticket office is east and the concourse north.",
+  "description": "A round hall inside the main gate, floored in terrazzo with a brass sunburst laid in it. A bronze of Sir Charles stands in the middle, waving at whoever comes in. Two ticket windows are lit on the east wall, with the ticket office behind them. The Trophy Hall is west and the concourse north.",
   "exits": {
     "east": "zone_hughson_tickets",
     "north": "zone_hughson_concourse",
-    "south": "zone_ballpark_896_920"
+    "south": "zone_ballpark_896_920",
+    "west": "zone_hughson_hall"
   },
   "flags": {
     "building_name": "Charles B. Hughson Coliseum",
@@ -15,30 +16,7 @@
     "open_all_hours": true,
     "room": {
       "balcony": false,
-      "w": 14,
       "d": 14,
-      "h": 6,
-      "face": 0,
-      "ground": "terrazzo",
-      "studio": false,
-      "rug": false,
-      "tone": {
-        "accent": "#c49a52",
-        "ceiling": "#e6dcc8",
-        "trim": "#3a2c1e",
-        "wall": "#d9cfba"
-      },
-      "door_w": {
-        "north": 3,
-        "east": 2.4
-      },
-      "street_door": {
-        "kind": "swing",
-        "w": 3,
-        "trim": "#5a4430",
-        "glass": "#8a9aa0",
-        "monogram": "H"
-      },
       "decor": {
         "downlights": false,
         "floor": {
@@ -131,10 +109,6 @@
               5.5
             ],
             [
-              "left",
-              7
-            ],
-            [
               "right",
               7
             ]
@@ -149,26 +123,24 @@
           "y1": 1.4
         }
       },
+      "door_w": {
+        "east": 2.4,
+        "north": 3,
+        "west": 2.4
+      },
+      "face": 0,
+      "ground": "terrazzo",
+      "h": 6,
+      "rug": false,
       "stadium": {
         "accent": "#c49a52",
+        "brick": "#8a5a3c",
         "font": "Limelight",
         "frame": "#3a2c1e",
         "ink": "#3a2c1e",
         "plate": "#f3ead6",
         "portal": "brick",
-        "brick": "#8a5a3c",
-        "sub": "Italiana",
         "signs": [
-          {
-            "at": 0,
-            "h": 0.62,
-            "kind": "gilt",
-            "sub": "Concourse and Stands",
-            "text": "To the Grandstand",
-            "w": 4,
-            "wall": "back",
-            "y": 4.2
-          },
           {
             "at": 0,
             "h": 0.5,
@@ -180,6 +152,25 @@
             "y": 4.9
           },
           {
+            "at": 0,
+            "h": 0.62,
+            "kind": "gilt",
+            "sub": "Concourse and Stands",
+            "text": "To the Grandstand",
+            "w": 4,
+            "wall": "front",
+            "y": 4.2
+          },
+          {
+            "at": 0,
+            "h": 0.5,
+            "kind": "gilt",
+            "text": "Grandstand Plaza",
+            "w": 4,
+            "wall": "back",
+            "y": 4.2
+          },
+          {
             "at": 7,
             "h": 0.45,
             "kind": "gilt",
@@ -187,9 +178,35 @@
             "w": 1.8,
             "wall": "right",
             "y": 3.4
+          },
+          {
+            "at": 7,
+            "h": 0.45,
+            "kind": "gilt",
+            "sub": "The Champions",
+            "text": "Trophy Hall",
+            "w": 2.8,
+            "wall": "left",
+            "y": 3.4
           }
-        ]
-      }
+        ],
+        "sub": "Italiana"
+      },
+      "street_door": {
+        "glass": "#8a9aa0",
+        "kind": "swing",
+        "monogram": "H",
+        "trim": "#5a4430",
+        "w": 3
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#e6dcc8",
+        "trim": "#3a2c1e",
+        "wall": "#d9cfba"
+      },
+      "w": 14
     },
     "window": {
       "description": "Bronze doors under a sunburst fanlight, folded back against the stone on game nights. Grandstand Plaza is outside, and Grandstand Walk runs on from it between the fountains to Sorrel Way and Fitz's Franks.",

@@ -13,6 +13,7 @@ import { moodSpec } from '/client/shared/expressions.js';
 import { createSceneEditor } from '/scene.js';
 
 globalThis.__houseComic = true;
+window.AudioEngine?.applyVolumeSettings({ sibyl: true });   // the voices players hear; the engine's own default is ORACLE
 
 const $ = (id) => document.getElementById(id);
 const S = { docs: new Map(), dirty: new Set(), tab: 'show', show: null, slot: null, seq: null, set: null, beat: 0, pick: null, sample: '', npcs: [], broadcasts: [], scripts: [], lastField: null, seed: 1, sim: null };

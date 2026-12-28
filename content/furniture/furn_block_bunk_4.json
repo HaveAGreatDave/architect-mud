@@ -1,0 +1,32 @@
+{
+  "description": "A steel bunk with two beds, bolted to the floor and the wall. Two thin mattresses, two grey blankets, and names scratched in the paint of the top rail.",
+  "flags": {
+    "aliases": "bunk,bed,bunk 4",
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "form": "bunk",
+      "wear": 0.8
+    },
+    "spot": {
+      "at": [
+        -1.9300000000000002,
+        7.68
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_block_bunk_4",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "cell 4 bunk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_block"
+}

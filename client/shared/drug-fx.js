@@ -86,7 +86,7 @@ export const WINDOW_PROFILES = [
 // Palette → base hue, used by the trip overlay and the log's [trip] text.
 export const PALETTES = {
   green: 120, purple: 280, red: 0, gold: 45,
-  cyan: 190, magenta: 320, blue: 220, amber: 32, bone: 40,
+  cyan: 190, magenta: 320, blue: 220, amber: 32, bone: 40, orange: 24, yellow: 54,
 };
 
 // ── THE DEFAULT SIGNATURE, DERIVED FROM THE FAMILY ───────────────────────────

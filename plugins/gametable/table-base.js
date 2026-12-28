@@ -442,6 +442,7 @@ export class TableBase {
     const w = this._incomingDealer;
     if (!w) return;
     for (let hop = 0; hop < 2; hop++) {
+      if (w.npc._heldBy) return;   // something has them for now (waiting for a lift, or riding it): it lets them go further along
       const next = w.path[w.step];
       if (!next) break;
       const door = knockDoorBetween(w.npc, w.npc.zone_id, next, this.zoneId);
@@ -452,7 +453,7 @@ export class TableBase {
         }
         return;
       }
-      if (!moveEntity(w.npc, next, sendToZone, query)) { this._incomingDealer = null; return; }
+      if (!moveEntity(w.npc, next, sendToZone, query, { then: w.path[w.step + 1] })) { this._incomingDealer = null; return; }
       w.knocks = 0; w.knockAt = 0;
       w.step++;
       if (w.npc.zone_id === this.zoneId) break;
@@ -527,11 +528,12 @@ export class TableBase {
     if (!this._incomingBots.length) return;
     const still = [];
     for (const w of this._incomingBots) {
+      if (w.npc._heldBy) { still.push(w); continue; }   // waiting for a lift, or riding it
       const next = w.path[w.step];
       // A shut door into the table's room or building: they knock and wait for somebody to open it, never let
       // themselves in. A locked door anywhere else on the way that won't let them by is knocked at too.
       let door = next && knockDoorBetween(w.npc, w.npc.zone_id, next, this.zoneId);
-      const moved = !door && next && moveEntity(w.npc, next, sendToZone, query);
+      const moved = !door && next && moveEntity(w.npc, next, sendToZone, query, { then: w.path[w.step + 1] });
       if (!moved) {
         if (!door && next) {
           const d = doorOnLink(w.npc.zone_id, null, next) || doorOnLink(next, null, w.npc.zone_id);

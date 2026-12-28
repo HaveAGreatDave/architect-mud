@@ -28,7 +28,7 @@
 // against its own water. That is the trucking rule quoted, and it holds harder here: there is no
 // corridor on the Basin, so a self-reported distance would be a number nobody could check at all.
 
-import { keyFor } from '../../../shared/keybinds.js';
+import { keyFor, keyText } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield, lastViewState, seaAmpsNow, hullSeaGains, hullSeaWarp, interiorHotspots, ownHullScale, RENDER_TUNE, ROAD_RIG_MUL } from './windshield.js';
 import { airHornOn, airHornOff } from './engine-audio.js';
 import { suppressWeatherFx } from './weather-fx.js';
@@ -43,6 +43,7 @@ import { startBoatEngine, updateBoatEngine, stopBoatEngine, isBoatEngineRunning,
 import { claimSeatKeyboard, endSeatKeyboard, panelTakesKey } from './seat-keys.js';
 import { makeContactTrack } from './world-feed.js';
 import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { createSeatExit } from './seat-exit.js';
 import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 import { boatGeom } from '../../../shared/boat-house.js';
 import { BOAT_ROWS } from '../../../shared/vehicle-models.js';
@@ -367,7 +368,7 @@ export function openBoat(ctx = {}) {
     + '<button class="boat-chip boat-sw" data-sw="wipe" type="button" title="wipers (W)">WIPE</button>'
     + '<button class="boat-chip boat-sw boat-dials" data-sw="dials" type="button" title="gauge lights (L)">☼ DIALS</button>'
     + '</div>'
-    + '<button class="boat-chip boat-hold" data-key="h" type="button" title="horn (hold H)">HORN</button>'
+    + '<button class="boat-chip boat-hold" data-key="f" type="button" title="horn (hold F)">HORN</button>'
     + '<button class="boat-chip boat-hold boat-nos" data-key="shift" type="button" title="nitrous bottle (hold Shift)">BOTTLE</button>'
     + '</div>'
     + '<div class="boat-chips">'
@@ -376,8 +377,7 @@ export function openBoat(ctx = {}) {
     // learned to start a rig has learned to start a boat. I was the obvious letter and is the
     // truck's DOME LIGHT — a seat that gave one letter two meanings across two vehicles is worse
     // than a seat with no key in it.
-    // ⚠ AND THE CHASE CAMERA IS V/F, for the same reason and off the same pair: the cab takes both
-    // because V is the cockpit's and F is what everybody's hands do anyway.
+    // ⚠ AND THE CHASE CAMERA IS V, the cab's and the cockpit's. H gets you out, in every seat.
     // Beached: a held button for the R shove, shown only while she is on the sand.
     + '<button class="boat-chip boat-hold boat-push" data-key="r" type="button" hidden title="shove her back off the beach (R), shuts the lever">⇤ PUSH OFF</button>'
     // The anchor, on a hull that carries one (`rode_m`): drop it, or pull it up. B, or the cleat.
@@ -527,6 +527,7 @@ export function openBoat(ctx = {}) {
   st.berthEl = root.querySelector?.('.boat-berth') || null;
   st.berthEl?.addEventListener?.('click', (e) => { if (e.target.closest?.('[data-berth-act]')) berthAct(); });
   st.svcOpen = () => !!root.querySelector?.('#mar-svc.open');
+  st.exit = createSeatExit(st.pane, { action: 'boat.out', onOut: () => { toggleOut(false); st.onExit(); }, onJump: () => { st.bailing = true; st.lastSync = 0; } });
   bindBigScreenButton(root.querySelector?.('.boat-big'));
   bindSeatRungs();   // the log folds away and the command bar stays (seat-ladder.js)
   root.querySelector?.('.boat-x')?.addEventListener('click', () => toggleOut());
@@ -617,6 +618,8 @@ function bindKeys() {
     // The shipwright's own keys while focus is in the bay (seat-keys.js panelTakesKey).
     if (panelTakesKey(e)) return;
     const k = keyFor(e, 'boat');   // the default letter of the action the key is bound to (Settings → Controls)
+    // H gets you off, as it got you on, rod or no rod (seat-exit.js)
+    if (k === 'h') { e.preventDefault(); if (!e.repeat) st.exit?.press(); return; }
     // ⚠ IN ROD MODE THE REEL HEARS EVERY KEY FIRST, and the seat acts only on what it leaves: a twitch,
     // a knock and the fight's lean are the reel's; the aim, the cast's charge and R are the seat's.
     if (rodOn() && reelOpen()) {
@@ -638,7 +641,7 @@ function bindKeys() {
     if (k === 'k' && !e.repeat) { e.preventDefault(); ignition(); return; }
     if (k === 'n' && !e.repeat) { e.preventDefault(); cycleRide(); return; }
     if (!e.repeat) {
-      if (k === 'v' || k === 'f') { e.preventDefault(); setExternal(!st.external); return; }
+      if (k === 'v') { e.preventDefault(); setExternal(!st.external); return; }
       if (k === '?' || k === '/') { e.preventDefault(); toggleHelp(); return; }
       if (k === 'l') { e.preventDefault(); flipSwitch('dials'); return; }
       if (k === 'i') { e.preventDefault(); flipSwitch('cabin'); return; }
@@ -854,9 +857,9 @@ function ignition() {
 // ── THE SWITCHES ─────────────────────────────────────────────────────────────
 // One place that knows what each switch on the dash does, used by the keys, the buttons and a click
 // on the dash itself.
-const HOLD_KEY = { horn: 'h', arm: 'shift', tabUp: ']', tabDown: '[', fast: 'a', slow: 'z' };
+const HOLD_KEY = { horn: 'f', arm: 'shift', tabUp: ']', tabDown: '[', fast: 'a', slow: 'z' };
 const CONTROL_TIP = {
-  cabin: 'CABIN: dome lamp (I)', wipe: 'WIPE: wipers (W)', horn: 'HORN: hold (H)', dials: 'DIALS: gauge lights (L)',
+  cabin: 'CABIN: dome lamp (I)', wipe: 'WIPE: wipers (W)', horn: 'HORN: hold (F)', dials: 'DIALS: gauge lights (L)',
   arm: 'ARM: nitrous bottle, hold (Shift)', tabUp: 'TABS: bow up, hold (])', tabDown: 'TABS: bow down, hold ([)',
   stab: 'STAB: gyro stabiliser (G), needs the engine running',
   ign: 'IGN: ignition key (K)', kill: 'KILL: stop the engine',
@@ -1447,8 +1450,8 @@ function buildHelp() {
     + '<dt>R (beached)</dt><dd>shut the lever and shove her back off the sand.</dd>'
     + '<dt>L</dt><dd>gauge lights. They need power, so they only come up with the engine running.</dd>'
     + (BOAT_ROWS[st.typeId]?.open
-      ? '<dt>I / H</dt><dd>cabin lamp, horn (held). Every switch on the dash is clickable too.</dd>'
-      : '<dt>I / W / H</dt><dd>cabin lamp, wipers, horn (held). Every switch on the dash is clickable too.</dd>')
+      ? '<dt>I / F</dt><dd>cabin lamp, horn (held). Every switch on the dash is clickable too.</dd>'
+      : '<dt>I / W / F</dt><dd>cabin lamp, wipers, horn (held). Every switch on the dash is clickable too.</dd>')
     + '<dt>G</dt><dd>gyro stabiliser. Takes most of the roll and pitch out of the swell while the engine runs.</dd>'
     + '<dt>[ / ]</dt><dd>trim tabs. Bow down holds on; bow up is speed on a boat barely in the water.</dd>'
     + '<dt>SHIFT</dt><dd>the bottle. It costs hull, not fuel.</dd>'
@@ -1458,7 +1461,7 @@ function buildHelp() {
     + (Number(st.p.rode_m) > 0 ? '<dt>B</dt><dd>the anchor. Stopped, off the berths, in water the rope reaches. It cuts the engine; B again pulls it up.</dd>'
       + '<dt>R (at anchor)</dt><dd>the rod. Drag or the arrows aim, hold Space and let go to cast, Space twitches. When a fish comes, watch the float and Space strikes, once, when it goes. In the fight the arrows lean and Space winds. R again stows it.</dd>' : '')
       + (hasSonar() ? '<dt>M</dt><dd>the sounder. Works in the dark and under way. The sweep shows what\'s round her, the beam shows how deep it is along the rod, and where your lure is.</dd>' : '')
-    + '<dt>ESC</dt><dd>step off: alongside to moor her, or over the side into the water.</dd>'
+    + '<dt>H</dt><dd>get off. Stopped alongside, she\'s moored and you step on to the deck. Anywhere else it\'s over the side into the water, moving or not, and she runs on without you. ESC asks first.</dd>'
     + '</dl>'
     + '<p class="boat-help-foot">Everything here is also a button. Press <b>?</b> or <b>Esc</b> to close.</p>';
   st.helpEl.addEventListener('click', () => toggleHelp(false));
@@ -1482,6 +1485,14 @@ function buildOut() {
   st.outEl.querySelector('.boat-out-no')?.addEventListener('click', () => toggleOut(false));
 }
 
+// H. Beside a deck she's tied up and you step onto it; in the covered slot she's docked. In open water it's a swim, and the
+// prompt says so. Under way it's a jump (seat-exit.js). This panel is ESC's, which asks first.
+const DECKS = new Set(['pontoon', 'fuel_dock']);
+function exitTick() {
+  const deck = DECKS.has(cellAt(st.sim.x, st.sim.y).bt), dock = st.berthNow?.state === 'ready' && st.berthNow.m.kind === 'dock';
+  st.exit?.tick(Math.abs(st.sim.speed) < MARK_STOP && !st.sim.airborne && !(st.lever > 0.02) && !!st.outEl?.hidden, dock ? 'Dock her' : deck ? 'Step off' : 'Get out into the water');
+}
+
 function toggleOut(show) {
   if (!st?.outEl) return;
   st.outEl.hidden = show == null ? !st.outEl.hidden : !show;
@@ -1498,6 +1509,7 @@ function toggleOut(show) {
       : st.sim.running
         ? 'Alongside a berth you will tie her up and step onto it. Anywhere else you go into the water and she floats where you left her, with the engine still running.'
         : 'Alongside a berth you will tie her up and step onto it. Anywhere else you go into the water and she floats where you left her.';
+    if (mph <= 2) note.textContent += ' ' + keyText('boat.out') + ' gets you off without asking.';
   }
 }
 
@@ -1668,9 +1680,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ── THE FRAME ────────────────────────────────────────────────────────────────
 function frame(now) {
-  // The horn follows whatever is holding it: the H key, the HORN button or the button on the dash.
+  // The horn follows whatever is holding it: the F key, the HORN button or the button on the dash.
   if (st && st.alive !== false) {
-    const want = st.keys.has('h');
+    const want = st.keys.has('f');
     if (want !== st.hornOn) { st.hornOn = want; if (want) airHornOn('hauler'); else airHornOff(); }
   }
   if (!st || !st.alive) return;
@@ -1776,6 +1788,7 @@ function frame(now) {
     updateBoatWater({ spd01, airborne: st.sim.airborne, aground: st.aground });
     updateBoatContacts({ x: st.cx + st.sim.x, y: st.cy + st.sim.y, heading: st.sim.heading, speed: st.sim.speed }, st.contacts.raw);
     updateBerth();
+    exitTick();
     stepRod(dt, performance.now());
     stepSonar(performance.now());
     // How she sits on the water the picture draws, at the size this view draws her (see `drawnRide`).
@@ -1892,6 +1905,7 @@ function frame(now) {
         + (st.sim.pedal || 0).toFixed(3) + ' ' + (st.sim.roll || 0).toFixed(4) + ' '
         + (st.sim.pitch || 0).toFixed(4) + ' ' + (st.sim.rich || 0).toFixed(2) + ' '
         + (st.sim.bang || 0).toFixed(2) + ' ' + ((st.sim.nitroOn ? 1 : 0) | (st.lamp ? 2 : 0)));
+      if (st.bailing) { st.bailing = false; send('bail'); }
     }
   } catch (e) {
     // The cab's and the helm's discipline, for the same reason: `paintWindshield` has no internal
@@ -1996,7 +2010,7 @@ function drawRead() {
       : st.external
       ? 'drag swing · wheel back off · V helm view · ? controls · ESC step off'
       : (st.sim.running
-        ? 'A/Z throttle · X/C steer · [ ] tabs · SHIFT bottle · H horn · '
+        ? 'A/Z throttle · X/C steer · [ ] tabs · SHIFT bottle · F horn · H get off · '
           + (BOAT_ROWS[st.typeId]?.open ? 'I/L cabin dials' : 'I/W/L cabin wipe dials') + ' · K stop · V external · ? controls'
         : 'ENGINE OFF: click the ENGINE key or hold K to start · V external · N ride · ? controls · ESC step off');
   }

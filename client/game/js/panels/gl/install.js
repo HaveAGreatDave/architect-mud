@@ -8,9 +8,10 @@
 // This module is that call, and it is the only place that knows both halves: it hands the GL pass
 // the renderer's own mesh capture, its own baked textures and its own palette, so nothing here has
 // an opinion about what a building is made of.
-import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLOver, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, glGpuFrame, RENDER_TUNE } from '../windshield.js';
-import { glSceneGL, glWorldPass, glCloudPass, glCloudVolPass, glOverPass, glInteriorPass, glDisposeScene, glSkyPass } from './world.js';
+import { installGLWorld, installGLLite, installGLFaunaInstancing, installGLActorMesh, installGLParkTrees, installGLCloth, installGLClouds, installGLCloudVol, installGLAltered, installGLOver, installGLInterior, installGLDispose, installGLSky, captureModelMesh, modelSolid, wallTexMixed, wallMatMixed, wallSurf, roofSurf, roofTex, texEpoch, glPowerForCell, wallPaletteInfo, wallMaterialId, roofMaterialId, wallMaterialTable, glLightState, glGpuFrame, RENDER_TUNE } from '../windshield.js';
+import { glSceneGL, glWorldPass, glCloudPass, glCloudVolPass, glOverPass, glInteriorPass, glAlteredPass, glDisposeScene, glRenameScene, glSkyPass } from './world.js';
 import { liteView, liteFacesFor } from './lite.js';
+import { gpuFacts } from './gpu-facts.js';
 import { NEAR, FAR } from './camera.js';
 import { timing } from './core/timer.js';
 import { MAX_LIGHTS, MAX_MATERIALS } from './context.js';   // the uniform budgets the light pass and the material table ask for   // the clip range the matrix is built with — see the depth-buffer note in glCapabilities
@@ -180,16 +181,10 @@ function paletteMap() {
 // ("ANGLE (Unknown…)", "WebKit WebGL"). A masked string gets the volume and the probe decides.
 const SOFTWARE_GPU = /swiftshader|llvmpipe|software|microsoft basic|mesa offscreen/i;
 function volumeAutoVerdict() {
-  try {
-    const cv = document.createElement('canvas');
-    const gl = cv.getContext('webgl2');
-    if (!gl) return { ok: false, reason: 'no WebGL2' };
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
-    if (SOFTWARE_GPU.test(renderer)) return { ok: false, renderer, reason: 'software renderer' };
-    return { ok: true, renderer, reason: 'GPU (the frame-time probe decides)' };
-  } catch (e) { return { ok: false, reason: String(e && e.message || e) }; }
+  const { webgl2, renderer, reason } = gpuFacts();   // asked at the login, never here: see gl/gpu-facts.js
+  if (!webgl2) return { ok: false, reason };
+  if (SOFTWARE_GPU.test(renderer)) return { ok: false, renderer, reason: 'software renderer' };
+  return { ok: true, renderer, reason: 'GPU (the frame-time probe decides)' };
 }
 
 export function installGL(hostFor) {
@@ -244,7 +239,7 @@ export function installGL(hostFor) {
       // The material page (RENDER_TUNE.glMatPage), allowlisted like everything else here or it is inert.
       glMatPage: opts.glMatPage,
       // The mass buffer kept tile by tile across a recentre (RENDER_TUNE.massKeep; world.js, context.js uploadKept).
-      massKeep: opts.massKeep, atlasGrow: opts.atlasGrow,
+      massKeep: opts.massKeep, massStep: opts.massStep, massClose: opts.massClose, atlasGrow: opts.atlasGrow,
       // The surface pages as texture arrays, mipmapped (RENDER_TUNE.glAtlasArray; gl/atlas-array.js).
       glAtlasArray: opts.glAtlasArray,
       // Stage 3: the reflection cube and the GGX highlight, and the sky the cube renders.
@@ -325,7 +320,7 @@ export function installGL(hostFor) {
       // ⚠ AND SO DO THESE TWO, for the same reason and with the same failure. A material response
       // wired at the windshield end and dropped here reports 0.0% of wall pixels moved at every
       // strength — which is the third time that sentence has had to be written in this file.
-      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump, glDetail: opts.glDetail, glDetailFade: opts.glDetailFade, glDetailHex: opts.glDetailHex, glGrime: opts.glGrime, glCurtain: opts.glCurtain,
+      glMat: opts.glMat, glSpec: opts.glSpec, glBump: opts.glBump, glDetail: opts.glDetail, glDetailFade: opts.glDetailFade, glDetailHex: opts.glDetailHex, glGrime: opts.glGrime, glCurtain: opts.glCurtain, glPane: opts.glPane, glTrim: opts.glTrim,
       // The city in the glass — see gl/skyline.js and RENDER_TUNE.glEnvCity.
       glEnvCity: opts.glEnvCity, glEnvDim: opts.glEnvDim,
       // ⚠ AND SO DOES THIS ONE. Fourth entry in the list this paragraph keeps having to be written
@@ -470,6 +465,8 @@ export function installGL(hostFor) {
       remote: opts.remote, handIn: opts.handIn,
       // who's moved since the hand was built, and your own body this frame (context.js liveActors)
       live: opts.live || null,
+      // you're on something (altered-state.js): keep this frame's depth for the pass over the finished frame (gl/altered.js)
+      altered: opts.altered,
       // the model's own door left out where a street door stands (glass/street-doors.js streetDoorCuts)
       doorCuts: opts.doorCuts || null,
     });
@@ -501,14 +498,16 @@ export function installGL(hostFor) {
   // GL scene on its own — this is the hop that gives it one. Without this line the pass works
   // perfectly and every context it opens is held until the page is closed; see the note on
   // disposeWindshield for what that costs and how it was measured.
-  installGLDispose((id) => glDisposeScene(id));
+  installGLDispose((id) => glDisposeScene(id), glRenameScene);
   // A held world handed over with what was recorded over it (windshield.js overRelease, RENDER_TUNE.overGL).
   installGLOver((id, over, grade) => glOverPass(id || (hostFor && hostFor() || {}).id || 'ws', over, grade));
+  // What a substance does to the finished frame (gl/altered.js).
+  installGLAltered((id, src, state, flat) => glAlteredPass(id || (hostFor && hostFor() || {}).id || 'ws', src, state, flat));
   // The sky, at the FIRST moment of the frame — before the world pass, into the same canvas.
   installGLSky((s) => { try { return glSkyPass(s.id || (hostFor && hostFor() || {}).id || 'ws', s); } catch (e) { console.warn('[glSky]', e); RENDER_TUNE.glSky = 0; return null; } });
   // The cabin, at the third moment: after the world and the deck are blitted and the bank undone.
   installGLInterior((cam, opts) => glInteriorPass(opts.id || (hostFor && hostFor() || {}).id || 'ws', cam, opts));
-  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLParkTrees(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null); installGLOver(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
+  return () => { installGLWorld(null); installGLFaunaInstancing(false); installGLParkTrees(false); installGLActorMesh(false); installGLCloth(false); installGLClouds(null); installGLCloudVol(null); installGLOver(null); installGLAltered(null);installGLInterior(null); installGLDispose(null); installGLSky(null); };
 }
 
 export { RENDER_TUNE };

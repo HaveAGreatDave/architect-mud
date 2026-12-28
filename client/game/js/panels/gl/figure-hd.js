@@ -175,6 +175,8 @@ const SKIN_VS_GLSL = `
 layout(location = 3) in uvec4 aBonesU;
 #define aBones vec4(aBonesU)
 layout(location = 4) in vec4 aWeights;
+// a slot or a piece number, which come to the vertex as floats
+bool is(float a, float b) { return abs(a - b) < 0.5; }
 uniform vec4 uBone[${NB}];
 // YOUR OWN BODY IN FIRST PERSON (freelook-view.js fpSelf): above this rest height, in metres, nothing is drawn, nor
 // the head's own pieces whatever their height (loose hair, a hat, glasses), so the eye inside the head sees the body
@@ -242,7 +244,7 @@ vec3 faceRig(vec3 p) {
   return p;
 }
 vec3 faceLift(vec3 p, float slot) {
-  bool face = abs(slot - ${FIG_SLOT.face}.0) < 0.5 || abs(slot - ${FIG_SLOT.hair}.0) < 0.5 || abs(slot - ${FIG_SLOT.lid}.0) < 0.5;
+  bool face = is(slot, ${FIG_SLOT.face}.0) || is(slot, ${FIG_SLOT.hair}.0) || is(slot, ${FIG_SLOT.lid}.0);
   // THE CHIN'S LENGTH. From the mouth to the turn of the chin the head's mesh has 28 mm, where a man has 45 to 50:
   // seen from in front the chin was a third too short and the whole face read as long above it. Everything on the
   // front of the head under the mouth is drawn down in proportion, here, after the paint's coordinates are taken,
@@ -258,16 +260,16 @@ vec3 faceLift(vec3 p, float slot) {
   // (and the mouth a little lower under the nose with it: the space between them a few millimetres longer)
   if (face && p.y < 1.588) p.y -= 0.0035 * uChinLong * smoothstep(1.588, 1.572, p.y) * smoothstep(0.012, 0.078, p.z);
   if (face && p.y < 1.64) p.y += uFaceUp * smoothstep(1.64, 1.588, p.y);
-  if (abs(slot - ${FIG_SLOT.face}.0) < 0.5) p = faceRig(p);
+  if (is(slot, ${FIG_SLOT.face}.0)) p = faceRig(p);
   return p;
 }
 vec3 mouthMorph(vec3 p, float slot, vec2 uv) {
   // a second head (its own bone) blinks on its own clock and keeps its mouth shut
   bool second = int(aBones.x + 0.5) == ${FIGURE_BONE.head2};
-  if (abs(slot - ${FIG_SLOT.lid}.0) < 0.5) { p.y += (second ? uBlink2 : max(uBlink, p.x > 0.0 ? uWink.x : uWink.y)) * uv.x * uv.y; return p; }
+  if (is(slot, ${FIG_SLOT.lid}.0)) { p.y += (second ? uBlink2 : max(uBlink, p.x > 0.0 ? uWink.x : uWink.y)) * uv.x * uv.y; return p; }
   if (second || uMouthA.x + uMouthA.y + uMouthA.z <= 0.0) return p;
   // a beard hangs below the skin's limit and goes with the jaw
-  float m = smoothstep(0.02, 0.055, p.z) * (1.0 - smoothstep(0.055, 0.08, abs(p.x))) * (abs(slot - ${FIG_SLOT.hair}.0) < 0.5 ? 1.0 : smoothstep(1.505, 1.525, p.y)) * (1.0 - smoothstep(1.6, 1.625, p.y));
+  float m = smoothstep(0.02, 0.055, p.z) * (1.0 - smoothstep(0.055, 0.08, abs(p.x))) * (is(slot, ${FIG_SLOT.hair}.0) ? 1.0 : smoothstep(1.505, 1.525, p.y)) * (1.0 - smoothstep(1.6, 1.625, p.y));
   float j = smoothstep(1.5665, 1.548, p.y), lip = exp(-pow(p.x / 0.04, 2.0) - pow((p.y - 1.565) / 0.018, 2.0));
   p.y -= uMouthA.x * 0.017 * j * m;
   p.z -= uMouthA.x * 0.004 * j * m;
@@ -433,27 +435,6 @@ vec3 skinLin(vec3 v) {
   for (int k = 0; k < 4; k++) { float w = aWeights[k]; if (w > 0.0) o += w * (vec4(v, 1.0) * boneAt(aBones[k])); }
   return o;
 }
-// THE CHEST INTO THE DELTOID. The torso stops at the shoulder joint's plane (figure.js SHOULDER_PLANE) in a rounded edge,
-// and the arm's deltoid is a separate loft that goes in through it, so from the front the two met in a straight upright
-// crease: the torso's edge, turned to face out sideways, standing a few centimetres in front of the deltoid. Here, in
-// rest space and in every pose, the torso's front is eased back toward the deltoid's as it nears that edge, from
-// further in the higher up, so the line between them runs down and out as the deltopectoral groove does; and its
-// normal is turned toward the arm's own (out from the arm's axis), so the light runs on from the chest onto the
-// shoulder instead of breaking at the edge. Everything but the arm's own pieces is eased (a top, a strap over it), so
-// what's worn on the chest stays over it.
-uniform vec4 uPsdT;   // tune: how much the torso's front is eased back at the edge, how much its normal turns, on
-vec3 seamTuck(vec3 p, vec3 r, float aux, inout vec3 n, inout vec3 nf) {
-  float ax = abs(r.x);
-  if (uPsdT.z <= 0.0 || r.z <= 0.0 || ax < 0.1 || ax > 0.2 || r.y < 1.2 || r.y > 1.47 || abs(aux - ${FIG_PIECE.sleeve}.0) < 0.5) return p;
-  float x0 = mix(0.163, 0.12, smoothstep(1.27, 1.41, r.y));
-  float w = smoothstep(1.21, 1.29, r.y) * smoothstep(1.47, 1.41, r.y) * smoothstep(x0, 0.176, ax) * smoothstep(0.0, 0.03, r.z);
-  if (w <= 0.0) return p;
-  vec3 na = normalize(vec3(sign(r.x) * (ax - 0.195), 0.0, r.z + 0.01));
-  n = normalize(mix(n, na * length(n), w * uPsdT.y)) * length(n);
-  nf = normalize(mix(nf, na * length(nf), w * uPsdT.y)) * length(nf);
-  p.z -= r.z * w * uPsdT.x;
-  return p;
-}
 // how much of a vertex two bones carry between them
 float onBones(float a, float b) { float w = 0.0; for (int k = 0; k < 4; k++) if (abs(aBones[k] - a) < 0.5 || abs(aBones[k] - b) < 0.5) w += aWeights[k]; return w; }
 vec3 skinPos(vec3 v, vec3 r) {
@@ -463,12 +444,13 @@ vec3 skinPos(vec3 v, vec3 r) {
   // THE ARMPIT. A point the chest and the arm share is turned halfway about the shoulder joint, which puts the torso's
   // shoulder out past the joint as a lobe under a raised arm, with the arm coming out of its top. Taken toward the
   // linear blend as the arm rises, it comes in under the arm instead, where the armpit's hollow is.
+  // (not over the top, where the shoulder's round has to keep its height or a raised arm leaves a dip beside the neck)
   // (only what the torso and the upper arm carry: the elbow is the elbow's, and a forearm hanging beside the ribs is
   // the arm's already)
   bool Lf = r.x >= 0.0;
   float own = 1.0 - step(0.001, onBones(Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0, Lf ? ${FIGURE_BONE.handL}.0 : ${FIGURE_BONE.handR}.0));
   float lift = smoothstep(uPsdK.y, uPsdK.z, e) * own;
-  float pit = smoothstep(0.08, 0.13, ax) * smoothstep(1.1, 1.2, r.y) * smoothstep(1.5, 1.42, r.y) * lift;
+  float pit = smoothstep(0.08, 0.13, ax) * smoothstep(1.1, 1.2, r.y) * smoothstep(1.43, 1.37, r.y) * lift;
   if (pit > 0.0) p = mix(p, skinLin(v), uPsdK.x * pit);
   // and the side under it goes up with the arm: the lats and the armpit's two folds are drawn up into the arm's
   // underside, a share of the arm's own move that grows from the waist to the armpit, so the side runs on into the
@@ -525,30 +507,62 @@ vec3 jiggle(vec3 p, vec3 r) {
 // skinning, the biceps swells and rises as its elbow bends, and the front of the knee squares out as its knee bends,
 // so a bent arm or a sitter's knee doesn't keep the shape of a straight one. Every layer at a point is pushed the
 // same, so a sleeve or trouser leg stays over the skin under it. uFlex: elbow L, elbow R, knee L, knee R, 0 to 1.
+// uPsdC: each elbow's bend in radians, L, R, and how much muscle there is to swell (armSwell). gFlexN is how far these
+// pushes tilt the skin, which the lit pass adds to its normals, or a risen biceps is only ever an outline.
 uniform vec4 uFlex;
+uniform vec4 uPsdC;
+// (FLEX_TILT: only the pass that lights the skin keeps it.)
+#ifdef FLEX_TILT
+vec3 gFlexN = vec3(0.0);
+#endif
 vec3 flexPush(vec3 p, vec3 r, vec3 n) {
   if (dot(uFlex, uFlex) <= 0.0) return p;
-  float ax = abs(r.x), L = r.x >= 0.0 ? 1.0 : 0.0;
-  vec2 nh = n.xz; float nl = length(nh); nh = nl > 1e-4 ? nh / nl : vec2(0.0);
-  float eb = mix(uFlex.y, uFlex.x, L), kn = mix(uFlex.w, uFlex.z, L);
-  // the biceps: the front of the upper arm, its peak moving up toward the shoulder as it shortens
-  float arm = exp(-pow((ax - 0.193) / 0.05, 2.0)) * exp(-pow((r.y - 1.235 - 0.02 * eb) / 0.05, 2.0)) * smoothstep(-0.012, 0.02, r.z);
+  float ax = abs(r.x);
+  vec2 f = r.x >= 0.0 ? uFlex.xz : uFlex.yw, nh = n.xz / max(length(n.xz), 1e-4);   // f: this side's elbow and knee
+  // the biceps: the front of the upper arm, its peak moving up toward the shoulder as it shortens, and the arm under
+  // it drawn in where the muscle has left its tendon
+  float up = r.y - 1.235 - 0.022 * f.x, low = r.y - 1.158;
+  float arm = exp(-pow((ax - 0.19) / 0.042, 2.0)) * smoothstep(-0.012, 0.02, r.z) * f.x * uPsdC.z;
+  float swell = 0.0155 * exp(-up * up / 0.0018) * arm, slack = 0.004 * exp(-low * low / 0.0007) * arm;
+#ifdef FLEX_TILT
+  gFlexN.y += swell * up / 0.0009 - slack * low / 0.00035;
+#endif
   // the front of the knee: the kneecap and the tendon under it, between the thigh's teardrop and the shin
-  float knee = exp(-pow((ax - 0.078) / 0.045, 2.0)) * exp(-pow((r.y - 0.51) / 0.035, 2.0)) * smoothstep(0.0, 0.035, r.z);
-  float d = 0.009 * eb * arm + 0.006 * kn * knee;
-  return d > 0.0 ? p + vec3(nh.x, 0.0, nh.y) * d : p;
+  float knee = exp(-pow((ax - 0.078) / 0.045, 2.0) - pow((r.y - 0.51) / 0.035, 2.0)) * smoothstep(0.0, 0.035, r.z);
+  return p + vec3(nh.x, 0.0, nh.y) * (swell - slack + 0.006 * f.y * knee);
 }
 // THE CORRECTIVES THAT BEND WITH A JOINT, in rest space before the skinning, so whichever bones carry a point carry
 // its move too: what's pushed toward the front of a bent knee goes out along the bend. Every layer at a point is
 // pushed the same, as flexPush's are. uPsdB is each hip's flexion and each knee's bend, uPsdC each elbow's, in
 // radians from straight (worked out in pose()); uPsdU their strengths (FIGURE_PSD: the seat, the knee, the elbow).
 uniform vec4 uPsdB;
-uniform vec4 uPsdC;
 uniform vec4 uPsdU;
+uniform vec4 uCap;    // how far each upper arm is turned about its own length, L, R (armTwist); how far the skin over it comes out, L, R
+uniform float uCapIn; // and how much of that the outside goes in
+// THE RAISED SHOULDER. Two things, both on the arm's round and the skin over the joint, in rest space.
+// An upper arm turns about its own length (a forearm held up, or folded across), and all of it is one bone, so the
+// deltoid went round with the elbow while the skin over the joint stayed: a pleat, and a beak of muscle on top. A real
+// one is held at the shoulder and wrings along its length, so the turn is taken back out of its top and grows to the
+// whole by the elbow. And hanging, the skin between the deltoid and the top of the shoulder cuts straight across, close
+// by the joint, so an arm straight out had a knob with a dip beside it: as it comes up level that skin is let out to meet
+// both and the deltoid drawn in, by what this figure's own needs (figure-shoulder.js levelCap). The curve is wider on
+// the neck's side: a lite arm has no point at all across the cut, only the two at its ends. It lets go again above level,
+// where the skin folds. (The gate, scripts/shapes/figure-shoulder.mjs, has this sum too.)
+vec3 capRound(vec3 p, vec3 r, inout vec3 n, inout vec3 nf) {
+  bool R = r.x < 0.0;
+  vec2 k = R ? uCap.yw : uCap.xz;
+  if (abs(r.x) < 0.1 || r.y < 1.16 || r.y > 1.5) return p;
+  float a = k.x * onBones(R ? ${FIGURE_BONE.uarmR}.0 : ${FIGURE_BONE.uarmL}.0, -1.0) * smoothstep(1.16, 1.38, r.y), c = cos(a), s = sin(a);
+  mat3 T = mat3(c, 0, s, 0, 1, 0, -s, 0, c);
+  vec3 o = vec3(R ? -0.195 : 0.195, 1.39, -0.01), d = T * (p - o);
+  n = T * n; nf = T * nf;
+  float l = length(d) + 1e-4, q = atan(d.x * sign(r.x), d.y), g = (q - 0.7) / (q < 0.7 ? 1.2 : 0.7), h = q / 0.45 - 4.4;
+  return o + d + d / l * (exp(-g * g) - uCapIn * exp(-h * h)) * (1.0 - d.z * d.z / l / l) * smoothstep(0.13, 0.095, l) * k.y;
+}
 vec3 psdBend(vec3 p, vec3 r) {
   if (uPsdU.w <= 0.0) return p;
-  float ax = abs(r.x), sd = r.x >= 0.0 ? 1.0 : -1.0;
   bool Lf = r.x >= 0.0;
+  float ax = abs(r.x), sd = Lf ? 1.0 : -1.0;
   vec3 d = vec3(0.0);
   // (the hand hangs beside the thigh and the forearm beside the ribs at rest: neither is the leg's or the torso's)
   float limb = onBones(Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0, Lf ? ${FIGURE_BONE.handL}.0 : ${FIGURE_BONE.handR}.0);
@@ -575,22 +589,24 @@ vec3 psdBend(vec3 p, vec3 r) {
     float kn = smoothstep(1.2, 2.3, Lf ? uPsdB.z : uPsdB.w) * uPsdU.y;
     if (kn > 0.0) {
       float cx = ax - 0.088;
-      float front = smoothstep(0.01, 0.045, r.z) * exp(-pow(cx / 0.06, 2.0)) * exp(-pow((r.y - 0.49) / 0.05, 2.0));
+      float front = smoothstep(0.01, 0.045, r.z) * exp(-pow(cx / 0.06, 2.0) - pow((r.y - 0.49) / 0.05, 2.0));
       float behind = smoothstep(-0.01, -0.05, r.z) * exp(-pow(cx / 0.055, 2.0));
       float ham = behind * smoothstep(0.5, 0.53, r.y) * smoothstep(0.64, 0.56, r.y), calf = behind * smoothstep(0.36, 0.41, r.y) * smoothstep(0.49, 0.46, r.y);
       d += vec3(0.0, 0.0, 0.018) * front * kn + vec3(sd * sign(cx) * 0.004, 0.0, 0.011) * (ham + calf) * kn;
     }
   }
-  // THE ELBOW, BENT FULL. The point of the elbow stands out behind as the skin is drawn over it; inside, the biceps
-  // and the forearm's muscles press flat on each other and spread a little to the sides.
+  // THE ELBOW. Its point is the end of the forearm's bone, and it stands out behind from the first few degrees of bend:
+  // by a right angle the back of the arm runs straight down to it and the forearm straight out from it. (It came out
+  // only past 80°, by 12 mm at the very end, so an arm bent the way most are was a hose with a round corner.) Bent
+  // full, the biceps and the forearm's muscles press flat on each other inside and spread a little to the sides.
   if (r.y > 1.0 && r.y < 1.2 && ax > 0.13 && ax < 0.26 && onBones(Lf ? ${FIGURE_BONE.uarmL}.0 : ${FIGURE_BONE.uarmR}.0, Lf ? ${FIGURE_BONE.farmL}.0 : ${FIGURE_BONE.farmR}.0) > 0.99) {
-    float eb = smoothstep(1.4, 2.4, Lf ? uPsdC.x : uPsdC.y) * uPsdU.z;
-    if (eb > 0.0) {
-      float cx = ax - 0.195;
-      float pt = smoothstep(-0.01, -0.03, r.z) * exp(-pow(cx / 0.025, 2.0)) * exp(-pow((r.y - 1.1) / 0.03, 2.0));
-      float inner = smoothstep(0.0, 0.03, r.z) * exp(-pow(cx / 0.04, 2.0)) * exp(-pow((r.y - 1.1) / 0.05, 2.0));
-      d += vec3(0.0, 0.0, -0.012) * pt * eb + vec3(sd * sign(cx) * 0.004, 0.0, -0.009) * inner * eb;
-    }
+    vec2 eb = smoothstep(vec2(1.4, 0.2), vec2(2.4, 1.5), vec2(Lf ? uPsdC.x : uPsdC.y)) * uPsdU.z;   // bent full, and bent at all
+    float cx = ax - 0.195, ox = ax - 0.18, oy = r.y - 1.108;
+    d.z = -0.0115 * eb.y * smoothstep(-0.01, -0.03, r.z) * exp(-ox * ox / 0.0004 - oy * oy / 0.0002);   // (nothing above reaches this high)
+#ifdef FLEX_TILT
+    gFlexN -= vec3(sd * ox / 0.0002, oy / 0.0002, 0.0) * d.z;
+#endif
+    d += vec3(sd * sign(cx) * 0.004, 0.0, -0.009) * eb.x * smoothstep(0.0, 0.03, r.z) * exp(-cx * cx / 0.0016 - oy * oy / 0.0025);
   }
   return p + d;
 }
@@ -627,9 +643,9 @@ float gLap = 0.0;
 mat3x4 gLapM;
 vec3 drape(vec3 p, vec3 r, float slot, float aux) {
   p = jiggle(p, r);
-  bool apronP = abs(slot - ${FIG_SLOT.gear}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.apron};
-  bool skirtP = apronP || (abs(slot - ${FIG_SLOT.legs}.0) < 0.5 && int(aux + 0.5) == ${FIG_PIECE.skirt});
-  if (!skirtP && (abs(slot - ${FIG_SLOT.top}.0) > 0.5 || int(aux + 0.5) != ${FIG_PIECE.torso})) return p;
+  bool apronP = is(slot, ${FIG_SLOT.gear}.0) && int(aux + 0.5) == ${FIG_PIECE.apron};
+  bool skirtP = apronP || (is(slot, ${FIG_SLOT.legs}.0) && int(aux + 0.5) == ${FIG_PIECE.skirt});
+  if (!skirtP && (!is(slot, ${FIG_SLOT.top}.0) || int(aux + 0.5) != ${FIG_PIECE.torso})) return p;
   float ax = abs(r.x);
   if ((uDrape.x > 0.0 || skirtP) && r.y < 0.93) {
     float len = 0.93 - r.y;
@@ -712,7 +728,7 @@ vec3 drape(vec3 p, vec3 r, float slot, float aux) {
 uniform vec4 uHair;
 uniform vec3 uHair2, uHair3, uHair4;
 vec3 hairSway(vec3 p, vec3 r, float slot, float aux, vec2 uv) {
-  if (uHair.w <= 0.0 || abs(slot - ${FIG_SLOT.hair}.0) > 0.5 || aux < 0.5) return p;
+  if (uHair.w <= 0.0 || !is(slot, ${FIG_SLOT.hair}.0) || aux < 0.5) return p;
   float sd = fract(aux * 7.31), along = uv.y, hang = 0.15 + 0.85 * smoothstep(1.64, 1.42, r.y);
   // where along the chain this point sits (0 the root's knot, 3 the tip's), a seed's worth later for some locks
   float s = clamp(uv.y * 3.0 + 0.4 * (sd - 0.5), 0.0, 3.0);
@@ -723,6 +739,9 @@ vec3 hairSway(vec3 p, vec3 r, float slot, float aux, vec2 uv) {
   return p + d;
 }`;
 
+// the slots that are worn cloth, a bit each, for the shine on rubber and metal cloth (what's in the others, a glass or
+// a hard hat, keeps a hard white one)
+const SHINE_WORN = [FIG_SLOT.top, FIG_SLOT.legs, FIG_SLOT.shirt, FIG_SLOT.cloak, FIG_SLOT.collar].reduce((m, s) => m | (1 << s), 0);
 const FACELESS_GLSL = `
 // A CHROME FIGURE HAS NO FACE (uChrome, docs/proposals/the-inbetween.md): "only a smooth curve where one should be".
 // Every vertex of the head (face, ears, eyes, lids, hair) above the jaw is put on one ellipsoid round the skull, in rest
@@ -754,6 +773,7 @@ layout(location = 5) in float aSlot;
 layout(location = 6) in float aAux;
 layout(location = 7) in vec3 aNorF0;
 layout(location = 8) in float aAo;     // how shut in the vertex is (figure-occlusion.js): 1 open, 0 shut
+#define FLEX_TILT
 ${SKIN_VS_GLSL}
 uniform mat4 uVP;
 uniform vec3 uEye;
@@ -767,7 +787,8 @@ ${FACELESS_GLSL}void main() {
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
   vec3 sN = aNor, sNF = aNorF;
-  vMouthP = seamTuck(mouthMorph(psdBend(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aPosC), aSlot, aUv), aPosC, aAux, sN, sNF);
+  vMouthP = mouthMorph(psdBend(flexPush(capRound(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, sN, sNF), aPosC, aNor), aPosC), aSlot, aUv);
+  sN += gFlexN; sNF += gFlexN;
   vec3 p = polePress(hairSway(drape(skinPos(faceLift(vMouthP, aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
   vPos = p; vNor = skinAll(vec4(hR * sN, 0.0)); vNorF = skinAll(vec4(hR * sNF, 0.0)); vRest = aPosC;
   if (gLap > 0.0) { vNor = mix(vNor, vec4(sN, 0.0) * gLapM, gLap); vNorF = mix(vNorF, vec4(sNF, 0.0) * gLapM, gLap); }
@@ -1542,13 +1563,6 @@ float hangFolds(int s, int piece, vec3 r, inout vec3 base) {
   base *= 1.0 + 0.16 * k * (1.0 - smoothstep(0.006, 0.026, m)) * step(sd, 0.0);
   return inkL(m, 0.0032 * k) * step(0.05, k);
 }
-float triD(vec2 p, vec2 a, vec2 b, vec2 c) {
-  vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
-  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0), q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0), q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
-  float sg = sign(e0.x * e2.y - e0.y * e2.x);
-  vec2 d = min(min(vec2(dot(q0, q0), sg * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), sg * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(q2, q2), sg * (v2.x * e2.y - v2.y * e2.x)));
-  return -sqrt(d.x) * sign(d.y);
-}
 // a flat painted shadow with a crisp edge, in the skin's own warm shadow colour
 float darkSkin() { return smoothstep(0.17, 0.07, dot(uCol[0], vec3(0.333))); }
 // a rounded box's distance: c its centre, h its half-size, a its turn (radians, anticlockwise), k its corners' radius
@@ -1908,6 +1922,8 @@ float paintOver(int s, int piece, vec3 r, vec3 sk, inout vec3 base) {
   }
   return ink;
 }
+// ink strokes along a coordinate, one a unit: their half-width from a to b, gone where they'd be finer than a pixel
+float strokes(float h, float a, float b, float f0, float f1) { return (1.0 - smoothstep(a, b, abs(fract(h) - 0.5))) * (1.0 - smoothstep(f0, f1, fwidth(h))); }
 float fabricPaint(int s, vec3 r, inout vec3 base, inout float mat) {
   int fb = int(uFab[s] + 0.5);
   if (fb == 0 || (s == ${FIG_SLOT.top} && openBand(r))) return 0.0;
@@ -2512,13 +2528,6 @@ float paintSculpt(int s, int piece, vec3 r, inout vec3 base) {
 // round as an embroidered patch is. 'u' is in the badge's units, the ring one across its radius; 'px' is how much
 // of a unit one pixel covers. Returns the line work's ink and paints 'base'.
 float sdSegB(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
-float sdTriB(vec2 p, vec2 a, vec2 b, vec2 c) {
-  vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
-  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0), q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0), q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
-  float sg = sign(e0.x * e2.y - e0.y * e2.x);
-  vec2 d = min(min(vec2(dot(q0, q0), sg * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), sg * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(q2, q2), sg * (v2.x * e2.y - v2.y * e2.x)));
-  return -sqrt(d.x) * sign(d.y);
-}
 float sdEllB(vec2 p, vec2 c, vec2 r, float a) { vec2 q = p - c; q = vec2(cos(a) * q.x + sin(a) * q.y, -sin(a) * q.x + cos(a) * q.y); return (length(q / r) - 1.0) * min(r.x, r.y); }
 float birdBadge(vec2 u, float px, inout vec3 base) {
   vec3 navy = vec3(0.012, 0.03, 0.16), blue = vec3(0.04, 0.2, 0.78), deep = vec3(0.02, 0.09, 0.42), white = vec3(0.86, 0.88, 0.9), gold = vec3(0.95, 0.55, 0.04), bark = vec3(0.16, 0.08, 0.03);
@@ -2530,7 +2539,7 @@ float birdBadge(vec2 u, float px, inout vec3 base) {
   float branch = min(sdSegB(u, vec2(-0.7, -0.66), vec2(0.72, -0.6)) - 0.055, sdSegB(u, vec2(0.38, -0.62), vec2(0.58, -0.46)) - 0.025);
   base = mix(base, bark, 1.0 - smoothstep(-aa, aa, branch));
   // the tail, fanned down and back, and the body over it
-  float tail = sdTriB(u, vec2(-0.38, -0.02), vec2(-0.86, -0.26), vec2(-0.74, -0.5));
+  float tail = triP(u, vec2(-0.38, -0.02), vec2(-0.86, -0.26), vec2(-0.74, -0.5));
   float body = sdEllB(u, vec2(-0.04, -0.14), vec2(0.5, 0.41), 0.18);
   float head = length(u - vec2(0.27, 0.27)) - 0.29;
   float c1 = sdSegB(u, vec2(0.14, 0.46), vec2(-0.06, 0.8)) - mix(0.09, 0.02, clamp((0.46 - u.y) / -0.34, 0.0, 1.0));
@@ -2551,7 +2560,7 @@ float birdBadge(vec2 u, float px, inout vec3 base) {
   float feet = min(sdSegB(u, vec2(-0.02, -0.5), vec2(-0.06, -0.62)), sdSegB(u, vec2(0.16, -0.48), vec2(0.16, -0.6))) - 0.03;
   base = mix(base, gold, 1.0 - smoothstep(-aa, aa, feet));
   // the beak: short, gold, open in a squawk
-  float beak = min(sdTriB(u, vec2(0.5, 0.33), vec2(0.5, 0.22), vec2(0.78, 0.25)), sdTriB(u, vec2(0.5, 0.2), vec2(0.5, 0.13), vec2(0.7, 0.17)));
+  float beak = min(triP(u, vec2(0.5, 0.33), vec2(0.5, 0.22), vec2(0.78, 0.25)), triP(u, vec2(0.5, 0.2), vec2(0.5, 0.13), vec2(0.7, 0.17)));
   base = mix(base, gold, 1.0 - smoothstep(-aa, aa, beak));
   // the eye, white with its pupil jammed up under the brow, and the brow a thick navy bar slanting down to the beak
   float eye = length(u - vec2(0.34, 0.3)) - 0.085;
@@ -2728,7 +2737,7 @@ void main() {
         deep(sqE((q0 - vec2(eX + 0.0033, 1.6476)) / vec2(0.0258, 0.0094), 3.4) - 1.0, sock * mix(0.42, 0.14, soft), base);
         deep(sqE((q0 - vec2(eX + 0.0056, 1.651)) / vec2(0.0235, 0.0042), 3.4) - 1.0, sock * 0.25 * hard, base);
         // the wedge from the brow's inner end down beside the nose
-        deep(triD(q0, vec2(eX - 0.0205, 1.6515), vec2(eX - 0.0065, 1.651), vec2(eX - 0.0165, 1.6368)) - 0.0012, sock * 0.35 * hard, base);
+        deep(triP(q0, vec2(eX - 0.0205, 1.6515), vec2(eX - 0.0065, 1.651), vec2(eX - 0.0165, 1.6368)) - 0.0012, sock * 0.35 * hard, base);
         // the wedge under the cheekbone, pointing at the mouth, its corners rounded; the temple, and the light on the bone
         float fz = smoothstep(0.0, 0.04, r.z);
         shape(boxD(q0, vec2(0.0675, 1.5835), vec2(0.0118, 0.0205), -0.2, 0.0022), 0.2 * hard * fz * (1.0 - 0.9 * uSoma.z) * pk, base);
@@ -2750,7 +2759,7 @@ void main() {
           base = mix(base, skin * vec3(0.2, 0.12, 0.11), 0.85 * hard * fineF * (1.0 - smoothstep(-au, au, us))); }
         // the side of the nose away from the light as a flat plane of shadow, from beside the bridge down to the wing:
         // it's what gives a nose a front and a side when it's seen head on
-        if (r.x > 0.0) shape(triD(r.xy, vec2(0.006, 1.6395), vec2(0.0074, 1.5975), vec2(0.0182, 1.5945)) - 0.0008, mix(0.95, 0.55, soft) * fineF, base);
+        if (r.x > 0.0) shape(triP(r.xy, vec2(0.006, 1.6395), vec2(0.0074, 1.5975), vec2(0.0182, 1.5945)) - 0.0008, mix(0.95, 0.55, soft) * fineF, base);
         // nostrils, and the side of the nose away from the light
         float nd = length((q0 - vec2(mix(0.0078, 0.0064, soft), 1.5866)) / (vec2(0.0034, 0.0012) * mix(1.0 + 0.3 * fineF, 0.75 * (1.0 - 0.28 * fineF), soft))) - 1.0;
         base = mix(base, skin * (mix(0.1, 0.5, soft) + 0.14 * fineF * soft), 1.0 - smoothstep(-0.15 - 0.2 * fineF, 0.15 + 0.2 * fineF, nd));
@@ -3391,18 +3400,18 @@ void main() {
     // before they'd turn to grey
     if (flesh && hardF > 0.0) {
       float hm = (vRest.y * 0.75 - vRest.x * 1.0 + vRest.z * 0.6) / 0.0062, hbr = smoothstep(0.05, 0.3, sin(vRest.x * 61.0 + vRest.y * 37.0) * sin(vRest.y * 53.0 - vRest.z * 47.0));
-      c = mix(c, c * 0.6, 0.45 * hardF * lit * hbr * (1.0 - smoothstep(tk * 0.5, tk * 0.8, kf)) * (1.0 - smoothstep(0.12, 0.2, abs(fract(hm) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fwidth(hm))));
+      c = mix(c, c * 0.6, 0.45 * hardF * lit * hbr * (1.0 - smoothstep(tk * 0.5, tk * 0.8, kf)) * strokes(hm, 0.12, 0.2, 0.25, 0.5));
     }
     if (flesh) c *= mix(vec3(1.0), mix(vec3(0.8, 0.72, 0.74), vec3(0.54, 0.45, 0.44), hardF), 1.0 - lit);
     // ink hatching across the deep shadow on skin, gone before the strokes would turn to grey
     if (flesh) {
-      float hc = (vRest.y + vRest.x * 0.8) / 0.0046, fw = fwidth(hc);
-      float hatch = (1.0 - smoothstep(0.28, 0.36, abs(fract(hc) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fw));
+      float hatch = strokes((vRest.y + vRest.x * 0.8) / 0.0046, 0.28, 0.36, 0.25, 0.5);
       c = mix(c, c * 0.66, (1.0 - max(uFaceV.w, 0.6 * uSmile)) * 0.5 * (1.0 - 0.25 * fineSk) * hatch * mix(1.0, smoothstep(0.0, 0.25, sin(vRest.x * 55.0 - vRest.y * 41.0 + 1.3) * sin(vRest.y * 47.0 + vRest.z * 51.0)), fineSk) * (1.0 - lit) * smoothstep(-0.03, -0.16, kf));
     }
     // the hairlines the paint gathered: a trace of them facing the light, firm in the shade
-    if (gFaint > 0.0) c = mix(c, min(uLine, base * 0.08), gFaint * mix(0.2, 0.8, smoothstep(0.5, -0.05, kf)));
-    if (gMid > 0.0) c = mix(c, min(uLine, base * 0.08), gMid * mix(0.7, 0.95, smoothstep(0.5, -0.05, kf)));
+    float shK = smoothstep(0.5, -0.05, kf);
+    vec3 lineC = min(uLine, base * 0.08);
+    c = mix(mix(c, lineC, gFaint * mix(0.2, 0.8, shK)), lineC, gMid * mix(0.7, 0.95, shK));
     // dark skin reads by its lights, not its shadows: a hard plane of light where the form faces the key
     if (flesh) c += base * dFull * mix(0.55, 0.3, uFaceV.w) * dkS * lit * smoothstep(0.5, mix(0.56, 0.72, uFaceV.w), dot(normalize(n + nf), key));
     if (s != ${FIG_SLOT.hair} && !scalp) c += base * dFull * (0.24 + 0.5 * (flesh ? dkS : 0.0)) * lit * smoothstep(0.58, 0.82, 1.0 - max(dot(n, v), 0.0));
@@ -3410,18 +3419,22 @@ void main() {
   // ink hatching across the deep shadow on cloth and gear, strokes 3 cm apart so they hold
   // at room distance: thin strokes, gone before they'd turn to grey. Not hair, eyes, lids or chrome.
   if (!flesh && s != ${FIG_SLOT.hair} && s != ${FIG_SLOT.eye} && s != ${FIG_SLOT.lid} && uChrome < 0.5) {
-    float kc = dot(nfC, key), hc = (vRest.y + vRest.x * 0.8) / 0.032, fw = fwidth(hc);
-    float hatch = (1.0 - smoothstep(0.34, 0.42, abs(fract(hc) - 0.5))) * (1.0 - smoothstep(0.3, 0.55, fw));
+    float kc = dot(nfC, key), hatch = strokes((vRest.y + vRest.x * 0.8) / 0.032, 0.34, 0.42, 0.3, 0.55);
     c = mix(c, c * 0.62, 0.5 * hatch * (1.0 - lit) * smoothstep(-0.05, -0.3, kc));
   }
   // growths are drawn harder than the body: cross-hatching through their shadow side
   if ((s == ${FIG_SLOT.skin} && piece >= ${FIG_PIECE.eye3}) || (s == ${FIG_SLOT.horn} && piece < ${FIG_PIECE.cig})) {
-    float kf2 = dot(nf, key), h1 = (vRest.y + vRest.x * 0.8) / 0.004, h2 = (vRest.y - vRest.z * 0.8) / 0.004;
-    float l1 = (1.0 - smoothstep(0.25, 0.35, abs(fract(h1) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fwidth(h1)));
-    float l2 = (1.0 - smoothstep(0.25, 0.35, abs(fract(h2) - 0.5))) * (1.0 - smoothstep(0.25, 0.5, fwidth(h2)));
+    float kf2 = dot(nf, key), l1 = strokes((vRest.y + vRest.x * 0.8) / 0.004, 0.25, 0.35, 0.25, 0.5), l2 = strokes((vRest.y - vRest.z * 0.8) / 0.004, 0.25, 0.35, 0.25, 0.5);
     c = mix(c, c * 0.6, 0.4 * max(l1 * smoothstep(0.1, -0.15, kf2), l2 * smoothstep(-0.2, -0.45, kf2)));
   }
-  if (mat == 3.0 || mat == 4.0 || mat == 6.0) c += step(0.35, dot(spec, vec3(0.333))) * lit * (mat == 6.0 ? base * 1.6 + 0.2 : vec3(0.75));
+  // A SHINE ON WHAT'S WORN: leather, rubber and metal cloth take a lighter tone of their own colour where the light
+  // glances off the form, brushed at its edge as an inker lays it, by the light there is; and rubber a small bright
+  // core inside it. The flat white below is for small hard things (a glass, a buckle, a goggle's lens): over a coat it
+  // was blots of white paint on a dark cloth, as bright in a dark room as a lit one.
+  float shB = (vRest.y + vRest.x - vRest.z) / 0.013, shD = dot(normalize(nf + n), normalize(key + v)) - 0.03 * abs(fract(shB) - 0.5) * smoothstep(0.5, 0.25, fwidth(shB)), shW = fwidth(shD) + 0.002;
+  if (mat == 3.0 || mat == 4.0 || mat == 6.0) c += lit * (mat == 3.0 || (${SHINE_WORN} >> s & 1) > 0
+    ? dFull * (mat == 3.0 ? 0.36 : 1.0) * (smoothstep(-shW, shW, shD - (mat == 3.0 ? 0.955 : 0.94)) * (base * 1.2 + base / (dot(base, vec3(0.5)) + 0.02) * 0.07 + 0.012) + (mat == 3.0 ? 0.0 : 0.17) * smoothstep(-shW, shW, shD - 0.985))
+    : step(0.35, dot(spec, vec3(0.333))) * (mat == 6.0 ? base * 1.6 + 0.2 : vec3(0.75)));
   // the line always darker than the cloth it is drawn on: the house ink, or a third of a dark cloth
   // mirror chrome: what the body reflects, in place of its paint and its comic light
   if (uChrome > 0.5) {
@@ -3716,7 +3729,7 @@ layout(location = 9) in vec3 aNorI;
 // how high up its rest frame the line is drawn, for a figure being printed (INK_FS uInkCut)
 out float vInkY;
 // a growth (figure.js MUTATION_LOOK) is inked heavier than the body, as a comic draws the thing it wants you to see
-float growInk(float slot, float aux) { return abs(slot - ${FIG_SLOT.horn}.0) < 0.5 || (abs(slot) < 0.5 && aux > 16.5) || aBones.x > ${FIGURE_BONES.length}.0 - 0.5 ? 1.35 : 1.0; }
+float growInk(float slot, float aux) { return is(slot, ${FIG_SLOT.horn}.0) || (abs(slot) < 0.5 && aux > 16.5) || aBones.x > ${FIGURE_BONES.length}.0 - 0.5 ? 1.35 : 1.0; }
 // A bare arm has no line where it joins the shoulder. The shoulder is one form with the chest and the trapezius,
 // and a line all the way round the top of the arm hung it on the body like a doll's. So round the deltoid (the
 // sculpted arm's skin, aux the sleeve's piece) the line is set much further back along the eye's ray: wherever the
@@ -3724,24 +3737,26 @@ float growInk(float slot, float aux) { return abs(slot - ${FIG_SLOT.horn}.0) < 0
 // shoulder's own outline against the room, does it show. 0 is the ordinary line, 1 the deltoid's.
 // (a sleeve the same, from the armpit up: a heavy line round its whole top made it a pad stuck on beside the chest)
 float joinInk(float slot, float aux, vec3 r) {
-  if (abs(aux - ${FIG_PIECE.sleeve}.0) > 0.5) return 0.0;
-  if (abs(slot - ${FIG_SLOT.skin}.0) < 0.5) return smoothstep(1.2, 1.3, r.y);
-  return abs(slot - ${FIG_SLOT.top}.0) < 0.5 || abs(slot - ${FIG_SLOT.shirt}.0) < 0.5 ? smoothstep(1.29, 1.36, r.y) : 0.0;
+  if (!is(aux, ${FIG_PIECE.sleeve}.0)) return 0.0;
+  if (is(slot, ${FIG_SLOT.skin}.0)) return smoothstep(1.2, 1.3, r.y);
+  return is(slot, ${FIG_SLOT.top}.0) || is(slot, ${FIG_SLOT.shirt}.0) ? smoothstep(1.29, 1.36, r.y) : 0.0;
 }
+// the trunk itself, bare or dressed
+bool trunk(float slot, float aux) { return is(aux, ${FIG_PIECE.torso}.0) && (is(slot, ${FIG_SLOT.skin}.0) || is(slot, ${FIG_SLOT.top}.0) || is(slot, ${FIG_SLOT.shirt}.0)); }
 // The top of the shoulders, from beside the neck out to the arm, is seen almost edge on, so it falls away behind its
 // own front edge by far more than uBack within the line's few pixels, and the line of the front edge stood in front
 // of it: a black wedge from the neck to the shoulder on everybody, bare or dressed. Its line is set back past the
 // whole of it, like the deltoid's, so only the outline against the room is left. (Not beside the neck, where a
 // collar's or a neckline's edge keeps its line over the skin.)
 float ridgeInk(float slot, float aux, vec3 r) {
-  if (abs(aux - ${FIG_PIECE.torso}.0) > 0.5) return 0.0;
-  if (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 && abs(slot - ${FIG_SLOT.top}.0) > 0.5 && abs(slot - ${FIG_SLOT.shirt}.0) > 0.5) return 0.0;
+  if (!trunk(slot, aux)) return 0.0;
   return smoothstep(1.36, 1.4, r.y) * smoothstep(0.055, 0.08, abs(r.x));
 }
 // Set back alone, the line still showed at the front, where the deltoid sinks into the pec and the chest is
 // barely behind it. So round the join the arm's line also thins to nothing on the faces that turn in toward
 // the body or forward onto the chest (the rest pose's normal, arms down), and keeps its width only on the
 // shoulder's outer round, its outline against the room. 1 is the full line.
+// (An arm held out has air under it, not the body, so there its underside keeps its line: main.)
 float joinWidth(float j, vec3 r, vec3 nr) {
   float outward = sign(r.x) * nr.x / max(length(nr), 1e-4);
   // (above the armpit the line holds only on what faces squarely out: turned a little to the front or the back it
@@ -3752,7 +3767,7 @@ float joinWidth(float j, vec3 r, vec3 nr) {
 // chest and a hanging arm as a line all the way up to the top of the shoulder. It goes where the torso faces out
 // to the side, and stays on the shoulder's top.
 float trunkWidth(float slot, float aux, vec3 r, vec3 nr) {
-  if (abs(aux - ${FIG_PIECE.torso}.0) > 0.5 || (abs(slot - ${FIG_SLOT.skin}.0) > 0.5 && abs(slot - ${FIG_SLOT.top}.0) > 0.5 && abs(slot - ${FIG_SLOT.shirt}.0) > 0.5)) return 1.0;
+  if (!trunk(slot, aux)) return 1.0;
   // (and above the armpit there's none at all beside the arm, front or back: only what faces up, the line of the
   // shoulder's top in toward the neck, is kept. The arm joins at the armpit and nowhere over it.)
   float ln = max(length(nr), 1e-4), side = smoothstep(0.3, 0.65, sign(r.x) * nr.x / ln), notTop = 1.0 - smoothstep(0.35, 0.75, nr.y / ln);
@@ -3768,7 +3783,7 @@ ${FACELESS_GLSL}void main() {
   mat3 hR; vec3 hO;
   handXf(aPosC, aAux, hR, hO);
   vec3 sN = aNor, sNF = aNor;
-  vec3 p = polePress(hairSway(drape(skinPos(faceLift(seamTuck(mouthMorph(psdBend(flexPush(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, aNor), aPosC), aSlot, aUv), aPosC, aAux, sN, sNF), aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv)), sn = skinAll(vec4(hR * sN, 0.0));
+  vec3 p = polePress(hairSway(drape(skinPos(faceLift(mouthMorph(psdBend(flexPush(capRound(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, sN, sNF), aPosC, aNor), aPosC), aSlot, aUv), aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv)), sn = skinAll(vec4(hR * sN, 0.0));
   float grow = growInk(aSlot, aAux) * trunkWidth(aSlot, aAux, aPosC, aNor);
   // an eye and its lids take no outline: the lids' dark undersides are its line
   if (aSlot > ${FIG_SLOT.eye}.0 - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -3776,7 +3791,7 @@ ${FACELESS_GLSL}void main() {
   // a man's genitals (figure.js groin forms, the same region the jiggle moves) stand only a couple of centimetres off
   // the body, so a line set back by uBack fell behind the torso and they had none: theirs isn't set back, and it's
   // drawn heavy, a thick comic line round each form (David 2026-12-03)
-  float gk = abs(aSlot - ${FIG_SLOT.skin}.0) < 0.5 && abs(aAux - ${FIG_PIECE.torso}.0) < 0.5 ? exp(-pow(aPosC.x / 0.034, 2.0)) * smoothstep(0.87, 0.85, aPosC.y) * smoothstep(0.74, 0.77, aPosC.y) * smoothstep(0.045, 0.06, aPosC.z) : 0.0;
+  float gk = is(aSlot, ${FIG_SLOT.skin}.0) && is(aAux, ${FIG_PIECE.torso}.0) ? exp(-pow(aPosC.x / 0.034, 2.0)) * smoothstep(0.87, 0.85, aPosC.y) * smoothstep(0.74, 0.77, aPosC.y) * smoothstep(0.045, 0.06, aPosC.z) : 0.0;
   grow *= 1.0 + 1.2 * gk;
   p += normalize(p - uEyeI) * uBack * (1.0 + 5.0 * max(join, ridgeInk(aSlot, aAux, aPosC))) * (1.0 - gk);
   if (gLap > 0.0) sn = mix(sn, vec4(sN, 0.0) * gLapM, gLap);
@@ -3795,7 +3810,7 @@ ${FACELESS_GLSL}void main() {
   // (their line is never thinned on the lit side, and sits only a little behind them, so a thigh just behind still
   // shows it: deeper, and it sank under the leg and they read as part of it)
   wk = mix(wk, max(wk, max(uWeigh, 1.0)), gk);
-  c.xy += dir * clamp(L, uInk.y * (1.0 + gk), uInk.z) * wk * uInkK * grow * joinWidth(join, aPosC, aNor) / (uRes * 0.5) * c.w;
+  c.xy += dir * clamp(L, uInk.y * (1.0 + gk), uInk.z) * wk * uInkK * grow * joinWidth(join * smoothstep(1.3, 0.7, aPosC.x < 0.0 ? uPsdA.y : uPsdA.x), aPosC, aNor) / (uRes * 0.5) * c.w;
   c.z += uInk.w * c.w * (1.0 - 0.75 * gk);
   gl_Position = c;
 }`;
@@ -3952,7 +3967,7 @@ const NO_HOLD = new Float32Array(8);   // nothing held: the fingers bend free
 const NO_FLEX = new Float32Array(4);   // every joint straight: no muscle moves
 // THE CORRECTIVE SHAPES (docs/proposals/hd-figure.md "Corrective shapes"), the vertex shader's skinPos. `on` 0 is the
 // skinning alone, to compare; the rest are their strengths and where they start and end, in radians of the joint.
-export const FIGURE_PSD = { on: 1, seat: 1, knee: 1, elbow: 1, tuck: 0.85, tuckN: 0.5, pitLin: 0.7, pitE0: 0.5, pitE1: 1.9, side: 0.8, sideZ: 0.14, sideE0: 1.6, sideE1: 2.6, sideFwd: 0.8 };
+export const FIGURE_PSD = { on: 1, seat: 1, knee: 1, elbow: 1, cap: 1, pitLin: 0.7, pitE0: 0.5, pitE1: 1.9, side: 0.8, sideZ: 0.14, sideE0: 1.6, sideE1: 2.6, sideFwd: 0.8 };
 // Each arm's line in the chest's frame, off a record's rows (three of a bone's [rotation | move] rows, FIG_BONE_ROWS):
 // how far it's raised from hanging, and how much of that is forward. Into `out` at i (elevation) and i + 2 (forward).
 function armLift(rows, arm, out, i) {
@@ -3968,13 +3983,33 @@ function armLift(rows, arm, out, i) {
   out[i] = e;
   out[i + 2] = e > 0.05 ? fwd / Math.max(1e-3, Math.hypot(fwd, side)) : 0;
 }
+// How far an upper arm is turned about its own length, in radians: past the shortest swing that would take it from
+// hanging to where it points. Straight up there's no one shortest swing, so it's let go before that.
+function armTwist(rows, arm, e) {
+  const c = FIGURE_BONE.chest * 12, a = arm * 12, n = (o, k) => Math.hypot(rows[o + k], rows[o + 4 + k], rows[o + 8 + k]) || 1;
+  // the arm's column j along the chest's column i
+  const d = (i, j) => (rows[c + i] * rows[a + j] + rows[c + 4 + i] * rows[a + 4 + j] + rows[c + 8 + i] * rows[a + 8 + j]) / (n(c, i) * n(a, j));
+  // (the arm points down its -Y: the swing's own X and Z columns, worked out from where that points)
+  const x = -d(0, 1), y = -d(1, 1), z = -d(2, 1), k = 1 / Math.max(1e-3, 1 - y);
+  const X = [d(0, 0), d(1, 0), d(2, 0)], sx = [1 - x * x * k, x, -x * z * k], sz = [-x * z * k, z, 1 - z * z * k];
+  return Math.atan2(-(X[0] * sz[0] + X[1] * sz[1] + X[2] * sz[2]), X[0] * sx[0] + X[1] * sx[1] + X[2] * sx[2]) * ease(2.7, 2, e);
+}
+// how far an arm raised by `e` is up to level, gone again on its way overhead (capRound)
+const ease = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const armLevel = (e) => ease(0.7, 1.6, e) * ease(2.5, 1.9, e);
 // the angle between two bones' long axes (their Y), 0 when they're in line
 function bendOf(rows, a, b) {
   const A = a * 12, Bo = b * 12, ax = rows[A + 1], ay = rows[A + 5], az = rows[A + 9], bx = rows[Bo + 1], by = rows[Bo + 5], bz = rows[Bo + 9];
   const c = (ax * bx + ay * by + az * bz) / ((Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) || 1);
   return Math.acos(Math.max(-1, Math.min(1, c)));
 }
-const PSD_A = new Float32Array(4), PSD_B = new Float32Array(4), PSD_C = new Float32Array(4);
+// how much a biceps rises as its elbow bends (flexPush): by the muscle a body's weight and mass give it, a woman's less
+function armSwell(key) {
+  if (!key?.sculpt || key.body?.robot) return 0;
+  const S = key.weight != null ? somaOf(key.weight) : null, m = S ? Math.max(0, Math.min(1, (S.muscle - 0.15) / 1.55)) : 0.5;
+  return (0.35 + 0.65 * m) * (1 + 0.6 * ((key.mass ?? 0.5) - 0.5)) * (key.bust > 0 ? 0.6 : 1);
+}
+const PSD_A = new Float32Array(4), PSD_B = new Float32Array(4), PSD_C = new Float32Array(4), CAP_K = new Float32Array(4);
 const NO_HAIR = [0, 0, 0];             // the hair at rest
 // each mesh key's hand scales (uHandK): what its hands were built at, so the fingers fold at their own joints
 const HAND_K = new WeakMap();
@@ -4070,7 +4105,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   // (`__figureStandIn = true` in the console shows the stand-in, to look at)
   const body = () => (LIT.ready() && !globalThis.__figureStandIn ? LIT : standIn && QUICK.ready() ? QUICK : null);
   // the vertex shader's uniforms, which the body, its stand-in and its ink share: the bones, the cloth, the face's moves
-  function pose(P, r) {
+  function pose(P, r, m) {
     const D = FIGURE_CUTS[r.key.cut] || FIGURE_CUTS.coat, sw = r.sway || [0, 0, 0], jg = r.jiggle || [0, 0, 0], sj = r.seatJ || [0, 0, 0], H = r.hands || handsOfGrip(r.grip);
     sv(P, 'uBone', r.rows, 4);
     s1(P, 'uNoHead', r.noHead || 0);
@@ -4098,9 +4133,13 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         const B = FIGURE_BONE;
         armLift(R, B.uarmL, PSD_A, 0); armLift(R, B.uarmR, PSD_A, 1);
         PSD_B[0] = bendOf(R, B.pelvis, B.thighL); PSD_B[1] = bendOf(R, B.pelvis, B.thighR); PSD_B[2] = bendOf(R, B.thighL, B.shinL); PSD_B[3] = bendOf(R, B.thighR, B.shinR);
-        PSD_C[0] = bendOf(R, B.uarmL, B.farmL); PSD_C[1] = bendOf(R, B.uarmR, B.farmR);
-      } else { PSD_A.fill(0); PSD_B.fill(0); PSD_C.fill(0); }
-      sv(P, 'uPsdA', PSD_A, 4); sv(P, 'uPsdB', PSD_B, 4); sv(P, 'uPsdC', PSD_C, 4); s4(P, 'uPsdU', T.seat, T.knee, T.elbow, T.on ? 1 : 0); s4(P, 'uPsdK', T.on ? T.pitLin : 0, T.pitE0, T.pitE1, T.side); s4(P, 'uPsdS', T.sideZ, T.sideE0, T.sideE1, T.sideFwd); s4(P, 'uPsdT', T.tuck, T.tuckN, T.on ? 1 : 0, 0); }
+        PSD_C[0] = bendOf(R, B.uarmL, B.farmL); PSD_C[1] = bendOf(R, B.uarmR, B.farmR); PSD_C[2] = armSwell(r.key);
+        // (a robot's plates are rigid, and turn whole)
+        const cap = r.key?.body?.robot ? 0 : T.cap;
+        CAP_K[0] = armTwist(R, B.uarmL, PSD_A[0]) * cap; CAP_K[1] = armTwist(R, B.uarmR, PSD_A[1]) * cap;
+        CAP_K[2] = armLevel(PSD_A[0]) * cap * m.cap[0]; CAP_K[3] = armLevel(PSD_A[1]) * cap * m.cap[0];
+      } else { PSD_A.fill(0); PSD_B.fill(0); PSD_C.fill(0); CAP_K.fill(0); }
+      sv(P, 'uCap', CAP_K, 4); s1(P, 'uCapIn', m.cap[1]); sv(P, 'uPsdA', PSD_A, 4); sv(P, 'uPsdB', PSD_B, 4); sv(P, 'uPsdC', PSD_C, 4); s4(P, 'uPsdU', T.seat, T.knee, T.elbow, T.on ? 1 : 0); s4(P, 'uPsdK', T.on ? T.pitLin : 0, T.pitE0, T.pitE1, T.side); s4(P, 'uPsdS', T.sideZ, T.sideE0, T.sideE1, T.sideFwd); }
     sv(P, 'uMouthA', r.mouthA || [0, 0, 0], 3);
     s1(P, 'uBlink', r.blink || 0);
     sv(P, 'uWink', r.wink || NO_WINK, 2);
@@ -4154,7 +4193,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
     gl.bindVertexArray(null);
     // (16-bit indices, or 32 for a figure past 65,535 vertices)
     const wide = I instanceof Uint32Array;
-    m = { at: now, vao, bufs, ib, n: F.I.length, cards, opaque, runs, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
+    m = { at: now, cap: F.cap || [0, 0], vao, bufs, ib, n: F.I.length, cards, opaque, runs, nt: F.nt, it: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, isz: wide ? 4 : 2 };
     meshes.set(k, m);
     return m;
   }
@@ -4313,7 +4352,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
       for (const r of recs) {
         if ((r.wake ?? 1) < 0.15) continue;   // (a figure still printing in casts nothing yet)
         const m = meshOf(keyOf(r));
-        pose(DEPTH, r);
+        pose(DEPTH, r, m);
         gl.bindVertexArray(m.vao);
         gl.drawElements(gl.TRIANGLES, m.opaque, m.it, 0);
       }
@@ -4332,7 +4371,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         const T = turn ? turn.of(r) : null, ic = T ? T.col : turn ? turn.base : null;
         if (ic && ic !== inkWas) { gl.uniform3fv(INK.u('uCol'), ic); inkWas = ic; }
         const m = meshOf(keyOf(r));
-        pose(INK, r);
+        pose(INK, r, m);
         // a chrome figure's line follows its faceless head (FACELESS_GLSL); an outline of light has none
         s1(INK, 'uChrome', r.chrome ? 1 : 0);
         if (r.outline) continue;
@@ -4363,7 +4402,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
           // nor has it the skin's own mosaic, so nobody bare is drawn by it before the censor's panels can cover them
           if (CENSOR && !panelsOn() && !globalThis.__figureMature && (r.key.wear?.top === false || r.key.wear?.legs === false)) continue;
           const m = meshOf(keyOf(r));
-          pose(QUICK, r);
+          pose(QUICK, r, m);
           gl.uniform3fv(QUICK.u('uCol'), colOf(r));
           gl.uniform4fv(QUICK.u('uKeyP'), r.keyP || NO_KEY);
           gl.uniform1fv(QUICK.u('uSurf'), r.surf);
@@ -4393,7 +4432,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
       gl.uniform1i(LIT.u('uLogo'), 3);
       for (const r of recs) {
         const m = meshOf(keyOf(r));
-        pose(LIT, r);
+        pose(LIT, r, m);
         const K = r.kit;
         gl.uniform1f(LIT.u('uKitOn'), K ? 1 : r.clean ? 0.3 : 0);
         gl.uniform1f(LIT.u('uKitPatch'), K && K.patch != null ? K.patch : -1);

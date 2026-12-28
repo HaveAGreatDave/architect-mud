@@ -1,0 +1,45 @@
+{
+  "description": "Three envelopes from Halcyon Fields Estates behind one sheet of glass, each slit open along the top. The card under them reads: \"Three cheques, returned with thanks and two tickets each.\"",
+  "flags": {
+    "aliases": [
+      "envelopes",
+      "envelope",
+      "letters",
+      "cheques",
+      "frame",
+      "card"
+    ],
+    "examine_detail": "Somebody has pencilled on the mount, small: they used the tickets.",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.5,
+        0.05,
+        0.9
+      ],
+      "form": "plaque",
+      "inscription": [
+        "Three cheques returned",
+        "With two tickets each"
+      ]
+    },
+    "spot": {
+      "at": [
+        2.75,
+        0.04
+      ],
+      "turn": 180,
+      "y": 1.75
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_hall_letters",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the three envelopes",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_hall"
+}

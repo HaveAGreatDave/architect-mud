@@ -302,7 +302,7 @@ function announceWound(player, part, sev, type) {
     setFlag('player', TAUGHT_FLAG, '1', player).catch(() => {});
   }
 
-  sendToPlayer(player.id, { type: 'output', message: line + teach });
+  sendToPlayer(player.id, { type: 'output', message: line + teach, body: true });   // `body`: away.js
 }
 
 // ── Persistence ──────────────────────────────────────────────────────────────

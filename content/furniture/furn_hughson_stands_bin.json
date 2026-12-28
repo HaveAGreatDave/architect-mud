@@ -1,0 +1,37 @@
+{
+  "description": "A wooden stand of programs with a slot for money in the top. The programs are for the whole season and the season has moved on, but the pictures are good.",
+  "flags": {
+    "aliases": [
+      "programs",
+      "program",
+      "programme",
+      "stand"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.1,
+        0.55,
+        0.95
+      ],
+      "form": "desk"
+    },
+    "spot": {
+      "at": [
+        -4.4,
+        8.6
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_stands_bin",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the program stand",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

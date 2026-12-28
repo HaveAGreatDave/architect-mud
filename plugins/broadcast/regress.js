@@ -8,6 +8,7 @@ import { world, getZone, getZoneFurniture, moveNpcToZone, updateFurniture } from
 import { query } from '../../server/models/db.js';
 import { ensureClipBroadcast, _test, _piracyTest, startEmergency, stopEmergency, emergencyActive, emergencyStatus, getTvChannelList, getTabletTunedChannel, isDeckInputChannel } from './index.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
+import { readSeconds } from '../../client/shared/read-time.js';
 import { emit } from '../../server/engine/events.js';
 import { dispatchAction } from '../../server/engine/actions.js';
 const tabletTunersClear = (id) => _test.tabletTuners.delete(id);
@@ -622,6 +623,13 @@ export default async function regress({ check, run, getPlayer }) {
       check('relay: a relay of its own channel carries nothing', at('reg-ch-self') === null);
       check('relay: a relay of a relay carries nothing (one hop)', at('reg-ch-chain') === null);
       check('relay: a source with nothing on gives the off-air card', at('reg-ch-dark') === null);
+      // The dial's `onAir`: a running order with a hole in it is dark in the hole, which a set coming on skips past.
+      const dial = (start) => _test.hasProgrammeNow({ channelId: 'reg-ch-hole', scheduleMode: 'daily', wasActive: true,
+        playlist: [{ id: 'reg-hole', broadcastId: 'x', slotType: 'broadcast', days: 127, startTime: start, duration: 3600 }] }, 5400, 1);
+      check('dial: a channel with a slot on now is on the air', dial(3600) === true);
+      check('dial: a channel between slots is dark, though it has a running order', dial(7200) === false);
+      check('dial: a relay with nothing to carry is dark',
+        _test.hasProgrammeNow({ ...chans['reg-ch-dark'], scheduleMode: 'daily' }, 600, 1) === false);
       // A month_end row airs on Cup day only.
       const cup = _test.scheduleRowItems(row('reg-cup', { slot_type: 'relay', source_channel_id: 'reg-ch-src', priority: 1 }), { calendar: 'month_end' }, lib);
       const onCup = _test.pickDailySlot(cup, 600, 1) === cup[0];
@@ -1454,6 +1462,29 @@ export default async function regress({ check, run, getPlayer }) {
     _test.talkshowAiring({ airSlots: [(_test.sportsSlotIndex() % _test.SPORTS_GAMES_PER_DAY + 1) % _test.SPORTS_GAMES_PER_DAY] }, _test.TALKSHOW_GUEST_CALL_LEAD) === true, 'called early');
   check('the rest of the cast is NOT called early (no lead ⇒ airtime only)',
     _test.talkshowAiring({ airSlots: [(_test.sportsSlotIndex() % _test.SPORTS_GAMES_PER_DAY + 1) % _test.SPORTS_GAMES_PER_DAY] }, 0) === false, 'airtime only');
+
+  // On a daily channel that's the schedule checker's answer too: the guest from the slot before, the host only
+  // once it's near enough to walk (STAFF_CALL_LEAD_REAL_MIN), and nobody after a slot that's shorter than its block.
+  {
+    const { isNpcScheduledNow } = await import('../../server/engine/broadcast-bridge.js');
+    const { getEnvironmentState } = await import('../../server/engine/environment.js');
+    const G = _test.SPORTS_GAMES_PER_DAY, block = 86400 / G, secs = (getEnvironmentState().minutes ?? 0) * 60, slot = Math.floor(secs / block);
+    const mk = (at, startTime, duration) => ({ channelId: 'regress-call', scheduleMode: 'daily', channelType: 'playlist', graphBlackboard: {}, playlist: [{ playback_mode: 'talkshow', slotType: 'broadcast', days: 127,
+      npcStaff: ['regress_host', 'regress_guest'], startTime, duration, talkshowScript: { airSlots: [at], guestNpc: 'regress_guest' } }] });
+    const next = (slot + 1) % G, wait = (slot + 1) * block - secs;
+    try {
+      _test.channelRuntime.set('regress-call', mk(next, next * block, block));
+      check('the guest is called from the slot before the show', isNpcScheduledNow('regress_guest') === true, 'guest');
+      if (wait > _test.staffCallLeadGameSec() + 60) check("the host isn't, and keeps his evening until it's time to walk", isNpcScheduledNow('regress_host') === false, 'host');
+      _test.channelRuntime.set('regress-call', mk(slot, slot * block, block));
+      check('the host is on while the show is', isNpcScheduledNow('regress_host') === true, 'on');
+      const ran = secs - slot * block, tail = _test.talkshowCastTailMin ? _test.talkshowCastTailMin() * 60 : 1200;
+      if (ran > tail + 120) {
+        _test.channelRuntime.set('regress-call', mk(slot, slot * block, 60));
+        check('and off once a short slot has ended', isNpcScheduledNow('regress_host') === false, 'short slot');
+      }
+    } finally { _test.channelRuntime.delete('regress-call'); }
+  }
 
   // ── …and a going-home time ──────────────────────────────────────────────────
   // The slot reserves a whole in-game 3-hour block and the episode replays inside it,
@@ -2904,12 +2935,11 @@ export default async function regress({ check, run, getPlayer }) {
     // budget a walk this far in stopped early and stranded the viewer mid-picture.
     const target = 850;
     const bbLate = {};
-    // Per-node airtime has to be derived the way the walker derives it — round the
-    // hold up to the broadcast tick. This used to round to a flat 5000ms, which only
-    // happened to match while a 36-char line held 4360ms; when the hold was refitted
-    // the seek overshot the 900-node reel, wrapped, and landed on s162.
-    const perNodeMs = Math.ceil(holdMs / 1000) * 1000;
-    A.seekGraph(film, bbLate, target * perNodeMs + 10, 0);
+    // Per-node airtime has to be derived the way the walker derives it: the hold as it is,
+    // since what a tick is late by comes off the next one. This used to round to a flat
+    // 5000ms, which only happened to match while a 36-char line held 4360ms; when the hold
+    // was refitted the seek overshot the 900-node reel, wrapped, and landed on s162.
+    A.seekGraph(film, bbLate, target * holdMs + 10, 0);
     check('film: a late viewer lands deep in the reel, not stranded partway',
       bbLate.currentNode === `s${target}`, `${bbLate.currentNode} (wanted s${target})`);
 
@@ -3070,16 +3100,164 @@ export default async function regress({ check, run, getPlayer }) {
         _normalized: true,
       };
       const bb = {};
-      // Holds are quantized up to the broadcast tick grid before being consumed, so one
-      // full line is ceil(hold / 1000) * 1000 — seek just past it and we should be on l2.
-      const oneLine = Math.ceil(A.nodeHoldMs(g.nodes.l1) / 1000) * 1000;
-      A.seekGraph(g, bb, oneLine + 10, 0);
+      // seek just past one full line and we should be on l2
+      A.seekGraph(g, bb, A.nodeHoldMs(g.nodes.l1) + 10, 0);
       check('film: seeking past the matte remembers it', bb.pendingLetterbox === true, String(bb.pendingLetterbox));
       check('film: the matte costs the seek no airtime', bb.currentNode === 'l2', String(bb.currentNode));
     }
 
     check('film: an act card holds its authored duration',
       A.nodeHoldMs({ type: 'overlay', data: { overlayType: 'act_card', duration_s: 8 } }) === 8000, 'act card');
+  }
+
+  // ── A show that keeps moving ───────────────────────────────────────────────
+  // Two faults read as television freezing (2026-12-27). The walker moved on once for every
+  // room tuned to a channel, so the rooms split its lines between them, and one bar waited
+  // over two minutes for its next. And a beat held longer than its line took to say, then
+  // waited for the tick after that, so every line was followed by a silence.
+  {
+    const CH = 'reg-ch-rooms', real = [..._test.channelRuntime.values()].find((s) => s.deckZoneId && s.number > 0);
+    const spare = [...world.zones.values()].filter((z) => z.players && !z.players.size && !_test.zoneTunings.has(z.id) && !getZoneFurniture(z.id).length).slice(0, 2).map((z) => z.id);
+    const got = {}, seats = [], prior = getBroadcast();
+    const seat = (id, zoneId, channelId) => {
+      got[id] = [];
+      seats.push([id, zoneId, _test.zoneTunings.get(zoneId)]);
+      world.players.set(id, { id, handle: id, current_zone: zoneId, posture: 'standing', player_flags: {}, flags: {} });
+      world.zones.get(zoneId).players.add(id);
+      _test.zoneTunings.set(zoneId, new Map([[channelId, 'tv']]));
+      _test.tvWatchers.set(id, channelId);
+    };
+    const chain = (list) => {
+      const nodes = { s: { type: 'start' } }, edges = [{ fromNode: 's', fromPort: 'next', toNode: 'n0' }];
+      list.forEach(([type, data], i) => { nodes[`n${i}`] = { type, data }; if (i < list.length - 1) edges.push({ fromNode: `n${i}`, fromPort: 'next', toNode: `n${i + 1}` }); });
+      return { _start: 's', nodes, edges, _normalized: true };
+    };
+    const stateFor = (id, graph) => ({ ...real, channelId: id, channelType: 'scheduled', scheduleMode: 'loop', studioZoneId: null, lastMsgKey: '', wasActive: false, lastBeat: null, loopOriginMs: Date.now(), totalDuration: 99999,
+      playlist: graph ? [{ broadcastId: graph._broadcastId, broadcastName: 'Reg', playback_mode: 'scripted', broadcastGraph: graph, startTime: 0, duration: 99999, messages: [], message_interval: 5 }] : [],
+      graphBlackboard: { currentNode: null, waitUntil: null, npcAnchor: null, npcAnchorId: null, activeBroadcastId: null } });
+    const lines = ['The pump on the north side has been out since Tuesday.', 'No.', 'They sent two men and a ladder.', 'What did they want with a ladder?', 'I asked them that, and they went and sat in the van.', 'Well.', 'So I carried the water up myself.', 'All nine floors?', 'All nine floors.'];
+    const said = (id) => got[id].filter((m) => m.type === 'broadcast' && / says, "/.test(m.message)).map((m) => m.message.replace(/^.* says, "|"$/g, ''));
+    setBroadcast((zoneId, payload, exclude, to) => { if (got[to]) got[to].push({ ...payload, at: got.at }); else prior?.(zoneId, payload, exclude, to); });
+    try {
+      check('rooms: there is a channel on the air and two spare rooms to watch it in', !!real && spare.length === 2);
+      const graph = { ...chain([['npc_anchor', { npc_id: 'npc_reg_nobody', display: 'Reg Host' }], ...lines.flatMap((text, i) => (i === 3
+        ? [['staging', { name: 'Reg Host', mark: 'x1' }], ['camera_cut', { label: 'CAM 1' }], ['staging', { name: 'Reg Host', anim: 'nod' }], ['say', { text }]] : [['say', { text }]]))]), _broadcastId: 'bc_reg_rooms' };
+      _test.channelRuntime.set(CH, stateFor(CH, graph));
+      seat('reg-view-a', spare[0], CH); seat('reg-view-b', spare[1], CH);
+      const t0 = Date.now();
+      for (let i = 0; i < 60 && said('reg-view-a').length < lines.length; i++) { got.at = i; await _test.broadcastTick(t0 + i * 1000); }
+      check('rooms: a set gets every line of the show, in order', JSON.stringify(said('reg-view-a')) === JSON.stringify(lines), JSON.stringify(said('reg-view-a')));
+      check('rooms: a second room on the channel gets every line too', JSON.stringify(said('reg-view-b')) === JSON.stringify(lines), JSON.stringify(said('reg-view-b')));
+
+      const a = got['reg-view-a'], spoken = a.filter((m) => m.type === 'broadcast'), fourth = spoken.find((m) => m.message.includes(lines[3]));
+      const lead = a.filter((m) => m.type === 'tv_overlay' && ['staging', 'direction'].includes(m.overlay?.overlayType));
+      check('pace: a camera line and two marks go out with the line they lead into', lead.length === 3 && lead.every((m) => m.at === fourth?.at && a.indexOf(m) < a.indexOf(fourth)), JSON.stringify(lead.map((m) => m.at)));
+      // what a tick is late by comes off the next hold, so eight lines take what eight lines take
+      const holds = lines.slice(0, -1).reduce((n, text) => n + _test.nodeHoldMs({ type: 'say', data: { text } }, 'Reg Host'), 0);
+      const took = ((spoken[spoken.length - 1]?.at ?? 0) - spoken[0].at) * 1000;
+      check('pace: a run of lines takes as long as its holds, not a tick more each', took <= holds + 1000 && took >= holds - 1500, `${took} ms for ${Math.round(holds)}`);
+      check('pace: nothing goes dark in the middle of a show', !a.some((m) => m.style === 'off_air'));
+
+      // a hold is the reading and a breath: 1.4 s over was the silence after every line
+      for (const text of [lines[0], lines[4], 'Stay tuned.']) {
+        const over = _test.nodeHoldMs({ type: 'say', data: { text } }, 'Reg Host') / 1000 - readSeconds(text, 'Reg Host');
+        check(`pace: "${text}" holds for its reading and no more than a breath`, over > 0.3 && over < 1, over.toFixed(2));
+      }
+      check('pace: a CAM line that names no room takes no airtime', _test.nodeHoldMs({ type: 'camera_cut', data: { label: 'CAM 1' } }) === 0);
+      check('pace: a WAIT is as long as the script says, by either name for it', _test.nodeHoldMs({ type: 'wait', data: { duration: 1 } }) === 1000 && _test.nodeHoldMs({ type: 'wait', data: { seconds: 12, duration: 3 } }) === 12000 && _test.nodeHoldMs({ type: 'wait', data: {} }) === 5000);
+      check('pace: the show carries on under a lower third', _test.nodeHoldMs({ type: 'overlay', data: { overlayType: 'lower_third', duration_s: 6 } }) === 2000);
+
+      // Tuning in partway through a line puts it up on the first tick, not after what's left of its hold.
+      const late = stateFor('reg-ch-late', graph);
+      const first = _test.tickBroadcastGraph('reg-ch-late', graph, late, t0, 1.5);
+      check('pace: a late viewer has the line that is on at once', !!first?.text?.includes(lines[0]), JSON.stringify(first?.text));
+
+      // A running order's own shows know which broadcast they are. They didn't until 2026-12-28, and every film
+      // on KSAB7 put up TECHNICAL DIFFICULTIES at each caption that named a set.
+      const rows = [..._test.channelRuntime.values()].flatMap((s) => (s.playlist || []).filter((i) => i.broadcastGraph));
+      const nameless = rows.filter((i) => i.broadcastGraph._broadcastId !== i.broadcastId).map((i) => i.broadcastId);
+      check('film: every show in a running order carries its broadcast id', rows.length > 0 && !nameless.length, [...new Set(nameless)].slice(0, 5).join(', '));
+      for (const film of new Map(rows.filter((i) => i.playback_mode === 'film').map((i) => [i.broadcastId, i])).values()) {
+        const s = { ...stateFor('reg-ch-film', null), playlist: [film], currentProgramName: film.broadcastName }, broke = [];
+        for (let i = 0; i < 600; i++) { const r = _test.tickBroadcastGraph('reg-ch-film', film.broadcastGraph, s, t0 + i * 1000); if (/^techdiff-err/.test(r?.key || '')) broke.push(r.overlay.text.split('\n')[1]); }
+        check(`film: ${film.broadcastId} plays ten minutes with no broken scene`, !broke.length, `${broke.length}: ${broke[0]}`);
+      }
+
+      // The 3-D picture acts out a line nobody says, so nobody waits for it to be read. One set still on the text picture does.
+      const long = 'The kitchen is steel and tile and forty years of steam. '.repeat(5).trim();
+      const quiet = { ...chain([['npc_anchor', { npc_id: 'npc_reg_nobody', display: 'Reg Host' }], ['say', { text: long, style: 'narration' }], ['say', { text: 'Right.' }]]), _broadcastId: 'bc_reg_quiet' };
+      const wait = () => { const s = stateFor(CH, quiet); for (let i = 0; i < 60; i++) if (_test.tickBroadcastGraph(CH, quiet, s, t0 + i * 1000)?.speech) return i; return 60; };
+      check('pace: narration is held for a reading on the text picture', wait() >= 8, String(wait()));
+      emit('tv.stage', { playerId: 'reg-view-a', channel: CH, live: true });   // what the set's tv_stage message becomes
+      check('pace: one viewer still on the text picture keeps the reading', wait() >= 8, String(wait()));
+      emit('tv.stage', { playerId: 'reg-view-b', channel: CH, live: true });
+      check('pace: with every set in 3-D the show moves on', wait() <= 3, String(wait()));
+
+      // With every set in 3-D a stretch with nobody speaking is only as long as there's something to look at.
+      // Until 2026-12-27 a dozen lines of narration were a dozen held shots, and cards and music stopped the show.
+      const air = (list) => {   // when each beat goes out, to the end of the list
+        const g = { ...chain([['npc_anchor', { npc_id: 'npc_reg_nobody', display: 'Reg Host' }], ['say', { text: 'Go.' }], ...list, ['say', { text: 'Done.' }]]), _broadcastId: 'bc_reg_run' }, s = stateFor(CH, g), out = [];
+        for (let i = 0; i < 120 && !out.some((b) => /Done\./.test(b.text || '')); i++) for (let k = 0; k < 24; k++) { const r = _test.tickBroadcastGraph(CH, g, s, t0 + i * 1000); if (r) out.push({ ...r, at: i }); if (!r?.free) break; }
+        return { out, took: out[out.length - 1].at };
+      };
+      const told = (n) => Array.from({ length: n }, (_, i) => ['say', { text: `A street at night, and number ${i} of the lamps is out. Nobody has come to mend it.`, style: 'narration' }]);
+      const dozen = air(told(12));
+      check('quiet: twelve lines nobody says and nobody acts are one held shot in 3-D', dozen.took <= 5 && dozen.out.length === 3, `${dozen.took} s, ${dozen.out.length} beats`);
+      const acted = air([...told(3), ['say', { text: 'Reg Host slams his fist on the table.', style: 'narration' }], ...told(3)]);
+      check('quiet: what somebody on the set does is still played', acted.out.some((b) => /slams his fist/.test(b.text || '')) && acted.took <= 8, `${acted.took} s`);
+      const paused = air([['wait', { duration: 6 }], ...told(2), ['wait', { duration: 6 }], ...told(2), ['wait', { duration: 6 }]]);
+      check('quiet: the pauses between them are one pause', paused.took <= 9, `${paused.took} s`);
+      const act = air([['overlay', { overlayType: 'act_card', text: 'ACT 1', duration_s: 8 }]]), card = act.out.find((b) => b.overlay?.overlayType === 'act_card');
+      check('quiet: an act card is up for four seconds in 3-D, and comes down then', act.took <= 7 && card?.overlay.duration === 4, `${act.took} s, ${card?.overlay.duration}`);
+      check('quiet: an intermission is as long as the script says', air([['overlay', { overlayType: 'intermission', text: 'INTERMISSION', duration_s: 20 }]]).took >= 20);
+      const under = air([['overlay', { overlayType: 'lower_third', text: 'IRONSIDE STREET', duration_s: 6 }]]), cap = under.out.findIndex((b) => b.overlay?.overlayType === 'lower_third');
+      check('quiet: a caption goes up with the line after it', under.out[cap]?.free === true && under.out[cap].overlay.duration === 6 && under.took <= 2, `${under.took} s`);
+      // A script's NARRATOR: line (`vo`) is somebody talking, on the set or not: it's read out in 3-D and held for it.
+      const said1 = 'They said the Handoff made men equal, and they said it to anybody who would stand still for it.', said2 = 'They lied about that too.';
+      const vo = (text) => ['say', { text, style: 'narration', vo: true }];
+      const over = air([...told(3), vo(said1), vo(said2), ...told(3)]), heard = over.out.filter((b) => b.vo);
+      check('voice-over: every line of it airs in 3-D, marked for the set to read', heard.length === 2 && heard[0].text === said1 && heard[1].text === said2, JSON.stringify(over.out.map((b) => (b.text || '').slice(0, 20))));
+      check('voice-over: a line of it is held for its reading, and the description round it isn\'t', Math.abs(heard[0]?.duration - (readSeconds(said1, '') + 0.55)) < 0.01 && over.out.length === 6, `${heard[0]?.duration} s, ${over.out.length} beats`);
+      _test.channelRuntime.set(CH, stateFor(CH, { ...chain([vo(said1), ['say', { text: 'A lamp, out.', style: 'narration' }]]), _broadcastId: 'bc_reg_vo' }));
+      got['reg-view-a'].length = 0;
+      for (let i = 0; i < 12; i++) await _test.broadcastTick(t0 + 200_000 + i * 1000);
+      const voSent = got['reg-view-a'].filter((m) => m.type === 'broadcast' && m.message);
+      check('voice-over: the set is told which lines are the narrator\'s', voSent.some((m) => m.message === said1 && m.vo === true) && voSent.some((m) => /A lamp/.test(m.message) && !m.vo), JSON.stringify(voSent.map((m) => [m.message.slice(0, 16), !!m.vo])));
+      const mute = { ...chain(told(4)), _broadcastId: 'bc_reg_mute' }, ms = stateFor(CH, mute), seen = new Set();
+      for (let i = 0; i < 11; i++) { const r = _test.tickBroadcastGraph(CH, mute, ms, t0 + i * 1000); if (r?.text) seen.add(r.text); }
+      check('quiet: a show nobody speaks in airs all of it', seen.size === 4, String(seen.size));
+
+      emit('tv.stage', { playerId: 'reg-view-a', channel: '', live: false });
+      const read = air(told(3));
+      check('quiet: on the text picture every line of narration airs, for a reading', read.out.length === 5 && read.took >= 12, `${read.took} s, ${read.out.length} beats`);
+      check('pace: a set back on the text picture gets its reading back', wait() >= 8, String(wait()));
+      emit('tv.unwatch', { playerId: 'reg-view-b' });
+      check('pace: a set switched off is forgotten', !_test.stage3d.has('reg-view-b'));
+
+      // A show told in timed lines repeats its beat until the next is due. That isn't dead air.
+      const idle = { ...stateFor('reg-ch-idle', null), loopOriginMs: t0, idleBroadcast: { messages: ['One.', 'Two.'], message_interval: 5 } };
+      const beats = [];
+      for (let i = 0; i < 12; i++) beats.push(await _test.airTick(idle, t0 + i * 1000));
+      check('pace: a line still on the screen is never taken for dead air', beats.some((b) => b.result) && !beats.some((b) => b.offAir), JSON.stringify(beats.map((b) => (b.offAir ? 'off' : b.result ? b.result.text : '-'))));
+
+      // Two flats with a tape in each: each plays its own, from the top, whoever else is watching one.
+      const vcr = [..._test.channelRuntime.values()].find((s) => s.number === 0);
+      const flats = [...new Set(['zone_solenne_apt_b_up', 'zone_solenne_apt_p_up'])].filter((z) => getZone(z) && getZoneFurniture(z).some((f) => f.flags?.deck_active && f.flags.channel_id === vcr?.channelId));
+      if (vcr && flats.length === 2) {
+        seat('reg-tape-a', flats[0], vcr.channelId); seat('reg-tape-b', flats[1], vcr.channelId);
+        for (let i = 0; i < 45; i++) { got.at = i; await _test.broadcastTick(t0 + i * 1000); }
+        const shown = (id) => got[id].filter((m) => m.type === 'broadcast' && m.message).map((m) => m.message.slice(0, 80));
+        check('tapes: two rooms with the same tape each see all of it', shown('reg-tape-a').length > 3 && JSON.stringify(shown('reg-tape-a')) === JSON.stringify(shown('reg-tape-b')), `${shown('reg-tape-a').length} and ${shown('reg-tape-b').length}`);
+        check('tapes: a tape gets past its title card', new Set(shown('reg-tape-a')).size > 3, String(new Set(shown('reg-tape-a')).size));
+      }
+    } finally {
+      setBroadcast(prior);
+      for (const [id, zoneId, tuned] of seats) {
+        world.players.delete(id); world.zones.get(zoneId)?.players.delete(id); _test.tvWatchers.delete(id); _test.stage3d.delete(id);
+        if (tuned) _test.zoneTunings.set(zoneId, tuned); else _test.zoneTunings.delete(zoneId);
+      }
+      _test.channelRuntime.delete(CH);
+    }
   }
 
 
@@ -4436,6 +4614,18 @@ export default async function regress({ check, run, getPlayer }) {
     const dir = new URL('../../data/scripts/', import.meta.url);
     const files = readdirSync(dir).filter(f => f.endsWith('.bsm')).sort();
     check('bsm: there are scripts to compile', files.length > 0, String(files.length));
+
+    // The narrator's lines are marked and a SHOT's aren't, or the 3-D picture can't tell which to read out.
+    {
+      const g = Object.values(compileBsm('::meta\n@type film\n::\n\nNARRATOR:\nThe first of it, which runs on\nto a second line.\n\nA man crosses the lot.\n\nSHOT\nThe lot, empty.\nSHOT_END\n').broadcastGraph.nodes).filter((n) => n.style === 'narration');
+      const marked = g.filter((n) => n.vo).map((n) => n.text);
+      check('bsm: a NARRATOR: line is voice-over, all of it, and a description isn\'t', marked.includes('The first of it, which runs on') && !marked.includes('A man crosses the lot.') && !marked.includes('The lot, empty.') && g.some((n) => n.text === 'The lot, empty.'), JSON.stringify(g.map((n) => [n.text, !!n.vo])));
+      const told = new Set();
+      for (const f of files) try { for (const n of Object.values(compileBsm(readFileSync(new URL(f, dir), 'utf8')).broadcastGraph?.nodes || {})) if (n.vo) told.add(n.text); } catch { /* reported below */ }
+      const shows = new URL('../../content/media_broadcasts/', import.meta.url), lost = [];
+      for (const f of readdirSync(shows)) for (const n of Object.values(JSON.parse(readFileSync(new URL(f, shows), 'utf8')).broadcast_graph?.nodes || {})) if (told.has(n.text) && !n.vo) lost.push(`${f}: ${n.text.slice(0, 40)}`);
+      check('bsm: a saved show marks the voice-over its script has', told.size > 50 && !lost.length, lost.slice(0, 5).join(' | ') || String(told.size));
+    }
 
     // EVERY shipped script, not just the one the old harness happened to name.
     const unknown = [], broke = [];
@@ -5993,6 +6183,31 @@ export default async function regress({ check, run, getPlayer }) {
         const vey = _test.stageFor(CH).people?.find((p) => p.id === 'npc_leland_vey');
         check('stage: a billed actor reaches the picture with his billing', !!vey && vey.billed === 'THE CONTROL VOICE', JSON.stringify(vey));
       } finally { _test.channelRuntime.delete(CH); }
+    }
+
+    // Whoever says a line on air is a man or a woman, and the line says which, for the voice: the script's own word, an
+    // NPC's row by id or by the name on the line, a set's looks, or an honorific. The narrator's says nothing. The same
+    // for a line said in a room (engine/speaker.js), whoever built it.
+    {
+      const CH = 'reg-ch-sex', BC = 'bc_reg_sex', npc = [...world.npcs.values()].find((n) => n.sex === 'male' && n.name && !n.flags?.camera_droid), her = [...world.npcs.values()].find((n) => n.sex === 'female' && /^\w+ \w+$/.test(n.name));
+      const list = [['staging', { name: 'Vig', look: { sex: 'male' } }], ['npc_anchor', { npc_id: npc.id }], ['say', { text: 'First of all.' }], ['say', { style: 'verbatim', text: `${her.name} says, "Second."` }],
+        ['say', { style: 'verbatim', text: 'Vig says, "Third."' }], ['say', { style: 'verbatim', text: 'Mrs Okonjo says, "Fourth."' }], ['say', { style: 'narration', text: 'Fifth, the sea.' }], ['say', { style: 'verbatim', text: 'Zzyx says, "Sixth."' }]];
+      const nodes = { s: { type: 'start' } }, edges = [{ fromNode: 's', fromPort: 'next', toNode: 'n0' }];
+      list.forEach(([type, data], i) => { nodes[`n${i}`] = { type, data }; if (i < list.length - 1) edges.push({ fromNode: `n${i}`, fromPort: 'next', toNode: `n${i + 1}` }); });
+      const graph = { _start: 's', _broadcastId: BC, nodes, edges }, state = { channelId: CH, channelType: 'scheduled', scheduleMode: 'daily', studioZoneId: null, playlist: [{ broadcastId: BC, playback_mode: 'scripted', broadcastGraph: graph }],
+        graphBlackboard: { currentNode: null, waitUntil: null, npcAnchor: null, npcAnchorId: null, activeBroadcastId: null } };
+      _test.channelRuntime.set(CH, state);
+      try {
+        const got = {};
+        for (let i = 0, now = Date.now(); i < 60 && got.Sixth === undefined; i++, now += 20000) { const r = _test.tickBroadcastGraph(CH, graph, state, now), k = r?.text && /First|Second|Third|Fourth|Fifth|Sixth/.exec(r.text)?.[0]; if (k && got[k] === undefined) got[k] = r.sex || ''; }
+        check('voice: every line on air says whether a man or a woman is talking', got.First === 'male' && got.Second === 'female' && got.Third === 'male' && got.Fourth === 'female' && got.Fifth === '' && got.Sixth === '', JSON.stringify(got));
+        check('voice: Jerry Rosenberg is a man on television', _test.sexOnAir(null, null, 'Jerry Rosenberg') === 'male');
+        check("voice: a sex on its own doesn't stand anybody on the set", !(_test.stageFor(CH).people || []).some((p) => p.name === 'Vig'));
+      } finally { _test.channelRuntime.delete(CH); }
+      const { markSpeaker } = await import('../../server/engine/speaker.js');
+      const line = (m) => markSpeaker({ type: 'zone_message', message: m }).message, plain = { type: 'zone_message', message: 'The lights flicker.' };
+      check('voice: a line said in a room carries its speaker\'s sex', line(`<span class="speech-line">${her.name} says, "Hello."</span>`) === `<span class="speech-line" data-sex="female">${her.name} says, "Hello."</span>`);
+      check('voice: a stranger\'s line and a line that isn\'t speech are left alone', line('<span class="speech-line">Zzyx says, "Hello."</span>') === '<span class="speech-line">Zzyx says, "Hello."</span>' && markSpeaker(plain) === plain);
     }
 
     // A script's MOOD is on the lines that follow it, at its strength, for the voice as well as the face; a shout is

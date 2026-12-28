@@ -16,6 +16,11 @@
 @alias npc_reyou_tuck TUCK
 @actor npc_reyou_marguerite
 @alias npc_reyou_marguerite MARGUERITE
+@look npc_reyou_dessa female
+@look npc_reyou_orrin male
+@look npc_reyou_bex female
+@look npc_reyou_tuck male
+@look npc_reyou_marguerite female
 ::endactors
 
 ::asset halcyon_reyou_logo

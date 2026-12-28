@@ -15,16 +15,53 @@
 //   sides      the loft's side count. The glass is whole faces of the loft, so this fixes every pane
 //   glass      { windscreen, side, rear? }: each { f: [aft, fore], a: [low, high] }. `f` ends on
 //              stations and `a` on face edges. The side glass is mirrored for the left
-//   door       { f: [aft, fore], aLo, aHi, hinge, swing }: hinge is 'front' (a car door), 'rear'
-//              (a coach door), 'scissor' (lifts on its front edge) or 'roof' (a gull wing)
+//   door       { f: [aft, fore], aLo, aHi, hinge, swing, roof? }: hinge is 'front' (a car door), 'rear'
+//              (a coach door), 'scissor' (lifts on its front edge) or 'roof' (a gull wing). `roof` is
+//              { f: [aft, fore], a }: the piece of roof that goes with the door, from its top edge up to
+//              `a` degrees, so there's room over a low car's seat for a head (doorwayOf below)
 //   inside     { floorH, bulkheadF, seatG, eyeF, eyeM }: the tub floor, the wall behind the seats,
 //              the seats' offset, and the driver's eye (station, and metres over the floor)
 //   ducts      { at: [[f, g], [f, g]], rOut, rIn, h0, h1, fanH, fanR }: the right-hand pair
-//   groundH, feet, pusher { f, h, r }, lengthM
+//   groundH, legs, feet, pusher { f, h, r }, lengthM: `groundH` is where the feet stand, and `legs`
+//              how far they telescope up in the air. A car stands high enough on them to step into:
+//              its floor half a metre off the street, as a real one's sill is
 //
 // Pure data and arithmetic: no imports, so the bake, the gates and the browser all read it.
 
 const lerp = (a, b, t) => a + (b - a) * t;
+
+// ── THE DOORWAY ──────────────────────────────────────────────────────────────
+// The hole a door leaves when it opens, on the right-hand side: in f, in whole faces of the loft in
+// angle, and the piece of roof that goes with the door. The body is cut to it, the door laps it, the
+// cockpit's lining is cut along it, and you step in through it, so it's worked out once.
+//   f, a    the hole's extent, a hair inside the door's own edges
+//   roof    { f, a } or null
+//   has(f, aDeg)   is this point of the skin in the hole, on either side
+//   outline(by)    the hole's edge as a closed run of [f, a]; `by` grows it (in f; angles by 60 times that)
+const WAY_IN = 0.006;
+export function doorwayOf({ sides, door: D }) {
+  const step = 360 / sides, f = [D.f[0] + WAY_IN, D.f[1] - WAY_IN];
+  const a = [Math.ceil(D.aLo / step) * step, Math.floor(D.aHi / step) * step], roof = D.roof || null;
+  const has = (q, aDeg) => {
+    let s = ((aDeg % 360) + 540) % 360 - 180;
+    if (s > 90) s = 180 - s; else if (s < -90) s = -180 - s;
+    return (q > f[0] && q < f[1] && s > a[0] && s < a[1]) || !!(roof && q > roof.f[0] && q < roof.f[1] && s >= a[1] && s < roof.a);
+  };
+  const outline = (by = 0) => {
+    const g = by * 60, F0 = f[0] - by, F1 = f[1] + by, A0 = a[0] - g, A1 = a[1] + g;
+    const c = roof ? [[F1, A0], [F1, A1], [roof.f[1] + by, A1], [roof.f[1] + by, roof.a + g], [roof.f[0] - by, roof.a + g], [roof.f[0] - by, A1], [F0, A1], [F0, A0]]
+      : [[F1, A0], [F1, A1], [F0, A1], [F0, A0]];
+    const out = [];
+    c.forEach((p, i) => {
+      const q = c[(i + 1) % c.length], n = Math.max(1, Math.ceil(Math.max(Math.abs(q[0] - p[0]) / 0.05, Math.abs(q[1] - p[1]) / 9)));
+      if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < 1e-9) return;
+      for (let k = 0; k < n; k++) out.push([lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)]);
+    });
+    out.push(out[0].slice());
+    return out;
+  };
+  return { f, a, roof, has, outline };
+}
 
 export function makeCabin(C) {
   const stations = C.stations.map(([f, rg, rvT, rvB, cz, boxy]) => ({ f, rg, rvT, rvB, cz, boxy }));
@@ -81,5 +118,5 @@ export function makeCabin(C) {
     for (let k = Math.round(a0 / step); k < Math.round(a1 / step); k++) out.push(((k % sides) + sides) % sides);
     return out;
   };
-  return { ...C, stations, section, point, within, angleAt, panes, glassAt, faceKs };
+  return { ...C, stations, section, point, within, angleAt, panes, glassAt, faceKs, doorway: doorwayOf(C) };
 }

@@ -32,7 +32,7 @@ const EYE = { x: 0.086, y: 1.49 }, at = (x, g, y) => [g, x - EYE.x, y - EYE.y];
 const DIAL = { x: 0.655, y: 1.03, g: 0.056, r: 0.0365, n: [-0.6223, 0.7828] };
 const PLATE = { x: 0.545, y: 1.026, w: 0.084, up: 0.16 };
 const UP = [0, DIAL.n[1], -DIAL.n[0]];   // up the dials' faces
-const MAX_KT = 240, VNE_KT = 212;
+const MAX_KT = 600, VNE_KT = 320;   // VNE_KT is flight-model.js courser.vne; the dial runs on past it for BOOST
 
 function gauges(K, live, own) {
   const R = readings(live), on = R.powered, lit = on ? (panelOn(R) ? 0.75 : 0.3) : 0;
@@ -56,7 +56,7 @@ function gauges(K, live, own) {
   };
   const sw = (f) => Math.PI * 1.25 - f * Math.PI * 1.5, clock = (f) => Math.PI / 2 - f * TAU;
   face(-DIAL.g, on ? Math.min(1, R.ias / MAX_KT) : 0, R.fuel, 'CHARGE', 'KT', String(Math.round(R.ias)),
-    { ticks: 12, major: 2, red: VNE_KT / MAX_KT, marks: [['40', sw(1 / 6)], ['80', sw(2 / 6)], ['160', sw(4 / 6)], ['200', sw(5 / 6)]] });
+    { ticks: 12, major: 2, red: VNE_KT / MAX_KT, marks: [['100', sw(1 / 6)], ['200', sw(2 / 6)], ['400', sw(4 / 6)], ['500', sw(5 / 6)]] });
   face(DIAL.g, on ? (R.alt % 1000) / 1000 : 0, R.hull, 'HULL', 'FT', String(Math.round(R.alt)),
     { a0: Math.PI / 2, sweep: TAU, ticks: 10, major: 1, frac2: on ? Math.min(1, R.alt / 10000) : 0, needle2: T.ink, marks: [['2', clock(0.2)], ['8', clock(0.8)]] });
   // The window between them, over the top edge of the key plate: FLIGHT, HOVER, ROAD, PIT or LOCK, and the heading.

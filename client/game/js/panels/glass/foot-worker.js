@@ -22,6 +22,7 @@ import { texture2D } from '../gl/core/texture.js';
 import { aPage, asElement } from './fake-page.js';
 import { createPicStore } from './room-carry.js';
 import { createCatStore } from './room-cats.js';
+import { DRUG_LIVE } from '../drug-live.js';
 
 const ID = 'gl-foot-canvas';
 
@@ -348,7 +349,7 @@ function buildWorker() {
       if (m.epoch !== bwEpoch) { BWS.stale = (BWS.stale || 0) + 1; askBuild(); return; }
       if (m.hand) {
         BWS.spots = m.spots || null; BWS.spotsAt = performance.now();
-        BWS.lane = m.lane || null;
+        BWS.lane = m.lane || null; BWS.hears = m.hears || null;
         BWS.hands++; BWS.ms += m.ms; if (m.ms > BWS.max) BWS.max = m.ms;
         BWS.busy = !!m.busy; BWS.handsSince = (BWS.handsSince || 0) + 1;
         // a hand that can't be drawn from (no frame `L`) is still taken in (windshield.js handIn); counted as empty, with why
@@ -568,6 +569,7 @@ self.__footHitch = (opts = {}) => {
 // ── THE METER'S LINE (tune key `workerTop`, set while the page's fps meter is up; fps-meter.js workerLine) ──
 // About once a second: this thread's five costliest steps a frame since the last report (gl/core/timer.js `__passCpu`,
 // which it turns on), its paint's own mean, and the count and last of the errors it has logged.
+let figSaid = null;
 const TOP = { at: 0, C0: {}, n: 0, ms: 0, ws: 0, errN: 0, err: '' };
 {
   const ce = console.error.bind(console);
@@ -601,7 +603,7 @@ function topReport(ms) {
   const tape = { 'a#': dt('a#'), aMB: +(dt('a') * 4 / 1048576).toFixed(1), 'w#': dt('w#'), wMB: +(dt('w') * 4 / 1048576).toFixed(1), 'c#': dt('c#') };
   TOP.TS0 = { ...TS };
   // the people this thread last drew (gl/street-hd.js streetHdStats: every actor record, and how many close up)
-  const P = globalThis.__streetHD?.stats, people = P ? { all: P.people ?? 0, close: P.cand ?? 0, roomPosed: FIGS.posed, roomWaiting: FIGS.waiting } : null;
+  const P = globalThis.__streetHD?.stats, people = P ? { all: P.people ?? 0, close: P.cand ?? 0, ready: !!P.ready, roomPosed: FIGS.posed, roomWaiting: FIGS.waiting } : null;
   // and how this thread's frames were made since the last report: redrawn from a hand, or built here and why
   // (windshield.js handRemote, __split; the build worker's BWS), so a slow paint on the meter says whether the split ran
   let split = null;
@@ -647,6 +649,7 @@ const PICS = createPicStore();   // the page's canvases as bitmaps (room-carry.j
 function putLive(r, k, v) {
   if (k === 'decals') { r.decals = PICS.decals(v); return; }
   if (k === 'screen') { r.screen = PICS.screen(v); return; }
+  if (k === 'underExtra') { r.underExtra = PICS.under(v); return; }
   if (k === 'catLive') { r.catLive = v && GW ? CATS.live(v, GW.glRoomCats(ID)) : null; return; }
   if (k === 'hideLive') { if (r.hidNow !== v) { r.hidNow = v; r.hideMesh?.(v?.ids || null, v?.busy ?? null, v?.swinging ?? null); } return; }
   if (r[k] !== v) r[k] = v;
@@ -785,9 +788,9 @@ function paintOnce() {
   try {
     const rk = view.roomKeys;
     // your body's look comes apart and only when it changes (foot-host.js paintFoot): put the kept one back on it
-    // a lift's doors as the page has them this frame (freelook-view.js owLiftTick `owLiftArgs`): a number for a car's,
-    // { to: k } for a landing's; null while they're all shut and stay so, as the rooms were made
-    if (view.liftDoors) for (const key in view.liftDoors) rooms.get(key)?.liftDoors?.(view.liftDoors[key]);
+    // a lift's doors, on every room that has them, as the page has them this frame (freelook-view.js owLiftDoorTick
+    // `owLiftArgs`), and shut when it says nothing (room-interiors.js liftDoorsOn)
+    RI?.liftDoorsOn(rooms.values(), view.liftDoors);
     roomFigs(view.roomFigs);
     liveOnRooms();
     if (VATS?.r.vatLive) VATS.r.vatLive.bodies = VATS.bodies;
@@ -816,6 +819,14 @@ function paintOnce() {
     else if (!BWS.dprAt) BWS.dprAt = nowD;
   } else BWS.dprAt = 0;
   hitchAfter(t0, ms);
+  // whether the close-up figure's programs are linked, and your own look built if you're in the view, said when it
+  // changes: the shots of yourself wait on it
+  // (freelook-view.js closeUpReady). Not on the meter's line, which is only sent while the meter's up.
+  // `figWant` has it loaded with nobody near: asking is what starts it.
+  const hs = globalThis.__streetHD?.stats;
+  if (view.figWant && !hs?.ready) GW?.glRoomFiguresReady(ID);
+  const fig = !!hs?.ready && hs.self !== false;
+  if (fig !== figSaid) { figSaid = fig; self.postMessage({ type: 'figure', ready: fig }); }
   // a report that throws still reaches the meter, as its error, and never stops the frame
   try { topReport(ms); } catch (e) { try { TOP.errN++; TOP.err = 'meter report: ' + String(e && e.message || e).slice(0, 160); self.postMessage({ type: 'top', top: [['paint', +ms.toFixed(1)]], errN: TOP.errN, err: TOP.err }); } catch { /* nothing more to say */ } }
   PACE.ms.push(ms); if (PACE.ms.length > 30) PACE.ms.shift();
@@ -840,13 +851,23 @@ function paintOnce() {
   }
   // the matrix the rooms were drawn with, for what the page lays over them (gl/remote-vp.js)
   const at = view.roomKeys && GW ? GW.glInteriorVP(ID) : null;
-  self.postMessage({ type: 'frame', ivp: at ? { vp: Array.from(at.vp), o: [at.o[0], at.o[1]] } : null, scr: screensDrawn(), foes: foeSpotsNow(), lane: laneNow(), seq: drawn, ms, gl: drewGl, ready: worldIn(), pace: PACE.R ? [PACE.on ? PACE.k : 0, +(1000 / PACE.R).toFixed(0)] : null });
+  self.postMessage({ type: 'frame', ivp: at ? { vp: Array.from(at.vp), o: [at.o[0], at.o[1]] } : null, scr: screensDrawn(), foes: foeSpotsNow(), lane: laneNow(), hears: hearsNow(), sky: view.scopeLens ? G.skyNowOut() : null, seq: drawn, ms, gl: drewGl, alt: DRUG_LIVE.glAt >= t0 ? 1 : 0, ready: worldIn(), roomUp: view.insideKey && GW && GW.glInteriorUp(ID, view.insideKey) ? view.insideKey : null, pace: PACE.R ? [PACE.on ? PACE.k : 0, +(1000 / PACE.R).toFixed(0)] : null });
 }
 
 // The pedestrians out on a zebra where they were last drawn (windshield.js streetLanePeople), for the page's street
 // cars to stop for: the build worker's, while it's the one drawing them, else this thread's own.
 function laneNow() {
   return BW && BWS.spotsAt && performance.now() - BWS.spotsAt < 1500 ? BWS.lane || null : G.streetLanePeople();
+}
+
+// What only the paint knows of what's to be heard (windshield.js footHears), for the page to sound (foot-sound.js): the
+// build worker's or this thread's, as above, and only when there's something new.
+let hearsAt = 0;
+function hearsNow() {
+  const h = BW && BWS.spotsAt && performance.now() - BWS.spotsAt < 1500 ? BWS.hears : G.footHears();
+  if (!h || h.at === hearsAt) return undefined;
+  hearsAt = h.at;
+  return h;
 }
 
 // Where the enemies were last drawn (windshield.js streetFoeSpots), for the page's tags and the fight overlay: the build
@@ -889,7 +910,7 @@ self.onmessage = (e) => {
     else if (m.type === 'stop') { running = false; if (BW && !(G?.RENDER_TUNE.keepBuild !== 0)) { BW.terminate(); BW = null; bwReady = false; bwBusy = false; } }
     else if (m.type === 'prime') { priming = !!m.on; waitAt = 0; }
     else if (m.type === 'rooms') makeRooms(m.list);
-    else if (m.type === 'pic') PICS.take(m);
+    else if (m.type === 'pic') { PICS.take(m); if (m.ack) self.postMessage({ type: 'picGot', id: m.id }); }
     // the page window's own switches (foot-host.js WINDOW_FLAGS), here and in the build worker
     else if (m.type === 'flags') { FLAGS = { ...FLAGS, ...m.flags }; Object.assign(self, m.flags); drawn = -1; if (BW) BW.postMessage({ type: 'flags', flags: m.flags }); }
     else if (m.type === 'picDrop') PICS.drop(m.ids);

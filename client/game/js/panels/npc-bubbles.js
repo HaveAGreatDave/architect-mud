@@ -80,8 +80,8 @@ export function subtitleLine(name, text, seconds) {
 // (`voice.move`), so the Stage can keep it on them as they walk.
 // WHO THEY ARE. A voice is placed on the spectrum by the speaker's sex (AudioEngine's
 // VOICE_SPECTRUM), so a woman isn't voiced as a man on her name's coin flip. A conversation
-// says it (`npcSex` on the dialogue message), the Stage answers `npc:place` with it, and
-// either is remembered by name for the lines heard later in the log. Unknown, the name decides.
+// says it (`npcSex` on the dialogue message), the Stage answers `npc:place` with it, a line in the log carries
+// it (`data-sex`, server/engine/speaker.js), and any of them is remembered by name. Unknown, the name decides.
 const SEX = new Map();
 // who's still saying something, by name: when their line ends (ms). Talk waits on it (speakingNow).
 const SPEAKING = new Map();
@@ -149,6 +149,7 @@ export function heard(html, rung) {
   const m = said ? [said[0], said[1], said[4]] : /^([^:"]+): ([\s\S]+)$/.exec(line.textContent.trim()), to = said?.[3]?.trim() || null;
   if (!m || /^you$/i.test(m[1])) return;
   const [, name, text] = m, verb = said ? said[2] : '';
+  knowSex(name, line.dataset.sex);
   const kind = /^(yell|shout|scream|bellow|roar)s$/i.test(verb) ? 'yell' : /^whispers$/i.test(verb) ? 'whisper' : /^(mutter|murmur)s$/i.test(verb) ? 'quiet' : null;
   // the line's own mood and effort, when the server sent them (npc-speech.js); the verb still wins
   const dm = /^([a-z]+):([\d.]+)$/.exec(line.dataset.mood || ''), de = line.dataset.effort;

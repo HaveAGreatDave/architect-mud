@@ -21,6 +21,7 @@
 import { on } from '../../server/engine/events.js';
 import { world, getZone, getApartment, getLivePlayer } from '../../server/engine/world.js';
 import { isDwellingZone } from '../../server/engine/zone-tags.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { getBroadcast, sendToZone } from '../../server/engine/messaging.js';
 import { playerControlsApt } from '../../server/engine/apartments.js';
 import { isNpcAsleep, disturbSleeper } from '../../server/engine/ai-behaviour.js';
@@ -60,7 +61,7 @@ function residentsOf(zoneId) {
   for (const id of zone.npcs) {
     const npc = world.npcs.get(id);
     if (!npc || npc._dead) continue;
-    if (npc.home_zone !== zoneId) continue;      // a guest is not a householder
+    if (!isHomeOf(npc, zoneId)) continue;        // a guest is not a householder
     if (npc._combatTargetId) continue;           // already having a worse evening
     if (npc.flags?.no_home_life) continue;       // same opt-out the domestic routines use
     if (npc.flags?.animal) continue;             // a cat doesn't tell you to get out of its kitchen

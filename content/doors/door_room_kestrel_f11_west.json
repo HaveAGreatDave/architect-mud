@@ -1,0 +1,17 @@
+{
+  "connection_id": "conn_kestrel_f10_h1_east",
+  "door_type": "basic",
+  "exit_dir": "east",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_room_kestrel_f11_west",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": null,
+  "name": null,
+  "tags": {},
+  "target_zone": "zone_kestrel_f11",
+  "zone_id": "zone_kestrel_f10_h1"
+}

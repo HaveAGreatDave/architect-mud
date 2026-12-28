@@ -115,6 +115,7 @@ const ALOFT_H = '0.015', CLIMB_VZ = '0.02', BRAKE_H = '0.12';
 // WING_BLUR_SPAN later; a starling at 13 Hz and 60 fps is 0.22 of a beat a frame, a slow flap near zero. A
 // blurred wing fades by up to WING_BLUR_FADE at its tip.
 const WING_BLUR_FROM = '0.12', WING_BLUR_SPAN = '0.2', WING_BLUR_FADE = '0.45';
+const INDOOR_MAX = 8, INDOOR_A = new Float32Array(INDOOR_MAX * 4), INDOOR_B = new Float32Array(INDOOR_MAX * 4);
 const CLOUD_HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -128,6 +129,8 @@ uniform float uLerp;
 uniform highp sampler2D uStat0;
 uniform mat4 uViewProj;
 uniform vec2 uOrigin;
+uniform vec4 uInA[${INDOOR_MAX}], uInB[${INDOOR_MAX}];   // the rooms you're in (window tiles), where no bird's drawn: low corner, high corner
+uniform int uInN;
 uniform vec4 uCull;        // cam ox, oy, sinh, cosh
 uniform vec4 uCull2;       // fwdOff, near, far, alpha multiplier
 uniform float uFL;
@@ -206,6 +209,7 @@ Bird bird(int id, int wantTier) {
   if (uLerp < 1.0) { P = mix(texelFetch(uPosP, t, 0), P, uLerp); V = mix(texelFetch(uVelP, t, 0), V, uLerp); }
   if (V.w <= 0.0) return b;
   vec3 w = vec3(P.xy - uOrigin, P.z);
+  for (int i = 0; i < uInN; i++) if (all(greaterThan(w, uInA[i].xyz)) && all(lessThan(w, uInB[i].xyz))) return b;
   float f = (w.x - uCull.x) * uCull.z - (w.y - uCull.y) * uCull.w;
   // ⚠ THE NEAR TEST IS THE TRUE DISTANCE TO THE EYE, NOT THE LEVEL FORWARD DISTANCE. 'f' is measured along
   // the heading in the ground plane, so with the camera tipped up a bird straight overhead has an 'f' of
@@ -808,6 +812,9 @@ export function createFaunaLayer(gl) {
   function cloudCommon(u, r, st, vp, span, near = null) {
     gl.uniformMatrix4fv(u.uViewProj, false, vp);
     u2f(u.uOrigin, r.origin[0], r.origin[1]);
+    { const L = r.indoors, n = L ? Math.min(INDOOR_MAX, L.length) : 0;
+      if (n) { L.slice(0, n).forEach((b, i) => { INDOOR_A.set([b[0], b[1], b[4] - 0.02, 0], i * 4); INDOOR_B.set([b[2], b[3], b[5], 0], i * 4); }); gl.uniform4fv(u.uInA, INDOOR_A); gl.uniform4fv(u.uInB, INDOOR_B); }
+      gl.uniform1i(u.uInN, n); }
     u4f(u.uCull, r.camO[0], r.camO[1], r.sc[0], r.sc[1]);
     u4f(u.uCull2, r.fwdOff, r.nearF, r.farF, r.alphaMul);
     u1f(u.uFL, r.FL);

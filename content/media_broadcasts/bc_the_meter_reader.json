@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -185,7 +185,8 @@
         "next": "bsm_25",
         "style": "narration",
         "text": "There's a moment in every apartment where the reading stops being about the reading.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_25": {
         "_vine": {
@@ -195,7 +196,8 @@
         "next": "bsm_26",
         "style": "narration",
         "text": "Mine took four seconds. Hers had been waiting since March.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_26": {
         "_vine": {
@@ -454,7 +456,8 @@
         "next": "bsm_49",
         "style": "narration",
         "text": "Some of them consume everything. Some of them consume nothing and call it art.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_49": {
         "_vine": {
@@ -464,7 +467,8 @@
         "next": "bsm_50",
         "style": "narration",
         "text": "Both of them want you to notice, and both of them get what they want.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_5": {
         "_vine": {
@@ -708,7 +712,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "They gave me a torch, a clipboard, and a master key to four hundred and twelve doors.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -788,7 +793,8 @@
         "next": "bsm_78",
         "style": "narration",
         "text": "Everybody in Coldwater is consuming something.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_78": {
         "_vine": {
@@ -798,7 +804,8 @@
         "next": "bsm_79",
         "style": "narration",
         "text": "The only real sin is doing it off somebody else's line.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_79": {
         "_vine": {
@@ -818,7 +825,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "Nobody at Utilities ever asked what I did with the other three hundred and ninety.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_80": {
         "_vine": {
@@ -913,7 +921,8 @@
         "next": "bsm_89",
         "style": "narration",
         "text": "Tuesdays, twelfth floor.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_89": {
         "_vine": {
@@ -923,7 +932,8 @@
         "next": "bsm_90",
         "style": "narration",
         "text": "Bring a torch. Bring a clipboard.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_9": {
         "_vine": {
@@ -943,7 +953,8 @@
         "next": "bsm_91",
         "style": "narration",
         "text": "Don't bring anybody with you.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_91": {
         "_vine": {
@@ -977,6 +988,66 @@
         "duration": 20,
         "text": "THE METER READER: VOLUME NINE\n\nCassia Wick ......... the reader\nMrs. Okonjo ......... four months behind, entirely unashamed\nDelf ................ nine pages, no lamp oil\nMr. Corvus .......... two years of unbilled draw\nBev Trask ........... the super, who knew all along\n\nDIRECTED BY A FRIEND\nPHOTOGRAPHED IN ONE BUILDING, MOSTLY IN CUPBOARDS\n\nA SABLE WICK VAULT RELEASING PICTURE\n\nVolumes One through Eight are believed lost.\nVolume Ten was never made. Ask anybody why.",
         "type": "credits"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Cassia Wick",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Mrs. Okonjo",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Delf",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Bev Trask",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Mr. Corvus",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

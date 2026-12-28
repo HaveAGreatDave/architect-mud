@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_deadleg_shed_east_racerbay",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

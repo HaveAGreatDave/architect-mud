@@ -61,7 +61,16 @@ export default async function regress({ check }) {
   const { BEATS, STROKES, onEntered, onPetAttempt, setBeat } = pets;
   const first = [...PETS.values()][0], npc = first && world.npcs.get(first.npcId), zone = npc && (npc.zone_id || npc.home_zone);
   const way = zone && allExits(getZone(zone)).find((e) => e.target && !String(e.target).includes(zone));
+  // He greets nobody while he's at his bowls or his tray, and when he is comes from the clock. Everything filled and
+  // scooped this minute, he's at neither.
+  const idle = () => {
+    const kept = [];
+    for (const b of pets.BOWLS.values()) if (b.pet === first?.id) { kept.push([b, { food: b.food, water: b.water }]); b.food = { ...b.food, at: Date.now(), due: null }; b.water = { ...b.water, at: Date.now(), due: null }; }
+    for (const t of pets.TRAYS.values()) if (t.pet === first?.id) { kept.push([t, { at: t.at }]); t.at = Date.now(); }
+    return () => { for (const [o, was] of kept) Object.assign(o, was); };
+  };
   if (npc && way) {
+    const back = idle();
     let greeted = null;
     for (let i = 0; i < 40 && !greeted; i++) {
       setBeat(npc, null, zone);
@@ -69,6 +78,7 @@ export default async function regress({ check }) {
       onEntered({ actor, zone, from: way.target });
       if (BEATS.get(npc.id)?.act === 'greet') greeted = BEATS.get(npc.id);
     }
+    back();
     check('pets: somebody coming in is greeted, sooner or later', !!greeted);
     check('pets: the greeting goes to the door they came by', greeted?.door === way.dir, `${greeted?.door} vs ${way.dir}`);
     check('pets: the stage gets the beat with the beast', npcBeast(npc)?.beat?.act === 'greet');
@@ -145,12 +155,15 @@ export default async function regress({ check }) {
       for (let t = t0; t < t0 + 3 * 3.6e6; t += 15000) if (catAtBowls(n0.id, t, b)?.pester) pest++;
       check('pets: hungry at an empty dish, he goes back to it between meals', pest >= 4, `${pest} samples in three hours`);
       if (way) {
+        const back = idle();   // his tray scooped; the bowls go straight back to two days empty
+        b.food = { at: t0 - 2 * DAY_MS, due: null }; b.water = { at: t0 - 2 * DAY_MS, due: null };
         let demanded = null;
         for (let i = 0; i < 20 && !demanded; i++) {
           setBeat(n0, null, zone0);
           onEntered({ actor: { id: `p_pet_hungry_${i}`, handle: `Hungry${i}`, current_zone: zone0 }, zone: zone0, from: way.target });
           if (BEATS.get(n0.id)?.hungry) demanded = BEATS.get(n0.id);
         }
+        back();
         check('pets: hungry, he greets whoever comes in by demanding food', demanded?.hungry === 'food', JSON.stringify(demanded));
         setBeat(n0, null, zone0);
       }

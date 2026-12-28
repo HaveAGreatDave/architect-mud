@@ -1,0 +1,40 @@
+{
+  "description": "The Deadball cup in a glass case on a stone plinth, lit from the lid: a deep gold bowl on a stepped foot, a ring handle either side. The clubs play for it every month, and it comes back here between owners.",
+  "flags": {
+    "aliases": [
+      "cup",
+      "case",
+      "trophy",
+      "plinth",
+      "glass case"
+    ],
+    "look": {
+      "arche": "prop",
+      "cup": "baseball",
+      "dims": [
+        1.1,
+        1.1,
+        2.2
+      ],
+      "form": "trophy",
+      "label": "The Deadball Cup"
+    },
+    "spot": {
+      "at": [
+        0,
+        4
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_cup_case",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cup case",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_hall"
+}

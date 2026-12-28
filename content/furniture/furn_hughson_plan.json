@@ -1,12 +1,25 @@
 {
-  "description": "A printed plan of the park pinned to the wall, every section numbered. Section nine is crossed out in red, and somebody has drawn a small circle beside it.",
+  "description": "A board with a plan of the park pinned to it, every section numbered. Section nine is crossed out in red, and somebody has drawn a small circle beside it.",
   "flags": {
     "aliases": [
       "plan",
       "seating plan",
       "map",
       "section nine"
-    ]
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.5,
+        0.05,
+        1
+      ],
+      "form": "corkboard"
+    },
+    "spot": {
+      "along": 5.6,
+      "wall": "left"
+    }
   },
   "id": "furn_hughson_plan",
   "name": "the seating plan",

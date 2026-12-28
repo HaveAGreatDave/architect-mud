@@ -47,10 +47,10 @@ A lit turbine throws an exhaust plume, longer under the boost with shock diamond
   both, the pod skidded 55-65 degrees in a held turn and swung two or three times after every one.
 - **The turbines stand 6.7 m apart** on a binder that is a truss: across at the nose and tail and
   both diagonals, so it flexes and shimmies but a lever cut on one side can't twist the pair round.
-- **Docked and launched (F).** It starts docked: each turbine pinned alongside the pod, the cables
-  reeled in and the binder idle, one compact craft good for about 150 mph. F (or the cockpit
+- **Docked and launched (L).** It starts docked: each turbine pinned alongside the pod, the cables
+  reeled in and the binder idle, one compact craft good for about 150 mph. L (or the cockpit
   screen's LAUNCH key, or the ⇈ LAUNCH button) kicks the turbines off forward and pays the cables out
-  to full length in about a third of a second: the full 300. F again and each turbine flies itself
+  to full length in about a third of a second: the full 300. L again and each turbine flies itself
   back to its place beside the pod (closing no faster than about 30 mph, turning to the pod's
   heading) and the pins lock; the pod is never pulled. Docked, a knock can't tear the binder out.
   When the pins lock, a carbon latch blade slides out of each flank of the pod into a socket cut in
@@ -200,7 +200,7 @@ in.
   door) is flown through the same steer input A and D drive, so a hard turn at speed is a hard turn.
   Thrust is a lever setting (`pod idle/slow/half/cruise/full`, `pod thrust 70`). `pod brake` holds
   the air brakes until it stops; `pod reverse` backs up from a standstill. `pod launch` and
-  `pod dock` are F. `pod boost` holds the boost. `pod slide` arms the power slide for the next turn
+  `pod dock` are L. F, stopped, climbs out (it was the launch key until 2026-12-27). `pod boost` holds the boost. `pod slide` arms the power slide for the next turn
   and lets it go when the turn is done, which fires the whip as on the seat.
 - **Eyes.** The tick looks along the line of travel and warns when something solid is under three
   seconds or two and a half tiles away. `pod look` names the nearest solid thing each of eight ways

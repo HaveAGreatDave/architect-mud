@@ -17,7 +17,7 @@
 // ⚠ THESE ARE IN CONSTANTS, NOT fh AND h. Each type is one plot on the map, and an arm whose awning
 // and cart were sized off a rolled footprint stood them in the road or inside the wall.
 import { faceAway,
-  DETAIL_LIFT, MESH_SINK, SHAPE_SINK, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawSmoke, emitSurfaceText,
+  DETAIL_LIFT, MESH_SINK, SHAPE_SINK, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum, drawSmoke, emitSurfaceTextAt,
   emitWire, facePals, faceYaw, glowPool, nearOrMesh, rgb,
 } from '../../windshield.js';
 import { flatOut, tubeRun } from './downtown.js';
@@ -63,7 +63,7 @@ function letters(ctx, cam, F, k, y, x0, x1, z0, z1, text, ink, font, night, alph
   if (!text || !k.front()) return;
   const quad = (ox, oz) => {
     const yy = y + (ox ? 0.001 : 0.002), sx = ox * 0.0012, sz = oz * 0.0012;
-    return [[x0 + sx, z1 + sz], [x1 + sx, z1 + sz], [x1 + sx, z0 + sz], [x0 + sx, z0 + sz]].map(([x, z]) => { const [wx, wy] = F(x, yy); return cam.proj(wx, wy, z); });
+    return [[x0 + sx, z1 + sz], [x1 + sx, z1 + sz], [x1 + sx, z0 + sz], [x0 + sx, z0 + sz]].map(([x, z]) => { const [wx, wy] = F(x, yy); return [wx, wy, z]; });
   };
   embossText(ctx, cam, quad, text, ink, shadow, night, alpha, { font, fit: (x1 - x0) / (z1 - z0) });
 }
@@ -386,8 +386,8 @@ export const PARKSIDE_ARMS = {
       const words = text.split(/\s+/), main = words[0], sub = words.slice(1).join(' ');
       const tex = bakeSignText(main, dn > 0.3 ? '#6dffa8' : '#cfe8d0', dn > 0.3 ? 1 : 0, false, dn <= 0.3, true, { font: 'script', sub: sub || undefined, fit: 0.56 / 0.034 });
       if (tex) {
-        const q = [[-0.28, 0.183], [0.28, 0.183], [0.28, 0.151], [-0.28, 0.151]].map(([x, z]) => { const [wx, wy] = F(x, Y + 0.006); return cam.proj(wx, wy, z); });
-        if (q.every((p) => p.f > 0.1)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        const q = [[-0.28, 0.183], [0.28, 0.183], [0.28, 0.151], [-0.28, 0.151]].map(([x, z]) => { const [wx, wy] = F(x, Y + 0.006); return [wx, wy, z]; });
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
     }
     drawEntrance(ctx, cam, F, W3, E, seed + 20, night, alpha, {

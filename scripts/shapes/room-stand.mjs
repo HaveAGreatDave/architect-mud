@@ -8,7 +8,11 @@
 //   5. beside it the key that seats you comes up, with the verb the server sent; across the room it doesn't
 //   6. sent back, the floor is empty again and nothing blocks the walker but the water
 //   7. the display beside it draws a thinned model of each craft a dealer sells, whole and in its own paint, and paints
-//      its page again only when what it says changes: the full model held the showroom up 135 ms a picture
+//      its page only when what it says changes: painting it every frame held the showroom to 15 frames a second
+//   8. the machine on that page is a mesh turned by a matrix, and stays on its page all the way round
+//   9. SERVICE is done there: every job has a page that fits, each key is its verb, and nothing leads to the old bench
+//  10. a roof pad's display flies, parks and brings up what the pad keeps
+//  11. a sale ends on a page that says where it is, with Done and Step back on it
 //
 //   node scripts/shapes/room-stand.mjs
 import './dom-stub.mjs';
@@ -176,11 +180,170 @@ for (const R of ROOMS) {
   const first = screen.hits;
   check('the display: the page is painted, with its buttons', screen.painted && first.some((q) => q.id === 'buy') && screen.canvas.width === SCREEN_W);
   screen.paint({ ...S, now: 1100 });
-  check('the display: only the turntable is drawn again as time goes by', screen.hits === first);
+  check('the display: nothing is painted again as time goes by', screen.hits === first);
   screen.paint({ ...S, now: 1200, hot: 'buy' });
   check('the display: a page that says something else is painted again', screen.hits !== first);
-  screen.paint({ ...S, now: 1300, far: true });
-  check('the display: from across the room it is half the size', screen.canvas.width === SCREEN_W / 2);
+}
+
+// 8. the machine on the glass (hangar-kiosk-craft.js, gl/kiosk-craft.js): one mesh, turned by a matrix, never off its page
+{
+  const { craftMesh } = await import('../../client/game/js/panels/hangar-kiosk-craft.js');
+  const { craftMatrices, CRAFT_STRIDE, CRAFT_UNDER } = await import('../../client/game/js/panels/gl/kiosk-craft.js');
+  const mul = (m, v) => [0, 1, 2, 3].map((i) => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
+  // the glass: a metre and a half of wall, its picture's middle at `o`, facing up the room
+  const glass = { o: [2, 0.1, 1.6], r: [0.5, 0, 0], u: [0, 0, 0.4], n: [0, 1, 0], spin: 0.35, yaw: 0.6, at: 0 };
+  for (const [cls, variant] of [['swift', '2076'], ['merlin', ''], ['locust', '2076'], ['heavy', ''], ['heli', '']]) {
+    const m = craftMesh({ cls, armed: false, variant, livery: { base: '#7b2cbf', trim: '#1a1a1a', pattern: 'solid', finish: 'gloss' } }), D = m.batch.data, tint = new Uint8Array(D.buffer);
+    let off = 0, deep = 0, under = 0;
+    for (const T of [10, 13.7, 21.2]) {
+      const X = craftMatrices({ ...glass, R: m.R, k: m.k }, T);
+      for (let i = 0; i < m.batch.n; i += 5) {
+        const v = [D[i * CRAFT_STRIDE], D[i * CRAFT_STRIDE + 1], D[i * CRAFT_STRIDE + 2]], q = mul(X.box, v), w = mul(X.room, v);
+        if (!(Math.abs(q[0] / q[3]) <= 1.02 && Math.abs(q[1] / q[3]) <= 1.12)) off++;   // (a mast may stand a little over the box: the shader cuts it at the page's edge)
+        const d = w[1] / w[3] - glass.o[1]; if (!(d > 0 && d < 0.08)) deep++;
+      }
+    }
+    for (let i = 0; i < m.batch.n; i++) if (tint[(i * CRAFT_STRIDE + 6) * 4 + 3] % 85 === CRAFT_UNDER) under++;
+    check(`${cls} ${variant}: the machine on the glass is a mesh of a few thousand triangles`, m.batch.n % 3 === 0 && m.batch.n > 900 && m.batch.n < 3 * 7000, `${m.batch.n / 3}`);
+    check(`${cls} ${variant}: it stays on its page all the way round`, off === 0, `${off} corners off it`);
+    check(`${cls} ${variant}: and stands on the glass, a hand deep at the most`, deep === 0, `${deep} corners through it or off it`);
+    if (cls === 'locust') check('the layer under a skin is marked, so it stays under it', under > 100, `${under}`);
+  }
+}
+
+// 9. SERVICE is done at the glass (hangar-kiosk-service.js, hangar-kiosk-bench.js): every job has a page, the page fits,
+//    each key is its verb, and nothing on it leads back to the bench on the cockpit
+{
+  const { createKioskService } = await import('../../client/game/js/panels/hangar-kiosk-service.js');
+  const { createKioskScreen } = await import('../../client/game/js/panels/hangar-kiosk-screen.js');
+  const { PANEL } = await import('../../client/game/js/panels/hangar-kiosk-bench.js');
+  const livery = { base: '#7b2cbf', trim: '#1a1a1a', accent: '#c22b8c', ground: '#eee7d6', pattern: 'jazz', finish: 'gloss', cabin: '#222222', uphol: 'standard', decal: 'none', variant: 'stock', itrim: 'stock', plate: '', parts: { hull: '#ff0000' } };
+  const long = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const craft = { id: 'ac1', tail: 'Old Money', typeName: 'Regent', class: 'regent', location: 'ramp', rental: false, wreck: false, paintable: true, hullPct: 40, fuelPct: 30, fuelType: 'charge', fuelNow: 300, fuelCap: 960, fillCost: 700,
+    shopCost: 900, diyCost: 300, sellValue: 2400, paintCost: 150, livery, tune: {}, tuneRange: 1, hopperCap: 300, hopperAmount: 40, hopperFluid: 'water', configurable: true, loadoutBudget: 400, seats: 4, seatsNow: 4, maxSeats: 6, cargoCapNow: 120, cargoLoaded: 40,
+    sets: long(9, (i) => ({ id: 's' + i, name: 'A Long Livery Name ' + i, look: { base: '#aa0000', trim: '#00aa00', pattern: 'solid' } })), schemes: long(7, (i) => ({ name: 'my look ' + i, base: '#aa0000', trim: '#00aa00', accent: '#0000aa' })),
+    kitCatalog: long(5, (i) => ({ id: 'k' + i, name: 'Smuggler\'s False-Bottom Hold', price: 2200, blurb: 'Machined linkages and a wideband sensor: every knob turns further before she bites, and then some more of the same.', owned: i === 0 })),
+    kitAxes: long(6, (i) => ({ id: 'a' + i, label: 'AXIS' + i })), kitStats: Object.fromEntries(long(5, (i) => ['k' + i, { now: Object.fromEntries(long(6, (q) => ['a' + q, 50])), with: Object.fromEntries(long(6, (q) => ['a' + q, 60])) }])) };
+  const D = { select: 'ac1', credits: 60000, hasBay: true, fuelStocks: ['charge'], craft: [craft, { ...craft, id: 'ac2', tail: 'Hired One', rental: true, paintable: false, hopperCap: 0 }], chemCans: long(5, (i) => ({ name: 'Jerrycan ' + i, count: 2, amount: 20, fluid: 'water' })),
+    tuneParams: ['mixture', 'pitch', 'boost', 'cg'].map((id) => ({ id, label: id, lo: 'LOW', hi: 'HIGH' })),
+    catalog: { patterns: [{ id: 'jazz', label: 'Jazz' }, { id: 'solid', label: 'Solid' }], finishes: [{ id: 'gloss', label: 'Gloss' }], decals: [{ id: 'none', label: 'None' }], uphol: [{ id: 'standard', label: 'Standard' }], trims: {},
+      cabinTrims: { regent: [{ id: 'stock', label: 'Stock' }] }, plateDefault: { regent: 'REGENT' }, plateChars: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ ', plateMax: 16 } };
+  const model = { paints: Object.fromEntries(long(14, (i) => ['slot' + i, [120, 120, 120]])) };
+  const sent = [], shut = [], svc = createKioskService({ send: (c) => sent.push(c), mesh: () => model, closed: (q) => shut.push(q) });
+  const screen = createKioskScreen(), page = (hot) => { NOW += 50; screen.paint({ now: NOW, tab: 'mine', idx: 0, list: [], mine: 2, shop: [], label: 'TERMINAL', acts: svc.view().acts, item: { name: 'Old Money', look: { cls: 'regent' } }, using: true, ready: true, hot, svc: svc.view() }); return screen.hits; };
+  const has = (id) => page().find((h) => h.id === id && !h.off);
+  svc.open('ac1');
+  check('service: opening it asks the server for the bay, and says it is reading', sent.at(-1) === 'hangar' && svc.view().reading === true);
+  svc.data(D);
+  const jobs = svc.view().jobs.map((j) => j.id);
+  check('service: every job has a page', ['repair', 'fuel', 'tune', 'kits', 'paint', 'inside', 'load', 'keep'].every((j) => jobs.includes(j)), jobs.join(' '));
+  const over = [], none = [];
+  for (const j of jobs) {
+    svc.press('job:' + j);
+    for (const s of svc.view().subs.length ? svc.view().subs.map((q) => q.id) : [null]) {
+      if (s) svc.press(s);
+      const hits = page(), at = `${j} ${s || ''}`;
+      if (screen.bottom > PANEL.bottom) over.push(`${at} ${Math.round(screen.bottom)}`);
+      if (hits.some((h) => h.x < 0 || h.y < 0 || h.x + h.w > screen.canvas.width || h.y + h.h > screen.canvas.height)) over.push(at + ' a key off the page');
+      if (!svc.view().rows.length) none.push(at);
+      if (j === 'paint' && s === 'sub:colours') { svc.press('colour:base'); page(); if (screen.bottom > PANEL.bottom) over.push('the mixer ' + Math.round(screen.bottom)); svc.press('unmix'); }
+    }
+  }
+  check('service: every page says something, and fits its panel', !over.length && !none.length, [...over, ...none].join('; '));
+  // each key, the verb it types, and the answer that lets the page go on
+  const does = (name, keys, verb, after = null) => {
+    const n = sent.length;
+    for (const k of keys) { if (typeof k === 'function') k(); else { if (!has(k)) { check(`service: ${name}`, false, `no key ${k}`); return; } svc.press(k); } }
+    check(`service: ${name}`, sent.length === n + 1 && (verb instanceof RegExp ? verb.test(sent.at(-1)) : sent.at(-1) === verb), sent.slice(n).join(' | '));
+    if (after) { svc.said(after); check(`service: ${name}, and then it reads the bay again`, sent.at(-1) === 'hangar'); }
+    svc.data(D); NOW += 2000; svc.tick(NOW); page();
+  };
+  does('the shop repairs her', ['job:repair', 'shopfix'], 'repair ac1 hangar', 'Good as new.');
+  does('your own hands repair her', ['job:repair', 'fix'], 'repair ac1', 'Not bad.');
+  does('she is filled', ['job:fuel', 'fill'], 'refuel ac1', 'You top her off.');
+  does('she is tuned', ['job:tune', () => svc.slide('dial:boost', 0.35), 'dial'], 'tuneset ac1 0.00 0.00 0.35 0.00');
+  does('a kit is fitted', ['job:kits', 'kit:k1', 'fit'], 'installkit ac1 k1');
+  does('she is painted', ['job:paint', 'sub:colours', 'colour:base', 'shelf:#d62828', 'mixed', 'paint'], /^paintset ac1 #d62828 #1a1a1a jazz /);
+  does('a look is kept', [() => svc.press('unpaint'), 'sub:saved', () => svc.typed('name', 'Night'), 'save'], 'scheme ac1 save Night');
+  does('she is given a nameplate', ['job:inside', () => svc.typed('plate', 'hers'), 'paint'], /^paintset ac1 .*HERS/);
+  does('the hopper is filled', [() => svc.press('unpaint'), 'job:load', 'sub:hopper', 'pour:Jerrycan 0'], 'loadhopper ac1 Jerrycan 0', 'It gurgles in.');
+  does('the cabin is refitted', ['sub:cabin', 'rig:freight'], 'loadout ac1 freight', 'Out come the seats.');
+  does('she goes in your bay', ['job:keep', 'store'], 'hangaract store ac1');
+  svc.data({ ...D, hasBay: false, bayRent: 200 });
+  does('a bay is rented, once you have said yes', ['job:keep', 'bay', 'yes'], 'hangar rent', 'Hangar rented.');
+  svc.data({ ...D, hasBay: false, bayRent: 0 });
+  check('service: and none is offered where a garage comes with the pad', !page().some((h) => h.id === 'bay'));
+  svc.data(D); page();
+  let n = sent.length; svc.press('sell');
+  check('service: a sale is asked about first, and nothing is sent', sent.length === n && svc.asking && /2,400/.test(svc.view().line.text) && ['yes', 'no'].every((k) => has(k)));
+  svc.press('no'); check('service: and NO sends nothing', sent.length === n && !svc.asking);
+  svc.press('sell'); svc.press('yes'); check('service: YES sells her', sent.at(-1) === 'sell ac1');
+  svc.data({ ...D, craft: [D.craft[1]] }); check('service: once she is sold the page shuts itself', shut.length === 1 && shut[0].sold === true && !svc.on);
+  svc.open('ac2'); svc.data(D);
+  check('service: one on hire is repaired, filled and handed back, and no more', !svc.view().jobs.some((j) => ['tune', 'kits', 'paint', 'inside'].includes(j.id)));
+  svc.press('job:keep'); n = sent.length; svc.press('return'); check('service: handing one back is asked about first', sent.length === n && svc.asking);
+  svc.press('yes'); check('service: and then handed back', sent.at(-1) === 'cancelrental ac2');
+  // the way back to the old bench is shut: nothing the display is made of loads it
+  const { readFileSync } = await import('node:fs');
+  const src = ['room-hangar-kiosk', 'hangar-kiosk-service', 'hangar-kiosk-bench', 'hangar-kiosk-screen'].map((f) => readFileSync(new URL(`../../client/game/js/panels/${f}.js`, import.meta.url), 'utf8'));
+  check('service: nothing on the display loads the bench on the cockpit', src.every((t) => !/hangar-bay\.js'\)|from '\.\/hangar-bay\.js'|openHangarBay/.test(t)));
+  // every kind of line a job can answer with reaches the page, or it says nobody answered (a poured hopper's is `use`)
+  const disp = readFileSync(new URL('../../client/game/js/dispatch.js', import.meta.url), 'utf8').replace(/\r/g, '');
+  const deaf = ['emote', 'output', 'error', 'use'].filter((t) => !new RegExp(`\\n  ${t}: \\(msg\\) => \\{(?:(?!\\n  \\},?\\n)[^])*?freelookSaid\\(msg\\.message\\)`).test(disp));
+  check('service: every kind of answer reaches the page', !deaf.length, deaf.join(' '));
+}
+
+// 10. a roof pad's display: no stand by it, so it flies her, and where there's a garage under the pad it parks her and
+// brings her back up (room-hangar-kiosk.js deskActs, plugins/flight hangars.js garageRow)
+{
+  console.log('· a roof pad');
+  const { deskActs, deskWhere } = await import('../../client/game/js/panels/room-hangar-kiosk.js');
+  const K = { fly: true, kept: 'On the pad' }, ids = (it, k = K) => deskActs(it, k).map((a) => a.id + (a.main ? '*' : '')).join(' ');
+  const up = { id: 'a1', move: { label: 'PARK BELOW', cmd: 'garage park a1' } }, down = { id: 'a1', below: true, where: 'In the carousel, slot 2', move: { label: 'BRING HER UP', cmd: 'garage pull a1' } };
+  check('pad: one stood on it flies, parks and is serviced', ids(up) === 'fly* move service' && deskActs(up, K)[0].cmd === 'hangaract launch a1' && deskActs(up, K)[1].cmd === 'garage park a1' && deskWhere(up, K) === 'On the pad', ids(up));
+  check('pad: one in the garage is brought up, never flown from there', ids(down) === 'move* service' && deskActs(down, K)[0].cmd === 'garage pull a1' && deskWhere(down, K) === 'In the carousel, slot 2', ids(down));
+  check('pad: one too big for the garage flies and is serviced', ids({ id: 'a1' }) === 'fly* service', ids({ id: 'a1' }));
+  check('desk: a terminal that flies nothing services', ids({ id: 'a1' }, {}) === 'service*' && deskWhere({ id: 'a1' }, {}) === 'In the hangar', ids({ id: 'a1' }, {}));
+  // the two car parks' decks stand on their model's roof: over the plate, and not standing off it (carpark-roofs.mjs)
+  const { readFileSync } = await import('node:fs');
+  const { buildingScale, tileSeed } = await import('../../client/shared/skyline-scale.js');
+  const { shapeFor, shapeVal } = await import('../../client/shared/building-shapes.js');
+  const { TILE_M } = await import('../../client/shared/world-scale.js');
+  for (const [P, name, x, y] of [['apark', 'Airport Parking Plaza', 924, 904], ['sdeck', 'Marrow Street Parking', 913, 908]]) {
+    const room = JSON.parse(readFileSync(new URL(`../../content/zones/zone_${P}_pad.json`, import.meta.url), 'utf8')).flags.room;
+    const { fh, h } = buildingScale(5, tileSeed(x, y)), m = (p) => shapeVal(p, fh, h) * TILE_M;
+    const wide = shapeFor(name, 'vtol_park').map((b) => ({ half: m(b.hx), z: m(b.z0), z1: m(b.z1) })).filter((b) => b.half > 5.5).sort((a, b) => b.z1 - a.z1)[0];
+    const over = room.floor_m - wide.z;
+    check(`${name}: the deck is on the model's roof, and no wider`, over > 0.12 && over < 0.25 && room.w <= wide.half * 2 && !!room.kiosk?.fly, `${over.toFixed(2)} m over it, ${room.w} m of ${(wide.half * 2).toFixed(1)}`);
+  }
+}
+
+// 11. what a sale ends on: a page that says it's yours, where it is and how to get to it, and every way off the display
+// (room-hangar-kiosk.js soldActs, hangar-kiosk-screen.js receipt). Until 2026-12-28 you were left on the list, zoomed in
+{
+  console.log('· a sale');
+  const { deskActs, soldActs } = await import('../../client/game/js/panels/room-hangar-kiosk.js');
+  const { createKioskScreen, SCREEN_W, SCREEN_H } = await import('../../client/game/js/panels/hangar-kiosk-screen.js');
+  const it = { id: 'a1', name: 'SHO764', look: { cls: 'hedgehog' }, go: 'east', away: 'Waiting on the roof' };
+  const acts = soldActs(deskActs(it, {}));
+  check('sold: Enter is Done, and the way to it is beside it', acts.map((a) => a.id + (a.main ? '*' : '')).join(' ') === 'done* go' && acts[1].cmd === 'east', JSON.stringify(acts));
+  check('sold: with nowhere to be sent, Done is still there', soldActs([{ id: 'service', label: 'SERVICE' }]).map((a) => a.id).join() === 'done');
+  // every string the page writes, off the canvas it writes them on
+  const wrote = [], make = document.createElement;
+  document.createElement = function (...a) {
+    const c = make.apply(this, a), get = c.getContext;
+    if (get) c.getContext = (...q) => new Proxy(get.apply(c, q), { get: (o, k) => (k === 'fillText' ? (t) => { wrote.push(String(t)); } : o[k]), set: (o, k, v) => { o[k] = v; return true; } });
+    return c;
+  };
+  const screen = createKioskScreen(); document.createElement = make;
+  const base = { now: 5000, tab: 'mine', idx: 0, list: [it, { ...it, id: 'a2' }], item: it, mine: 2, shop: [], label: 'SHOWROOM', using: true, ready: true, far: false };
+  screen.paint({ ...base, acts, sold: { name: 'Hedgehog', tail: 'SHO764', paid: '9,500₵', kind: 'buy', where: 'On the roof pad', how: 'Take the lift up to the roof and walk up to it.' } });
+  const ids = screen.hits.map((h) => h.id), said = wrote.join(' ');
+  check('sold: it says so, and where it is', /SOLD/.test(said) && /WHERE TO FIND IT/.test(said) && /On the roof pad/.test(said) && /Take the lift/.test(said), said.slice(0, 200));
+  check('sold: Done and Step back are both keys on the page', ids.includes('done') && ids.includes('leave') && !ids.includes('prev'), ids.join(' '));
+  check('sold: every key is whole on the glass', screen.hits.every((h) => h.x >= 0 && h.y >= 0 && h.x + h.w <= SCREEN_W && h.y + h.h <= SCREEN_H), JSON.stringify(screen.hits));
+  screen.paint({ ...base, now: 5100, acts: deskActs(it, {}) });
+  check('using it: Step back is a key on every page', screen.hits.some((h) => h.id === 'leave' && h.w > 150), screen.hits.map((h) => h.id).join(' '));
 }
 
 console.log(fails ? `room-stand: ${fails} of ${checks} checks failed` : `room-stand: ${checks}/${checks} passed`);

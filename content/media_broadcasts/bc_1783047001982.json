@@ -2975,7 +2975,8 @@
         "next": "bsm_93",
         "style": "narration",
         "text": "Loser.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_93": {
         "_vine": {
@@ -3024,7 +3025,8 @@
         "next": "bsm_98",
         "style": "narration",
         "text": "It's just the meats.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_98": {
         "_vine": {
@@ -3034,7 +3036,8 @@
         "next": "bsm_99",
         "style": "narration",
         "text": "She can't control you anymore, king.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_99": {
         "_vine": {

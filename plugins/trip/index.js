@@ -37,12 +37,15 @@
 import { query } from '../../server/models/db.js';
 import { getLivePlayer, getZone, world, getZoneNpcs, getZonePlayers, getZoneFurniture, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
-import { on } from '../../server/engine/events.js';
+import { on, emit } from '../../server/engine/events.js';
 import { addPhantom, removePhantom, clearPhantoms, getPhantomsInZone, matchPhantom, addTransform, addNpcTransform, addPlayerTransform, getNpcTransforms, clearTransforms, clearTransformsForRedress, beginTransformFade, getTransforms, setRoomTransform, setWeatherWarp } from '../../server/engine/phantoms.js';
-import { buildDreamscape, dissolveDreamscape, isDreamZone } from '../../server/engine/dreamscape.js';
+import { buildDreamscape, dissolveDreamscape, isDreamZone, pushDreamFx, drawSpaces } from '../../server/engine/dreamscape.js';
+import { registerStatusEffect, applyEffect } from '../../server/engine/effects.js';
+import { stainZone } from '../../server/engine/bodily.js';
 import { getRelation, relationTier } from '../../server/engine/relations.js';
 import { resolveDrugFx, ALL_FX } from '../../client/shared/drug-fx.js';
 import { wantsDrugFx } from '../../server/engine/drugs.js';
+import { textMinigamesSync } from '../../server/engine/presentation.js';
 
 // playerId -> { drugId, name, mode, endsAt, realZone, transformZone, timers[], intervals[], broadcast }
 const activeTrips = new Map();
@@ -128,7 +131,9 @@ function pushWeatherFieldFx(playerId, t) {
 async function startTrip({ player, drug, potency, broadcast }) {
   const hallu = drug.effects?.hallucination;
   if (!hallu) return;
-  if (activeTrips.has(player.id)) endTrip(player.id, { reason: 'silent' });
+  // 'again' and not 'silent': a second dose that kicks in while you're under has to put your mind back in your body before
+  // it sends it off again, or `realZone` below is a room of the first trip's, about to be deleted.
+  if (activeTrips.has(player.id)) endTrip(player.id, { reason: 'again' });
 
   const MODES = ['dreamzone', 'phantom', 'transform'];
   let mode = MODES.includes(hallu.mode) ? hallu.mode : 'overlay';
@@ -194,7 +199,72 @@ async function startTrip({ player, drug, potency, broadcast }) {
   state.timers.push(setTimeout(() => endTrip(player.id, { reason: 'expire' }), durationSec * 1000));
 }
 
+// ── Coming back ─────────────────────────────────────────────────────────────
+//
+// FORCED OUT EARLY (`wake`, any dissociative, any time: David, 2026-12-26). It costs you: sick on the floor a few seconds
+// after your eyes open, and weak and unsteady for half of what you had left to go, between FORCED_MIN and FORCED_MAX. So
+// a minute off the end of a ketamine trip is a bad half minute, and walking out of ibogaine is three bad ones.
+const FORCED_MIN = 40, FORCED_MAX = 180;
+const RETCH = [
+  'Your stomach turns over again. The floor is still moving.',
+  "You take a step and it isn't where you put it.",
+  'You swallow, and wait, and it passes.',
+];
+registerStatusEffect({
+  name: 'pulled_out',
+  label: 'Sick and Unsteady',
+  stats: { stat_reflexes: -3, stat_brawn: -2, stat_cool: -1 },
+  onTick(player) {
+    const s = player.statuses?.find((x) => x.name === 'pulled_out');
+    if (!s || !(s.duration > 0) || s.duration % 25) return undefined;
+    player.stamina = Math.max(0, (player.stamina ?? 0) - 6);
+    return RETCH[Math.floor(Math.random() * RETCH.length)];
+  },
+});
+export const forcedSeconds = (msLeft) => Math.round(Math.max(FORCED_MIN, Math.min(FORCED_MAX, msLeft / 2000)));
+function forceOut(player) {
+  const state = activeTrips.get(player.id);
+  if (!state || state.mode !== 'dreamzone') return null;
+  const secs = forcedSeconds(state.endsAt - Date.now()), seat = !!player._under;
+  endTrip(player.id, { reason: 'forced' });
+  if (typeof player.stamina === 'number') player.stamina = Math.floor(player.stamina / 2);
+  applyEffect(player, 'pulled_out', secs);
+  if (wantsDrugFx(player)) {
+    sendToPlayer(player.id, { type: 'drug_fx', source: 'trip:out', field: 'none', fieldIntensity: 0, screen: ['sway', 'double'], intensity: 0.55 });
+    setTimeout(() => sendToPlayer(player.id, { type: 'drug_fx', source: 'trip:out', clear: true }), secs * 1000).unref?.();
+  }
+  setTimeout(() => {
+    const p = getLivePlayer(player.id);
+    if (!p || !(p.hp > 0) || !p.statuses?.some((s) => s.name === 'pulled_out')) return;
+    // (sick in a cockpit is sick in a cockpit: there's no floor of a street for it to land on)
+    if (!seat) { stainZone(p.current_zone, 'vomit'); state.broadcast?.(p.current_zone, { type: 'zone_event', message: `${p.handle} is sick on the floor.` }, p.id); }
+    sendToPlayer(p.id, { type: 'output', message: seat ? "You're sick into your own lap." : "You're sick on the floor. It doesn't help." });
+  }, 5000).unref?.();
+  return { type: 'output', message: "You force yourself back. Everything's too loud, and you're going to be sick.", player_update: { stamina: player.stamina } };
+}
+
+// In a seat with controls. The vehicle carries on with nobody steering it (engine/away.js, `_under`).
+const AT_CONTROLS = new Set(['driving', 'flying']);
+
 async function enterDreamzone(player, hallu, state) {
+  state.hp0 = player.hp;
+  if (AT_CONTROLS.has(player.posture)) {
+    const spaces = await drawSpaces(state.drugId, 3 + Math.floor(Math.random() * 2));
+    if (!spaces.length) { state.mode = 'overlay'; return; }
+    player._under = true;
+    const words = textMinigamesSync(player), left = state.endsAt - Date.now();
+    if (!words) sendToPlayer(player.id, { type: 'trip_space', on: true, first: true, seat: true, spaces, seconds: Math.round(left / 1000) });
+    sendToPlayer(player.id, { type: 'output', message: '<span class="msg-system">You let go of everything. If you were steering, nobody is now.</span>' });
+    // With no picture to walk round, the places are read out one after another over the length of the trip.
+    if (words) {
+      spaces.forEach((s, i) => state.timers.push(setTimeout(() => {
+        if (player._under && getLivePlayer(player.id) === player) sendToPlayer(player.id, { type: 'output', message: `<strong>${s.name}</strong>\n${s.text}` });
+      }, i ? (left * i) / spaces.length : 0)));
+    }
+    state.broadcast?.(player.current_zone, { type: 'zone_event', message: `${player.handle} slumps in their seat, eyes open, not looking at anything.`, refresh: true }, player.id);
+    emit('body.rest', { zone: player.current_zone });
+    return;
+  }
   // INSTANCED, and the body stays put. Two changes from the old authored-zone
   // model, both deliberate:
   //
@@ -224,6 +294,9 @@ async function enterDreamzone(player, hallu, state) {
 
   state.broadcast?.(state.realZone, { type: 'zone_event', message: `${player.handle}'s body slumps where they stand, eyes gone glassy and far away.`, refresh: true }, player.id);
   sendToPlayer(player.id, { type: 'force_look' });
+  // the room's field, and the 3-D place it is
+  pushDreamFx(player, state.broadcast);
+  emit('body.rest', { zone: state.realZone });
 }
 
 // ── Transform mode ──────────────────────────────────────────────────────────
@@ -849,7 +922,7 @@ export const specializedActions = [
 ];
 
 // Single teardown for every exit path. Idempotent.
-// reasons: 'expire' | 'overdose' | 'death' | 'silent'
+// reasons: 'expire' | 'overdose' | 'death' | 'silent' | 'forced' (you made yourself) | 'taken' (moved in your body)
 function endTrip(playerId, { reason } = {}) {
   const state = activeTrips.get(playerId);
   if (!state) return;
@@ -876,13 +949,24 @@ function endTrip(playerId, { reason } = {}) {
   // already relocated the player, and on a silent logout teardown (the rooms are
   // still dissolved either way, or they leak for the life of the process).
   if (state.mode === 'dreamzone' && player) {
+    if (player._under) {
+      delete player._under;
+      sendToPlayer(playerId, { type: 'trip_space', on: false });
+    }
     if (reason !== 'death' && reason !== 'silent' && isDreamZone(player.current_zone)) {
       removePlayerFromZone(player.id, player.current_zone);
       player.current_zone = getZone(state.realZone) ? state.realZone : (player.anchor_zone || 'zone_start');
       addPlayerToZone(player.id, player.current_zone);
-      sendToPlayer(playerId, { type: 'force_look' });
+      if (reason !== 'again') sendToPlayer(playerId, { type: 'force_look' });
     }
     delete player._bodyZone;
+    emit('body.rest', { zone: getZone(state.realZone) ? state.realZone : player.current_zone });
+    // Nothing reached them while they were under (away.js), so this is the first they know of it. It says they're hurt.
+    // It doesn't say who by, or that anything's gone: that's for them to find.
+    if (reason !== 'death' && reason !== 'silent' && reason !== 'again') {
+      sendToPlayer(playerId, { type: 'player_update', hp: player.hp, credits: player.credits });
+      if (Number.isFinite(state.hp0) && player.hp < state.hp0 - 2) sendToPlayer(playerId, { type: 'output', message: `<span class="msg-system">You're hurt, and you weren't when you went.</span>` });
+    }
   }
   if (state.mode === 'dreamzone') dissolveDreamscape(playerId);
 
@@ -901,7 +985,7 @@ function endTrip(playerId, { reason } = {}) {
       // very often still running when the hallucination stops.
       sendToPlayer(playerId, { type: 'drug_fx', source: 'trip', clear: true });
       sendToPlayer(playerId, { type: 'drug_fx', source: 'trip:weather', clear: true });
-      if (reason !== 'death') sendToPlayer(playerId, { type: 'output', message: '<span class="msg-system">The colours drain back to grey. You come down.</span>' });
+      if (reason !== 'death' && reason !== 'forced' && reason !== 'again') sendToPlayer(playerId, { type: 'output', message: '<span class="msg-system">The colours drain back to grey. You come down.</span>' });
     }
     // Re-look so the comedown is WATCHED rather than discovered. Without this the
     // room only corrects itself the next time the player happens to look, which
@@ -931,6 +1015,9 @@ on('player.logout', ({ id }) => {
   }
   endTrip(id, { reason: 'silent' });
 });
+
+// Put back in their body by the engine (away.js): killed there, or taken by the police.
+on('body.returned', ({ player, why }) => { if (player?.id && activeTrips.get(player.id)?.mode === 'dreamzone') endTrip(player.id, { reason: why === 'death' ? 'death' : 'taken' }); });
 
 // Death mid-trip (from anything): clear the overlay, despawn the phantom, no re-teleport.
 on('player.death', ({ player }) => {
@@ -1132,5 +1219,7 @@ export const hooks = {
     return (await advanceConversation(player, choice)) ?? undefined;
   },
   'drug.used': (payload) => startTrip(payload).catch(e => console.error('[trip] startTrip:', e.message)),
+  // `wake` from inside a dissociative (commands/index.js)
+  'dream.wake': (player) => (player?.id ? forceOut(player) : null) ?? undefined,
   'drug.overdose': ({ player }) => { if (player?.id) endTrip(player.id, { reason: 'overdose' }); },
 };

@@ -1,5 +1,6 @@
 import { foeBeat, world, tickSpawns, getRandomAmbient, getWeatherAmbient, getLivePlayer, getInterruptLoudness, registerInterrupt, createCorpse, tryBattleCry, setApartmentCache, hasActivePlayers, resolveLanding, getZone, reconcileZoneMembership, reconcileNpcMembership, bodyZoneOf } from './world.js';
 import { wakeFromDream } from './dreamscape.js';
+import { isAway, isIn, returnToBody } from './away.js';
 import { tickUnconscious, knockOut, isOut, KO_MS } from './unconscious.js';
 import { tickStealth } from './stealth.js';
 import { tickPanic } from './panic.js';
@@ -210,7 +211,7 @@ function beatOnEnemy(player) {
 function beatOnPlayer(player) {
   if (!player.pvpTargetId) return;
   const pvpTarget = getLivePlayer(player.pvpTargetId);
-  if (!pvpTarget || pvpTarget.current_zone !== player.current_zone) {
+  if (!pvpTarget || !isIn(pvpTarget, player.current_zone)) {
     if (pvpTarget) {
       pvpTarget.pvpTargetId = null;
       pvpTarget._pvpPhase = null;
@@ -232,7 +233,8 @@ function beatOnPlayer(player) {
     pvpTarget._lastBlowOnAt = Date.now();   // its own next beat keeps the gap after this blow (beatHeldMs)
     // Same rule as the PvE handler above: any hit attempt clears any
     // non-standing posture, not just sitting.
-    if (forceStand(pvpTarget, 'attacked')) {
+    // (a body with nobody in it stays where it fell: engine/away.js)
+    if (!isAway(pvpTarget) && forceStand(pvpTarget, 'attacked')) {
       broadcastFn?.(null, { type: 'output', message: `You scramble to your feet as the attack comes in!` }, null, pvpTarget.id);
     }
     broadcastFn?.(null, { type: 'combat', message: result.attackerMsg, auto: true, crit: !!result.critical, killed: !!result.killed, dmg: result.hit === false ? 0 : (result.damage ?? null), part: result.part || null, power: !!result.power }, null, player.id);
@@ -357,7 +359,7 @@ async function tick() {
     }
     if (enemy.targetId) {
       const target = getLivePlayer(enemy.targetId);
-      if (!target || target.current_zone !== enemy.zoneId) { enemy.targetId = null; enemy.aggroedAt = null; continue; }
+      if (!target || !isIn(target, enemy.zoneId)) { enemy.targetId = null; enemy.aggroedAt = null; continue; }
 
       // Some enemies hesitate before their first swing (lore-appropriate —
       // a skittish scavenger sizing you up, a slow mutant lumbering closer).
@@ -373,7 +375,7 @@ async function tick() {
         // Any hit attempt interrupts activity postures (sitting, lying,
         // kneeling, butchering, scavenging) — posture is the orchestrator; the
         // activity plugins' ticks see the change and discard their own state.
-        if (forceStand(target, 'attacked')) {
+        if (!isAway(target) && forceStand(target, 'attacked')) {
           broadcastFn?.(null, { type: 'output', message: `You scramble to your feet as the attack comes in!` }, null, target.id);
         }
         if (result.hit) {
@@ -386,6 +388,7 @@ async function tick() {
             // The only place in the engine where hp reaching zero is not death,
             // and it is deliberately not general: an ordinary enemy kills you.
             if (enemy._takesAlive) {
+              returnToBody(target, 'taken');
               knockOut(target, { ms: KO_MS, by: enemy });
               broadcastFn?.(target.current_zone, { type: 'zone_event', message: `${enemy.name} puts ${target.handle} on the ground and cuffs them there.`, refresh: true }, target.id);
               broadcastFn?.(null, { type: 'combat', message: `<span class="msg-combat">The world goes sideways. Somebody is kneeling on your back.</span>` }, null, target.id);
@@ -400,7 +403,7 @@ async function tick() {
           // The player auto-attack loop in tick() sustains combat from here on.
           const currentCombatEnemy = target.combatTargetId ? world.enemies.get(target.combatTargetId) : null;
           const currentTargetAlive = currentCombatEnemy && currentCombatEnemy.zoneId === target.current_zone;
-          if (!currentTargetAlive && !((target.disengagedUntil || 0) > Date.now())) target.combatTargetId = enemy.instanceId;
+          if (!isAway(target) && !currentTargetAlive && !((target.disengagedUntil || 0) > Date.now())) target.combatTargetId = enemy.instanceId;
         } else {
           broadcastFn?.(null, { type:'combat_miss', message:result.message, heavy: !!result.heavy, opening: !!result.opening }, null, enemy.targetId);
         }
@@ -482,7 +485,7 @@ async function tick() {
       continue;
     }
     const target = getLivePlayer(npc._combatTargetId);
-    if (!target || target.current_zone !== npc.zone_id) {
+    if (!target || !isIn(target, npc.zone_id)) {
       npc._combatTargetId = null;
       continue;
     }
@@ -494,6 +497,9 @@ async function tick() {
         broadcastFn?.(null, { type: 'combat_incoming', message: result.message, crit: !!result.critical, heavy: !!result.heavy, staggered: !!result.staggered, dmg: result.damage ?? null, part: result.part || null, by: npc.id, player_update: { hp: target.hp, hp_max: target.hp_max } }, null, target.id);
         if (target.hp <= 0) {
           await handlePlayerDeath(target, null, { type: 'combat', label: `Killed by ${npc.name}` });
+        } else if (isAway(target)) {
+          // a body doesn't hit back, and who started it is still said, once
+          if (npc._struckAway !== target.id) { npc._struckAway = target.id; emit('npc.aggressed', { npc, target }); }
         } else if (!target.npcCombatTargetId && !((target.disengagedUntil || 0) > Date.now())) {
           // The NPC threw the first punch at a player who wasn't fighting it. Fires
           // once per fight (this branch only runs while the player has no NPC target),
@@ -561,7 +567,9 @@ async function tick() {
     // HP when you run dry. The old insta-drown failsafe was retired with swimming.)
     const hpBefore = player.hp;
     const stamBefore = player.stamina;
-    const messages = [...tickEffects(player), ...tickDrugs(player), ...tickOnsets(player)];
+    // Somebody away in their head isn't told that their body's bleeding (away.js); the drug they're on they are.
+    const hurts = tickEffects(player);
+    const messages = [...(isAway(player) ? [] : hurts), ...tickDrugs(player), ...tickOnsets(player)];
     if (messages.length) broadcastFn?.(null, { type:'status_tick', messages }, null, playerId);
     // Effects mutate hp/stamina in memory but this per-second tick historically
     // neither persisted nor pushed them — so effect damage was invisible on the
@@ -572,7 +580,7 @@ async function tick() {
       player._resDirty = true; // coalesced into flushDirtyResources at the end of the tick
       broadcastFn?.(null, { type:'resource_tick', messages:[], player_update:{ hp: player.hp, stamina: player.stamina } }, null, playerId);
     }
-    if ((messages.length || hpChanged) && player.hp <= 0) await handlePlayerDeath(player, null, { type: 'survival', label: 'Succumbed to your condition' });
+    if ((messages.length || hurts.length || hpChanged) && player.hp <= 0) await handlePlayerDeath(player, null, { type: 'survival', label: 'Succumbed to your condition' });
   }
 
   // One coalesced write for every player whose hp/stamina changed this second —
@@ -742,7 +750,10 @@ export const STARTER_CONDITION = 0.45;
 // it: the inserts are fire-and-forget, so dropping the window the instant this
 // returns leaves a gap in which the surveillance scan reads the player as still
 // naked and starts an offence against a body the game is dressing itself.
-export function equipStarterOutfit(victimId, sex) {
+//
+// `suit` is the one-piece that goes on over the underwear: the season's vat suit, or what a plugin that dresses its own
+// (plugins/jail) puts them in instead.
+export function equipStarterOutfit(victimId, sex, { suit = null } = {}) {
   const underwear = sex === 'male'
     ? [['item_underwear_male', 'legs']]
     : [['item_underwear_female_top', 'torso'], ['item_underwear_female_bottom', 'legs']];
@@ -752,7 +763,7 @@ export function equipStarterOutfit(victimId, sex) {
            AND NOT EXISTS (SELECT 1 FROM player_inventory WHERE player_id=$2 AND item_id=$5 AND is_equipped=1)`,
       [randomUUID(), victimId, slot, layer, itemId, STARTER_CONDITION]).catch(() => {});
   const pending = underwear.map(([itemId, slot]) => equip(itemId, slot, 1));
-  for (const [itemId, slot] of [[suitNow(), 'torso'], ['item_basic_shoes', 'feet']]) pending.push(equip(itemId, slot, 2));
+  for (const [itemId, slot] of [[suit || suitNow(), 'torso'], ['item_basic_shoes', 'feet']]) pending.push(equip(itemId, slot, 2));
   // then the live player's worn cache (armour, insulation, and _wornLook, what the room draws them in), so the suit
   // shows and warms at once rather than at the next equip
   return Promise.all(pending).then(async () => {
@@ -848,6 +859,8 @@ export async function handlePlayerDeath(player, killer, cause = null) {
   // Waking here puts current_zone back to the bed before deathZone is captured;
   // it's idempotent and a no-op on anyone who wasn't dreaming.
   wakeFromDream(player);
+  // and out of a dissociative's rooms, for the same reason: they die where the body is
+  returnToBody(player);
   const deathZone = player.current_zone;
 
   // Respawn override seam: a plugin (e.g. jail) may divert a downed player
@@ -966,13 +979,13 @@ export async function handlePlayerDeath(player, killer, cause = null) {
   player._resDirty = false; // death write above already persisted hp/stamina (see flushDirtyResources)
 
   // Equip fresh underwear (layer 1) and basic clothing (layer 2) on respawn.
-  // On a jail override the body is already in custody, so dress it immediately;
-  // on the normal vat path the dressing robot does it on a timed beat, along
-  // with the assimilation narration and the cloning bill. An override may still
-  // set skipOutfit if it dresses the player itself — nothing does today (the
-  // cortical restore used to, back when it rebuilt your wardrobe from a
-  // snapshot; it no longer touches inventory at all, so it takes the starter
-  // kit like everyone else rather than emerging naked).
+  // On an override the body is dressed at once; on the normal vat path the
+  // dressing robot does it on a timed beat, along with the assimilation
+  // narration and the cloning bill. An override sets skipOutfit when it dresses
+  // the player itself, as jail does (plugins/jail/arrival.js: a jumpsuit, once
+  // the officer has thrown it to you). The cortical restore doesn't: it no
+  // longer touches inventory at all, so it takes the starter kit like everyone
+  // else rather than emerging naked.
   if (respawnOverride && !respawnOverride.skipOutfit) equipStarterOutfit(player.id, player.biological_sex || 'male');
   else if (!respawnOverride) scheduleVatEmergence(player);
 
@@ -2238,7 +2251,7 @@ async function npcWanderTick() {
     // And set aside (`flags.set_aside`): a building moved off the world onto the holding map,
     // map_set_aside, keeps its people in their rooms with their routines paused. Its street is
     // gone, so a graph that walked them to work or to an ATM would walk them nowhere.
-    // And held by a plugin that owns where they are for a while (`_heldBy`, its name): somebody SPECTER-PD took in
+    // And held by a plugin that owns where they are for a while (`_heldBy`, its name): somebody locked up in the cells
     // sits in Holding until plugins/patrol lets them go.
     if (npc._aboard || npc._escorting || npc._charterHeld || npc._heldBy || npc.flags?.set_aside) continue;
 
@@ -2329,7 +2342,9 @@ export async function dailyMaintenance() {
   const spared = [];
   for (const [zoneId, zone] of world.zones) {
     if (!deepClean && isOwnedZone(zoneId)) { if (filthCount(zoneId)) spared.push(zoneId); continue; }
+    const had = filthCount(zoneId) > 0;
     zone.stains = {};
+    if (had) emit('zone.stainsChanged', { zoneId });   // (whoever's in the room sees its floor come clean)
   }
   // Stains are RAM-authoritative (stainZone writes no DB), so this statement only
   // keeps the column from carrying stale rows forward; the spared list is excluded

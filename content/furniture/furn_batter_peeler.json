@@ -5,7 +5,20 @@
       "peeler",
       "drum",
       "rumbler"
-    ]
+    ],
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        0.7,
+        0.7,
+        1.2
+      ],
+      "form": "cupboard"
+    },
+    "spot": {
+      "along": 3.9,
+      "wall": "right"
+    }
   },
   "id": "furn_batter_peeler",
   "name": "the peeler",

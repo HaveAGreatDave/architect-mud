@@ -26,6 +26,8 @@ import { makeKit, C, clamp, roundWheel, pedal, richSeat, TEXTURE, SHINY, xfTurn 
 // The clickable switch row and the grab points, shared with every craft cockpit.
 import { craftControls } from './interior-fit-craft.js';
 import { memoPart } from './interior-memo.js';
+// The 2076 trucks' furniture: what stands in for the stock parts in a cab with a `look`.
+import { RIG_PARTS, rigWheel, rigPedals, emitter } from './interior-bigrig-kit.js';
 import { hydroDetail, consoleSpan, fasciaZ, HY } from './interior-hydro.js';
 import { MPH_KMH } from './world-scale.js';
 
@@ -65,7 +67,7 @@ export function truckFit(P, live, push) {
   // An edition's cab (`P.refit`) is fitted out on a rung of its own, whatever the truck's tier.
   const tier = P.refit?.tier ?? TRUCK_TIER(L);
   const xL = P.xCentre - P.halfW, xR = P.xCentre + P.halfW;
-  const glow = Array.isArray(L.glow) && L.glow.length === 3 && L.glow.every(Number.isFinite) ? L.glow : C.amber;
+  const glow = Array.isArray(L.glow) && L.glow.length === 3 && L.glow.every(Number.isFinite) ? L.glow : P.refit?.glow || C.amber;
   const S = {
     K, P, L, tier, xL, xR, glow,
     rpm: clamp(num(L.rpm), 0, 1.05), mph: Math.max(0, num(L.mph)),
@@ -82,6 +84,17 @@ export function truckFit(P, live, push) {
   const part = (fn) => memoPart(push, fn.name, S, (S2) => fn(S2), (rec) => ({ K: makeKit(rec), P }));
   // A refit keeps the room and everything the hands and feet touch, and brings its own board: the
   // clusters, stacks and switch banks are the one thing it replaces.
+  if (P.refit?.look) {
+    // A cab with a `look` is furnished from the 2076 trucks' own kit (interior-bigrig-kit.js). The wheel is posed, so it
+    // sits outside the part memo; a bought one is built where it's turned to, as it always was.
+    const look = P.refit.look, own = (rec) => ({ K: makeKit(rec), P, E: emitter(rec), look });
+    for (const fn of RIG_PARTS) memoPart(push, fn.name, S, (S2) => fn(S2), own);
+    if (S.toys.wheel) memoPart(push, 'rigWheel', S, (S2) => rigWheel(S2), own); else rigWheel({ ...S, look });
+    rigPedals({ ...S, look });
+    part(rigToys);
+    P.refit.fit(P, live, push);
+    return;
+  }
   if (P.refit) {
     for (const fn of [truckWheel, truckTunnel, truckPedals, truckDoors, truckOverhead, truckBehind]) part(fn);
     P.refit.fit(P, live, push);
@@ -629,6 +642,13 @@ function truckDoors(S) {
 }
 
 // ── OVERHEAD ─────────────────────────────────────────────────────────────────
+// The two trinkets a furnished cab still hangs where every cab does.
+function rigToys(S) {
+  const { K, P } = S;
+  hangingToy(K, [0.40, 0.66, P.roof - 0.11], S.toys.hang || null);
+  bobbleToy(K, P.refit.dashToy, S.toys.dash || null);
+}
+
 function truckOverhead(S) {
   const { K, P, L, tier, on, rpm, dome, glow } = S;
   const oz = P.roof - 0.11;
@@ -1930,6 +1950,7 @@ function truckRoomBody(P, live, push) {
   const L = live || {};
   const tier = P.refit?.tier ?? Math.max(0, Math.min(3, Math.round(num(L.tier, 1))));
   const glow = Array.isArray(L.glow) && L.glow.length === 3 && L.glow.every(Number.isFinite) ? L.glow : C.amber;
+  const furnished = !!P.refit?.look;       // interior-bigrig-kit.js brings the dash, the door furniture and the seats
   const bare = tier === 0;                 // the Barrow: one painted steel for every surface
   const M = (m) => (bare ? TRUCK_MAT.metal : P.refit?.mats?.[m] || TRUCK_MAT[m]);
   const thread = tier >= 2 ? glow : [168, 166, 158], threadEmis = tier >= 2 ? 0.3 : 0;
@@ -1989,6 +2010,7 @@ function truckRoomBody(P, live, push) {
     seam(push, [[x, P.back + 0.02, wz0], [x, yF - 0.02, wz0]], () => n, { w: 0.008 });
     seam(push, [[x, wy0, wz0], [x, wy0, wz1], [x, wy1, wz1], [x, wy1, wz0]], () => n, { w: 0.006 });
     seam(push, [[x, P.back + 0.04, P.floor + 0.05], [x, P.back + 0.04, wz0]], () => n);
+    if (furnished) continue;
     // The belt line, a trim strip along the sill: chrome in the glass cabs, black rubber otherwise.
     K.box(x + nx * 0.004, P.back + 0.04, wz0 - 0.012, x + nx * 0.012, yF - 0.04, wz0, 'dash', 0.3, tier >= 2 ? C.chrome : C.rubber);
     // A soft insert across the card, stitched round.
@@ -2002,6 +2024,7 @@ function truckRoomBody(P, live, push) {
 
   // THE REAR BULKHEAD, with a rounded lip to carry the light.
   quadSub(push, [xR, P.back, P.floor], [xL, P.back, P.floor], [xL, P.back, wallZ1], [xR, P.back, wallZ1], 10, 4, 'post', -0.16, false, M('card'));
+  if (furnished) return;
   loft(push, [0, 1, 2, 3, 4].map((i) => {
     const t = (i / 4) * Math.PI;
     return [[xL, P.back + 0.08 * Math.sin(t), 0.10 + 0.05 * (1 - Math.cos(t))], [xR, P.back + 0.08 * Math.sin(t), 0.10 + 0.05 * (1 - Math.cos(t))]];

@@ -21,7 +21,7 @@ import { readerAlong, CARD_TOP } from './room-lock.js';
 import { fireDial } from './room-fittings.js';
 import { drawChessBoard } from './room-chess.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
-import { holoPodium, balconyDressOf, stairsOf, wellBoxes, cutRects, cellsOf, CELL_BAR, GEARPOD } from '../../../../shared/room-layout.js';
+import { holoPodium, balconyDressOf, stairsOf, stairwellWaysOf, wellBoxes, cutRects, GEARPOD, liftCallAt } from '../../../../shared/room-layout.js';
 import { glassLathe, liquidLathe } from './lab-mesh.js';
 import { drawCatStatue } from './cat-statue.js';
 import { drawSaloonDecor, dressCardTable, saloonCtx } from './room-saloon.js';
@@ -29,6 +29,9 @@ import { drawHotelDecor, drawHotelForm, twinSconce } from './room-hotel.js';
 import { drawSquatDecor } from './room-squat.js';
 import { drawFutureDecor } from './room-future.js';
 import { drawCasinoDecor } from './room-casino.js';
+import { drawCells, drawCellForm } from './room-cells.js';
+import { puddleEdge } from './puddle.js';
+import { drawStationForm } from './room-station.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
 // the codes gl/room-renderer.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
@@ -55,6 +58,24 @@ function onWall(K, L, wall, a0, a1, d0, d1, y0, y1, hex, k = 1, tex = null, surf
   else if (wall === 'back') K.box(a0, a1, D - d1, D - d0, y0, y1, hex, k, tex, surf);
   else if (wall === 'left') K.box(-hu + d0, -hu + d1, a0, a1, y0, y1, hex, k, tex, surf);
   else K.box(hu - d1, hu - d0, a0, a1, y0, y1, hex, k, tex, surf);
+}
+// What runs along a wall, a skirting or a rail, over [a, b] at height `y`: whole, or stopped at the frame of a stairs
+// door (stairDoor) or a shut one (`decor.doors`, shutDoor) standing on it, as a real one is.
+// ⚠ NOT LEFT TO RUN BEHIND THE DOOR. A room's faces are pulled forward by their slope (gl/interiors.js
+// INTERIOR_TUNE_SLOPE), so a rail's thin top, seen nearly edge on, came through a panel 12 mm in front of it as a line.
+const DOOR_WALLS = ['front', 'back', 'left', 'right'];
+export function runsClear(L, wall, a, b, y) {
+  if (y > Math.min(2.05, L.h - 0.3) + 0.06) return [[a, b]];
+  const q = L.spec.stairwell, shut = Array.isArray(L.spec.decor?.doors) ? L.spec.decor.doors : [];
+  const gaps = [...(q?.wall === wall ? [[q.at, q.w / 2 + 0.07]] : []), ...shut.filter((c) => c && (DOOR_WALLS.includes(c.wall) ? c.wall : 'back') === wall).map((c) => [num(c.at, 0), num(c.w, 0.95, 0.6, 2.4) / 2 + 0.06])];
+  let out = [[a, b]];
+  for (const [at, e] of gaps) out = out.flatMap(([p, r]) => [[p, Math.min(r, at - e)], [Math.max(p, at + e), r]]).filter(([p, r]) => r - p > 0.005);
+  return out;
+}
+// a wall's solid runs for cladding that goes up to `top`: lower than the door's head, it stops at the frame as well
+const cladRuns = (L, wall, rs, top) => (top > Math.min(2.05, L.h - 0.3) + 0.07 ? rs : rs.flatMap(([a, b]) => runsClear(L, wall, a, b, 0)));
+function alongWall(K, L, wall, a, b, d0, d1, y0, ...rest) {
+  for (const [p, r] of runsClear(L, wall, a, b, y0)) onWall(K, L, wall, p, r, d0, d1, y0, ...rest);
 }
 // A point `d` out from a wall's face at `a` along it, as [u, v].
 function wallPt(L, wall, a, d) {
@@ -86,16 +107,18 @@ function clad(K, L, runs, c, { H, accent }) {
   // 'sheet': ribbed steel cladding, the inside of a GLASS shed's `ty_hangarmetal` walls: a flat sheet with a raised
   // rib every `pitch` metres, a darker girt across it at `girt` heights, and a kerb along the floor
   if (kind === 'sheet') { sheet(K, L, runs, c, { top }); return; }
+  // 'paint': an institution's gloss, a dark band up to y1 with a line over it
+  if (kind === 'paint') { paintBand(K, L, runs, c, { top }); return; }
   const gold = hex6(c.trim, accent || GOLD), pitch = num(c.pitch, kind === 'walnut' ? 0.9 : 1.2, 0.3, 4);
   const mat = kind === 'walnut' ? { t: 'roomOak', c: hex } : kind === 'bronze' ? null : kind === 'limestone' ? { t: 'roomStone', c: hex } : { t: 'roomMarble', c: hex };
   const surf = kind === 'walnut' || kind === 'limestone' ? SATIN : kind === 'bronze' ? METAL : GLOSS;
   for (const [wall, rs] of Object.entries(runs)) {
     if (c.on && !c.on.includes(wall)) continue;
-    for (let [a, b] of rs) {
+    for (let [a, b] of cladRuns(L, wall, rs, top)) {
       if (wall === 'left' || wall === 'right') { a = Math.max(a, 0); b = Math.min(b, L.d); }
       if (b - a < 0.15) continue;
       // a dark plinth along the floor, and the panels over it
-      onWall(K, L, wall, a, b, 0, 0.026, 0, base, '#16120f', 1, null, GLOSS);
+      alongWall(K, L, wall, a, b, 0, 0.026, 0, base, '#16120f', 1, null, GLOSS);
       const n = Math.max(1, Math.round((b - a) / pitch)), w = (b - a) / n;
       for (let i = 0; i < n; i++) {
         const stone = kind === 'stone' || kind === 'limestone', p0 = a + i * w, p1 = p0 + w, j = stone ? 0.004 : 0.006;
@@ -105,8 +128,31 @@ function clad(K, L, runs, c, { H, accent }) {
         if (i > 0 && (!stone || i % 2 === 0)) onWall(K, L, wall, p0 - 0.006, p0 + 0.006, 0, 0.026, base, top, gold, 1.1, null, METAL);
       }
       // a rail: on walnut at dado height and at the top; on stone a cap under the ceiling
-      if (kind === 'walnut') { for (const y of [num(c.rail, 0.95, 0.4, 2), top - 0.06]) onWall(K, L, wall, a, b, 0, 0.034, y, y + 0.035, gold, 1.08, null, METAL); }
-      else if (top < H - 0.02) onWall(K, L, wall, a, b, 0, 0.032, top, top + 0.04, gold, 1.08, null, METAL);
+      if (kind === 'walnut') { for (const y of [num(c.rail, 0.95, 0.4, 2), top - 0.06]) alongWall(K, L, wall, a, b, 0, 0.034, y, y + 0.035, gold, 1.08, null, METAL); }
+      else if (top < H - 0.02) alongWall(K, L, wall, a, b, 0, 0.032, top, top + 0.04, gold, 1.08, null, METAL);
+    }
+  }
+}
+
+// Gloss paint to y1 in `hex`, a line of `line` over it, a skirting in `trim`, and patches at hand height chipped back
+// to the coat under it (`under`; left out, there are none). The wall over it keeps the room's own colour.
+function paintBand(K, L, runs, c, { top }) {
+  const hex = hex6(c.hex, '#2c3a5c'), line = hex6(c.line, '#d8d2c0'), trim = hex6(c.trim, '#16181c'), under = hex6(c.under, null), rr = rng(num(c.seed, 7));
+  for (const [wall, rs] of Object.entries(runs)) {
+    if (c.on && !c.on.includes(wall)) continue;
+    for (let [a, b] of cladRuns(L, wall, rs, top)) {
+      if (wall === 'left' || wall === 'right') { a = Math.max(a, 0); b = Math.min(b, L.d); }
+      if (b - a < 0.15) continue;
+      alongWall(K, L, wall, a, b, 0, 0.024, 0, 0.12, trim, 1, null, SATIN);
+      onWall(K, L, wall, a, b, 0, 0.012, 0.12, top, hex, 1, null, SATIN);
+      alongWall(K, L, wall, a, b, 0, 0.014, top, top + 0.045, line, 1, null, SATIN);
+      if (!under) continue;
+      const col = K.C(under, 0.95);
+      for (let x = a + 0.3 + rr() * 0.5; x < b - 0.3; x += 0.7 + rr() * 1.3) {
+        // a chip is a ragged round of seven points, wider than it's tall
+        const y = 0.85 + rr() * 0.4, r = 0.03 + rr() * 0.09, ring = Array.from({ length: 7 }, (_, i) => { const g = i / 7 * Math.PI * 2, q = r * (0.6 + rr() * 0.6); return [x + Math.cos(g) * q * 1.4, Math.min(top - 0.02, y + Math.sin(g) * q)]; });
+        for (let i = 0; i < 7; i++) onFace(K, L, wall, 0.023, [[x, y], ring[i], ring[(i + 1) % 7], ring[(i + 1) % 7]], col, MATTE, true);
+      }
     }
   }
 }
@@ -119,11 +165,11 @@ function sheet(K, L, runs, c, { top }) {
     for (let [a, b] of rs) {
       if (wall === 'left' || wall === 'right') { a = Math.max(a, 0); b = Math.min(b, L.d); }
       if (b - a < 0.15) continue;
-      onWall(K, L, wall, a, b, 0, 0.06, 0, 0.2, '#3a3d40', 1, null, MATTE);
+      alongWall(K, L, wall, a, b, 0, 0.06, 0, 0.2, '#3a3d40', 1, null, MATTE);
       onWall(K, L, wall, a, b, 0, 0.012, 0.2, top, hex, 1, null, METAL);
       const n = Math.max(1, Math.round((b - a) / pitch));
       for (let i = 1; i < n; i++) { const p = a + i * (b - a) / n; onWall(K, L, wall, p - 0.03, p + 0.03, 0, 0.03, 0.2, top, rib, 1.06, null, METAL); }
-      for (const y of girts) if (y > 0.3 && y < top - 0.1) onWall(K, L, wall, a, b, 0, 0.09, y - 0.06, y + 0.06, girt, 1, null, METAL);
+      for (const y of girts) if (y > 0.3 && y < top - 0.1) alongWall(K, L, wall, a, b, 0, 0.09, y - 0.06, y + 0.06, girt, 1, null, METAL);
     }
   }
 }
@@ -157,14 +203,14 @@ function brick(K, L, runs, c, { hex, top, H, accent, tex = 'roomBrick', surf = M
   const cap = hex6(c.trim, accent || '#2a2a2a');
   for (const [wall, rs] of Object.entries(runs)) {
     if (c.on && !c.on.includes(wall)) continue;
-    for (let [a, b] of rs) {
+    for (let [a, b] of cladRuns(L, wall, rs, top)) {
       if (wall === 'left' || wall === 'right') { a = Math.max(a, 0); b = Math.min(b, L.d); }
       if (b - a < 0.15) continue;
-      onWall(K, L, wall, a, b, 0, 0.024, 0, 0.14, '#1c1814', 1, null, MATTE);
+      alongWall(K, L, wall, a, b, 0, 0.024, 0, 0.14, '#1c1814', 1, null, MATTE);
       onWall(K, L, wall, a, b, 0, 0.012, 0.14, top, hex, 1, { t: tex, c: hex }, surf);
       if (top < H - 0.02) {
         if (tex === 'roomBrick') onWall(K, L, wall, a, b, 0, 0.02, top - 0.22, top, hex, 0.86, { t: tex, c: hex }, surf);
-        onWall(K, L, wall, a, b, 0, 0.034, top, top + 0.05, cap, 1.05, null, SATIN);
+        alongWall(K, L, wall, a, b, 0, 0.034, top, top + 0.05, cap, 1.05, null, SATIN);
       }
     }
   }
@@ -179,20 +225,22 @@ function ceiling(K, L, c, { H, accent, lampOn }) {
   // `glow` tints the light in the cove (a gaming floor's is pink, after its sign)
   const glow = lampOn ? hex6(c.glow, '#ffe2b0') : '#8a7a60', gk = lampOn ? 1.7 : 0.9;
   // the cove: a soffit round the edge, its inner lip gold, a warm light washing up out of the gap behind it
-  const yS = H - drop;
-  for (const [u0, u1, v0, v1] of [[-hu, hu, 0, band], [-hu, hu, D - band, D], [-hu, -hu + band, band, D - band], [hu - band, hu, band, D - band]]) {
+  // ⚠ ALL OF IT STOPS AT THE WELL OF A FLIGHT GOING UP, and its casing (6 cm), as the ceiling does (room-mesh.js). Uncut,
+  // the soffit and its light ran across the Penthouse's stairs (2026-12-24).
+  const yS = H - drop, wells = stairsOf(L.spec || {}).filter((o) => o.wall === 'ceiling').flatMap(wellBoxes);
+  const around = (r) => (wells.length ? cutRects(r, wells.map(([a, b, p, q]) => [a - 0.06, b + 0.06, p - 0.06, q + 0.06])) : [r]);
+  for (const [u0, u1, v0, v1] of [[-hu, hu, 0, band], [-hu, hu, D - band, D], [-hu, -hu + band, band, D - band], [hu - band, hu, band, D - band]].flatMap(around)) {
     K.box(u0, u1, v0, v1, yS, H - 0.001, hex, 1, null, MATTE);
   }
   const ring = [[-hu + band, hu - band, band - 0.03, band], [-hu + band, hu - band, D - band, D - band + 0.03], [-hu + band - 0.03, -hu + band, band, D - band], [hu - band, hu - band + 0.03, band, D - band]];
-  for (const [u0, u1, v0, v1] of ring) K.box(u0, u1, v0, v1, yS - 0.05, yS + 0.005, gold, 1.08, null, METAL);
+  for (const [u0, u1, v0, v1] of ring.flatMap(around)) K.box(u0, u1, v0, v1, yS - 0.05, yS + 0.005, gold, 1.08, null, METAL);
   // the light in the cove: a strip just above the lip, inside the soffit's line
-  for (const [u0, u1, v0, v1] of [[-hu + band, hu - band, band + 0.01, band + 0.05], [-hu + band, hu - band, D - band - 0.05, D - band - 0.01], [-hu + band + 0.01, -hu + band + 0.05, band, D - band], [hu - band - 0.05, hu - band - 0.01, band, D - band]]) K.box(u0, u1, v0, v1, yS + 0.05, yS + 0.07, glow, gk, null, lampOn ? LAMP : undefined);
+  for (const [u0, u1, v0, v1] of [[-hu + band, hu - band, band + 0.01, band + 0.05], [-hu + band, hu - band, D - band - 0.05, D - band - 0.01], [-hu + band + 0.01, -hu + band + 0.05, band, D - band], [hu - band - 0.05, hu - band - 0.01, band, D - band]].flatMap(around)) K.box(u0, u1, v0, v1, yS + 0.05, yS + 0.07, glow, gk, null, lampOn ? LAMP : undefined);
   const kind = c.kind || 'cove';
   if (kind === 'coffer') {
     const cell = num(c.cell, 2.0, 0.8, 5), iu0 = -hu + band, iu1 = hu - band, iv0 = band, iv1 = D - band;
     const nu = Math.max(1, Math.round((iu1 - iu0) / cell)), nv = Math.max(1, Math.round((iv1 - iv0) / cell)), bw = 0.09, bd = 0.2;
-    // a beam stops at the well of a flight going up through the ceiling, as the ceiling itself does (room-mesh.js)
-    const wells = stairsOf(L.spec || {}).filter((o) => o.wall === 'ceiling').flatMap(wellBoxes);
+    // a beam stops at the well too
     const beam = (u0, u1, v0, v1) => { for (const q of cutRects([u0 - 0.008, u1 + 0.008, v0 - 0.008, v1 + 0.008], wells)) { const r = [Math.max(q[0], u0), Math.min(q[1], u1), Math.max(q[2], v0), Math.min(q[3], v1)]; if (r[1] > r[0] && r[3] > r[2]) K.box(...r, H - bd, H - 0.001, hex, 1, null, MATTE); K.box(...q, H - bd - 0.012, H - bd, gold, 1.05, null, METAL); } };
     for (let i = 1; i < nu; i++) { const u = iu0 + i * (iu1 - iu0) / nu; beam(u - bw, u + bw, iv0, iv1); }
     for (let j = 1; j < nv; j++) { const v = iv0 + j * (iv1 - iv0) / nv; beam(iu0, iu1, v - bw, v + bw); }
@@ -308,7 +356,7 @@ function runner(K, L, c, { TEX }) {
 // ── lights ────────────────────────────────────────────────────────────────────────────────────────
 // A bar between two room points, six-sided. `whole` leaves each side in one piece (room-kit.js quad), for a long
 // glowing line whose cells would only be triangles.
-function rod(K, a, b, r, hex, k = 1, surf = METAL, whole = false) {
+export function rod(K, a, b, r, hex, k = 1, surf = METAL, whole = false) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, t = d.map((x) => x / l);
   const up = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const s = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]], sl = Math.hypot(...s);
@@ -336,59 +384,17 @@ function cyl(K, a, b, r, hex, k = 1, surf = METAL, n = 16, caps = true) {
     K.quad(K.solid, [b, P(b, i), P(b, i + 1), b], K.nrmOf(t[0], t[2], t[1]), col, surf, null, true);
   }
 }
-// A cell's bars (room-layout.js cellsOf): round uprights floor to ceiling, painted and chipped to bare steel where hands
-// go, flat bands across them, and a door of the same bars with its lock box. Grime collects at the foot of each.
-function cells(K, L, { H }) {
-  const PAINT = '#353d46', RAW = '#5e6368', RUST = '#3a2a20', top = H - 0.01;
-  for (const c of cellsOf(L.spec)) {
-    for (const [u, v] of c.bars) {
-      K.lathe(u, v, [[0, 0], [CELL_BAR.r + 0.006, 0], [CELL_BAR.r + 0.006, 0.05], [CELL_BAR.r, 0.06], [CELL_BAR.r, 0.3]], RUST, 0.85, 12, SATIN);
-      K.lathe(u, v, [[CELL_BAR.r, 0.3], [CELL_BAR.r, 1.02]], PAINT, 0.9, 12, SATIN);
-      K.lathe(u, v, [[CELL_BAR.r, 1.02], [CELL_BAR.r * 0.96, 1.08], [CELL_BAR.r * 0.96, 1.28], [CELL_BAR.r, 1.34]], RAW, 0.95, 12, METAL);
-      K.lathe(u, v, [[CELL_BAR.r, 1.34], [CELL_BAR.r, top - 0.06], [CELL_BAR.r + 0.008, top - 0.04], [CELL_BAR.r + 0.008, top], [0, top]], PAINT, 0.95, 12, SATIN);
-    }
-    for (const [p0, p1] of c.rails) {
-      const alongU = Math.abs(p1[0] - p0[0]) > Math.abs(p1[1] - p0[1]), w = CELL_BAR.r + 0.012;
-      for (const y of CELL_BAR.band) {
-        if (alongU) K.box(Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0]), p0[1] - w, p0[1] + w, y, y + 0.05, PAINT, 0.9, null, SATIN);
-        else K.box(p0[0] - w, p0[0] + w, Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1]), y, y + 0.05, PAINT, 0.9, null, SATIN);
-      }
-      // the floor's filth banked against the foot of the bars
-      if (alongU) K.box(Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0]), p0[1] - 0.09, p0[1] + 0.09, 0, 0.006, '#2a241c', 0.7, null, MATTE);
-      else K.box(p0[0] - 0.09, p0[0] + 0.09, Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1]), 0, 0.006, '#2a241c', 0.7, null, MATTE);
-    }
-    if (c.door) {
-      const e = { front: 'u', back: 'u' }[c.door.side] || 'v', hw = (c.door.w || 0.8) / 2, at = c.door.at || 0;
-      const line = c.rails.find(([p0, p1]) => (e === 'u' ? Math.abs(p1[0] - p0[0]) > 0.01 : Math.abs(p1[1] - p0[1]) > 0.01));
-      if (line) {
-        const fix = e === 'u' ? line[0][1] : line[0][0], pt = (s) => (e === 'u' ? [at + s, fix] : [fix, at + s]);
-        for (const s of [-hw, hw]) { const [u, v] = pt(s); K.box(u - 0.03, u + 0.03, v - 0.03, v + 0.03, 0, top, PAINT, 0.85, null, SATIN); }
-        const [lu, lv] = pt(hw - 0.09);
-        K.box(lu - (e === 'u' ? 0.07 : 0.05), lu + (e === 'u' ? 0.07 : 0.05), lv - (e === 'u' ? 0.05 : 0.07), lv + (e === 'u' ? 0.05 : 0.07), 0.95, 1.2, '#2a2e33', 1, null, METAL);
-        const [ku, kv] = pt(hw - 0.09);
-        K.box(ku - 0.012, ku + 0.012, kv - 0.012, kv + 0.012, 1.04, 1.1, '#b89a4a', 1.1, null, METAL);
-      }
-    }
-  }
-}
-// Standing water on a floor (`decor.puddles`: [{ at: [u, v], r: [ru, rv], seed }]): a dark glaze the room's lights slide
-// on (the see-through layer only adds reflection here, so it can't darken the floor under the water). Its edge is a soft wobble off its seed (smoothed, so it rounds rather than spikes), and round it a wider, fainter
-// film where the floor's still damp from it.
+// Standing water on a floor (`decor.puddles`: [{ at: [u, v], r: [ru, rv], seed }]): the shine only, as a sheet of glass
+// for the room's lights to slide on. The dark of the water is a picture under it (room-mess.js puddleDecals), since
+// the see-through layer only adds and an opaque one hid the tiles. The outline is both's (gl/puddle.js).
 function puddles(K, list) {
-  const n = 32;
   for (const c of list) {
     if (!Array.isArray(c?.at) || !c.at.every(Number.isFinite)) continue;
-    const [u, v] = c.at, [ru, rv] = Array.isArray(c.r) ? c.r : [c.r || 0.4, c.r || 0.4], rr = mulberry(c.seed || Math.round(u * 97 + v * 31));
-    const raw = Array.from({ length: n }, () => 0.86 + rr() * 0.22);
-    const wob = raw.map((_, i) => (raw[(i + n - 2) % n] + 2 * raw[(i + n - 1) % n] + 3 * raw[i] + 2 * raw[(i + 1) % n] + raw[(i + 2) % n]) / 9);
-    const ring = (k, y, tint) => {
-      for (let i = 0; i < n; i++) {
-        const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, w0 = wob[i] * k, w1 = wob[(i + 1) % n] * k;
-        K.quad(K.solid, [[u, v, y], [u + Math.cos(a0) * ru * w0, v + Math.sin(a0) * rv * w0, y], [u + Math.cos(a1) * ru * w1, v + Math.sin(a1) * rv * w1, y], [u, v, y]], K.nrmOf(0, 1, 0), K.C(tint, 1), GLOSS, null, true);
-      }
-    };
-    ring(1.15, 0.0015, '#a6a294');
-    ring(1, 0.0025, '#86837a');
+    const [u, v] = c.at, e = puddleEdge(c), y = 0.009;
+    for (let i = 0; i < e.length; i++) {
+      const p = e[i], q = e[(i + 1) % e.length];
+      K.quad(K.glass, [[u, v, y], [u + p[0], v + p[1], y], [u + q[0], v + q[1], y], [u, v, y]], K.nrmOf(0, 1, 0), [1, 1, 1], GLOSS, null, true);
+    }
   }
 }
 // A ring of bronze round an upright axis: a torus, as a turned piece.
@@ -569,7 +575,7 @@ function landingPad(K, L, c, { lampOn }) {
 // A DOOR THAT DOESN'T GO ANYWHERE YOU CAN: a leaf shut in a bronze frame with a push plate, and a plaque
 // beside it lettered with what's behind it (STAIRS, SERVICE). The room text says it's there and locked.
 function shutDoor(K, L, c, { DH }) {
-  const wall = ['front', 'back', 'left', 'right'].includes(c.wall) ? c.wall : 'back', a = num(c.at, 0), w = num(c.w, 0.95, 0.6, 2.4), a0 = a - w / 2, a1 = a + w / 2;
+  const wall = DOOR_WALLS.includes(c.wall) ? c.wall : 'back', a = num(c.at, 0), w = num(c.w, 0.95, 0.6, 2.4), a0 = a - w / 2, a1 = a + w / 2;
   const leaf = c.finish === 'steel' ? { hex: '#4a4e52', tex: null, surf: METAL } : c.finish === 'bronze' ? { hex: '#6e5236', tex: null, surf: METAL } : { hex: '#5a3a26', tex: WALNUT, surf: SATIN };
   for (const [p0, p1, q0, q1] of [[a0 - 0.06, a0, 0, DH + 0.06], [a1, a1 + 0.06, 0, DH + 0.06], [a0 - 0.06, a1 + 0.06, DH, DH + 0.06]]) onWall(K, L, wall, p0, p1, 0.02, 0.07, q0, q1, BRONZE, 1.05, null, METAL);
   onWall(K, L, wall, a0, a1, 0.02, 0.05, 0.004, DH, leaf.hex, 1, leaf.tex, leaf.surf);
@@ -591,6 +597,79 @@ function shutDoor(K, L, c, { DH }) {
     letter(K, L, wall, txt, la, 1.56, h, 0.0335, '#120c06');
   }
 }
+// THE STAIRS DOOR (spec.stairwell, room-layout.js stairwellSpecOf): the frame, the dark of the stairwell behind the leaf
+// and the sign over it. The wall isn't cut: the dark stands STAIR_DARK off it, far enough to hide a dado rail or a band
+// running behind the door, and the leaf (stairDoorLeaf) in front of that, so a leaf swinging away from you goes into the
+// dark. The sign says which ways it goes, with an arrow for each; `sign: 'side'` puts it by the handle, where a beam or a
+// low ceiling is over the door.
+const STAIR_DOOR = {
+  steel: { leaf: '#59646a', edge: '#2b3034', tex: null, plate: '#0f4a36', ink: '#eef4ec' },
+  bronze: { leaf: '#6e5236', edge: '#3a2c1e', tex: null, plate: BRASS, ink: '#1c1206' },
+  walnut: { leaf: '#5a3a26', edge: '#3c2618', tex: WALNUT, plate: BRASS, ink: '#1c1206' },
+  paint: { leaf: null, edge: null, tex: null, plate: BRASS, ink: '#1c1206' },
+};
+export const STAIR_DARK = 0.046, STAIR_FRAME = 0.1;   // how far its dark and its frame stand off the wall, metres
+function stairLook(q, trim) {
+  const k = STAIR_DOOR[q.finish] || STAIR_DOOR.steel, t = hex6(trim, '#d8d2c4');
+  return { ...k, leaf: k.leaf || t, edge: k.edge || t };
+}
+export function stairDoor(K, L, { DH, H, trim }) {
+  const q = L.spec.stairwell, wall = q.wall, a0 = q.at - q.w / 2, a1 = q.at + q.w / 2, s = toward(wall), c = stairLook(q, trim), f = 0.07;
+  onWall(K, L, wall, a0, a1, STAIR_DARK - 0.002, STAIR_DARK, 0.004, DH, '#050607', 0.5, null, MATTE);
+  for (const [p0, p1, y0, y1] of [[a0 - f, a0, 0, DH + f], [a1, a1 + f, 0, DH + f], [a0, a1, DH, DH + f]]) onWall(K, L, wall, p0, p1, 0.017, STAIR_FRAME, y0, y1, c.edge, 1.05, c.tex, SATIN);
+  onWall(K, L, wall, a0, a1, STAIR_DARK, 0.13, 0.001, 0.008, '#8d9296', 1, null, METAL);
+  // over the head where the wall has the room for it, or on the wall beside the handle
+  const ways = stairwellWaysOf(L.spec), across = wall === 'front' || wall === 'back', lo = across ? -L.w / 2 : 0, hi = across ? L.w / 2 : L.d;
+  const over = q.sign !== 'side' && H - (DH + f) >= 0.2, h = over ? 0.055 : 0.04, hh = over ? 0.14 : 0.11, tw = legendWidth(q.label, h);
+  const W = 0.05 + 0.13 + 0.03 + tw + (ways.length ? 0.03 + ways.length * 0.055 : 0) + 0.05, y = over ? DH + f + 0.025 + hh / 2 : 1.56;
+  const m = Math.max(lo + W / 2 + 0.03, Math.min(hi - W / 2 - 0.03, over ? q.at : q.at + s * (q.w / 2 + f + 0.05 + W / 2)));
+  const at = (t) => m + s * t;   // `t` reads left to right on the wall
+  onWall(K, L, wall, m - W / 2, m + W / 2, 0.017, 0.06, y - hh / 2, y + hh / 2, c.plate, 1.05, null, c.plate === BRASS ? METAL : SATIN);
+  let t = -W / 2 + 0.05;
+  // a flight of four steps in relief
+  for (let i = 0; i < 4; i++) { const p = at(t + 0.0325 * i + 0.01625); onWall(K, L, wall, p - 0.0163, p + 0.0163, 0.06, 0.065, y - hh * 0.32, y - hh * 0.32 + hh * 0.16 * (i + 1), c.ink, 1.05, null, MATTE); }
+  t += 0.13 + 0.03;
+  letter(K, L, wall, q.label, at(t + tw / 2), y, h, 0.0615, c.ink);
+  t += tw + 0.03;
+  const out = outOf(K, wall), sd = across ? [1, 0] : [0, 1];
+  for (const o of ways) {
+    const [cu, cv] = wallPt(L, wall, at(t + 0.0275), 0.0615), w = 0.02, e = (o.dir === 'up' ? 1 : -1) * h * 0.55;
+    const p0 = [cu - sd[0] * w, cv - sd[1] * w, y - e], p1 = [cu + sd[0] * w, cv + sd[1] * w, y - e], tip = [cu, cv, y + e];
+    K.quad(K.solid, o.dir === 'up' ? [p0, p1, tip, tip] : [p1, p0, tip, tip], out, K.C(c.ink, 1.05), MATTE, null, true);
+    t += 0.055;
+  }
+}
+// The leaf itself, shut. GLASS lifts it out of the batches to swing (gl/room-mesh.js stairLeaf); anywhere else it stays.
+export function stairDoorLeaf(K, L, { DH, trim }) {
+  const q = L.spec.stairwell, wall = q.wall, s = toward(wall), c = stairLook(q, trim), a0 = q.at - q.w / 2 + 0.004, a1 = q.at + q.w / 2 - 0.004, d0 = STAIR_DARK + 0.004, d1 = STAIR_DARK + 0.034;
+  const at = (t) => q.at + s * t, hw = q.w / 2;   // t runs from the hinge (-hw) to the handle (hw)
+  const bar = (t0, t1, e0, e1, y0, y1, hex, k = 1, tex = null, surf = SATIN) => { const p = at(t0), r = at(t1); onWall(K, L, wall, Math.min(p, r), Math.max(p, r), e0, e1, y0, y1, hex, k, tex, surf); };
+  onWall(K, L, wall, a0, a1, d0, d1, 0.012, DH - 0.004, c.leaf, 1, c.tex, SATIN);
+  if (q.finish === 'steel' || q.finish === 'bronze') {
+    const metal = q.finish === 'steel' ? '#aeb4b8' : BRASS;
+    bar(-hw + 0.03, hw - 0.03, d1, d1 + 0.004, 0.03, 0.26, metal, 1, null, METAL);
+    // a push bar right across it on two brackets, and the slot of wired glass over the handle, with the shaft's light in it
+    for (const t of [-hw + 0.1, hw - 0.1]) bar(t - 0.022, t + 0.022, d1, d1 + 0.05, 0.98, 1.08, c.edge, 1.05, null, SATIN);
+    bar(-hw + 0.09, hw - 0.09, d1 + 0.035, d1 + 0.06, 1.01, 1.05, metal, 1.1, null, METAL);
+    const g0 = hw - 0.28, g1 = hw - 0.14;
+    bar(g0 - 0.02, g1 + 0.02, d1, d1 + 0.006, 1.28, 1.78, c.edge, 1.05, null, SATIN);
+    bar(g0, g1, d1 + 0.006, d1 + 0.009, 1.3, 1.76, '#b9c8a4', 0.85, null, GLOW);
+    for (let i = 1; i < 6; i++) bar(g0, g1, d1 + 0.009, d1 + 0.0105, 1.3 + i * 0.0767 - 0.0015, 1.3 + i * 0.0767 + 0.0015, '#2a2f2a', 1, null, MATTE);
+    for (let i = 1; i < 3; i++) bar(g0 + i * 0.0467 - 0.0015, g0 + i * 0.0467 + 0.0015, d1 + 0.009, d1 + 0.0105, 1.3, 1.76, '#2a2f2a', 1, null, MATTE);
+    // the closer, at the head on the hinge side
+    bar(-hw + 0.08, -hw + 0.34, d1, d1 + 0.045, DH - 0.12, DH - 0.06, metal, 0.9, null, METAL);
+  } else {
+    // two fields in moulded frames, a push plate and a lever on its rose
+    for (const [y0, y1] of [[0.24, 0.86], [1.18, DH - 0.18]]) {
+      bar(-hw + 0.13, hw - 0.13, d1, d1 + 0.008, y0, y1, c.edge, 0.95, c.tex, SATIN);
+      bar(-hw + 0.165, hw - 0.165, d1 + 0.008, d1 + 0.014, y0 + 0.035, y1 - 0.035, c.leaf, 1.05, c.tex, SATIN);
+    }
+    const k = hw - 0.075;
+    bar(k - 0.03, k + 0.03, d1, d1 + 0.008, 0.95, 1.13, BRASS, 1.05, null, METAL);
+    bar(k - 0.01, k + 0.01, d1 + 0.008, d1 + 0.045, 1.02, 1.04, BRASS, 1.08, null, METAL);
+    bar(k - 0.13, k + 0.01, d1 + 0.036, d1 + 0.052, 1.015, 1.045, BRASS, 1.12, null, METAL);
+  }
+}
 // A NUMBER BESIDE A DOORWAY: a small bronze plate at eye height on the side a hand would reach for,
 // lettered in dark relief. `plaques` maps the zone a doorway leads to onto what it says.
 function plaques(K, L, map) {
@@ -607,7 +686,7 @@ function plaques(K, L, map) {
 }
 
 // THE LIFT AT A LANDING (any doorway with `lift`): a bronze architrave round the doors, a black glass
-// indicator over them with an amber arrow lit, and a call plate beside them with its button lit.
+// indicator over them with an amber arrow lit, and the call button beside them.
 export function liftPortal(K, L, o, { DH, H, lampOn }) {
   const s = toward(o.wall), m = (o.a + o.b) / 2, top = Math.min(H - 0.12, DH + 0.24);
   // in the room's own metal where it has one (spec.tone.metal), its reeded line in the room's accent
@@ -627,12 +706,23 @@ export function liftPortal(K, L, o, { DH, H, lampOn }) {
       K.quad(K.solid, up ? [p0, p1, tip, tip] : [p1, p0, tip, tip], out, up ? col : K.C('#3a2a14', 1), up ? GLOW : MATTE, null, true);
     }
   }
-  // the call plate on the reaching side, its button lit
-  const pa = (s > 0 ? o.b : o.a) + s * 0.3;
-  onWall(K, L, o.wall, pa - 0.05, pa + 0.05, 0.005, 0.016, 0.98, 1.32, '#9ea3a8', 1.1, null, METAL);
-  for (const [y, lit] of [[1.21, true], [1.09, false]]) {
-    onWall(K, L, o.wall, pa - 0.022, pa + 0.022, 0.016, 0.026, y - 0.022, y + 0.022, lit && lampOn ? '#ffcf70' : '#c9ccd0', lit && lampOn ? 1.6 : 1, null, lit && lampOn ? GLOW : METAL);
-  }
+  callPlate(K, L, liftCallAt(L, o), METAL_HEX, REED);
+}
+// THE CALL BUTTON (room-layout.js liftCallAt): a plate of the surround's metal with a raised edge, a panel of black glass
+// let into it, and one round steel button standing out of the glass, with CALL cut in the metal under it. What's lit is
+// the ring round the button, which room-lift.js lays on it in the room you're in: this is only the metal and the glass.
+export const CALL_BUTTON = { r: 0.03, out: 0.012, up: 0.03, glass: 0.098 };
+function callPlate(K, L, c, metal, line) {
+  const B = CALL_BUTTON, by = c.y + B.up, g = B.glass / 2, base = c.d - 0.04;
+  const bar = (a0, a1, d0, d1, y0, y1, hex, k, surf) => onWall(K, L, c.wall, c.a + a0, c.a + a1, d0, d1, y0, y1, hex, k, null, surf);
+  bar(-c.hw, c.hw, base, c.d - 0.006, c.y - c.hh, c.y + c.hh, metal, 0.92, METAL);
+  bar(-c.hw + 0.005, c.hw - 0.005, c.d - 0.006, c.d - 0.002, c.y - c.hh + 0.005, c.y + c.hh - 0.005, metal, 1.14, METAL);
+  bar(-g - 0.004, g + 0.004, c.d - 0.002, c.d - 0.001, by - g - 0.024, by + g + 0.024, line, 1.1, METAL);
+  bar(-g, g, c.d - 0.001, c.d, by - g - 0.02, by + g + 0.02, '#0b0a09', 1, GLOSS);
+  const at = (d) => [...wallPt(L, c.wall, c.a, d), by];
+  cyl(K, at(c.d), at(c.d + B.out - 0.003), B.r, '#8d9297', 1, METAL, 20, false);
+  cyl(K, at(c.d + B.out - 0.003), at(c.d + B.out), B.r - 0.002, '#d2d6da', 1.12, METAL, 20);
+  letter(K, L, c.wall, 'CALL', c.a, c.y - c.hh + 0.036, 0.018, c.d - 0.001, '#14100c');
 }
 
 // ── art deco ──────────────────────────────────────────────────────────────────────────────────────
@@ -830,7 +920,7 @@ export function drawDecor(K, L, ctx) {
   if (dc.floor && typeof dc.floor === 'object') floorInlay(K, L, dc.floor, ctx);
   if (dc.runner && typeof dc.runner === 'object') runner(K, L, dc.runner, ctx);
   for (const c of dc.lights || []) if (Array.isArray(c?.at) && c.at.length === 2 && c.at.every(Number.isFinite)) chandelier(K, L, c, ctx);
-  if (dc.sconces && typeof dc.sconces === 'object') sconces(K, L, ctx.runs, dc.sconces, ctx);
+  if (dc.sconces && typeof dc.sconces === 'object') sconces(K, L, ctx.hang || ctx.runs, dc.sconces, ctx);
   if (dc.frieze && typeof dc.frieze === 'object') frieze(K, L, ctx.runs, dc.frieze, ctx);
   if (dc.pilasters && typeof dc.pilasters === 'object') pilasters(K, L, dc.pilasters, ctx);
   for (const c of dc.columns || []) if (Array.isArray(c) && c.length >= 2) column(K, c[0], c[1], c[2] || 0.3, { H: ctx.H, hex: hex6(dc.columnHex, '#f2ece2') });
@@ -841,7 +931,7 @@ export function drawDecor(K, L, ctx) {
   for (const c of dc.doors || []) if (c && typeof c === 'object') shutDoor(K, L, c, ctx);
   if (dc.plaques && typeof dc.plaques === 'object') plaques(K, L, dc.plaques);
   facility(K, L, dc, ctx);
-  if (dc.cells) cells(K, L, ctx);
+  if (dc.cells) drawCells(K, L, ctx);
   if (dc.puddles) puddles(K, dc.puddles);
   // an old bar's: neon, pendants, fans, photographs, darts, a payphone, what's on the floor (gl/room-saloon.js)
   drawSaloonDecor(K, L, dc, ctx);
@@ -1112,6 +1202,10 @@ export function drawDecorForm(K, F, p) {
   const marble = { t: 'roomMarble', c: '#f4efe6' }, dress = p.dress || '';
   // an old hotel's key wall, sofa, wing chair, low table, luggage cart and desk (gl/room-hotel.js)
   if (drawHotelForm(K, F, p)) return true;
+  // a lock-up's bunk, toilet and cell door (gl/room-cells.js)
+  if (drawCellForm(K, F, p)) return true;
+  // and the station's over it: a duty desk behind glass, a bank of desks, what's on its walls (gl/room-station.js)
+  if (drawStationForm(K, F, p)) return true;
   switch (p.form) {
     case 'reception': {
       if (p.tone === 'black') {
@@ -1332,8 +1426,9 @@ export function drawDecorForm(K, F, p) {
         K.lathe(u, v, wall, '#c9cfd4', 1.12, 28, METAL);
         const lvl = Math.max(0, Math.min(1, Number(p[kind]) || 0)), top = y0 + 0.01 + (H - 0.012) * lvl;
         if (lvl <= 0.01) continue;
-        // a clear blue against the steel, so a full bowl and an empty one read across the room
-        if (kind === 'water') { liquidLathe(c, x, 0, [[0, y0 + 0.01], [inner(top) * 0.97, y0 + 0.01], [inner(top) * 0.97, top], [0, top]], '#4f9fd0', 1.15, 24); continue; }
+        // a clear blue against the steel, so a full bowl and an empty one read across the room. Solid, not a liquid (44):
+        // a room walked in GLASS draws its see-through batch only under the shutters, so the water was never seen there
+        if (kind === 'water') { K.lathe(u, v, [[0, y0 + 0.01], [inner(top) * 0.97, y0 + 0.01], [inner(top) * 0.97, top], [0, top]], '#4f9fd0', 1.15, 24, GLOSS); continue; }
         // the biscuits: a mound to the level that heaps over the rim when it's full, and loose ones on top, two browns
         const r = inner(top) * 0.96, heap = 0.016 * lvl;
         K.lathe(u, v, [[0, y0 + 0.01], [r, y0 + 0.01], [r, top - 0.004], [r * 0.6, top + heap * 0.6], [0, top + heap]], '#7a4c26', 1, 18, MATTE);

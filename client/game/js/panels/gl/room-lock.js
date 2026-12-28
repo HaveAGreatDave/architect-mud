@@ -4,8 +4,9 @@
 // A building's doorway is a hole in the room's mesh (gl/room-mesh.js), and it stays one: the door is built
 // here, apart, as two steel leaves that slide into the wall either side, so a lock giving costs no rebuild of
 // the room. Each leaf is the shape `liftDoorBatch` slides (a lift's doors and the street's glass ones are the
-// same), and the stage puts the batch on the renderer's lock layer (gl/room-renderer.js `setLocks`). A room whose decor
-// says so (`decor.leaves`, panelDoorOf) has a hinged wooden door instead, which liftDoorBatch swings.
+// same), and the stage puts the batch on the renderer's lock layer (gl/room-renderer.js `setLocks`). Every door between two
+// rooms is this pair. Nothing here swings: the hinged wooden doors (`leaves: { kind: 'panel' }` on a room or a door row)
+// went on 2026-12-28.
 //
 // Pure: vertices and points, no GL and no DOM. `at` and the panel corners are in the host frame (L.world).
 
@@ -83,19 +84,10 @@ export const CARD_TOP = 1.68;
 const kitFor = (L) => roomKit(L, (lp, nl, col) => col, { glow: GLOW });
 const take = (K) => K.solid.data.slice(0, K.solid.n * STRIDE);
 
-// A HOTEL'S DOORS (`spec.decor.leaves`: { kind: 'panel', wood, metal, flush }). In place of the steel pair, one
-// wooden leaf hung on the side away from the reader, so its lever is by the card. Four fielded panels a face, or
-// none on a `flush` one; a lever and a kick plate in `metal` on both faces. It swings toward the private side,
-// as a hotel's do: into a flat's hall from the landing, into the en-suite from the flat. Null for the steel pair.
-const HEX = /^#[0-9a-f]{6}$/i;
-export function panelDoorOf(spec) {
-  const v = spec?.decor?.leaves;
-  if (v?.kind !== 'panel') return null;
-  return { wood: HEX.test(v.wood || '') ? v.wood : '#4a2c1c', metal: HEX.test(v.metal || '') ? v.metal : '#c9a24a', flush: !!v.flush };
-}
 // THE SECURE PAIR (`decor.leaves: { kind: 'vault' }`, every locked door in the room): the steel pair dressed up for a
 // bank or the Cherry Pit, with three bolts that lock it as one piece. The street sees it from street_door kind
-// 'vault' (glass/street-doors.js vaultPair); the Stage's spec doesn't carry street_door, so a room says both.
+// 'vault' (glass/street-doors.js vaultPair); the Stage's spec doesn't carry street_door, so a room says both. A door with no
+// lock in such a room is the plain pair: it has nothing for a bolt to do, and the room beyond draws it plain.
 export const isVaultWay = (spec) => spec?.decor?.leaves?.kind === 'vault';
 const GUN = '#262b33', GUN_LIT = '#3a414c', BRASS = '#c9a24a', BOLT = '#9aa2ac';
 // where the bolts run, metres off the floor, and how far each draws back: its tip 4 cm short of the seam
@@ -125,8 +117,7 @@ function vaultLeaves(L, F, o, { DH, hue, k, way, leaves }) {
     box(edge - 0.004, edge + 0.004, 0.03, 0.05, 0.004, DH, STEEL_DARK, 1, MAT.METAL);
     const st0 = side < 0 ? edge - 0.07 : edge + 0.01, st1 = st0 + 0.06;
     box(st0, st1, 0.036, 0.05, 0.12, DH - 0.07, BRASS, 1.1, MAT.SATIN);
-    if (k.lock === false) box(st0 + 0.015, st1 - 0.015, 0.02, 0.036, 0.95, 1.25, PULL, 1, MAT.METAL);
-    else box(st0 + 0.018, st1 - 0.018, 0.03, 0.036, 0.3, DH - 0.3, hue, 1.6, MAT.EMISSIVE);
+    box(st0 + 0.018, st1 - 0.018, 0.03, 0.036, 0.3, DH - 0.3, hue, 1.6, MAT.EMISSIVE);
     // the right leaf's keepers: a brass collar at each bolt's height, by the meeting edge
     if (side > 0) for (const y of BOLT_Y) box(edge + 0.02, edge + 0.16, 0.012, 0.036, y - 0.05, y + 0.05, BRASS, 1.1, MAT.METAL);
     leaves.push({ rest: take(K), out: null, dir: dirOf(side), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to });
@@ -145,39 +136,6 @@ function vaultLeaves(L, F, o, { DH, hue, k, way, leaves }) {
   leaves.push({ rest: take(G), out: null, dir: dirOf(-1), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to });
 }
 
-// how far a hinged leaf opens, radians
-const SWING = 1.52;
-function panelLeaf(L, F, o, { DH, look, hingeAt, inward, way, to }) {
-  const K = kitFor(L), { wood, metal, flush } = look;
-  // the leaf in the wall's thickness, p from P0 (the room's face) to P1, hinged at `hingeAt` (o.a or o.b)
-  const P0 = 0.035, P1 = 0.08, a0 = o.a + 0.004, a1 = o.b - 0.004, side = hingeAt === o.a ? 1 : -1;
-  const box = (b0, b1, p0, p1, y0, y1, hex, kk = 1, surf = MAT.SATIN) => K.box(...F.span(b0, b1, p0, p1), y0, y1, hex, kk, null, surf);
-  box(a0, a1, P0, P1, 0.008, DH - 0.005, wood, 0.92);
-  // both faces alike: a moulded frame round each panel and its field proud of the leaf
-  for (const [f0, dir] of [[P0, -1], [P1, 1]]) {
-    const at = (d0, d1) => (dir < 0 ? [f0 - d1, f0 - d0] : [f0 + d0, f0 + d1]);
-    if (!flush) {
-      const m = (a0 + a1) / 2, top = DH - 0.18, mid = Math.min(1.12, top * 0.48);
-      for (const [b0, b1] of [[a0 + 0.09, m - 0.035], [m + 0.035, a1 - 0.09]]) for (const [y0, y1] of [[0.32, mid - 0.06], [mid + 0.06, top]]) {
-        box(b0, b1, ...at(0, 0.01), y0, y1, wood, 0.82);
-        box(b0 + 0.035, b1 - 0.035, ...at(0, 0.016), y0 + 0.035, y1 - 0.035, wood, 1.02);
-      }
-    }
-    // the kick plate, and the lever: a rose on the face, a stem off it and the handle turned back toward the hinge
-    box(a0 + 0.04, a1 - 0.04, ...at(0, 0.004), 0.03, 0.24, metal, 1.05, MAT.METAL);
-    const free = side > 0 ? a1 : a0, ku = free - side * 0.075;
-    box(ku - 0.028, ku + 0.028, ...at(0, 0.012), 0.96, 1.07, metal, 1.08, MAT.METAL);
-    box(ku - 0.009, ku + 0.009, ...at(0.012, 0.05), 1.005, 1.025, metal, 1.08, MAT.METAL);
-    const l0 = side > 0 ? ku - 0.13 : ku - 0.009, l1 = side > 0 ? ku + 0.009 : ku + 0.13;
-    box(l0, l1, ...at(0.045, 0.062), 1.0, 1.03, metal, 1.12, MAT.METAL);
-  }
-  // hung on its edge at the face it opens from, turning whichever way carries its free edge to the swing side
-  const pH = inward ? P0 : P1, hp = F.world(hingeAt, pH, 0), fp = F.world((a0 + a1) / 2, pH, 0), c = F.world((a0 + a1) / 2, 0, 0), n = F.world((a0 + a1) / 2, inward ? -1 : 1, 0);
-  const nx = n[0] - c[0], nz = n[2] - c[2], ex = fp[0] - hp[0], ez = fp[2] - hp[2];
-  const reach = (t) => (ex * Math.cos(t) - ez * Math.sin(t)) * nx + (ex * Math.sin(t) + ez * Math.cos(t)) * nz;
-  return { rest: take(K), out: null, dir: [0, 0], slide: 0, at: [c[0], c[2]], way, to, hinge: [hp[0], hp[2]], turn: reach(SWING) > reach(-SWING) ? SWING : -SWING };
-}
-
 /**
  * The doors and readers for a room's locks. `locks` is the server's list; each needs a doorway in `ways`
  * (room-layout.js doorwaysOf) with the same `to`.
@@ -192,8 +150,9 @@ function panelLeaf(L, F, o, { DH, look, hingeAt, inward, way, to }) {
 // ⚠ A STREET DOOR'S RING STANDS PROUD OF ITS FRAME. A front doorway (`kind: 'front'`, gl/room-mesh.js) is dressed out
 // from the wall: lacquer jambs, a bronze surround, an automatic pair's operator box 16 cm deep over the opening. A ring
 // on the wall ran behind all of them and showed only in pieces, so on a front it's laid just in front of the deepest: the operator box's on an automatic pair, the jambs' on any other.
+// A stairs door's stands clear of its frame's face (room-decor.js STAIR_FRAME, 0.1): level with it, the two fight.
 export function doorRing(L, o) {
-  const F = frameOf(L, o), DH = Math.min(2.05, L.h - 0.3), P = o.kind !== 'front' ? -0.035 : o.slide && o.door !== 'single' ? -0.175 : -0.07;
+  const F = frameOf(L, o), DH = Math.min(2.05, L.h - 0.3), P = o.kind === 'stairwell' ? -0.112 : o.kind !== 'front' ? -0.035 : o.slide && o.door !== 'single' ? -0.175 : -0.07;
   const pt = (a, y) => F.world(a, P, y);
   const sub = (p, q) => { const x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
   const outA = sub(pt(o.a - 1, 0), pt(o.a, 0)), outB = sub(pt(o.b + 1, 0), pt(o.b, 0)), up = [0, 1, 0];
@@ -209,9 +168,25 @@ export function doorRing(L, o) {
   return { data: new Float32Array(data), n: data.length / STRIDE };
 }
 
+// The same line round a plate on a wall ({ wall, a, y, hw, hh, d }: a lift's call button, room-layout.js liftCallAt),
+// all four sides of it, a hair in front of its face.
+export function plateRing(L, c) {
+  const F = frameOf(L, c), pt = (a, y) => F.world(a, -(c.d + 0.004), y), data = [], Z = [0, 0, 0];
+  const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); }, sub = (p, q) => p.map((x, i) => x - q[i]);
+  const v = (p, n) => data.push(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, 1, 1, 1, 0);
+  const mid = pt(c.a, c.y), R = unit(sub(pt(c.a + 1, c.y), mid)), l = R.map((x) => -x), up = [0, 1, 0], dn = [0, -1, 0];
+  const A = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) => pt(c.a + i * c.hw, c.y + j * c.hh)), out = [l, up, R, dn];
+  for (let i = 0; i < 4; i++) {
+    const p = A[i], q = A[(i + 1) % 4], n = out[i], m = out[(i + 1) % 4], g = unit(n.map((x, k) => x + m[k]));
+    v(p, Z); v(q, Z); v(q, n); v(p, Z); v(q, n); v(p, n);
+    v(q, Z); v(q, n); v(q, g); v(q, Z); v(q, g); v(q, m);
+  }
+  return { data: new Float32Array(data), n: data.length / STRIDE };
+}
+
 export function buildLocks(L, ways, locks) {
   const DH = Math.min(2.05, L.h - 0.3); // the doorway's height in room-mesh.js; the two must agree
-  const leaves = [], panels = [], fixedK = kitFor(L), look = panelDoorOf(L.spec);
+  const leaves = [], panels = [], fixedK = kitFor(L);
   locks.forEach((k, way) => {
     const o = k.annex ? annexWay(L.spec, k.inside, k.to) : ways.find((x) => x.to === k.to && !x.annex);
     if (!o) { panels.push(null); return; }
@@ -222,20 +197,11 @@ export function buildLocks(L, ways, locks) {
     // little further out, clear of its broad jamb (the Embassy's bronze, the glass hololock's steel stile)
     const rail = +L.spec?.decor?.walls?.y1 || 0, ry = pad || rail > 1.4 ? 0 : Math.max(0, rail + 0.12 - 1.08);   // a rail up near the ceiling isn't a dado: the reader stays at hand height
     const c = k.glass && R === F && !pad ? c0 + (c0 > m ? 0.12 : -0.12) : c0;
-    // a hand-opened glass pair (`glass`, room-stage.js): the street door draws its own leaves, so this is the reader alone
-    if (k.glass) { /* no leaves */ } else if (isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });
-    else if (look) {
-      // hinged on the end of the doorway further from the reader, and an architrave round it on this side
-      // An en-suite's door is the same doorway seen from both sides, and each side puts its reader on its own
-      // right, so a hinge picked by this side's reader changed ends as you walked through. Pick it from the
-      // outside's reader on both sides: annexWay keeps a and b the same either way.
-      const ho = k.annex && k.inside ? annexWay(L.spec, false, k.to) : o, HF = ho === o ? F : frameOf(L, ho), HR = ho === o ? { R, c } : readerFrame(L, ho, HF);
-      const rd = HR.R.world(HR.c, 0, 0), dist = (a) => { const q = HF.world(a, 0, 0); return Math.hypot(q[0] - rd[0], q[2] - rd[2]); };
-      const inward = !!hallOf(L.spec, o) || (!!k.annex && !!k.inside);
-      leaves.push(panelLeaf(L, F, o, { DH, look, hingeAt: dist(o.a) > dist(o.b) ? o.a : o.b, inward, way, to: k.to }));
-      const cas = (b0, b1, y0, y1) => fixedK.box(...F.span(b0, b1, -0.022, 0), y0, y1, look.wood, 0.85, null, MAT.SATIN);
-      cas(o.a - 0.08, o.a, 0, DH + 0.08); cas(o.b, o.b + 0.08, 0, DH + 0.08); cas(o.a - 0.08, o.b + 0.08, DH, DH + 0.08);
-    } else for (const side of [-1, 1]) {
+    // a building's street door (`glass`, whatever its kind): glass/street-doors.js draws its leaves from both sides, so this
+    // is the reader alone, and there's one door in the doorway
+    // (nor behind the stairs door, `stairs`, whose one leaf is the room's own: gl/room-mesh.js stairLeaf)
+    if (k.glass || k.stairs) { /* no leaves */ } else if (k.lock !== false && isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });
+    else for (const side of [-1, 1]) {
       const K = kitFor(L), a0 = side < 0 ? o.a - 0.01 : m + 0.003, a1 = side < 0 ? m - 0.003 : o.b + 0.01;
       const box = (b0, b1, p0, p1, y0, y1, hex, kk = 1, surf = MAT.METAL) => K.box(...F.span(b0, b1, p0, p1), y0, y1, hex, kk, null, surf);
       // the slab, inside the wall's thickness; a raised plate on the room's side and a kick plate under it

@@ -40,6 +40,40 @@ export async function runMoveGates(ctx) {
 
 export function getRegisteredMoveGates() { return gates.map(g => g.owner); }
 
+// ── THE STEP SEAM: THE SAME VETO FOR A MOB ───────────────────────────────────
+// The chain above is only ever asked about a player. An NPC or an enemy is moved by `moveEntity`
+// (ai-behaviour.js), the single writer of mob tile changes, which asks this chain once it knows where the step
+// really lands (after the facade pass-through and the adjacency law) and before it opens a door or says a word.
+//
+// gate({ entity, enemy, from, to, opts }) → verdict | undefined
+//   from/to  — zone IDS (moveEntity works in ids; look the zone up only if you need it)
+//   enemy    — true for a spawned enemy, which nothing may hold
+//   verdict: { block: true }  the step is refused; moveEntity returns false, as at a locked door
+//            { hold: true }   the gate's owner has taken the step on and will finish it itself; moveEntity
+//                             returns true, so a caller counting along a path counts it. The owner should set
+//                             `_heldBy` meanwhile, or the next AI tick takes the step again from where they still are
+//
+// ⚠ SYNC BY CONTRACT, and no query: it runs on every step of every mob. A gate that throws is skipped.
+// `opts.teleport` steps don't ask: a jump goes through no doorway.
+const stepGates = [];
+export function registerStepGate(gate, owner = 'plugin') {
+  if (typeof gate !== 'function') throw new Error('registerStepGate: gate function required');
+  stepGates.push({ gate, owner });
+}
+// The first verdict, or null if every gate passes.
+export function runStepGates(ctx) {
+  for (const { gate, owner } of stepGates) {
+    try {
+      const r = gate(ctx);
+      if (r?.block || r?.hold) return r;
+    } catch (e) {
+      console.error(`[stepGate:${owner}] error: ${e.message}`);
+    }
+  }
+  return null;
+}
+export function getRegisteredStepGates() { return stepGates.map(g => g.owner); }
+
 // ── THE CLIMB SEAM ───────────────────────────────────────────────────────────
 // A gate can only ever VETO — `runMoveGates` returns the first { block: true } and
 // there is deliberately no { allow: true }, because a chain where a later gate can

@@ -185,8 +185,12 @@ function buildRoom(C, G, cfg) {
   const PANES = C.panes().filter((p) => p.id !== 'rear');
 
   // ── THE SHELL ──
-  const fN = cfg.fN, FS = [];
+  // The lining is cut along the doorway's own edge (cabin-hovercar.js doorwayOf), so what swings with the
+  // door is what the body has cut out of it.
+  const WAY = C.doorway, fN = cfg.fN, FS = [];
   for (let i = 0, n = Math.ceil((fN - fB) / 0.055); i <= n; i++) FS.push(lerp(fB, fN, i / n));
+  for (const f of [...WAY.f, ...(WAY.roof ? WAY.roof.f : [])]) if (f > fB && f < fN && !FS.some((q) => Math.abs(q - f) < 1e-4)) FS.push(f);
+  FS.sort((a, b) => a - b);
   const NA = 80;
   const holes = PANES.map((p) => { const fe = p.f[1] + (p.id === 'windscreen' ? 0.01 : 0); return [[p.f[0], p.a[0]], [fe, p.a[0]], [fe, p.a[1]], [p.f[0], p.a[1]]]; });
   for (let i = 0; i < FS.length - 1; i++) {
@@ -196,14 +200,16 @@ function buildRoom(C, G, cfg) {
       for (const h of holes) cells = cells.flatMap((c) => (bbOverlap(c, h) ? subtractConvex(c, h) : [c]));
       const fm = (f0 + f1) / 2, am = (a0 + a1) / 2, sn = Math.sin(am * DEG);
       const n = inward(fm, am);
-      const side = Math.abs(Math.cos(am * DEG)) > 0.25;
-      const aSide = am > 90 ? 180 - am : am;
-      const inDoor = side && fm > D.f[0] && fm < D.f[1] && aSide > D.aLo && aSide < SG.a[0];
+      const aSide = am > 90 ? 180 - am : am, inDoor = WAY.has(fm, am);
       for (const c of cells) {
         const poly = aboveFloor(c.map(([f, a]) => S(f, a)));
         if (poly.length < 3) continue;
-        if (sn > 0.85) put(poly, n, 'hdr', -0.28, T.headliner);
-        else if (inDoor) { sink = doorFaces[Math.cos(am * DEG) > 0 ? 1 : -1]; put(poly, n, 'pil', -0.06, aSide > SG.a[0] - 8 ? T.doorUpper : T.doorLower); sink = faces; }
+        if (inDoor) {
+          sink = doorFaces[Math.cos(am * DEG) > 0 ? 1 : -1];
+          if (aSide > WAY.a[1]) put(poly, n, 'hdr', -0.28, T.headliner);
+          else put(poly, n, 'pil', -0.06, aSide > SG.a[0] - 8 ? T.doorUpper : T.doorLower);
+          sink = faces;
+        } else if (sn > 0.85) put(poly, n, 'hdr', -0.28, T.headliner);
         else if (sn < -0.15) put(poly, n, 'pil', -0.18, T.lower);
         else put(poly, n, 'pil', -0.12, sn > 0.3 ? T.upper : T.mid);
       }

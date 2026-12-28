@@ -4,5 +4,13 @@
 .fl-root .hk-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 3; opacity: 0; pointer-events: auto; overflow: hidden; }
 .fl-root .hk-page button { position: absolute; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 .fl-root .hk-page button:disabled { cursor: default; }
+/* the service page's bars and fields: the real ones, unseen. A bar's grip is 16px, which is what the picture's is drawn to
+   (hangar-kiosk-bench.js slider), and a field is 16px or more, or a phone zooms the page in on it. */
+.fl-root .hk-page input { position: absolute; margin: 0; padding: 0; border: 0; background: none; box-sizing: border-box; font-size: 19px; cursor: pointer; }
+.fl-root .hk-page input[type="range"] { appearance: none; -webkit-appearance: none; touch-action: none; }
+.fl-root .hk-page input[type="range"]::-webkit-slider-runnable-track { height: 100%; }
+.fl-root .hk-page input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 100%; }
+.fl-root .hk-page input[type="range"]::-moz-range-thumb { width: 16px; height: 100%; border: 0; border-radius: 0; }
+.fl-root .hk-page input[type="text"] { cursor: text; padding: 0 12px; }
 .fl-root .hk-said { position: absolute; margin: 0; }
 body:has(#dialogue-panel.active) .fl-root .hk-page { display: none !important; }

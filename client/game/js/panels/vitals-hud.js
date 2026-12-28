@@ -33,16 +33,16 @@ const last = {};                 // key -> { pct, t }
 const showUntil = {};            // key -> ms timestamp it stays up until
 const nextFlash = {};            // hunger/thirst: when the next reminder is due
 let hideTimer = 0;
-let peek = false;                // H on foot: show every row, whatever the mode
+let peek = false;                // J on foot: show every row, whatever the mode
 
 // the view on foot the HUD goes in: whichever has a foot dock showing (room-stage.js, freelook-view.js on foot)
 function footHost() {
   for (const d of document.querySelectorAll('.foot-dock')) if (!d.hidden && d.offsetParent) return d.parentElement;
   return null;
 }
-// H toggles the whole HUD on foot. Ignored while typing, with a modifier, or with the tablet up.
+// J toggles the whole HUD on foot (H, until H was getting in and out of things). Ignored while typing, with a modifier, or with the tablet up.
 window.addEventListener('keydown', (e) => {
-  if (keyFor(e, 'foot') !== 'h') return;   // H unless the player moved it (Settings → Controls)
+  if (keyFor(e, 'foot') !== 'j') return;   // J unless the player moved it (Settings → Controls)
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (document.getElementById('tablet-os-overlay')) return;

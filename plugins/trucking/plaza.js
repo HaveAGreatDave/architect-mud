@@ -483,10 +483,11 @@ export async function weighHere(player, rig, plaza) {
 // the drive and a scan of every zone in the game is not a per-inspection cost.
 let _pound = { n: -1, id: null };
 function poundZone() {
-  if (_pound.n === world.zones.size) return _pound.id;
+  const n = world.zones.size - world.transientZones.size;   // (void rooms and copies come and go)
+  if (_pound.n === n) return _pound.id;
   let id = null;
   for (const z of world.zones.values()) if (z.flags?.impound_pound) { id = z.id; break; }
-  _pound = { n: world.zones.size, id };
+  _pound = { n, id };
   return id;
 }
 

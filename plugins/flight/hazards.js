@@ -23,13 +23,15 @@ import { altitudeTiles } from '../../client/shared/flight-height.js';
 import { fuelName, fmtFuel } from '../../client/shared/fuels.js';
 
 import {
-  liveAircraft, surfaceAt, lavaUnder, pilotOf, persist, crash, toOccupants, out, sendToZone,
-  BANDS, effStats, getLivePlayer, detach, getZone, fieldFor as fieldOf, PILOT_IP,
+  liveAircraft, surfaceAt, pilotOf, persist, crash, toOccupants, out, sendToZone,
+  BANDS, effStats, fieldFor as fieldOf, PILOT_IP,
   avionicsDead,
 } from './state.js';
 // `eject` also belongs to broadcast (eject a cassette); flight wins it by load
 // order and hands back when you're not bailing out of an aircraft.
 import { commands as broadcastCommands } from '../broadcast/index.js';
+import { getOut, inTheAir } from './skydive.js';
+import { registerAction } from '../../server/engine/actions.js';
 
 // ── BIRD STRIKE — THE GEESE YOU CAN SEE ───────────────────────────────────────
 //
@@ -131,15 +133,6 @@ function requirePilot(player) {
   if (!live) return { err: { type: 'emote', message: "You're not aboard an aircraft." } };
   if (player.seat !== 'pilot') return { err: { type: 'emote', message: "You're not in the pilot's seat." } };
   return { live };
-}
-
-async function hasParachute(playerId) {
-  const { rows } = await query(
-    `SELECT 1 FROM player_inventory pi JOIN items i ON i.id = pi.item_id
-     WHERE pi.player_id=$1 AND pi.container_id IS NULL AND jsonb_exists(i.tags,'parachute') LIMIT 1`,
-    [playerId]
-  );
-  return rows.length > 0;
 }
 
 // ── The per-tick hazard roll ──────────────────────────────────────────────────
@@ -308,41 +301,18 @@ async function cmdExtinguish(args, raw, player) {
     : '<span class="text-green">The extinguisher smothers it. Smoke, but no more flame.</span>' };
 }
 
+// The same way out for a plugin with its own word for it (trucking's `hop` at speed).
+registerAction({ type: 'VEHICLE_BAIL', validate: ({ actor }) => (actor ? null : 'nobody there'), handler: ({ actor, context }) => getOut(actor, context?.broadcast) });
 async function cmdEject(args, raw, player, broadcast) {
-  // Not airborne in a craft → this is a broadcast-deck cassette eject.
-  const l = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
-  if (!l || !l.row.airborne) return broadcastCommands.eject(args, raw, player, broadcast);
-  const below = surfaceAt(l.row.grid_x, l.row.grid_y);
-  const zone = below?.id || l.row.parked_zone_id || 'zone_start';
-  const lava = lavaUnder(l) != null;   // a parachute only takes you down to it slower
-  const chute = await hasParachute(player.id);
-  const wasPilot = player.seat === 'pilot';
-
-  detach(player, { restore: true });
-  player.current_zone = zone;
-  getZone(zone)?.players.add(player.id);
-  if (!lava) broadcast?.(zone, { type: 'zone_event', message: `${player.handle} drops out of the sky${chute ? ' under a snapping canopy' : ', not under a canopy'} and hits the ground.`, refresh: true }, player.id);
-
-  if (lava) {
-    out(player.id, chute
-      ? '<span class="text-red">The canopy opens and you hang there over the lava. You try to steer for rock and don\'t make it.</span>'
-      : '<span class="text-red">You bail out with no chute, straight down into the lava.</span>');
-    const { handlePlayerDeath } = await import('../../server/engine/gameLoop.js');
-    const p = getLivePlayer(player.id);
-    if (p) { p.hp = 0; await handlePlayerDeath(p, null, { type: 'lava', label: 'Bailed out over lava' }); }
-  } else if (chute) {
-    out(player.id, '<span class="text-green">You punch out, the canopy cracks open, and you swing down hard but alive.</span>');
-  } else {
-    const p = getLivePlayer(player.id);
-    if (p) { p.hp = Math.max(0, Math.floor((p.hp || 0) * 0.15) - 10); }
-    out(player.id, '<span class="text-red">You bail with no chute. The ground isn\'t merciful.</span>');
-    const { handlePlayerDeath } = await import('../../server/engine/gameLoop.js');
-    if (p && p.hp <= 0) await handlePlayerDeath(p, null, { type: 'fall', label: 'Bailed out without a parachute' });
-  }
-  // A pilot bailing dooms the craft — it flies on briefly, then augers in.
-  if (wasPilot && l.occupants.size === 0) { await crash(l, lava ? 'lava' : 'abandoned'); }
-  else await persist(l);
-  return { type: 'noop' };
+  // Out of any seat at all, moving or not (skydive.js getOut). In none, `eject` is the broadcast deck's cassette and
+  // `bail` has nothing to do; `bail quiet` is the client's H from somebody it doesn't know is riding in the back.
+  // In the air that has to be a held key (`bail held`): a tap in an aircraft's cabin only says so.
+  const how = String(args[0] || '').toLowerCase();
+  if (how === 'quiet' && inTheAir(player)) return { type: 'emote', message: "You're in the air. Hold it down to jump." };
+  const res = await getOut(player, broadcast);
+  if (res !== undefined) return res;
+  if (how === 'quiet' || how === 'held') return { type: 'noop' };
+  return broadcastCommands.eject(args, raw, player, broadcast);
 }
 
 // ── Utility verbs ─────────────────────────────────────────────────────────────

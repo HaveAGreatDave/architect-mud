@@ -1662,7 +1662,8 @@ function startSpin() {
     for (const c of wfs) {
       const ctx = c.getContext('2d');
       // `fill` — the rig is sized by the CARD, not by how big the mesh happens to be authored.
-      if (ctx) drawWireframe3D(ctx, { cls: 'truck', variant: c.dataset.variant, w: c.width, h: c.height, accent, yaw,
+      // `detail: 0` — the far body. The near one is up to 15,000 faces, which was 50 to 140 ms a card every frame.
+      if (ctx) drawWireframe3D(ctx, { cls: 'truck', variant: c.dataset.variant, detail: 0, w: c.width, h: c.height, accent, yaw,
         fill: 0.94, fitRef: c.dataset.fit });
     }
     raf = requestAnimationFrame(loop);

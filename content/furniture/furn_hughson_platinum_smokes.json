@@ -10,10 +10,21 @@
       "humidor"
     ],
     "container": 60000,
+    "look": {
+      "arche": "small",
+      "form": "smoketable"
+    },
     "restock_items": [
       "item_cigarettes",
       "item_platinum_cigar"
-    ]
+    ],
+    "spot": {
+      "at": [
+        0,
+        1.1
+      ],
+      "turn": 0
+    }
   },
   "hp": null,
   "hp_max": null,

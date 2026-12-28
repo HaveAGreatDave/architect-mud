@@ -1,0 +1,27 @@
+{
+  "description": "A boxy camera on a steel pole with a ring of light round the lens, pointed at the height chart. It takes the picture for your file.",
+  "flags": {
+    "aliases": "camera,pole",
+    "look": {
+      "arche": "prop",
+      "form": "bookingcam"
+    },
+    "spot": {
+      "at": [
+        -1.9,
+        2.5
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_booking_camera",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "booking camera",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_holding"
+}

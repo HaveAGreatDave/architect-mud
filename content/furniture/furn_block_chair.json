@@ -1,0 +1,32 @@
+{
+  "description": "A steel chair with a cushion somebody brought from home. It faces the cells.",
+  "flags": {
+    "aliases": "chair",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "chair",
+      "tone": "metal",
+      "wear": 0.8
+    },
+    "spot": {
+      "at": [
+        2.55,
+        5.1
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_block_chair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "officer's chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_block"
+}

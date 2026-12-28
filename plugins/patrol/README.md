@@ -37,7 +37,7 @@ An officer reaching a tile with a local on it may start one (`SHAKE_P`), at most
 |---|---|
 | `search` | The NPC is annoyed for ten minutes. |
 | `rough` | The NPC loses `ROUGH_HP` of its hp and is crying for half an hour. In GLASS the officer swings at them on `ROUGH_BLOWS_S` and each blow lands on them; the last puts them down for `DOWN_S`. |
-| `haul` | The NPC goes to Holding for a game day (`_heldBy = 'patrol'`, which the NPC ticks skip), then back home. RAM only, so a restart sends them home. |
+| `haul` | The NPC is handed to the jail plugin (`LOCK_UP_NPC`), which puts them in a cell and lets them out later. With the cells full they're sent home. |
 
 Police, `flags.no_shakedown`, animals, the fearless, vendors, shopkeepers and quest-givers are left alone.
 

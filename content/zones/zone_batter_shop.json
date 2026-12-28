@@ -1,11 +1,12 @@
 {
   "ambient_theme": "indoors",
-  "description": "A blue-and-white tiled room with a steel counter across the back and a hot cabinet on it, the battered fish lined up gold under its lamps. Three fryers sit under a hood behind it. A menu board hangs over the range. The tables are out east, under the awnings, and the prep room is through the back.",
+  "description": "A blue-and-white tiled room with a steel counter across the back and a hot cabinet at the end of it, the battered fish lined up gold under its lamps. Three fryers sit under a hood behind it, below the menu board. Stairs climb the west wall to the dining room. The tables are out east, under the awnings, and the prep room is through the back.",
   "exits": {
     "down": "zone_util_zone_batter_shop",
     "east": "zone_batter_tables",
     "north": "zone_batter_prep",
-    "south": "zone_district_903_906"
+    "south": "zone_district_903_906",
+    "up": "zone_batter_dining"
   },
   "flags": {
     "building_name": "Batter Days Fish & Chips",
@@ -13,6 +14,143 @@
     "floor": "tile",
     "is_building": true,
     "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 8.6,
+      "decor": {
+        "marks": [
+          {
+            "at": -0.4,
+            "font": "Staatliches",
+            "h": 0.5,
+            "kind": "enamel",
+            "text": "Fish  Chips  Sausage  Peas",
+            "tint": "#ec8028",
+            "w": 3.3,
+            "wall": "back",
+            "y": 2.62
+          }
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": -4.7,
+            "h": 0.1,
+            "hex": "#ece4d0",
+            "plateHex": "#18304f",
+            "style": "enamel",
+            "text": "Staff only",
+            "wall": "back",
+            "y": 2.45
+          },
+          {
+            "along": 1.5,
+            "h": 0.13,
+            "hex": "#ece4d0",
+            "icon": "arrow-up",
+            "plateHex": "#b8560e",
+            "style": "enamel",
+            "text": "Tables upstairs",
+            "wall": "right",
+            "y": 1.95
+          }
+        ],
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -1.6,
+              3
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              2.2,
+              3
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -1.6,
+              6.6
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              2.2,
+              6.6
+            ],
+            "len": 1.5
+          }
+        ],
+        "walls": [
+          {
+            "hex": "#dfe6ea",
+            "kind": "tile",
+            "trim": "#2e609c",
+            "y1": 1.5
+          }
+        ]
+      },
+      "doors": {
+        "east": -2.7,
+        "north": 4.7,
+        "south": 0
+      },
+      "face": 180,
+      "finish": "plain",
+      "ground": "tile",
+      "h": 3.44,
+      "panes": [
+        {
+          "a": -4.6,
+          "b": -0.75,
+          "wall": "front",
+          "y0": 0.38,
+          "y1": 2.2
+        },
+        {
+          "a": 0.75,
+          "b": 4.6,
+          "wall": "front",
+          "y0": 0.38,
+          "y1": 2.2
+        }
+      ],
+      "stair": {
+        "at": [
+          5.4,
+          2.4
+        ],
+        "climb": "back",
+        "w": 0.95
+      },
+      "stairwell": {
+        "at": 5.44,
+        "wall": "back"
+      },
+      "street_door": {
+        "glass": "#6e7f8a",
+        "kind": "single",
+        "trim": "#ece4d0",
+        "w": 1.05
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#ec8028",
+        "ceiling": "#e8e6de",
+        "floor": "#c9d2d8",
+        "trim": "#18304f",
+        "wall": "#ece4d0"
+      },
+      "w": 12.1
+    },
     "window": {
       "description": "The wide front window onto Greenside Row, fogged from the inside to head height. Through the clear strip at the top you can see the awnings and the picnic tables.",
       "light": 0.8,

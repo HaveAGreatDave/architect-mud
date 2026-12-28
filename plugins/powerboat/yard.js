@@ -44,7 +44,7 @@ import { boatRental, boatRentalExpired, boatRentFee, BOAT_RENT_TERM_MS, BOAT_REN
 // and this reads `boatTake` only inside a function body, after both modules have evaluated.
 import { boatTake, applyLive } from './helm.js';
 import { deskReady, deskRefusal, deskStock } from './desk.js';
-import { boardCheck } from '../../server/engine/vehicle-access.js';
+import { boardCheck, stepAcross } from '../../server/engine/vehicle-access.js';
 import { standTaken } from '../../server/engine/vehicle-stand.js';
 import { unindexBoat } from './access.js';
 import { boatAnchor } from './anchor.js';
@@ -838,6 +838,7 @@ export async function recoverAboard(player) {
 }
 
 export async function boatEmbark(player) {
+  if (!aboard.has(player.id)) stepAcross(player, 'boat');   // one you're stood beside that's over the edge of the tile
   const here = getZone(player.current_zone);
   // A berth, or the piece of water somebody left her lying in. ⚠ THE SECOND ARM IS WHAT MAKES
   // GOING OVER THE SIDE SURVIVABLE: `adrift.js` puts you in the water on her own tile, and

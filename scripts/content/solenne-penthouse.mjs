@@ -40,7 +40,8 @@ function room(id, { description, ambient, set, drop = [], window }) {
   }
   write('zones', z);
 }
-// every floor has its deck in the model (solenne-plates.js BALCONIES, WALKED), with the door in the middle of the front
+// 28, 29 and 31 have a deck in the model (solenne-plates.js BALCONIES, WALKED), with the door in the middle of the
+// front. 30 has none: it stood over the lounge's balcony like a roof
 const DECK = { d: 2.4 };
 const glassText = (name, description) => ({ name, description, light: 0.9, visibility: 0.9 });
 
@@ -72,7 +73,7 @@ room(P3, {
   ambient: ['The screen shows four seconds of a monologue, stops, and goes back to the start of it.', 'Something in the tape shelves settles by a millimetre.'],
   window: glassText('the west glass', 'Glass down the west side and along the north. The east wall is solid, because the daylight was getting on the screen.'),
   set: {
-    balcony: DECK, doors: { down: [-4.36, 7.05] }, stair: { at: [0.7, 7.05], climb: 'right', w: 1.1 }, glass: ['front', 'left'], tone: { ...TONE, wall: '#4a4038' },
+    balcony: false, doors: { down: [-4.36, 7.05] }, stair: { at: [0.7, 7.05], climb: 'right', w: 1.1 }, glass: ['front', 'left'], tone: { ...TONE, wall: '#4a4038' },
     decor: { ceiling: { ...COVE, hex: '#2a2420' }, walls: [walnut(['back', 'left', 'right'])], rug: { at: [3.1, 3], w: 4, d: 4.2, style: 'wool' }, salon: [{ wall: 'back', at: -0.5, y: 1.75, w: 1.7, h: 1.5, seed: 11 }], plants: [[-6.05, 0.5, 1.1]] },
   },
   drop: ['pit'],
@@ -132,7 +133,7 @@ put('furn_penthouse_club_chair', P2, { at: [5.95, 5.0], turn: -90 }, { look: { a
 put('furn_penthouse_chess_table', P2, { at: [-3.4, 1.5], turn: -90 });
 put('furn_penthouse_chess_chair_guest', P2, { at: [-4.12, 1.5], turn: 90 });
 put('furn_penthouse_chess_chair_host', P2, { at: [-2.68, 1.5], turn: -90 });
-put('furn_penthouse_awards', P2, { at: [-2.9, 4.6], turn: 0 }, { name: 'award case', object_type: 'decoration', description: 'A glass case with one award in it, for Best Late Programme. It was made with room for three. The lights in it are still pointed at all three places.', flags: { aliases: ['award', 'trophy', 'case', 'awards'], interactions: ['examine'] }, look: { arche: 'prop', form: 'trophy', dims: [0.9, 0.9, 2] } });
+put('furn_penthouse_awards', P2, { at: [-2.9, 4.6], turn: 0 }, { name: 'award case', object_type: 'decoration', description: 'A glass case with one award in it, for Best Late Programme. It was made with room for three. The lights in it are still pointed at all three places.', flags: { aliases: ['award', 'trophy', 'case', 'awards'], interactions: ['examine'] }, look: { arche: 'prop', form: 'trophy', cup: 'television', label: 'Best Late Programme', dims: [0.9, 0.9, 2] } });
 
 // 30, the screening room
 put('furn_solenne_tv_penthouse', P3, { wall: 'right', along: 3 }, { description: 'A black glass screen three and a half metres wide, flush with the wall. It cost more than most of the flats below it. It\'s paused on last night\'s show, on a shot of him.' });

@@ -16,7 +16,19 @@
     ],
     "look": {
       "arche": "surface",
+      "dims": [
+        5.4,
+        0.8,
+        1.12
+      ],
       "form": "bar"
+    },
+    "spot": {
+      "at": [
+        -0.7,
+        7.55
+      ],
+      "turn": 0
     }
   },
   "id": "furn_hughson_bar",

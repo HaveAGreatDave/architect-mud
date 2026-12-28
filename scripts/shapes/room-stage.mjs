@@ -31,8 +31,9 @@ import { createHash } from 'crypto';
 import { boothLayout } from '../../client/game/js/panels/gl/booth-mesh.js';
 import { buildRoom, withShells } from '../../client/game/js/panels/gl/room-mesh.js';
 import { STRIDE } from '../../client/game/js/panels/gl/ballpark-mesh.js';
+import { trophyCup } from '../../client/game/js/panels/gl/room-stadium.js';
 import { buildingGraph, buildingLayout, roomOpenings, placeFrom, ROOM_GAP } from '../../client/shared/building-graph.js';
-import { coverOf, roomLayout, roomSpecOf, placeSpot, archetypeOf, dimsOf, formOf, ARCHETYPES, FORMS, withAnnex, annexFrame, roomFree, roomStep, inAnnex, onBalcony, layRows, pieceBoxes, rowDrawn, roomPath, roomNearFree, pathLength, withDoorways, doorwaysOf, openingCrossed, openingInside, decorSolids, screenView, mayFaceScreen } from '../../client/shared/room-layout.js';
+import { coverOf, roomLayout, roomSpecOf, placeSpot, archetypeOf, dimsOf, formOf, ARCHETYPES, FORMS, withAnnex, annexFrame, roomFree, roomStep, inAnnex, onBalcony, layRows, pieceBoxes, rowDrawn, roomPath, roomNearFree, pathLength, withDoorways, doorwaysOf, openingCrossed, openingInside, decorSolids, screenView, mayFaceScreen, pieceHangs } from '../../client/shared/room-layout.js';
 import { CLUB_STAGES } from '../../client/shared/club-stage.js';
 
 const FIXTURE = new URL('./booth-layout.fixture.json', import.meta.url);
@@ -78,11 +79,25 @@ const fail = (m) => fails.push(m);
     const sits = L.seats.filter((s) => s.piece === 'p'), uses = L.stations.filter((s) => s.piece === 'p');
     const wantSit = ['seat', 'bench', 'sofa', 'bed'].includes(arche);
     if (wantSit && !sits.length) fail(`${arche}/${form}: no seat`);
-    // a rug is walked on and the dressing gantry hangs overhead: neither is used, so neither has a station (room-layout.js)
-    if (!wantSit && !uses.length && form !== 'rug' && form !== 'gantry' && form !== 'awning') fail(`${arche}/${form}: no station`);
+    // a rug is walked on, the dressing gantry hangs overhead and a cell's door is the jail's to work: none is used, so none
+    // has a station (room-layout.js)
+    if (!wantSit && !uses.length && form !== 'rug' && form !== 'gantry' && form !== 'awning' && form !== 'celldoor') fail(`${arche}/${form}: no station`);
     if (uses.some((s) => s.verb !== ARCHETYPES[arche].verb)) fail(`${arche}/${form}: a station answers to the wrong verb`);
     if (!n) fail(`${arche}/${form}: drew nothing`);
   }
+}
+
+// ── 2b. a trophy case holds what it names, and nothing when it names nothing ───────────────────
+{
+  const spec = roomSpecOf({ room: [5, 6, 2.6] }, true), dims = [0.9, 0.9, 2];
+  const count = (cup) => {
+    const m = buildRoom(roomLayout(spec, [{ id: 'p', name: 'case', arche: 'prop', form: 'trophy', dims, spot: { at: [0, 3], turn: 0 }, wear: 0, seed: 1, ...(cup ? { cup } : {}) }]), { seed: 3, lampOn: true });
+    return [m.solid, m.screen, m.glass, m.view, ...m.textured.values()].reduce((n, b) => n + b.n, 0);
+  };
+  const empty = count(null), ns = Object.fromEntries(['hockey', 'baseball', 'television', 'nothing-of-the-sort'].map((k) => [k, count(k)]));
+  for (const k of ['hockey', 'baseball', 'television']) if (!(ns[k] > empty)) fail(`trophy: a case naming '${k}' stands empty`);
+  if (ns['nothing-of-the-sort'] !== empty) fail("trophy: a case naming a Cup nobody has drawn isn't empty");
+  for (const [k, want] of [['hockey', true], ['television', true], [undefined, false]]) if (trophyCup({ w: 0.9, d: 0.9, h: 2, cup: k }).holds !== want) fail(`trophy: '${k}' holds should be ${want}`);
 }
 
 // ── 3. a flat furnished to the cap ─────────────────────────────────────────────────────────────
@@ -176,7 +191,7 @@ const flatLayouts = [];
       if (shown && pc && (pc.container || JSON.stringify(pc).match(/teleport|boudoir|hidden|secret/i))) fail(`${z.id}: ${r.id} is drawn in plain sight, and its piece gives it away`);
       if (!covered && !shown && (r.flags?.concealed || r.flags?.compartment_of) && pc) fail(`${z.id}: ${r.id} is concealed or a shelf, and it's in the payload`);
     }
-    const L = roomLayout(spec, pieces), A = L.annex, floor = L.placed.filter((p) => !p.on && !(p.arche === 'screen' && !p.crt) && !(p.arche === 'cabinet' && p.form !== 'vitrine' && p.form !== 'humidor')), box = floor.map(fp);
+    const L = roomLayout(spec, pieces), A = L.annex, floor = L.placed.filter((p) => !p.on && !pieceHangs(p)), box = floor.map(fp);
     if (spec.plan) flatLayouts.push({ id: z.id, L });
     // 7: walk it from the door
     if (spec.plan) {
@@ -230,6 +245,12 @@ const flatLayouts = [];
       const hits = (A, B) => A.some((a) => B.some((q) => a[0] < q[1] - 0.01 && a[1] > q[0] + 0.01 && a[2] < q[3] - 0.01 && a[3] > q[2] + 0.01));
       for (let j = i + 1; j < floor.length; j++) { if (ring(p) || ring(floor[j]) || joins(p, floor[j])) continue; if (hits(pieceBoxes(p), pieceBoxes(floor[j]))) fail(`${z.id}: ${p.id} stands in ${floor[j].id}`); }
     });
+    // what hangs on a wall at a height of its own may be over a floor piece (a team photo over the filing cabinets), and clears its top
+    for (const p of L.placed) {
+      if (p.on || p.arche !== 'prop' || p.mount == null || !pieceHangs(p)) continue;
+      const [a, b, c, e] = fp(p);
+      for (let j = 0; j < floor.length; j++) { const q = box[j]; if (!!floor[j].annex === !!p.annex && a < q[1] - 0.01 && b > q[0] + 0.01 && c < q[3] - 0.01 && e > q[2] + 0.01 && floor[j].h > p.mount - p.h / 2 + 0.01) fail(`${z.id}: ${p.id} hangs into the top of ${floor[j].id}`); }
+    }
     // nothing in front of a set but its own deck: the seats that watch it are back past its clear floor
     for (const s of L.placed.filter((p) => p.arche === 'screen')) {
       const r = screenView(s), meets = (q) => q[0] < r[1] - 0.01 && q[1] > r[0] + 0.01 && q[2] < r[3] - 0.01 && q[3] > r[2] + 0.01;
@@ -464,17 +485,39 @@ const flatLayouts = [];
     }
     if (!roomFree(L, ...p.at)) fail(`nobody can stand at the ${o.dir} lock`);
   });
-  // a hotel's doors (decor.leaves, panelDoorOf): one hinged leaf a doorway, filling it shut and swung clear of
-  // it open, past the leaf's own thickness and lever at the hinge
+  // ⚠ NO DOOR BETWEEN TWO ROOMS SWINGS (2026-12-28): locked or not, and in a room or on a door row that still asks for the
+  // old hinged one, it's the steel pair, filling its doorway shut and clear of it open. A wide one parts as far as it's wide.
   {
-    const P = withDoorways({ w: 6, d: 5, h: 3, windowless: true, decor: { leaves: { kind: 'panel' } } }, openings), LP = roomLayout(P, []), wp = doorwaysOf(P);
-    const GP = buildLocks(LP, wp, wp.map((o) => ({ to: o.to, dir: o.dir, door: 'd_' + o.to, locked: true, pass: false, yours: false, hack: true })));
-    if (GP.leaves.length !== 4 || GP.leaves.some((l) => !l.hinge)) fail(`${GP.leaves.length} hinged leaves for 4 hotel doorways`);
-    wp.forEach((o, i) => {
-      const mine = GP.leaves.filter((l) => l.way === i);
-      if (!inWay(liftDoorBatch(mine, 1), o, LP)) fail(`the ${o.dir} hotel door shut leaves its doorway empty`);
-      if (inWay(liftDoorBatch(mine, 0), o, LP, 0.15)) fail(`the ${o.dir} hotel door open still stands in its doorway`);
-    });
+    const old = { kind: 'panel', wood: '#4a2c1c', metal: '#c9a24a' }, wide = openings.map((o) => ({ ...o, a: (o.a + o.b) / 2 - 1.3, b: (o.a + o.b) / 2 + 1.3 }));
+    for (const [name, ops] of [['a', openings], ['a wide', wide]]) {
+      const P = withDoorways({ w: 8, d: 7, h: 3, windowless: true, decor: { leaves: old } }, ops), LP = roomLayout(P, []), wp = doorwaysOf(P);
+      for (const lock of [true, false]) {
+        const GP = buildLocks(LP, wp, wp.map((o) => ({ to: o.to, dir: o.dir, door: 'd_' + o.to, lock, locked: lock, pass: !lock, yours: false, hack: lock, leaves: old })));
+        if (GP.leaves.length !== wp.length * 2 || GP.leaves.some((l) => l.hinge || !(l.slide > 0))) fail(`${GP.leaves.length} leaves for ${wp.length} doorways, or one that swings`);
+        wp.forEach((o, i) => {
+          const mine = GP.leaves.filter((l) => l.way === i);
+          if (!inWay(liftDoorBatch(mine, 1), o, LP)) fail(`${name} ${o.dir} door shut leaves its doorway empty`);
+          if (inWay(liftDoorBatch(mine, 0), o, LP)) fail(`${name} ${o.dir} door open still stands in its doorway`);
+        });
+      }
+    }
+    // the secure pair is for a door with a lock: one without, in the same room, is the plain pair the room beyond draws
+    const V = withDoorways({ w: 6, d: 5, h: 3, windowless: true, decor: { leaves: { kind: 'vault' } } }, openings), LV = roomLayout(V, []), wv = doorwaysOf(V);
+    const GV = buildLocks(LV, wv, wv.map((o, i) => ({ to: o.to, dir: o.dir, door: 'd_' + o.to, lock: i !== 0, locked: i !== 0, pass: !i, yours: false, hack: false })));
+    if (GV.leaves.some((l) => l.way === 0 && l.bolt) || !GV.leaves.some((l) => l.way === 1 && l.bolt)) fail('a secure room bolts a door with no lock, or doesn\'t bolt one with');
+  }
+  // torn posters (gl/room-squat.js) keep off a doorway wherever a room asks for them on that wall
+  {
+    const { drawSquatDecor } = await import('../../client/game/js/panels/gl/room-squat.js');
+    let over = 0, drawn = 0;
+    for (const wall of ['front', 'back', 'left', 'right']) for (let i = 0; i < 24; i++) {
+      const across = wall === 'front' || wall === 'back', K = { frame: (u, v, fu, fv) => ({ pbox: (x0, x1) => {
+        drawn++;
+        for (const x of [x0, (x0 + x1) / 2, x1]) { const p = across ? u - fv * x : v + fu * x; if (p > 0.62 && p < 1.48) over++; }
+      } }) };
+      drawSquatDecor(K, { w: 6, d: 5, spec: withDoorways({ w: 6, d: 5, h: 3, windowless: true }, [{ wall, a: 0.6, b: 1.5, kind: 'door', dir: 'north', to: 'z' }]) }, { torn: [{ wall, along: i * 0.15 - 0.6, n: 4, seed: i + 1, y: 1.7 }] });
+    }
+    if (over || drawn < 200) fail(`torn posters hang across a doorway (${over} of ${drawn})`);
   }
   {
     // a page laid over its own rectangle is the identity, moved

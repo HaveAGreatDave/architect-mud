@@ -443,10 +443,13 @@ export function dropPreVeil(id, now = false) {
   const wrap = preOf(el(id));
   if (!wrap || wrap._adopted) return;
   clearTimeout(wrap._ttl); clearTimeout(wrap._creep);
+  wrap._going = true;
   if (now) { wrap.remove(); return; }
   wrap.style.transition = 'opacity .3s ease'; wrap.style.opacity = '0';
   setTimeout(() => wrap.remove(), 350);
 }
+// Whether a pre-veil is up and hasn't begun to fade.
+export function preVeilUp(id) { const wrap = typeof document === 'undefined' ? null : preOf(el(id)); return !!wrap && !wrap._adopted && !wrap._going; }
 // The place on a veil that's up, filled in when the server's answer brings it (the description, the street).
 export function placeVeil(id, place) {
   const node = el(id), old = node?.querySelector('.ws-veil-place');

@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_solenne_ph_landing_north_z1jj",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

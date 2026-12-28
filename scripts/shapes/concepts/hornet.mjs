@@ -54,7 +54,7 @@ const face = [
 
 // ── Flanks: a rub strip, the charge port, the door's seams are the kit's ────────
 const flanks = LR((A, side) => [
-  strip('rub strip (' + side + ')', alongF(range(-0.60, 0.58, 12), A(-18), 0.005), 0.006),
+  ...K.onDoor('rub strip', side, range(-0.60, 0.58, 12).map((f) => [f, -18]), 0.006, 'carbon', { o: 0.005, sh: 0.6 }),
   poly('charge port (' + side + ')', [discAt(at(0.44, A(-2), 0.004), 0.018, [0, side === 'right' ? 1 : -1, 0.1], 12, { paint: 'seam', sh: 0.5 })], FINE),
   strip('roof gutter (' + side + ')', alongF(range(-0.50, 0.14, 8), A(45), 0.004), 0.0035, 'frame'),
 ]);
@@ -123,7 +123,7 @@ const doc = {
       seat: { rgb: [170, 172, 176], livery: 'fixed', mat: 'matte', tex: 'fabric' },
     },
     parts: [
-      body, ...K.glassFrame({ r: 0.006 }), ...K.mirrors(0.47, 14, 'hull'), ...K.doors({ sign: 1 }), ...face, ...flanks, ...hatch,
+      body, ...K.glassFrame({ r: 0.006 }), ...K.mirrors(0.47, 14, 'hull'), ...K.doors(), ...face, ...flanks, ...hatch,
       ...K.jets(0.60, -0.60), K.ducts({ wall: 'carbon', lip: 'trim', armG: 0.19, armChord: 0.14, cowl: { rise: 0.042, th: 0.014 } }), arches, ...K.feet(), ...K.cabinInside({ dashF: 0.3, dashH: 0.1, wheelR: 0.05 }),
       ...coarse,
     ],

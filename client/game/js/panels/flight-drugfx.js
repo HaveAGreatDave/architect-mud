@@ -1,4 +1,5 @@
 import { prefersReducedMotion } from '/shared/settings.js';
+import { DRUG_LIVE, glDrawsDrugs } from './drug-live.js';
 // FLIGHT DRUG FX — drug/booze impairment rendered on the out-the-window view.
 //
 // While you're aboard, being drunk or tripping should be VISIBLE through the
@@ -13,10 +14,15 @@ import { prefersReducedMotion } from '/shared/settings.js';
 //   • intox_fx (level)                 → setDrugFx('intox', 'drunk', level/100)
 // The flight sim reads getDrugFx() every frame and paints accordingly. Two
 // sources can be live at once (drunk AND tripping); the stronger one drives.
+//
+// ⚠ GLASS DRAWS ITS OWN (gl/altered.js, docs/proposals/altered-states.md): with depth, and every source at once. While it
+// does (drug-live.js glDrawsDrugs) this file bends nothing and says so with `dfx-gl` on the body. What's here is for the
+// 3-D views that aren't GLASS (the ballpark, the kitchen, the labs), and for GLASS until its program has compiled.
 
 // ── Shared impairment-FX state ────────────────────────────────────────────────
 // source ('trip' | 'intox') -> { profile, intensity }
-const _sources = new Map();
+const _sources = DRUG_LIVE.windows;
+DRUG_LIVE.reduced = prefersReducedMotion;
 
 export function setDrugFx(source, profile, intensity) {
   const i = Math.max(0, Math.min(1, Number(intensity) || 0));
@@ -64,9 +70,23 @@ function ambientFrame(now) {
     }
   }
   if (_ambCanvas) applyFlightDrugFx(_ambView, _ambCanvas, dt);
-  if (getDrugFx() || _eased >= 0.01) _amb = requestAnimationFrame(ambientFrame);
+  if (getDrugFx() || _eased >= 0.01 || handOver()) _amb = requestAnimationFrame(ambientFrame);
   else releaseAmbient();
 }
+// Whether GLASS is drawing the effects, with the page told when that changes: `dfx-gl` stands the CSS down (styles.css)
+// and drug-screen-fx.js takes the particle field off the pane.
+let _gl = false;
+function handOver() {
+  const on = glDrawsDrugs();
+  if (on !== _gl) {
+    _gl = on;
+    document.body.classList.toggle('dfx-gl', on);
+    DRUG_LIVE.onGl?.();
+  }
+  return on;
+}
+// A source with no window profile (a field, a screen symptom) has to start the loop too, or nothing hands over.
+export function drugLoop() { if (typeof document !== 'undefined') kickAmbient(); }
 
 // The dominant live effect (strongest intensity), or null when sober.
 export function getDrugFx() {
@@ -89,6 +109,7 @@ const _reduceMotion = () => prefersReducedMotion();
 // (.fsim-view). Call every flight frame; it self-clears when the effect fades.
 export function applyFlightDrugFx(view, canvas, dt) {
   if (!view || !canvas) return;
+  if (handOver()) { if (canvas.style.transform || canvas.style.filter || view.querySelector('.fdfx')) clearFlightDrugFx(view, canvas); return; }
   const fx = getDrugFx();
   const target = fx ? fx.intensity : 0;
   if (fx) _lastProfile = fx.profile;

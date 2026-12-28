@@ -19,6 +19,8 @@
 //
 // Pure: no DOM, no WebGL, so the bake and the gate run it in Node.
 
+import { trimByte, trimOfByte } from './trim-face.js';
+
 export const LITE_CHUNK = 32;
 const MAGIC = 0x31544c47;   // 'GLT1', little-endian
 const FACE_BYTES = 20, VERT_BYTES = 8;
@@ -75,7 +77,7 @@ export function encodeChunk({ cx, cy, tiles, arts }) {
     const s = Math.max(m, 1e-6) / 32767;
     head.push({ x: t.x, y: t.y, k: t.key, bt: t.bt, bn: t.bn || undefined, an: t.an ? 1 : undefined, s, f0: fi, nf: t.faces.length, v0: vi, r: t.recs });
     for (const f of t.faces) {
-      const flat = f.flat === undefined || f.flat === null ? 255 : f.flat === 2 ? 2 : f.flat ? 1 : 0;
+      const flat = f.flat === undefined || f.flat === null ? 255 : f.flat >= 2 ? f.flat : f.flat ? 1 : 0;   // 2 lit as a wall, 3 and up glass
       // Unit length before it's quantised, so a long normal keeps its direction.
       const nl = f.n ? Math.hypot(f.n[0], f.n[1], f.n[2]) : 0;
       const n = nl > 1e-9 ? [f.n[0] / nl, f.n[1] / nl, f.n[2] / nl] : [0, 0, 0];
@@ -88,6 +90,7 @@ export function encodeChunk({ cx, cy, tiles, arts }) {
       faceBuf.setUint8(fo + 6, f.p.length);
       faceBuf.setUint8(fo + 7, (rgbN ? 1 : 0) | (f.ao ? 2 : 0) | (f.vn ? 4 : 0));
       faceBuf.setInt8(fo + 8, q8(n[0])); faceBuf.setInt8(fo + 9, q8(n[1])); faceBuf.setInt8(fo + 10, q8(n[2]));
+      faceBuf.setUint8(fo + 11, trimByte(f.trim));   // 0 in a file baked before there was any
       faceBuf.setUint8(fo + 12, u8(rgb[0])); faceBuf.setUint8(fo + 13, u8(rgb[1])); faceBuf.setUint8(fo + 14, u8(rgb[2]));
       if (rgbN) { faceBuf.setUint8(fo + 15, u8(rgbN[0])); faceBuf.setUint8(fo + 16, u8(rgbN[1])); faceBuf.setUint8(fo + 17, u8(rgbN[2])); }
       fo += FACE_BYTES; fi++;
@@ -149,8 +152,10 @@ export function decodeChunk(buf, finish = null) {
         rgbN: flags & 1 ? [dv.getUint8(fo + 15), dv.getUint8(fo + 16), dv.getUint8(fo + 17)] : null,
         mat: dv.getUint8(fo + 3), texKey: texI === NO_TEX ? null : head.tex[texI],
       };
-      if (flatB !== 255) f.flat = flatB === 2 ? 2 : !!flatB;
+      if (flatB !== 255) f.flat = flatB >= 2 ? flatB : !!flatB;
       if (alphaB !== 255) f.alpha = alphaB / 254;
+      const trimB = dv.getUint8(fo + 11);
+      if (trimB) f.trim = trimOfByte(trimB);
       if (ao) f.ao = ao;
       if (flags & 4) f.vn = p.map(() => { no += 3; return [dv.getInt8(no - 3) / 127, dv.getInt8(no - 2) / 127, dv.getInt8(no - 1) / 127]; });
       faces.push(f);

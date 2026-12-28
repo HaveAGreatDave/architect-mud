@@ -83,6 +83,7 @@ export function legacyMeshFaces(...a) { return (_m || _cold('legacyMeshFaces')).
 export function legacyMeshesOn(...a) { return (_m || _cold('legacyMeshesOn')).legacyMeshesOn(...a); }
 export function liveryPalette(...a) { return (_m || _cold('liveryPalette')).liveryPalette(...a); }
 export function meshFacesById(...a) { return (_m || _cold('meshFacesById')).meshFacesById(...a); }
+export function meshFacts(...a) { return (_m || _cold('meshFacts')).meshFacts(...a); }
 export function meshHull(...a) { return (_m || _cold('meshHull')).meshHull(...a); }
 export function meshIdFor(...a) { return (_m || _cold('meshIdFor')).meshIdFor(...a); }
 export function meshIds(...a) { return (_m || _cold('meshIds')).meshIds(...a); }

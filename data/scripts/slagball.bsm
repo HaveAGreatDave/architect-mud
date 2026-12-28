@@ -28,18 +28,18 @@
 # here spawns a studio NPC and nothing presence-gates. See docs/bsm-format.md.
 
 ::cast
-DUTCH | Dutch | never won a thing until it counted
-LOTTIE | Lottie | minded the beam
-VESS | Vess | read clause nine
-MAXIM VIGO | Maxim Vigo | pre-lost
-GILES | Giles | the universe is a slag; he is the pit
-PIP | Pip | won a tournament asleep
-MERV | Merv | "Yeah."
-BARNACLE BASH | Barnacle Bash | found the water within
-COACH RUSK | Coach Rusk | got out of the fern
-BLURT | Blurt | 
-CASS | Cass | 
-THE REF | The Ref | 
+DUTCH | Dutch | never won a thing until it counted | male
+LOTTIE | Lottie | minded the beam | female
+VESS | Vess | read clause nine | female
+MAXIM VIGO | Maxim Vigo | pre-lost | male
+GILES | Giles | the universe is a slag; he is the pit | male
+PIP | Pip | won a tournament asleep | male
+MERV | Merv | "Yeah." | male
+BARNACLE BASH | Barnacle Bash | found the water within | male
+COACH RUSK | Coach Rusk | got out of the fern | male
+BLURT | Blurt | | male
+CASS | Cass | | female
+THE REF | The Ref | | male
 ::endcast
 
 TITLE slagball_title

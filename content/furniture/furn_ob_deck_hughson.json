@@ -8,7 +8,23 @@
       "uplink",
       "outside-broadcast deck"
     ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.6,
+        0.6,
+        1.1
+      ],
+      "form": "console"
+    },
     "ob_deck": true,
+    "spot": {
+      "at": [
+        -5.9,
+        3.2
+      ],
+      "turn": 90
+    },
     "uplink_channel": "ch_5_cinqo"
   },
   "hp": null,

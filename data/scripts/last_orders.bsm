@@ -13,6 +13,10 @@
 @billing npc_lo_rook Rook
 @actor npc_lo_ida
 @billing npc_lo_ida Ida
+@look npc_lo_dez male
+@look npc_lo_moss male
+@look npc_lo_rook female
+@look npc_lo_ida female
 ::endactors
 
 ::asset last_orders_logo

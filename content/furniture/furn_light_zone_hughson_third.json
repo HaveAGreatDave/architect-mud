@@ -1,0 +1,11 @@
+{
+  "description": "Caged bulkhead lamps down the middle of the ceiling. One of them ticks.",
+  "flags": {},
+  "id": "furn_light_zone_hughson_third",
+  "light_type": "overhead",
+  "lumen_output": 2200,
+  "name": "the passage lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hughson_third"
+}

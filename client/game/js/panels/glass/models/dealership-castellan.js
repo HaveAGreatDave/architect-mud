@@ -13,7 +13,7 @@
 // ⚠ NO FACE EXISTS BY NIGHT ONLY, and a flat is lit after dark only if its night colour says so (dealership.js).
 // ⚠ NOTHING MOVES, as on any small building.
 import {
-  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt, emitFlat, emitSurfaceText, emitWire,
+  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt, emitFlat, emitSurfaceTextAt, emitWire,
   faceYaw, flatsDropped, glowPool, helideck, markDoorway, massDropped, nearOrMesh, reserveSignBand, rgb,
 } from '../../windshield.js';
 import { displayCar, normalOf } from './dealership.js';
@@ -61,8 +61,8 @@ export const CASTELLAN_ARMS = {
       const tex = bakeSignText(label, ink, night ? 1 : 0, false, true, true, { font, fit: (b - a) / (z1 - z0), sub: false });
       if (!tex) return;
       const Q = sd === 'f' ? (u, z) => [...F(u, d), z] : (u, z) => [...F(d, u), z];
-      const q = [[a, z1], [b, z1], [b, z0], [a, z0]].map(([u, z]) => cam.proj(...Q(u, z)));
-      if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      const q = [[a, z1], [b, z1], [b, z0], [a, z0]].map(([u, z]) => Q(u, z));
+      emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     };
     const LINE = (a, b, w = 1.4, glow = 5) => {
       if (!SHAPE_SINK && night) emitWire(ctx, cam, W3(...a), W3(...b), w, 'rgba(255,214,148,0.9)', alpha, { pull: 0.02, glow, glowCss: 'rgb(255,200,120)' });

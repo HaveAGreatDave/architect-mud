@@ -26,6 +26,11 @@
 @keyframes bc-show { to { opacity:1; } }
 @keyframes bc-run { from { transform:translateX(-100%); } to { transform:translateX(290%); } }
 
+/* Getting off: nothing's closing round you, so the seat's last frame just holds still, and goes quicker (coverLeaving). */
+.board-cover.bc-leave { transition-duration:.3s; }
+.board-cover.bc-leave .bc-still { animation:none; }
+.board-cover.bc-leave .bc-shade { display:none; }
+
 @media (prefers-reduced-motion: reduce) {
   .board-cover .bc-still { animation:none; }
   .board-cover .bc-bar i { animation-duration:2.4s; }

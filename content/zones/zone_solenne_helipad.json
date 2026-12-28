@@ -44,6 +44,16 @@
       "finish": "fine",
       "ground": "stone",
       "h": 3,
+      "kiosk": {
+        "at": [
+          3.4,
+          4.2
+        ],
+        "face": "front",
+        "fly": true,
+        "kept": "On the pad",
+        "label": "HELIPAD"
+      },
       "open": true,
       "parapet": 1.1,
       "studio": false,

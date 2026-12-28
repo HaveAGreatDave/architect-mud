@@ -330,6 +330,13 @@
         "face": "front",
         "from": "front",
         "kind": "aircraft",
+        "kiosk": {
+          "at": [
+            13.8,
+            4.5
+          ],
+          "face": "left"
+        },
         "len": 25,
         "wid": 22
       },

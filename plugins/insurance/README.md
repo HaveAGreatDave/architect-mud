@@ -7,7 +7,7 @@ A payout is deliberately **partial**: a fraction of agreed value, minus a fat ex
 
 ## Commands
 - `insure` — buy a policy at the desk.
-- `insurebind` — point-of-sale bind for one aircraft; surfaced as an action-link in the flight dealer's buy confirmation.
+- `insurebind` — point-of-sale bind for one aircraft; surfaced as an action-link in the log line the flight dealer's sale prints. It was a popup too until 2026-12-28, taken out for now.
 - `claim` — collect. Also filed automatically on a covered crash.
 - `policies` / `policy` — read-only status.
 

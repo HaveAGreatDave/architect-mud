@@ -74,8 +74,10 @@ import { getRegisteredSpecializedActions } from "./engine/specializedActions.js"
 import { takePendingSelection } from "./engine/sift.js";
 import { startGameLoop } from "./engine/gameLoop.js";
 import { zoneAudience } from "./engine/delivery.js";
+import { awayMessage } from "./engine/away.js";
+import { markSpeaker } from "./engine/speaker.js";
 import { staticModuleGraph } from "./modulegraph.js";
-import { buildAsset, COMPRESSIBLE, minifyAsset, prebuiltCount, readPrebuilt } from "./static-assets.js";
+import { buildAsset, COMPRESSIBLE, minifyAsset, prebuiltCount, readBuildTable, readPrebuilt } from "./static-assets.js";
 import { handleDevRecord } from "./dev-record.js";
 import { handleDevChat } from "./dev-chat.js";
 import { loadPlugins, fireHook, getRegisteredCommands, getPluginDevPanels } from "./engine/plugins.js";
@@ -217,6 +219,12 @@ function broadcast(
 	excludePlayerId2 = null,
 	excludeSet = null,
 ) {
+	if (targetPlayerId) {
+		// somebody away in their head hears nothing about the body they left (engine/away.js)
+		message = awayMessage(getLivePlayer(targetPlayerId), message);
+		if (!message) return;
+	}
+	message = markSpeaker(message);   // a spoken line says whether it's a man or a woman talking, for the voice
 	const payload = JSON.stringify(message);
 	if (targetPlayerId) {
 		// The flavour rule below applies here too. This path is `sendToPlayer`, which
@@ -379,6 +387,8 @@ function assetCachePut(filePath, entry) {
 // The bytes for a client, in the best encoding it advertised.
 async function assetBody(asset, accepts = "") {
 	if (asset.br && /\bbr\b/.test(accepts)) return { body: asset.br, encoding: "br" };
+	// a picture the build repacked (png-repack.js) is only small as brotli; anybody else gets the file as it is
+	if (asset.br && !COMPRESSIBLE.has(extname(asset.filePath))) return { body: await readFile(asset.filePath), encoding: null };
 	const raw = await assetRaw(asset);
 	if (asset.br && /\bgzip\b/.test(accepts)) return { body: await gzipAsync(raw, { level: 6 }), encoding: "gzip" };
 	return { body: raw, encoding: null };
@@ -552,11 +562,22 @@ const httpServer = createServer(async (req, res) => {
 				status: "ok",
 				players: clients.size,
 				uptime: process.uptime(),
-				// the deploy's commit, which the build cache keys on (client/game/sw.js); null on a local server,
+				// the deploy's commit, which the build cache asks for (client/game/sw.js); null on a local server,
 				// which turns that cache off
 				build: process.env.RENDER_GIT_COMMIT || null,
 			}),
 		);
+		return;
+	}
+
+	// Every file of this deploy with its hash, so a browser keeps the ones that haven't changed (client/game/sw.js).
+	// no-store: during a deploy the old server and the new one both answer here.
+	if (url.split("?")[0] === "/build-files") {
+		const table = await readBuildTable();
+		if (!table) { res.writeHead(404, cors); res.end(); return; }
+		const br = /\bbr\b/.test(String(req.headers["accept-encoding"] || ""));
+		res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Accept-Encoding", ...(br ? { "Content-Encoding": "br" } : {}), ...cors });
+		res.end(br ? table : await unbrotliAsync(table));
 		return;
 	}
 
@@ -799,7 +820,7 @@ const httpServer = createServer(async (req, res) => {
 			// did — otherwise a shared cache that stored the raw copy would keep
 			// serving it, and a proxy that stored a compressed copy could hand it
 			// to a client that never advertised support.
-			...(COMPRESSIBLE.has(ext) ? { "Vary": "Accept-Encoding" } : {}),
+			...(COMPRESSIBLE.has(ext) || asset.br ? { "Vary": "Accept-Encoding" } : {}),
 			...(encoding ? { "Content-Encoding": encoding } : {}),
 			...STATIC_SECURITY_HEADERS,
 			...(ext === ".html" ? { "Content-Security-Policy-Report-Only": HTML_CSP_REPORT_ONLY } : {}),
@@ -1007,7 +1028,7 @@ wss.on("connection", (ws, req) => {
 		}
 		// The Room Stage: where a player settled in the room they're walking round (plugins/roomstage).
 		if (msg.type === "room_pos") {
-			if (session.playerId) emit("room.pos", { playerId: session.playerId, at: msg.at, yaw: msg.yaw, seat: msg.seat });
+			if (session.playerId) emit("room.pos", { playerId: session.playerId, zone: typeof msg.zone === "string" ? msg.zone : null, at: msg.at, yaw: msg.yaw, seat: msg.seat });
 			return;
 		}
 		// What they're doing with their hands, as their first-person ritual goes (plugins/roomstage acts.js).
@@ -1018,7 +1039,13 @@ wss.on("connection", (ws, req) => {
 		// Where a walker in GLASS is between tiles, and whether this client's minimap is the aerial one
 		// (plugins/aerialmap). Same shape as room_pos: the route only emits, and the plugin validates.
 		if (msg.type === "foot_pos") {
-			if (session.playerId) emit("foot.pos", { playerId: session.playerId, x: msg.x, y: msg.y, hdg: msg.hdg });
+			if (session.playerId) emit("foot.pos", { playerId: session.playerId, x: msg.x, y: msg.y, hdg: msg.hdg, z: msg.z });
+			return;
+		}
+		// A jump they've landed, for the people who can see them: plugins/freelook on the street, plugins/roomstage in a
+		// room (`zone`). Same shape: the route only emits.
+		if (msg.type === "foot_jump") {
+			if (session.playerId) emit("foot.jump", { playerId: session.playerId, zone: typeof msg.zone === "string" ? msg.zone : null, at: msg.at, yaw: msg.yaw, x: msg.x, y: msg.y, z0: msg.z0, z1: msg.z1, lead: msg.lead === "L" || msg.lead === "R" ? msg.lead : null, run: msg.run === true, fall: msg.fall === true });
 			return;
 		}
 		if (msg.type === "map_watch") {
@@ -1182,7 +1209,7 @@ wss.on("connection", (ws, req) => {
 		}
 		if (msg.type === "tv_stage") {
 			if (!session.playerId) return;
-			emit("tv.stage", { playerId: session.playerId, channel: typeof msg.channel === "string" ? msg.channel.slice(0, 64) : "" });
+			emit("tv.stage", { playerId: session.playerId, channel: typeof msg.channel === "string" ? msg.channel.slice(0, 64) : "", ...(typeof msg.live === "boolean" ? { live: msg.live } : {}) });
 			return;
 		}
 		// A Room Stage in a building's entry room asks for the street outside its door ahead of time, so walking out
@@ -1195,6 +1222,12 @@ wss.on("connection", (ws, req) => {
 		if (msg.type === "room_set") {
 			if (!session.playerId) return;
 			emit("room.set", { playerId: session.playerId, zone: typeof msg.zone === "string" ? msg.zone.slice(0, 80) : "" });
+			return;
+		}
+		// the view from a high window, asked for by a page that paints it from faces (plugins/roomstage `room_outlook`)
+		if (msg.type === "room_outlook") {
+			if (!session.playerId) return;
+			emit("room.outlook", { playerId: session.playerId, zone: typeof msg.zone === "string" ? msg.zone.slice(0, 80) : "" });
 			return;
 		}
 		if (msg.type === "tv_venue") {
@@ -2423,7 +2456,7 @@ async function handleGameCommand(ws, session, msg) {
 	if (result) {
 		noteDialogueFrame(player.id, result, player.current_zone);   // `talk` opens a conversation this way
 		noteSleepUi(ws, result);
-		ws.send(JSON.stringify(stampToLog(player, result, !!msg.silent)));
+		ws.send(JSON.stringify(stampToLog(player, markSpeaker(result), !!msg.silent)));
 		if (result.player_update)
 			ws.send(
 				JSON.stringify({

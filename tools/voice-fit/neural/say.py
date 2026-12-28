@@ -1,13 +1,14 @@
 """say.py: the listening set: lines ORACLE speaks today beside the same lines through the neural stage.
 
-  <venv python> tools/voice-fit/neural/say.py <run dir> <out dir> [--man p360] [--woman p361] [--n 6] [--against <run dir or .pt>]
+  <venv python> tools/voice-fit/neural/say.py <run dir> <out dir> [--man p360] [--woman p361] [--n 6] [--against <run dir or .pt>] [--effort 0]
 
 Takes n game lines a voice from ddsp/gate-set.json (banter and booth, never in VCTK) and writes
 <line>-<sex>-oracle.wav (the worklet, as the game plays it) and <line>-<sex>-neural.wav: the same
 tracks, timing and tune, with the pitch moved to the speaker's register. <out dir>/blind holds the
 same pairs with the names hidden, for ddsp/listen.mjs. Then times both halves on one CPU thread,
 which is where the game would have to run them. --against puts another trained voice in ORACLE's place,
-as <line>-<sex>-before.wav, for asking whether a new run is better than the last.
+as <line>-<sex>-before.wav, for asking whether a new run is better than the last. --effort is how hard the
+neural side is told it's saying them (effort.py); the game's own big calls are web/excite.mjs's.
 """
 import json, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -49,7 +50,7 @@ def inputs(d, L, lid, f0med):
 @torch.no_grad()
 def main():
     a, opt = sys.argv[1:], {}
-    for flag in ('--man', '--woman', '--n', '--against'):
+    for flag in ('--man', '--woman', '--n', '--against', '--effort'):
         if flag in a:
             k = a.index(flag); opt[flag] = a[k + 1]; del a[k:k + 2]
     run, out, n = a[0], Path(a[1]), int(opt.get('--n', 6))
@@ -72,7 +73,7 @@ def main():
             for l in lines:
                 lid = str(l['id'])
                 co, ph, f0 = inputs(d, idx['lines'][lid], lid, c['f0med'][spk])
-                t0 = time.perf_counter(); m = ac(co, ph, f0, k); t1 = time.perf_counter(); y = vo(m, f0)[0].numpy(); t2 = time.perf_counter()
+                t0 = time.perf_counter(); m = ac(co, ph, f0, k, torch.full_like(f0, float(opt.get('--effort', 0)))); t1 = time.perf_counter(); y = vo(m, f0)[0].numpy(); t2 = time.perf_counter()
                 ta += t1 - t0; tv += t2 - t1; secs += len(y) / SR
                 o = resample_poly(np.fromfile(Path(d) / f'{lid}.raw', np.float32), 1, 2)     # 24 kHz too, so bandwidth doesn't give it away
                 if old:

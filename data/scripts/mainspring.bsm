@@ -27,12 +27,12 @@
 # here spawns a studio NPC and nothing presence-gates. See docs/bsm-format.md.
 
 ::cast
-ELI | Eli | the boy who grew a heart the hard way
-MIRA | Mira | the voice in the water
-GROT | Grot | slow, unlovely, right all along
-THE MASTER | The Master | who touched the ground of his own city, once
-KOSS | Koss | the maker, unthanked, unmade
-THE DOUBLE | The Double | a face that never meant it
+ELI | Eli | the boy who grew a heart the hard way | male
+MIRA | Mira | the voice in the water | female
+GROT | Grot | slow, unlovely, right all along | male
+THE MASTER | The Master | who touched the ground of his own city, once | male
+KOSS | Koss | the maker, unthanked, unmade | male
+THE DOUBLE | The Double | a face that never meant it | male
 ::endcast
 
 TITLE mainspring_title

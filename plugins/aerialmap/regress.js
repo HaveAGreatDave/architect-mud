@@ -27,6 +27,9 @@ export default async function regress({ check, getPlayer }) {
       const f = _test.positionOf(me);
       check('a fresh foot report puts a walker between tiles',
         f?.kind === 'foot' && Math.abs(f.x - (z.grid_x + 0.4)) < 1e-9 && f.hdg === 90, JSON.stringify(f));
+      emit('foot.pos', { playerId: me.id, x: z.grid_x + 0.4, y: z.grid_y - 0.3, hdg: 90, z: 60 });
+      check('up on something is no higher than a jump gets you', me._footPos.z > 0 && me._footPos.z <= 1.5, String(me._footPos.z));
+      emit('foot.pos', { playerId: me.id, x: z.grid_x + 0.4, y: z.grid_y - 0.3, hdg: 90 });
       emit('foot.pos', { playerId: me.id, x: z.grid_x + 40, y: z.grid_y, hdg: 0 });
       check('a foot report far from the player\'s tile is ignored',
         Math.abs(_test.positionOf(me).x - (z.grid_x + 0.4)) < 1e-9, JSON.stringify(_test.positionOf(me)));

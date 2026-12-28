@@ -1,0 +1,47 @@
+{
+  "description": "A concrete opening onto a short flight of steps, lit at the top where the park is. A sign over it says THIRD BASE. An usher checks stubs at the bottom step, and sells you one if you haven't got one.",
+  "flags": {
+    "aliases": [
+      "third base door",
+      "third base",
+      "third-base door",
+      "third base box"
+    ],
+    "interactions": [
+      "buyticket"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2,
+        1.4,
+        2.8
+      ],
+      "form": "seatdoor",
+      "label": "Third Base"
+    },
+    "seat_door": {
+      "sections": [
+        "third"
+      ],
+      "stands": "zone_hughson_stands"
+    },
+    "spot": {
+      "at": [
+        4.7,
+        4.28
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_door_third",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the third base door",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_third"
+}

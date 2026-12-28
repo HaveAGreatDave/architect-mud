@@ -18,8 +18,10 @@
     "consumes": [
       "furniture.changed",
       "room.pos",
+      "foot.jump",
       "player.drugUsed",
       "room.act",
+      "room.ticketed",
       "zone.entered",
       "posture.changed",
       "player.login",
@@ -31,6 +33,7 @@
       "tv.watch",
       "tv.unwatch",
       "tv.poweroff",
+      "elevator.changed",
       "elevator.parked",
       "roomstage.warm",
       "room.glassChanged",
@@ -49,6 +52,7 @@
       "roomstage.indoors",
       "roomstage.streetwarm",
       "roomstage.onfoot",
+      "roomstage.textroom",
       "roomstage.worldin"
     ]
   },

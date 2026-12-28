@@ -1,0 +1,30 @@
+{
+  "description": "A porcelain urinal with a chrome flush pipe and a marble panel either side. There is a painted fly in it, to aim at.",
+  "flags": {
+    "aliases": [
+      "urinal",
+      "urinals"
+    ],
+    "look": {
+      "arche": "urinal",
+      "form": "urinal"
+    },
+    "spot": {
+      "at": [
+        -1.35,
+        0.2
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_mens_urinal_two",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a urinal",
+  "object_type": "toilet",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_mens"
+}

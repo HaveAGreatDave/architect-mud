@@ -145,9 +145,12 @@ function listenFullscreen(yes) {
 // and bubble listeners run together in REGISTRATION order and the stop comes too late — which
 // reads exactly like the layering not working (Esc leaving big screen and shutting the wheelhouse
 // in one press). Measured both ways; it was the harness that was wrong, not the rule.
+//
+// ⚠ AND FOR A SCREEN IN THE ROOM YOU'RE LEANT IN AT ('data-esc-first', room-hangar-kiosk.js): it's inside this too, so
+// the first press steps you back from it and the next leaves big screen.
 function onKey(e) {
   if (!on || e.key !== 'Escape' || e.defaultPrevented) return;
-  if (activeModal()) return;
+  if (activeModal() || document.querySelector('[data-esc-first]')) return;
   e.preventDefault();
   e.stopPropagation();
   leaveBigScreen();

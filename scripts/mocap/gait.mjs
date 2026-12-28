@@ -16,6 +16,7 @@
 //   5. Everything above the legs, the hips' travel and the knees' turn are kept as a few harmonics of the cycle, so
 //      the loop closes by itself and the capture's jitter is gone.
 import { poseBvh, mul3, tr3, app3, rx3, ry3 } from './bvh.mjs';
+import { massOf, PUSH } from './balance.mjs';
 
 export const HARMONICS = 10, N_STANCE = 16, N_SWING = 20;
 export const UPPER = ['pelvis', 'spine', 'chest', 'neck', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR'];
@@ -88,17 +89,21 @@ function hinged(G, s) {
 }
 
 // HOW THEY HOLD THEMSELVES. The performers watched the floor of a small room, 27 degrees down at a run with the trunk
-// bent 22 over the hips; people in a street look where they're going. So on average over the cycle the chest leans no
-// further ahead than `lean` degrees and the head looks no further down than `look`, or up than LOOK_UP. Everything on
-// top of the average is kept. Turns the frames of `G` (each bone's turn in the world); returns what was taken off.
+// bent 22 over the hips and the pelvis tipped 13; people in a street stand up and look where they're going. So on average
+// over the cycle the pelvis tips no further ahead than `tilt` degrees, the chest leans no further than `lean` and the head
+// looks no further down than `look`, or up than LOOK_UP. Everything on top of the average is kept. Turns the frames of `G`
+// (each bone's turn in the world); returns what was taken off.
 const LOOK_UP = -8, pitched = (R) => Math.atan2(R[7], R[4]) / DEG;
-function posture(G, lean, look) {
+function posture(G, lean, look, tilt) {
   const mean = (b) => G.reduce((s, g) => s + pitched(g[b]), 0) / G.length, by = (b, d) => { const R = rx3(d * DEG); for (const g of G) g[b] = mul3(R, g[b]); };
-  const dc = Math.min(0, lean - mean('chest'));
-  if (dc) { by('spine', dc / 2); for (const b of ['chest', 'neck', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR']) by(b, dc); }
+  const dc = Math.min(0, lean - mean('chest')), dp = Math.min(0, tilt - mean('pelvis'));
+  // (the small of the back goes half with each, so it's no more bent than it was)
+  if (dp) by('pelvis', dp);
+  if (dc || dp) by('spine', (dc + dp) / 2);
+  if (dc) { for (const b of ['chest', 'neck', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'farmR', 'handR']) by(b, dc); }
   const h = mean('head'), dh = Math.max(LOOK_UP, Math.min(look, h)) - h;
   if (dh) { by('neck', dh / 2); by('head', dh); }
-  return { chest: Math.round(dc), head: Math.round(dh) };
+  return { pelvis: Math.round(dp), chest: Math.round(dc), head: Math.round(dh) };
 }
 
 // ── Contacts ───────────────────────────────────────────────────────────────────────────────────────
@@ -155,7 +160,7 @@ function cycles(P, C, N, k, fps, way) {
 }
 
 // ── The bake ───────────────────────────────────────────────────────────────────────────────────────
-// c: { name, lean and look (posture above, degrees), tall (metres the hips ride higher than the performer's), way = 0, fast = 0.5 (the quantile of the straight cycles' speeds to aim for), keep = 6 }.
+// c: { name, lean, look and tilt (posture above, degrees), tall (metres the hips ride higher than the performer's), way = 0, fast = 0.5 (the quantile of the straight cycles' speeds to aim for), keep = 6 }.
 // K: { scale, MAP, ARM_OF, A_ARM, CAL, euler, BONES, B, ankleAt (actor-plant.js footPivot), soleLow(pitch, roll, u) the shoe's lowest point under the ankle at `u` of a swing }
 export function bakeGait(c, bvh, K, [from, to]) {
   const { scale: k, MAP, ARM_OF, A_ARM, CAL, euler, BONES, B, REST } = K;
@@ -224,7 +229,7 @@ export function bakeGait(c, bvh, K, [from, to]) {
     }
   }
   const G = sumQ.map((row) => Object.fromEntries(names.map((b, i) => [b, mat(qn(row[i]))])));
-  const held = posture(G, c.lean ?? 13, c.look ?? 6);
+  const held = posture(G, c.lean ?? 5, c.look ?? 6, c.tilt ?? 5);
   // the hips' own average place across and along is the middle of the figure (the feet are measured from the same)
   const mid = [0, 1, 2].map((j) => hipAt.reduce((s, h) => s + h[j], 0) / GRID);
   for (const A of [hipAt, ankAt.L, ankAt.R]) for (const v of A) { v[0] -= mid[0]; v[2] -= mid[2]; }
@@ -252,18 +257,32 @@ export function bakeGait(c, bvh, K, [from, to]) {
   // the floor: where the figure's own shoe, pitched as the feet are, puts the ankles while they stand flat (its foot is
   // shorter than the performer's, so with the heel well up its ankle is lower than theirs, and that isn't the floor)
   const lift = up / upN;
+  const holds = {};
   for (const s of ['L', 'R']) {
-    const e = ev2[s], sg = s === 'L' ? 1 : -1, { S, h, zero } = seen[s], travel = stride * e.d;
+    const e = ev2[s], { S, h } = seen[s], travel = stride * e.d;
     // the foothold: where the foot stands flat, half way through its stance, as the best fit to the capture's own
     const flat = S.filter((q) => q.u > 0.1 && q.u < 0.6);
     let x = 0, z = 0;
     for (const q of flat) { const dz = K.ankleAt(q.e)[1], back = travel * (q.u - 0.5); x += (q.A[0] - Math.sin(h) * dz + dirX * back) / flat.length; z += (q.A[2] - Math.cos(h) * dz + dirZ * back) / flat.length; }
-    const stance = Array.from({ length: N_STANCE }, (_, i) => S[Math.round((i / (N_STANCE - 1)) * 60)].e);
+    holds[s] = { x, z, h, d: e.d };
+  }
+  // THE WEIGHT OVER THE FEET (balance.mjs). The performers were always speeding up or pulling up in a small room, and stood
+  // up straight (posture) their hips still ran on ahead of their feet: 14 cm at the rushed walk, a body falling over. A
+  // steady walk's weight averages over where the floor pushes, so the feet go ahead until it does.
+  const mass = G.reduce((s, g, i) => s + massOf(g, hipAt[i])[2], 0) / GRID;
+  const push = ['L', 'R'].reduce((s, f) => s + holds[f].d * (holds[f].z + Math.cos(holds[f].h) * PUSH.step), 0) / (holds.L.d + holds.R.d), ahead = (mass - push) * (c.over ?? 1);
+  for (const s of ['L', 'R']) {
+    const e = ev2[s], sg = s === 'L' ? 1 : -1, { S, zero } = seen[s], { x, h } = holds[s], z = holds[s].z + ahead, travel = stride * e.d;
+    // The heel comes up by how far behind the hips the foot has got, not by the clock: gone ahead, it gets there later, so its
+    // pitch is read that much earlier toward the end of the stance (the landing keeps its own time). Left on the clock, the
+    // heel was right up with the foot still near under them, and the back leg folded where it should be long.
+    const late = way ? 0 : Math.max(0, Math.min(0.3, ((c.late ?? 1) * ahead) / travel));
+    const stance = Array.from({ length: N_STANCE }, (_, i) => { const u = i / (N_STANCE - 1); return S[Math.round((u - late * smooth(u / 0.6)) * 60)].e; });
     // the swing: the ankle's path and the foot's turn, eased at both ends onto the stance it leaves and the one it meets
     const ank = (u) => { const [ay, dz] = K.ankleAt(u ? stance[N_STANCE - 1] : stance[0]), b = travel * (0.5 - u); return [x + dirX * b + Math.sin(h) * dz, ay, z + dirZ * b + Math.cos(h) * dz]; };
     const raw = Array.from({ length: N_SWING }, (_, i) => {
       const u = i / (N_SWING - 1), p = e.at + e.d + u * (1 - e.d), A = lerpAt(ankAt[s], p), R = turnAt(s, p), eu = [pitchOf(R) - zero, wrap(headingOf(R)), Math.atan2(R[3], R[4]) / DEG];
-      return { u, p: [A[0] - sg * inset, A[1] - lift, A[2]], e: eu[0], h: eu[1], r: eu[2] };
+      return { u, p: [A[0] - sg * inset, A[1] - lift, A[2] + ahead], e: eu[0], h: eu[1], r: eu[2] };
     });
     const d0 = ank(1).map((v, j) => v - raw[0].p[j]), d1 = ank(0).map((v, j) => v - raw[N_SWING - 1].p[j]);
     const E0 = [stance[N_STANCE - 1] - raw[0].e, h - raw[0].h, -raw[0].r], E1 = [stance[0] - raw[N_SWING - 1].e, h - raw[N_SWING - 1].h, -raw[N_SWING - 1].r];
@@ -307,7 +326,7 @@ export function bakeGait(c, bvh, K, [from, to]) {
   }
   const f3 = (x) => +x.toFixed(3);
   const info = {
-    held,
+    held, ahead: f3(ahead),
     cycles: `${nk} of ${straight.length} good, ${all.length} in all`, speed: f3(stride / ev.T), aim: f3(aim), fastest: f3(speeds[speeds.length - 1]), stride: f3(stride), T: f3(ev.T), turnDeg: f3(mean((q) => q.turn) / DEG),
     duty: [f3(ev.dL), f3(ev.dR)], strikeL: f3(ev.sL), air: f3(Math.max(0, 1 - ev.dR - ev.dL)), harmonicsLeft: f3(left), floor: f3(lift),
     feet: Object.fromEntries(['L', 'R'].map((s) => [s, { x: f3(feet[s].x), z: f3(feet[s].z), h: f3(feet[s].h / DEG), zero: f3(feet[s].zero), strike: f3(feet[s].stance[0]), off: f3(feet[s].stance[N_STANCE - 1]), raised: f3(feet[s].raised), moved: f3(feet[s].moved) }])),

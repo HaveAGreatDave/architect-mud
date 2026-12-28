@@ -8,11 +8,11 @@
 @titlecard meter_reader_title
 
 ::cast
-CASSIA | Cassia Wick | the meter reader
-MRS OKONJO | Mrs. Okonjo | 12-C, four months behind
-DELF | Delf | 19-A, allegedly a poet
-THE SUPER | Bev Trask | the superintendent
-CORVUS | Mr. Corvus | Utilities Compliance
+CASSIA | Cassia Wick | the meter reader | female
+MRS OKONJO | Mrs. Okonjo | 12-C, four months behind | female
+DELF | Delf | 19-A, allegedly a poet | male
+THE SUPER | Bev Trask | the superintendent | female
+CORVUS | Mr. Corvus | Utilities Compliance | male
 ::endcast
 
 ::asset meter_reader_title

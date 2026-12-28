@@ -517,6 +517,10 @@ the Solenne penthouse is the one to copy (`flags.game_config`, `minBet: 0`).
   and off shift, they sit in `chair` (a furniture id) and play both sides, a move every 9 to 22
   seconds, at hustler strength with fewer blunders. That game is RAM only: never persisted,
   never staked, never the table's `game`. A finished one stays up 45 seconds, then they set up again.
+- **They don't live there.** They get up when `npc.homeroom` names another room of their home, or says
+  they'd be out (`plugins/freetime`), and when their shift or their show calls them; the men stay where
+  they are. Fixed hours at the board are the NPC's `flags.home_routine`: John Akerson's are 09:00 to
+  12:00, 15:00 to 18:30 and 00:30 to 02:00, game time. A game against a player is finished first.
 - **They talk about it.** Every couple of minutes, with somebody in the room, they say a line from
   their own `flags.chess_lore`. Akerson's are real chess history (Morphy, the Immortal Game,
   Capablanca, Reykjavik, Deep Blue), told the way he'd tell it.
@@ -592,6 +596,7 @@ regular is home: alive, awake, off shift, and in the table's room, their `home_z
 `practice.home`. They can be asked in conversation: a dialogue option gated on `{ "chess_home": true }` whose node
 runs the action `CHESS_CHALLENGE` sits you down opposite them if you're in the room, walks them to the board if
 they're elsewhere at home, and says their answer. An asked game skips the `tier` gate a walk-up sit-down has.
+Once they've said yes they go to the board and stay home for it, for ten minutes or until you sit down.
 
 Beat them and they take it badly: angry for 15 minutes (`setNpcMood`), less warm toward you (`practice.sore`,
 default 12 warmth), and they won't play you again till the 15 minutes are up. Beating you makes them smug. Their

@@ -11,7 +11,7 @@
 // game by a hair that nobody would ever trace back to here.
 //
 // So: same inputs, with and without the new fields present, compared with Object.is.
-import { makeCam, viewFocal } from '../../client/game/js/panels/windshield.js';
+import { farLine, groundBehind, makeCam, viewFocal } from '../../client/game/js/panels/windshield.js';
 
 const HEADINGS = [0, 17, 45, 90, 128.5, 180, 233.75, 270, 359.9];
 const BACKS = [0, 0.4, 1.6, 3.2];
@@ -307,6 +307,27 @@ ck(lo < 1 && lo >= 0.25, `…and at the wide end (${lo})`);
 fm.close(); fm.open({ yaw: 0, z: 1 });
 ck(fm.view().fov === 1, 'reopening does not inherit the zoom');
 ck(createFreeCam().zoom(-1) === false, 'a closed camera ignores the wheel');
+// AN EYEPIECE (setLens with a short end past 1): it never winds back to the naked eye, the wheel sends the lens
+// somewhere and it slides there, and the same drag moves the picture as far at 40x as at 4x.
+{
+  const tb = createFreeCam();
+  tb.open({ stand: true, x: 0, y: 0, z: 1, eye: 1, leash: 1e-4 });
+  tb.setLens(43, 6, 4);
+  ck(tb.tube && tb.view().fov === 6, 'an eyepiece opens at its own magnification');
+  tb.zoom(-1);
+  ck(tb.view().fov === 6, 'a notch asks the lens to move and does not jump it');
+  tb.step(0.05);
+  const part = tb.view().fov;
+  for (let i = 0; i < 60; i++) tb.step(0.05);
+  ck(part > 6 && part < tb.view().fov && tb.view().fov < 7.5, `it slides there (${part.toFixed(2)} on the way to ${tb.view().fov.toFixed(2)})`);
+  const settle = (dir) => { for (let i = 0; i < 60; i++) tb.zoom(dir); for (let i = 0; i < 200; i++) tb.step(0.05); return tb.view().fov; };
+  const swept = () => { const y = tb.view().yaw; tb.look(40, 0); return (((tb.view().yaw - y) % 360) + 540) % 360 - 180; };
+  const out = settle(1), a = swept() * out, far = settle(-1), b = swept() * far;
+  ck(out === 4 && far === 43, `and stops at its two ends (${out}, ${far})`);
+  ck(Math.abs(a - b) < 1e-6 && a !== 0, 'a drag moves the picture the same at both ends');
+  tb.setLens();
+  ck(!tb.tube && tb.view().fov === 1, 'and a bare setLens gives the eye its own lens back');
+}
 
 // Roll is the rotation a chase camera cannot have: it pins the horizon level by definition.
 fm.open({});
@@ -1310,5 +1331,59 @@ if (cbad) process.exit(1);
   }
   const ok = worst < 1e-9 && n > 500;
   console.log(`  ${ok ? '✓' : '✗'} pitched unproj — ${n} round trips through a rotated camera, worst ${worst.toExponential(1)} tiles`);
+  if (!ok) process.exit(1);
+}
+
+// ── LOOKING DOWN, THE GROUND BEHIND THE EYE IS ON SCREEN (windshield.js groundBehind) ──
+// The street, the pavement, the lamps and the buildings' tiles are dropped by their level distance ahead of the eye, less
+// this. Every ground point on the canvas has to pass, and a level camera has to allow nothing, or every frame costs more.
+{
+  let n = 0, missed = 0, far = 0, loose = 0, level = 0;
+  for (const H of [560, 982]) for (const fovMul of [0.68, 1, 1.69]) for (const ez of [0.1, 0.5, 1.4, 3, 8]) for (const th of [0, 0.6, 1, 1.2, 1.35, 1.45]) for (const heading of [0, 37, 214]) {
+    const W = H * 1.77, cam = makeCam(W, H / 2, viewFocal(W, H), { heading, height: 0, camPitch: th, fovMul, map: null }, { back: 0.3, up: 0, ez });
+    const back = groundBehind(cam, H, 0);
+    if (!th) { if (back !== 0) level++; continue; }
+    let worst = 0;
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 24; j++) {
+      const w = cam.unproj({ sx: W * i / 8, sy: H * j / 24, f: 1 }, 0);   // a point down the ray through this pixel
+      const drop = cam.EH - w[2]; if (!(drop > 1e-6)) continue;
+      const k = cam.EH / drop, x = cam.ex + (w[0] - cam.ex) * k, y = cam.ey + (w[1] - cam.ey) * k;
+      const f = x * cam.sinh - y * cam.cosh + cam.fwdOff;
+      n++; worst = Math.max(worst, -f);
+      if (f < -back - 1e-6) { missed++; far = Math.max(far, -f - back); }
+    }
+    if (back - worst > 1e-6) loose++;
+  }
+  const ok = !missed && !loose && !level && n > 20000;
+  console.log(`  ${ok ? '✓' : '✗'} looking down — ${n} ground points on screen, ${missed} behind the ground tests' reach (worst ${far.toFixed(2)} tiles), ${loose} cameras allowed more than they see, ${level} level ones allowed any`);
+  if (!ok) process.exit(1);
+}
+
+// ── THE DRAW LIMIT GOES BY THE EYE (windshield.js farLine) ──
+// A walker is up to 18 tiles from the middle of the map window, and every pass measures a tile from that middle. The limit
+// has to come out as the eye's: a tile inside it by more than the fade is drawn whole wherever the window's middle is, one
+// past it isn't, and nothing is drawn past the window's own edge. A chase camera's limit doesn't move.
+// And every pass over the window has to be handed the moved limit, which the source is read for.
+{
+  let n = 0, lost = 0, extra = 0, edge = 0, moved = 0;
+  const winR = 36, FADE = 6, OUT = 18 - 0.1;   // OUT: as far as the eye gets before the window follows it (freelook-view.js RECENTER_R)
+  for (const far of [14, 34]) for (const heading of [0, 45, 90, 180, 233, 270]) for (const [fx, fy] of [[0, 0], [9, 0], [-OUT, 0], [0, OUT], [OUT, -OUT], [-12, 6]]) {
+    const v = { heading, height: 0, map: null, freeCam: {} };
+    const cam = makeCam(900, 240, 520, v, { back: 0, up: 0, ez: 0.09, fx, fy }), lim = farLine(v, cam, far, winR);
+    if (farLine({ ...v, freeCam: null }, cam, far, winR) !== far) moved++;
+    if (!fx && !fy && lim !== far) moved++;
+    for (let y = -winR; y <= winR; y++) for (let x = -winR; x <= winR; x++) {
+      const f = x * cam.sinh - y * cam.cosh, eye = (x - fx) * cam.sinh - (y - fy) * cam.cosh;
+      n++;
+      if (eye < far - FADE && f < winR - 1 - FADE && lim - f < FADE - 1e-9) lost++;
+      if (eye > far + 1e-9 && f <= lim) extra++;
+      if (f > Math.max(far, winR - 1) + 1e-9 && f <= lim) edge++;
+    }
+  }
+  const src = (await import('node:fs')).readFileSync(new URL('../../client/game/js/panels/windshield.js', import.meta.url), 'utf8');
+  const raw = ['drawStreetLamps', 'drawFestoons', 'drawTrafficSignals', 'drawStreetActors', 'drawStreetFoes', 'drawRoadside', 'drawSelfFigure', 'drawRoomPeople', 'drawStreetKitPass']
+    .filter((p) => { const calls = src.split('\n').filter((l) => l.includes(p + '(') && !l.includes('function ' + p)); return !calls.length || calls.some((l) => !/FAR_F\)|farLine\(v, cam, GROUND_FAR, winR\)/.test(l)); });
+  const ok = !lost && !extra && !edge && !moved && !raw.length && n > 300000;
+  console.log(`  ${ok ? '✓' : '✗'} the draw limit goes by the eye — ${n} tiles, ${lost} near the eye and lost, ${extra} past the limit and drawn, ${edge} past the window, ${moved} cameras moved that shouldn't be${raw.length ? ', on the raw limit: ' + raw.join(', ') : ''}`);
   if (!ok) process.exit(1);
 }

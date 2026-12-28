@@ -12,13 +12,17 @@ import { displayRung, setDisplayRung, DISPLAY_MODE_FLAG } from '../../server/eng
 import { setFlag } from '../../server/engine/flags.js';
 import { getZone, setLivePlayer, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
 import { query } from '../../server/models/db.js';
-import { surfaceAt, mapWindow } from '../flight/state.js';
+import { surfaceAt, mapWindow, parkedCraftNear } from '../flight/state.js';
 import { regionGates } from '../trucking/state.js';
 import { corridorPos, corridorLocate, roomLenOf, nodeAt } from '../trucking/corridor.js';
 import { _test as voidTest } from '../voidwalking/index.js';
 import * as lot from './lot.js';
 import * as access from '../../server/engine/vehicle-access.js';
+import { _runs } from '../../server/engine/vehicle-runon.js';
+import { tick as skydiveTick, SKYDIVE } from '../flight/skydive.js';
 import { noteRacerParked } from './seat.js';
+import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
+import { on, off } from '../../server/engine/events.js';
 import { PODRACER_KIT, PART_EXCHANGE, cleanKit, podracerTuned, podracerLook, podracerLivery } from '../../client/game/js/panels/podracer-model.js';
 import { compileMesh } from '../../client/shared/vehicle-mesh.js';
 import { MESH_ROWS } from '../../client/shared/vehicle-meshes.js';
@@ -436,6 +440,49 @@ export default async function regress({ run, check, getPlayer }) {
 
   // ── Off the rim and onto the highway ────────────────────────────────────────
   //
+  // F'S WAY OUT ON A CITY STREET first: on foot beside it, the 3-D street coming with no text between, and it's drawn there.
+  {
+    const pl = getPlayer(), id = 'pod_regress_street', zone0 = pl.current_zone, rung = pl.displayRung, prev = getBroadcast();
+    const street = surfaceAt(905, 912)?.id, sent = [], feet = [], foot = (e) => { if (e.player?.id === pl.id) feet.push(e); };
+    const stand = (z) => { removePlayerFromZone(pl.id, pl.current_zone); pl.current_zone = z; addPlayerToZone(pl.id, z); setLivePlayer(pl.id, pl); };
+    try {
+      await query('DELETE FROM podracers WHERE id = $1', [id]);
+      await query(`INSERT INTO podracers (id, type_id, name, owner_id, park_zone, fuel, condition, custom_data)
+        VALUES ($1, 'podracer', 'Regress Racer', $2, $3, 1, 1, '{}'::jsonb)`, [id, pl.id, street]);
+      pl.displayRung = 'visual'; stand(street);
+      setBroadcast((zone, message, except, to) => { if (to === pl.id) sent.push(message); });
+      on('roomstage.onfoot', foot);
+      await mountRacer(pl, (await query('SELECT * FROM podracers WHERE id = $1', [id])).rows[0]);
+      const up = seated.has(pl.id);
+      await run('podevent park');
+      await new Promise((r) => setTimeout(r, 160));
+      const shut = sent.filter((m) => m?.type === 'podracer_sim_close'), spot = feet[0]?.spot;
+      check('out of a racer on a street you\'re on foot beside it, with no text between', up && !seated.has(pl.id) && shut.length === 1 && shut[0].view === 'street' && Number.isFinite(spot?.x) && Math.hypot(spot.x - 905, spot.y - 912) > 0.05, JSON.stringify([up, shut, feet.length, spot]));
+      const left = parkedCraftNear(905, 912, 1, pl.id).find((c) => JSON.stringify(c).includes(id));
+      check('…and the racer\'s still drawn there, to get back in', !!left?.board, JSON.stringify(left || null));
+      // H with it still moving (plugins/flight/skydive.js getOut): you're out at its speed, and it goes on without you
+      const hold = SKYDIVE.holdMs, hp = pl.hp; SKYDIVE.holdMs = 0;
+      try {
+        stand(street); pl.hp = pl.hp_max || 100;
+        await mountRacer(pl, (await query('SELECT * FROM podracers WHERE id = $1', [id])).rows[0]);
+        const rig = rigs.get(pl.id);
+        Object.assign(rig, { x: 905, y: 912, heading: 90, speed: 45 }); sent.length = 0;
+        await run('podevent park');
+        check('stopping it first is still what parking wants', seated.has(pl.id) && !pl.skydive);
+        await run('bail quiet');
+        const plan = _runs.get('racer:' + id)?.plan, row = (await query('SELECT park_zone FROM podracers WHERE id = $1', [id])).rows[0];
+        check('out of a moving racer, the seat\'s empty and you\'re in the air', !seated.has(pl.id) && !rigs.has(pl.id) && !!pl.skydive?.low && sent.some((m) => m?.type === 'skydive_open' && m.low), JSON.stringify(sent.map((m) => m?.type)));
+        check('…and it slides on, its row already at the end of that', !!plan && plan.x > 905 && !!row?.park_zone, JSON.stringify([plan, row]));
+        if (pl.skydive) pl.skydive.by = 'server';
+        for (let i = 0; i < 30 && pl.skydive; i++) await skydiveTick(1);
+        check('…and 45 mph hurts', !pl.skydive && pl.hp < 100 && pl.hp > 50, `hp=${pl.hp}`);
+      } finally { SKYDIVE.holdMs = hold; delete pl.skydive; pl.hp = hp; pl.posture = 'standing'; }
+    } finally {
+      off('roomstage.onfoot', foot); setBroadcast(prev); await dropSeat(pl.id);
+      access.noteGone('racer', id); await query('DELETE FROM podracers WHERE id = $1', [id]);
+      pl.displayRung = rung; stand(zone0);
+    }
+  }
   // No vehicle is confined by an invisible fence. A racer driven off the Scarletwastes at a road
   // mouth joins the void corridor the trucks drive, through trucking's own leg code: the crossing is
   // launched under it, its map and ground come from the road, the odometer and the room derive from

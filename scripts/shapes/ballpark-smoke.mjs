@@ -60,6 +60,7 @@
 
 import { performance as clock } from 'node:perf_hooks';
 import { __install } from './rink-dom-stub.mjs';
+import { FT_M } from '../../client/shared/world-scale.js';
 
 const stub = __install();
 const P = '../../client/game/js/panels/';
@@ -1175,6 +1176,98 @@ for (const kind of ['sit', 'stand', 'cheer']) for (const far of [false, true]) {
   // the engine file names no league, club or network: those ride in with a theme
   const src = readFileSync(new URL(P + 'diamond/hud.js', import.meta.url), 'utf8').replace(/deadball-glass2\.md/g, '');
   check('graphics: hud.js names no league, club or network', !/deadball|ksab|coldwater|kingfisher/i.test(src), (src.match(/deadball|ksab|coldwater|kingfisher/i) || [])[0]);
+}
+
+// 8. THE ROOMS THAT LOOK ON IT. Every room stood at the park (`flags.room.rink`, sport baseball) has a clear line from its
+// opening to the field, sitting and standing, all the way across. The room is cut out of the park from its front wall back
+// (gl/ballpark.js setCut), so a wall a foot in front of the glass is still drawn: the Club looked straight at the back of
+// the lower bowl, and the bleachers' end at a row of seats.
+{
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const FT = 1 / FT_M, STR = M.STRIDE, DIR = new URL('../../content/zones/', import.meta.url);
+  const tris = [];
+  for (const b of base.opaque.values()) for (let i = 0; i + 2 < b.n; i += 3) for (let j = 0; j < 3; j++) { const o = (i + j) * STR; tris.push(b.data[o], b.data[o + 1], b.data[o + 2]); }
+  const ALL = Float64Array.from(tris);
+  // (`from`: hits nearer than that don't count; `out(t)`: nor do these)
+  const clearFor = (o, d, from = 0.17, out = null, T3 = ALL) => {   // 0.17: past the cut's own edge, 0.05 m inside the wall
+    let best = Infinity;
+    for (let i = 0; i < T3.length; i += 9) {
+      const ax = T3[i], ay = T3[i + 1], az = T3[i + 2], e1x = T3[i + 3] - ax, e1y = T3[i + 4] - ay, e1z = T3[i + 5] - az, e2x = T3[i + 6] - ax, e2y = T3[i + 7] - ay, e2z = T3[i + 8] - az;
+      const hx = d[1] * e2z - d[2] * e2y, hy = d[2] * e2x - d[0] * e2z, hz = d[0] * e2y - d[1] * e2x, det = e1x * hx + e1y * hy + e1z * hz;
+      if (Math.abs(det) < 1e-9) continue;
+      const sx = o[0] - ax, sy = o[1] - ay, sz = o[2] - az, u = (sx * hx + sy * hy + sz * hz) / det;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+      if (v < 0 || u + v > 1) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+      if (t > from && t < best && !out?.(t)) best = t;
+    }
+    return best;
+  };
+  let seen = 0;
+  for (const f of readdirSync(DIR)) {
+    const z = JSON.parse(readFileSync(new URL(f, DIR), 'utf8')), k = z.flags?.room?.rink;
+    if (k?.sport !== 'baseball') continue;
+    for (const open of (k.open || []).filter((q) => q.wall === 'front')) {
+      seen++;
+      const a = k.look * Math.PI / 180, F = [Math.sin(a), Math.cos(a)], S = [Math.cos(a), -Math.sin(a)], bad = [];
+      for (const eye of [1.2, 1.65]) for (const s of [0.04, 0.27, 0.5, 0.73, 0.96]) for (const pitch of [-4, -8]) {
+        const u = (open.a + (open.b - open.a) * s) * FT, p = pitch * Math.PI / 180;
+        // a room's x runs toward first base and the park's toward third
+        const near = clearFor([-(k.at[0] + S[0] * u), (k.ice + eye) * FT, k.at[1] + S[1] * u], [-F[0] * Math.cos(p), Math.sin(p), F[1] * Math.cos(p)]);
+        if (near < 12) bad.push(`${near.toFixed(1)} ft at ${(u / FT).toFixed(1)} m, eye ${eye}`);
+      }
+      check(`rooms: ${z.id} sees the field through its opening`, !bad.length, bad.slice(0, 3).join('; '));
+    }
+  }
+  check('rooms: there are rooms looking on the park to check', seen > 0, String(seen));
+  // AND NOTHING IS SEEN THROUGH THE HOLE. The rooms are cut out of the stands, and a room's own floor covers its hole; a
+  // second box cut for the room next door has nothing over it: the Club's, under the seats below the Press Box window, is a
+  // foot and a half from showing the field through the stand. So with the boxes the game cuts (room-rink-place.js fieldCuts, off the same view of the
+  // building the server sends), a look out and down from the rail or further back meets what it would with none.
+  const { walkPlans, buildingView, zoneSpecOf } = await import('../../client/shared/building-graph.js');
+  const { roomLayout } = await import('../../client/shared/room-layout.js');
+  const { placementsOf, fieldCuts } = await import('../../client/game/js/panels/room-rink-place.js');
+  const all = (dir) => { const at = new URL(`../../content/${dir}/`, import.meta.url); return readdirSync(at).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, at), 'utf8'))); };
+  const Z = new Map(all('zones').map((z) => [z.id, z])), specOf = (z) => zoneSpecOf(Z, z), plans = walkPlans({ zones: Z, maps: all('maps'), specOf });
+  const inBox = (b, x, y, z) => {   // the shader's inCut
+    const dx = x - b.at[0], dz = z - b.at[2], s = Math.sin(b.yaw), c = Math.cos(b.yaw), u = -dx * c + dz * s, v = -(dx * s + dz * c), h = y - b.at[1];
+    return Math.abs(u) < b.w / 2 + 0.3 && v > 0.05 && v < b.d + 0.3 && h > -2 && h < b.h + 0.3;
+  };
+  let cutRooms = 0;
+  for (const z of Z.values()) {
+    // a room with none of its own borrows only through a level doorway, or the view through it can stick to the wrong one
+    if (plans.has(z.id) && !z.flags?.room?.rink) {
+      const v = buildingView(plans.get(z.id), z.id, specOf(z), { specOf: (id) => specOf(Z.get(id)) }), at = v.building.neighbours.filter((n) => n.spec?.rink?.sport === 'baseball');
+      if (at.length) { const lent = placementsOf(roomLayout(v.spec, []), v.building.neighbours); check(`rooms: ${z.id} borrows its view through a doorway`, lent.length > 0 && lent.every((f) => f.door), lent.map((f) => `${f.zone} ${f.door ? 'door' : 'no door'}`).join(', ')); }
+    }
+    const k = z.flags?.room?.rink, open = k?.sport === 'baseball' && plans.has(z.id) && (k.open || []).find((q) => q.wall === 'front');
+    if (!open) continue;
+    cutRooms++;
+    const view = buildingView(plans.get(z.id), z.id, specOf(z), { specOf: (id) => specOf(Z.get(id)) }), L = roomLayout(view.spec, []), near = view.building.neighbours.filter((n) => n.spec?.rink);
+    const boxes = fieldCuts(L, placementsOf(L, view.building.neighbours)[0], near);
+    const a = k.look * Math.PI / 180, F = [-Math.sin(a), Math.cos(a)], S = [-Math.cos(a), -Math.sin(a)], eye = 1.65 * FT, holes = [];
+    // (only what's past the window, and ahead of it rather than off to the side, can be met by a look through it)
+    const past = [];
+    for (let i = 0; i < ALL.length; i += 9) {
+      let near = false;
+      for (let j = 0; j < 9 && !near; j += 3) { const dx = ALL[i + j] + k.at[0], dz = ALL[i + j + 2] - k.at[1]; near = dx * F[0] + dz * F[1] > -0.1; }
+      if (near) for (let j = 0; j < 9; j++) past.push(ALL[i + j]);
+    }
+    const T3 = Float64Array.from(past);
+    for (const back of [0.45, 2]) for (const s of [0.15, 0.5, 0.85]) for (const pitch of [-60, -45, -30, -12]) for (const turn of [-30, 0, 30]) {
+      const u = (open.a + (open.b - open.a) * s) * FT, p = pitch * Math.PI / 180, q = turn * Math.PI / 180, f = Math.cos(p) * Math.cos(q), r = Math.cos(p) * Math.sin(q);
+      const o = [-k.at[0] + S[0] * u - F[0] * back * FT, k.ice * FT + eye, k.at[1] + S[1] * u - F[1] * back * FT], d = [F[0] * f + S[0] * r, Math.sin(p), F[1] * f + S[1] * r];
+      const wall = back * FT / f, h = eye + d[1] * wall, uu = u + r * wall;   // where it leaves by the opening
+      if (h <= open.y0 * FT || h >= open.y1 * FT || uu <= open.a * FT || uu >= open.b * FT) continue;
+      const gone = (t) => boxes.some((b) => inBox(b, o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t)), whole = clearFor(o, d, wall, null, T3);
+      if (!gone(whole)) continue;   // what it meets is still there
+      const cut = clearFor(o, d, wall, gone, T3);
+      if (cut - whole > 0.3) holes.push(`${back} m back, ${pitch}° down, turned ${turn}: ${whole.toFixed(1)} ft becomes ${cut.toFixed(1)}`);
+    }
+    check(`rooms: ${z.id} sees no hole in the stands`, !holes.length, `${holes.length} looks; ${holes.slice(0, 2).join('; ')}`);
+  }
+  check('rooms: every room looking on the park is on a plan', cutRooms === seen, `${cutRooms} of ${seen}`);
 }
 
 console.log(`ballpark-smoke: ${passes}/${passes + failures} passed · park ${Math.round(baseTris)} triangles, built in ${ms.toFixed(0)} ms`);

@@ -39,11 +39,6 @@
           "kind": "cove",
           "trim": "#c9a24a"
         },
-        "leaves": {
-          "kind": "panel",
-          "metal": "#b8913e",
-          "wood": "#4a2c1c"
-        },
         "plants": [
           [
             -3.55,

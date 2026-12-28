@@ -1,10 +1,10 @@
 {
   "ambient_theme": "indoors",
-  "description": "Green wooden seats in rows behind home plate, bolted to concrete steps. The diamond lies below and the outfield wall beyond it, and the roof's copper shells arch over the far end on their rails. One seat in the front row has a brass plate on it and nobody in it. Section nine is west, the bleachers north.",
+  "description": "Green wooden seats in rows behind home plate, on a terrace partway up the lower bowl. Past the rail are the backstop, the diamond and the outfield, and the roof's copper shells arch over the far end on their rails. One seat in the front row has a brass plate on it. Third base and the bleachers are through the west door, first base and the restrooms through the east.",
   "exits": {
-    "north": "zone_hughsonbl_bleachers",
+    "east": "zone_hughson_first",
     "south": "zone_hughson_concourse",
-    "west": "zone_hughson_nine"
+    "west": "zone_hughson_third"
   },
   "flags": {
     "box_office": "zone_hughson_platinum_box",
@@ -14,6 +14,229 @@
     "is_building": true,
     "is_interior": true,
     "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 9,
+      "decor": {
+        "downlights": false,
+        "frieze": {
+          "h": 0.24,
+          "hex": "#1e1c1a",
+          "line": "#c49a52",
+          "y": 4.7
+        },
+        "paint": [
+          {
+            "hex": "#d8b45a",
+            "kind": "line",
+            "rect": [
+              -1.45,
+              -1.37,
+              0.4,
+              6
+            ]
+          },
+          {
+            "hex": "#d8b45a",
+            "kind": "line",
+            "rect": [
+              1.37,
+              1.45,
+              0.4,
+              6
+            ]
+          }
+        ],
+        "rug": false,
+        "sconces": {
+          "kind": "fan",
+          "points": [
+            [
+              "back",
+              -4.4
+            ],
+            [
+              "back",
+              4.4
+            ],
+            [
+              "left",
+              4.4
+            ],
+            [
+              "right",
+              4.4
+            ]
+          ],
+          "y": 2.9
+        },
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -7.8,
+              3.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -7.8,
+              7.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -2.6,
+              3.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -2.6,
+              7.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              2.6,
+              3.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              2.6,
+              7.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              7.8,
+              3.4
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              7.8,
+              7.4
+            ],
+            "len": 1.5
+          }
+        ],
+        "walls": {
+          "hex": "#8a5a3c",
+          "kind": "brick",
+          "trim": "#1e1c1a",
+          "y1": 1.4
+        }
+      },
+      "door_w": {
+        "east": 1.8,
+        "south": 4,
+        "west": 1.8
+      },
+      "doors": {
+        "east": -2,
+        "west": -2
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 5.4,
+      "rink": {
+        "at": [
+          0,
+          -71
+        ],
+        "ice": 5.334,
+        "look": 0,
+        "open": [
+          {
+            "a": -10.88,
+            "b": 10.88,
+            "wall": "front",
+            "y0": 0,
+            "y1": 5.3500000000000005
+          }
+        ],
+        "sport": "baseball"
+      },
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 0,
+            "h": 0.5,
+            "kind": "gilt",
+            "sub": "Franks · Tobacco · Way out",
+            "text": "Concourse",
+            "w": 3.2,
+            "wall": "back",
+            "y": 4
+          },
+          {
+            "at": 6.5,
+            "h": 0.5,
+            "kind": "gilt",
+            "sub": "Bleachers · Section 9",
+            "text": "Third Base",
+            "w": 2.6,
+            "wall": "left",
+            "y": 3.2
+          },
+          {
+            "at": 6.5,
+            "h": 0.5,
+            "kind": "gilt",
+            "sub": "Restrooms · Clubhouse",
+            "text": "First Base",
+            "w": 2.6,
+            "wall": "right",
+            "y": 3.2
+          },
+          {
+            "at": 7.6,
+            "h": 0.42,
+            "kind": "enamel",
+            "sub": "Watch for foul balls",
+            "text": "Behind the Plate",
+            "tint": "#a8201e",
+            "w": 3,
+            "wall": "back",
+            "y": 3.4
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#8f8b82",
+        "trim": "#3a2c1e",
+        "wall": "#bdb6a6"
+      },
+      "w": 22,
+      "windowless": false
+    },
     "stands": {
       "menu": [
         {
@@ -208,12 +431,6 @@
         }
       ],
       "sport": "baseball"
-    },
-    "window": {
-      "description": "The diamond, the infield dirt raked in arcs, and the outfield running out to a padded wall with numbers painted on it. The scoreboard stands on legs past centre field, under the roof.",
-      "light": 0.9,
-      "name": "the field",
-      "visibility": 1
     },
     "world_exit_zone": "zone_ballpark_896_920"
   },

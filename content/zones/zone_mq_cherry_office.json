@@ -25,6 +25,11 @@
         ]
       },
       "h": 2.4,
+      "stairwell": {
+        "at": 0.59,
+        "finish": "walnut",
+        "wall": "left"
+      },
       "studio": false,
       "w": 6,
       "windowless": true

@@ -21,7 +21,7 @@ import { textModePlayers, isTextMode } from './text-mode.js';
 import { isVendorWorkTime } from '../../server/engine/ai-behaviour.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { escAttr } from '../../server/engine/text.js';
-import { practiceTick, boardOf, practiceOf, regularHome, tableOfRegular, challengeRegular } from './chess-practice.js';
+import { practiceTick, boardOf, practiceOf, regularHome, tableOfRegular, challengeRegular, promised } from './chess-practice.js';
 import { registerConditionShape } from '../../server/engine/flags.js';
 
 // ── A game asked for in conversation ───────────────────────────────────────────
@@ -1311,7 +1311,12 @@ function roomTablePeople(zoneId) {
   return out;
 }
 
+// A chess regular who has said yes to a game goes to the board, and stays home for it.
+const promisedAt = (npc) => { const t = npc && tableOfRegular(activeTables.values(), npc.id); return t && promised(t) && regularHome(t) ? t : null; };
+
 export const hooks = {
+  'npc.homeroom': ({ npc }) => { const t = promisedAt(npc); return t ? { zone: t.zoneId } : null; },
+  'npc.homeward': ({ npc }) => (promisedAt(npc) ? { why: 'chess' } : null),
   'zone.furniturePanel': furniturePanel,
   'room.boards': roomBoards,
   'room.tablePeople': roomTablePeople,

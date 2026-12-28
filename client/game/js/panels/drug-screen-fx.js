@@ -27,7 +27,8 @@
 
 import { SCREEN_FX, PALETTES } from '../../../shared/drug-fx.js';
 import { setDrugFieldFx } from './environment.js';
-import { setDrugFx as setWindowFx, clearDrugFx as clearWindowFx } from './flight-drugfx.js';
+import { setDrugFx as setWindowFx, clearDrugFx as clearWindowFx, drugLoop } from './flight-drugfx.js';
+import { DRUG_LIVE, glDrawsDrugs } from './drug-live.js';
 
 // source ('drug:<id>' | 'intox' | 'trip') -> { screen[], field, fieldIntensity, profile, intensity, palette }
 const _sources = new Map();
@@ -87,11 +88,16 @@ const WINDOW_KEY = 'drug';
 
 function flush() {
   const c = composeDrugFx();
+  // for GLASS, which draws the lot in depth (altered-state.js), and takes the particle field with it while it does
+  DRUG_LIVE.screen = c.field || c.screen.length ? c : null;
+  if (DRUG_LIVE.screen) drugLoop();
   applyScreen(c);
-  setDrugFieldFx(c.field ? { effect: c.field, intensity: c.fieldIntensity } : null);
+  setDrugFieldFx(c.field && !glDrawsDrugs() ? { effect: c.field, intensity: c.fieldIntensity } : null);
   if (c.profile && c.intensity > 0) setWindowFx(WINDOW_KEY, c.profile, c.intensity);
   else clearWindowFx(WINDOW_KEY);
 }
+
+DRUG_LIVE.onGl = flush;
 
 const AMPLITUDES = ['--dfx-sway', '--dfx-breathe', '--dfx-blur', '--dfx-jitter',
                     '--dfx-double', '--dfx-melt', '--dfx-halo', '--dfx-sat', '--dfx-con', '--dfx-hue'];

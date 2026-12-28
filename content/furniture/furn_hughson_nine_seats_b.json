@@ -1,0 +1,41 @@
+{
+  "description": "Five more seats, numbered on from where the hole leaves off. One of the backs is bent the way the blast went.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "gap"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        3.1,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#4a5c48"
+    },
+    "spot": {
+      "at": [
+        2.6,
+        2.2
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_nine_seats_b",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the seats across the gap",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_nine"
+}

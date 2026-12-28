@@ -5,7 +5,23 @@
       "prep table",
       "batter",
       "tub"
-    ]
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2,
+        0.8,
+        0.9
+      ],
+      "form": "counter"
+    },
+    "spot": {
+      "at": [
+        3,
+        2.9
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_batter_table",
   "name": "the prep table",

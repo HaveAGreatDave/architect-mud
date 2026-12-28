@@ -15,7 +15,9 @@
 //
 // groundTextures(gl) is the same thing over GROUND_FAMILIES, the ground's own six (gl/floor.js, RENDER_TUNE.glGroundTex).
 // They're 512 a side, twice the walls', because a repeat covers 2.8 m and not 1.5; without a worker they're 256.
+// barkTextures(gl) is the same over BARK_FAMILIES, what the grown trees' trunks and boughs are covered in (gl/park-trees.js).
 import { DETAIL_FAMILIES, GROUND_FAMILIES } from './families.js';
+import { BARK_FAMILIES } from './bark-families.js';
 
 export const DETAIL_N = 256;
 // The unit the array is bound on, in GLASS's facades (gl/context.js) and in the rooms walked in GLASS (gl/interiors.js)
@@ -24,6 +26,7 @@ export const DETAIL_UNIT = 15;
 const SETS = {
   detail: { list: DETAIL_FAMILIES, N: DETAIL_N, pageN: DETAIL_N, painted: null, painting: null },
   ground: { list: GROUND_FAMILIES, N: 512, pageN: 256, painted: null, painting: null },
+  bark: { list: BARK_FAMILIES, N: 256, pageN: 128, painted: null, painting: null },
 };
 
 function paint(set) {
@@ -31,7 +34,8 @@ function paint(set) {
   if (S.painted || S.painting) return;
   const done = (p) => { S.painted = p && !p.error && p.a ? p : null; if (p?.error) console.warn('[detail] painting failed:', p.error); };
   // a family a slice on the page, so a frame loses at most one painter's 20 to 100 ms
-  const inPage = () => import('./families.js').then(({ paintFamily }) => new Promise((res) => {
+  const painter = () => (set === 'bark' ? import('./bark-families.js').then((m) => m.paintBark) : import('./families.js').then((m) => m.paintFamily));
+  const inPage = () => painter().then((paintFamily) => new Promise((res) => {
     const N = S.pageN, L = S.list.length, a = new Uint8Array(N * N * 4 * L);
     let i = 0;
     const step = () => {
@@ -54,9 +58,10 @@ function paint(set) {
   S.painting = inPage();
 }
 
-const BY_GL = { detail: new WeakMap(), ground: new WeakMap() };
+const BY_GL = { detail: new WeakMap(), ground: new WeakMap(), bark: new WeakMap() };
 export const detailTextures = (gl) => setTextures(gl, 'detail');
 export const groundTextures = (gl) => setTextures(gl, 'ground');
+export const barkTextures = (gl) => setTextures(gl, 'bark');
 function setTextures(gl, set) {
   const byGl = BY_GL[set];
   let D = byGl.get(gl);

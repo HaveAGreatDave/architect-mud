@@ -19,10 +19,11 @@
 // engine the OS reads with. Intelligible for hours, adjustable rate, no
 // dependency on our synth being right about a word.
 //
-// IN-WORLD is the game's own formant synth (client/shared/audio-engine.js), the
-// voice the broadcasts and NPCs use. It is a better fit for the fiction and a
-// worse fit for a job of work: a formant synth is more effort to listen to, and
-// after twenty minutes that effort is the whole experience.
+// IN-WORLD is the game's own voice (client/shared/audio-engine.js), the one the
+// broadcasts and NPCs use: SIBYL's with Realistic Voices on, since 2026-12-27, and
+// the formant synth's with it off. The formant one is a better fit for the fiction
+// and a worse fit for a job of work: it is more effort to listen to, and after
+// twenty minutes that effort is the whole experience.
 //
 // Natural is therefore the recommended setting and is listed first. In-world is
 // offered because some players will want the game to sound like the game, and
@@ -107,9 +108,12 @@ function speakWorld(text) {
   // The formant synth has no completion event, so the next line is scheduled off
   // the duration it hands back. That number is the REAL scheduled length rather
   // than an estimate from word count, which is exactly why it is returned.
-  const res = eng.speak(text, { channel: 'ui', seed: 'reader' });
+  // `announcer`: one of the clear speakers, since this one is heard for hours. The
+  // speed goes to the voice itself: cutting the wait instead stopped each line
+  // short of its end. `lead` is SIBYL's head start.
+  const res = eng.speak(text, { channel: 'ui', seed: 'reader', announcer: true, ...(rate !== 1 ? { voice: { speed: 1.6 * rate } } : {}) });
   speaking = true;
-  const ms = ((res && res.duration) || 1.5) * 1000 / rate + 120;
+  const ms = (((res && res.duration) || 1.5) + (res?.lead || 0)) * 1000 + 120;
   clearTimeout(worldTimer);
   worldTimer = setTimeout(() => { speaking = false; pump(); }, ms);
 }

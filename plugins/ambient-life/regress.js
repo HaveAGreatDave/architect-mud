@@ -326,7 +326,7 @@ export default async function regress({ run, check }) {
     const zoneId = 'zone_blackout_test';
     world.zones.set(zoneId, {
       id: zoneId, npcs: new Set(['b_ok', 'b_dead', 'b_asleep', 'b_shop', 'b_fight', 'b_mute', 'b_elsewhere']),
-      enemies: new Set(), players: new Set(),
+      enemies: new Set(), players: new Set(), flags: { is_dwelling: true },
     });
     world.npcs.set('b_ok',        { id: 'b_ok',        name: 'Awake',   zone_id: zoneId, home_zone: zoneId });
     world.npcs.set('b_dead',      { id: 'b_dead',      name: 'Corpse',  zone_id: zoneId, _dead: true });
@@ -356,6 +356,10 @@ export default async function regress({ run, check }) {
 
     check('blackout: home is read off home_zone',
       placeFor({ home_zone: zoneId }, zoneId) === 'home');
+    world.zones.get(zoneId).flags = {};
+    check("blackout: a post that's their home_zone isn't home: the counter first, else passing",
+      placeFor({ home_zone: zoneId, work_zone_id: zoneId }, zoneId) === 'work' && placeFor({ home_zone: zoneId }, zoneId) === 'passing');
+    world.zones.get(zoneId).flags = { is_dwelling: true };
     check('blackout: work is read off work_zone_id',
       placeFor({ work_zone_id: zoneId }, zoneId) === 'work');
     check('blackout: living over the shop is still at home in the flat',

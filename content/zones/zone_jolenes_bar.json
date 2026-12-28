@@ -38,15 +38,20 @@
         "climb": "front",
         "w": 1
       },
-      "studio": false,
-      "w": 12,
+      "stairwell": {
+        "at": 0.59,
+        "finish": "walnut",
+        "wall": "left"
+      },
       "street_door": {
-        "kind": "swing",
-        "w": 1.8,
-        "trim": "#5a3a22",
+        "fanlight": true,
         "glass": "#a08a5a",
-        "fanlight": true
-      }
+        "kind": "swing",
+        "trim": "#5a3a22",
+        "w": 1.8
+      },
+      "studio": false,
+      "w": 12
     },
     "window": {
       "description": "A wide pane onto Meltwater Row with a neon boot hung in it, kicking on a two-second cycle. Whatever the weather is doing out there, it's doing it in plain view of everyone at the bar.",

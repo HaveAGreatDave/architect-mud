@@ -8,7 +8,8 @@ open saddle needs.
 
 ## What it shares with the hover cars
 
-- The flight model, the WASD keys and HOVER, LOCK, BOOST and PIT on K, L, Space and U.
+- The flight model, the WASD keys and HOVER, LOCK, BOOST and PIT on K, L, Space and U, and landing
+  itself when you let the lever down ([the settle](road-vtol.md#how-the-four-work-as-built)).
 - An aircraft row, so hangars, liveries, fuel and repair work with no new tables.
 - The fan and boost sound in `engine-audio.js`, the HUD colours and underglow.
 - A maker from the same list as the cars, with its own light line and badge.
@@ -18,7 +19,13 @@ open saddle needs.
 
 - **Repulsor discs** in place of four fans: the Hedgehog has one under the nose and a pair under the
   tail. No feet: it settles on a skid frame when it's powered down.
-- **One rider, open saddle, no doors.** You get on and off; there's no cabin to enter.
+- **One rider, open saddle, no doors.** You get on and off; there's no cabin to enter. Getting on is a move you
+  watch ([skydiving.md](skydiving.md#getting-on-and-off)): both hands to the bars, the leg out long behind and
+  over the tail. How high it goes is the row's `tail`, the top of the bodywork behind the saddle, and
+  `scripts/shapes/ride-seats.mjs` fails if the shoe touches the bike, goes more than 14 cm over it, or the knee
+  rises more than 12 cm above the hip.
+- **Its true size on the street.** A bike stood near you is drawn at its `lengthM` (`hoverStreetMul`), so the
+  figure's hands and feet meet the bars and pegs.
 - **It leans.** Roll follows turn rate, so the body banks into a corner. The bank is for the look and
   for the rider's view; the flight model doesn't change because of it.
 - **The cockpit is bars and a dash**: handlebars with grips, a small instrument pod and the nose
@@ -42,6 +49,10 @@ open saddle needs.
   row says) under the eye at any height so the bike doesn't stay on the road when
   you climb. The seat's near plane comes in to 0.01 tiles (`nearMax`), or the bars, which are
   about half a metre off, are clipped.
+- The bike and its controls are drawn two ways, the bike as a mesh in the world and the dials and keys as the
+  seat's room, and they're held together by one sum. From the saddle the bike and its rider are laid out level
+  and put through `bodySeatMap` (windshield.js), which is the room's own `seatAttitude`. Turning the mesh by the
+  real pitch and bank instead left the dials in the sky in a dive. `scripts/shapes/ownship.mjs` checks it.
 - The rider's arms are in the mesh, not the seat's shell: `riderArms` in `hoverbike-lib.mjs` builds
   them off the same numbers as `bars()`, and they carry `when: 'rider'`, a channel that's on only
   from the bike's own seat. Only the mesh knows where its grips are, so the gloves can't drift off
@@ -62,7 +73,7 @@ open saddle needs.
 - The id on the mesh list in `vehicle-model-schema.js`, and `ac_hedgehog.json` (one seat, segment
   `hover_bike`, 9,500 to buy, 130 an hour).
 - `hedgehog` and `hedgehog_road` in `flight-model.js`: lighter than any car, the quickest roll and yaw,
-  a good climb, and a lower top speed in the air and on the road.
+  a good climb, and a lower top speed on the road. In the air the bikes are now the faster ([Speed in the air](#speed-in-the-air)).
 - The class lists: `AIR_CLS` and `VEHICLE_CLASSES` in `windshield.js`, `TRUE_LEN` in `room-hoist.js`,
   the outside voice in `seat-audio.js`, and `CONTINUOUS_TYPES` in the flight plugin.
 - `isHoverCraft` where a bike acts as a car: HOVER, LOCK, BOOST and PIT (`merlin-modes.js`), the
@@ -94,6 +105,24 @@ open saddle needs.
 - Higher Purchase sells it: its tile's `dealer_stock` is `hover_car, hover_bike`.
 - Not yet: liveries (it flies in its factory olive), its own voice and the dash lettering (phase 4).
 
+## Speed in the air
+
+Raised on 2026-12-24: the bikes are the fastest hover craft in the air, and BOOST is most of it.
+
+| | Top speed (kt) | With BOOST, nose down (kt) | Before |
+| --- | --- | --- | --- |
+| Hedgehog | 299 | 478 | 202, 242 |
+| Swift | 361 | 631 | 231, 369 |
+| Courser | 330 | 527 | 218, 266 |
+
+- Every bike has a `boostPush` now, so BOOST moves it flying level. Only the Swift had one.
+- `cruise` in the flight rows didn't move. The model reads it for turning only, so slow flying between
+  buildings handles as it did, and a gentle lean is still a gentle speed.
+- Letting go of BOOST bleeds the extra speed off over two or three seconds (`HELI_BLEED`,
+  `flight-model.js`). It used to stop dead at the limit in one frame. The hover cars get this too.
+- The Courser's speed dial runs to 600 kt (`interior-courser.js`), with the red from its `vne`.
+- The road rows are as they were.
+
 ## On and off it
 
 Built 2026-12-18, after David rode the Swift.
@@ -107,7 +136,9 @@ Built 2026-12-18, after David rode the Swift.
   GET OUT says GET OFF and presses the disembark button, which sets her down off the cushion first.
 - **Off it, you're on foot in GLASS.** cmdDisembark sends `roomstage.onfoot` with `open` (plugins/freelook:
   `open` never shuts a street view kept from before you got on) on a street tile, and `roomstage.open` in a
-  room (the showroom, a hangar), 1.2 s after the cockpit's doors.
+  room (the showroom, a hangar), 1.2 s after the cockpit's doors. On a street tile, with nobody else aboard,
+  it goes at once and the street plays you getting off, as F beside a parked one plays you getting on
+  ([skydiving.md](skydiving.md#getting-on-and-off)).
 - **Back on from the street.** The open-tile index (`vehicle-access.js`) holds where each parked hover craft
   stands (`at`, from indexAircraft: the live craft's position when you get off, the row's tile after a
   restart). The flight plugin's `parkedCraftNear` turns them into still, empty contacts, and the street on
@@ -156,16 +187,16 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
 - Two paints (2026-12-22, `content/liveries/aircraft_swift_*.json`): Race Red, as delivered, and Nero,
   Corvane's black and violet, which matches the Merlin's. Nero is painted by part, so the mesh has no
   schemes. Eddie Mount's own Swift stays red: a ridden sky lane keeps the default paint.
-- Its BOOST hits far harder than the cars' (2026-12-18): `boostK` 2.2 in the air and on the road, and
-  `boostPush`, a straight-ahead shove in kt/s that moves it even flying level (70 in the air, 30 on the
-  road). Flying level from 120 kt it makes about 270 kt in six seconds; on the road it reaches about
+- Its BOOST hits far harder than the cars' (2026-12-18): `boostK` 2.6 in the air and 2.2 on the road, and
+  `boostPush`, a straight-ahead shove in kt/s that moves it even flying level (170 in the air, 30 on the
+  road). Flying level from a hover it makes about 480 kt in six seconds; on the road it reaches about
   215 kt in two. It throws a plasma flame from each of the tail pack's four nozzles (`nozzles` in its
   row), 2.6 times the cars' length, and from the seat the field widens and the seat rumbles while it
   burns (`boostLook`).
 - It's on the class lists the Hedgehog is on (`AIR_CLS`, `VEHICLE_CLASSES`, `TRUE_LEN`, `CONTINUOUS_TYPES`,
   the outside voice) and borrows the Merlin's voice (`VOICE_BORROW`) and the Hedgehog's pass going over.
-- One sky lane flies it (2026-12-12): Eddie Mount's own, `eddie_run`, off a pad on Marrow Street outside
-  what's now The Carriage House, with him on it in an open-face helmet (figure.js `moto`). It's the first ridden lane
+- One sky lane flies it (2026-12-12): Eddie Mount's own, `eddie_run`, off the landward end of Basin Quay (910,904;
+  until 2026-12-24 a pad on Marrow Street), with him on it in an open-face helmet (figure.js `moto`). It's the first ridden lane
   ([plugins/skyriders](../../plugins/skyriders/README.md)) and the first time the Swift's rider pose is seen
   from outside on somebody else.
 - Not yet: cutting it down from 4,608 faces near (the Hedgehog has fewer), the street traffic lanes and the
@@ -187,7 +218,7 @@ The third bike is the **Castellan Courser** (id `courser`), from the coachbuilde
 - **`ac_courser.json`**: one seat, segment `hover_bike`, 16,000 to buy, 215 an hour, the biggest charge of
   the bikes. [The Carriage House](carriage-house.md) sells it.
 - **`courser` and `courser_road`** in `flight-model.js`: the steadiest of the three with the highest ceiling
-  and the longest range, and the slowest to roll, yaw and pull away. Its BOOST is the cars' size, with a
+  and the longest range, and the slowest to roll, yaw and pull away. Its BOOST is the Hedgehog's, with a
   short flame from each fishtail.
 - **The seat** (`interior-courser.js`) puts live hands on the mesh's own two chrome dials: speed with the
   charge as a teal arc round the rim, and height with the hull round it. The mode and heading are in a small

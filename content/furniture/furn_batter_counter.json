@@ -1,0 +1,33 @@
+{
+  "description": "A steel counter across the back of the shop, wiped down so often that the edge has gone bright. Paper is stacked at one end and the salt and vinegar stand at the other.",
+  "flags": {
+    "aliases": [
+      "counter",
+      "steel counter"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        4.6,
+        0.75,
+        1
+      ],
+      "form": "counter"
+    },
+    "serves": "npc_batter_fryer",
+    "spot": {
+      "at": [
+        -0.7,
+        5.4
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_batter_counter",
+  "name": "the counter",
+  "object_type": "fixture",
+  "zone_id": "zone_batter_shop"
+}

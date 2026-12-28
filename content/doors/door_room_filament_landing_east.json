@@ -1,0 +1,17 @@
+{
+  "connection_id": "conn_filament_f1_h1_west",
+  "door_type": "basic",
+  "exit_dir": "west",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_room_filament_landing_east",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": null,
+  "name": null,
+  "tags": {},
+  "target_zone": "zone_filament_landing",
+  "zone_id": "zone_filament_f1_h1"
+}

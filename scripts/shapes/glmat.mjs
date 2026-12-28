@@ -15,7 +15,9 @@
 // system that resolves correctly and reaches four faces is a different outcome from one that
 // resolves correctly and reaches the city, and only one of those is worth the frame cost.
 import { loadWindshield } from './dom-stub.mjs';
+import { readFileSync } from 'node:fs';
 import { MAX_MATERIALS } from '../../client/game/js/panels/gl/context.js';
+import { TRIM_SOFT, TRIM_GAIN_MAX, trimByte, trimOfByte, trimIsLight } from '../../client/game/js/panels/gl/trim-face.js';
 
 const ws = await loadWindshield();
 const { MAT_ORDER, wallMaterialTable, wallMaterialId, roofMaterialId, wallMaterialOf, wallPaletteInfo } = ws;
@@ -69,12 +71,27 @@ for (const junk of ['', 'not_a_palette', 'ty_does_not_exist', '__weird']) {
 // the path an out-of-range index would actually take.
 const census = new Map();
 let models = 0, faces = 0, palFaces = 0;
+// Lit trim (glass/trim.js): which flat fills say what they're made of, and that nothing else claims to.
+const trimCensus = new Map();
+let flats = 0, trims = 0;
 for (const { key, m } of ws.shapeModelRegistry()) {
   models++;
   let mesh;
   try { mesh = ws.captureModelMesh(m, { fh: 0.4, h: 1, seed: 3 }); } catch { continue; }
   for (const f of mesh) {
     faces++;
+    if (f.kind === 'flat' && f.flat == null) flats++;
+    if (f.trim) {
+      trims++;
+      const name = MAT_ORDER[f.matId], gain = f.trim % TRIM_SOFT;
+      if (!inRange(f.matId)) problems.push(`${key}: a trim face's material is ${f.matId}`);
+      if (f.kind !== 'flat' || f.flat != null) problems.push(`${key}: a ${f.kind} face marked ${f.flat} says it's trim; glass and lit faces have their own light`);
+      if (!(f.alpha >= 0.8)) problems.push(`${key}: a see-through face (alpha ${f.alpha}) says it's trim`);
+      if (!(gain > 0 && gain <= TRIM_GAIN_MAX)) problems.push(`${key}: trim gain ${f.trim} is out of range`);
+      // the baked city has one byte for it, and has to come back the same or Lite and the arms differ
+      if (trimOfByte(trimByte(f.trim)) !== f.trim) problems.push(`${key}: trim ${f.trim} comes back from the Lite file as ${trimOfByte(trimByte(f.trim))}`);
+      trimCensus.set(name, (trimCensus.get(name) || 0) + 1);
+    }
     if (!f.pal) continue;
     palFaces++;
     const id = f.kind === 'roof' ? roofMaterialId(f.pal) : wallMaterialId(f.pal);
@@ -83,6 +100,17 @@ for (const { key, m } of ws.shapeModelRegistry()) {
     census.set(name, (census.get(name) || 0) + 1);
   }
 }
+
+// ── LIT TRIM'S OWN RULES ────────────────────────────────────────────────────
+if (trims < flats * 0.6) problems.push(`only ${trims} of ${flats} flat faces are lit trim: a kind or a palette stopped saying what it is`);
+for (const need of ['metal', 'pump', 'struct', 'brass', 'stone', 'timber']) if (!trimCensus.get(need)) problems.push(`no trim anywhere is ${need}`);
+if (trimByte(0) || trimByte(undefined) || trimOfByte(0)) problems.push('a face with no trim must be 0 in the Lite file, or an old file lights everything');
+if (!trimIsLight([90, 80, 70], [250, 220, 160])) problems.push('a fill that is brighter after dark is a light, not trim');
+if (trimIsLight([205, 198, 180], [120, 116, 108])) problems.push('a pale stone cornice is trim, not a light');
+// ⚠ A DRUM'S FLAT SKIN HAS A REAL UV, and a gain read out of one put black wedges on the clinic (2026-12-25). Trim is told
+// apart by a v of -1, which no atlas coordinate has: the packer and the shader have to agree on it.
+const ctx = readFileSync(new URL('../../client/game/js/panels/gl/context.js', import.meta.url), 'utf8');
+if (!/v0 = trim \? -1 :/.test(ctx) || !/float trimK = [^;]*vUV\.y < -0\.5/.test(ctx)) problems.push("trim's marker (v = -1) differs between packGroup and the facade shader");
 
 if (problems.length) {
   console.error(`✗ glmat: ${problems.length} problem${problems.length === 1 ? '' : 's'}`);
@@ -94,6 +122,7 @@ const ranked = [...census.entries()].sort((a, b) => b[1] - a[1]);
 const unused = MAT_ORDER.filter((n) => !census.has(n));
 console.log(`✓ glmat: ${MAT_ORDER.length} families, ${palettes.length} palette keys and ${palFaces} of ${faces} faces over ${models} models all resolve in range.`);
 console.log(`  · the city by material: ${ranked.slice(0, 8).map(([n, c]) => `${n} ${c}`).join(', ')}`);
+console.log(`  · lit trim: ${trims} of ${flats} flat faces, ${[...trimCensus.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ${c}`).join(', ')}`);
 // Not a failure. A family can exist for roofs the wall sweep never sees, or for a building nobody
 // has placed yet — the same reason the authored-model binding report is a warning and not a gate.
 if (unused.length) console.log(`  · reached by no wall face at this capture: ${unused.join(', ')}`);

@@ -40,7 +40,8 @@ import { compileMesh } from './vehicle-mesh.js';
 import { glyphRuns } from './glyph-runs.js';
 import { legendWidth } from './legend-font.js';
 import { menuRows, menuTitle, menuPanel } from './merlin-menu.js';
-import { MERLIN_STATIONS, MERLIN_DOOR, MERLIN_INSIDE, MERLIN_LENGTH_M, MERLIN_DUCTS, merlinSection, merlinPoint, merlinPanes } from './cabin-merlin.js';
+import { doorwayOf } from './cabin-hovercar.js';
+import { MERLIN_STATIONS, MERLIN_SIDES, MERLIN_DOOR, MERLIN_INSIDE, MERLIN_LENGTH_M, MERLIN_DUCTS, merlinSection, merlinPoint, merlinPanes } from './cabin-merlin.js';
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -242,7 +243,10 @@ function buildRoom(G) {
   // Walked in the body's own (f, angle), from the firewall to the windscreen's foot and on into the
   // footwells, with every pane of glass cut out of it exactly.
   const fN = 0.56;
-  const FS = [fB, -0.16, -0.10, -0.04, 0.02, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33, 0.38, 0.43, 0.48, fN];
+  // The lining is cut along the doorway's own edge (cabin-hovercar.js doorwayOf), so what swings with the
+  // door is what the body has cut out of it.
+  const WAY = doorwayOf({ sides: MERLIN_SIDES, door: MERLIN_DOOR });
+  const FS = [fB, ...WAY.f, -0.16, -0.10, -0.04, 0.02, 0.08, 0.13, 0.18, 0.23, 0.28, 0.33, 0.38, 0.43, 0.48, fN].sort((a, b) => a - b);
   const NA = 80;
   const holes = PANES.map((p) => [[p.f[0], p.a[0]], [p.f[1] + (p.id === 'windscreen' ? 0.01 : 0), p.a[0]], [p.f[1] + (p.id === 'windscreen' ? 0.01 : 0), p.a[1]], [p.f[0], p.a[1]]]);
   const D = MERLIN_DOOR;
@@ -253,13 +257,11 @@ function buildRoom(G) {
       for (const h of holes) cells = cells.flatMap((c) => (bbOverlap(c, h) ? subtractConvex(c, h) : [c]));
       const fm = (f0 + f1) / 2, am = (a0 + a1) / 2, sn = Math.sin(am * DEG);
       const n = inward(fm, am);
-      const side = Math.abs(Math.cos(am * DEG)) > 0.25;
-      const aSide = am > 90 ? 180 - am : am;
-      const inDoor = side && fm > D.f[0] && fm < D.f[1] && aSide > D.aLo && aSide < 9;
+      const aSide = am > 90 ? 180 - am : am, inDoor = WAY.has(fm, am);
       for (const c of cells) {
         const poly = aboveFloor(c.map(([f, a]) => S(f, a)));
         if (poly.length < 3) continue;
-        if (sn > 0.85) put(poly, n, 'hdr', -0.28, T.headliner);
+        if (sn > 0.85 && !inDoor) put(poly, n, 'hdr', -0.28, T.headliner);
         else if (inDoor) { sink = doorFaces[Math.cos(am * DEG) > 0 ? 1 : -1]; put(poly, n, 'pil', -0.06, aSide > 2 ? T.alcantara : T.leatherDk); sink = faces; }
         else if (sn < -0.15) put(poly, n, 'pil', -0.18, T.tub);
         else put(poly, n, 'pil', -0.12, sn > 0.3 ? T.alcantara : T.liningDk);
@@ -276,8 +278,12 @@ function buildRoom(G) {
       const toC = sub(S(cF, cA), S(fm, am));
       const out = norm(sub(toShell(merlinPoint(fm, am, 0)), S(fm, am)));
       const rn = norm(sub(toC, mul(out, dot(toC, out))));
+      // the length of the canopy's edge that's on a door goes up with it
+      const kept = sink;
+      if (sink === faces && WAY.has(fm, lerp(am, cA, 0.02))) sink = doorFaces[Math.cos(am * DEG) > 0 ? 1 : -1];
       if (i0[2] > zF && i1[2] > zF) put([i0, i1, o1, o0], rn, 'pil', 0.05, T.carbon);
       if (i0[2] > zF + 0.01 && i1[2] > zF + 0.01) K.rod(S(fa, aa, 0.006), S(fb, ab, 0.006), 0.003, 'pil', 0.1, T.glowDim, 0.35, 5, false);
+      sink = kept;
     }
   };
   const edge = (f0, a0, f1, a1, n) => Array.from({ length: n + 1 }, (_, i) => [lerp(f0, f1, i / n), lerp(a0, a1, i / n)]);
@@ -386,21 +392,22 @@ function turnAbout(q, pivot, axis, th) {
   return add(pivot, add(add(mul(v, c), mul(kxv, s)), mul(axis, kv * (1 - c))));
 }
 // How far the doors stand open, in radians, from the cockpit's `door` (0 shut, 1 open).
-const DOOR_SWING = 68 * DEG;
+const DOOR_SWING = MERLIN_DOOR.swing * DEG;
 const doorAngle = (live) => Math.max(0, Math.min(1, Number(live && live.door) || 0)) * DOOR_SWING;
 
 // ── THE GLASS ────────────────────────────────────────────────────────────────
 // The panes the renderer lays over the room as film: each window in the layout, faceted along the
 // body in (f, angle) small enough to be flat, 5 mm inside the skin and outboard of every reveal.
 function buildGlass(G) {
-  const { toShell, m } = G;
+  const { toShell, m } = G, WAY = doorwayOf({ sides: MERLIN_SIDES, door: MERLIN_DOOR });
   const d = 0.005 / m;
   const panes = [], doorPanes = { 1: [], [-1]: [] };
   for (const p of merlinPanes()) {
-    const into = p.id === 'side' ? doorPanes[Math.cos(((p.a[0] + p.a[1]) / 2) * DEG) > 0 ? 1 : -1] : panes;
     const nf = p.id === 'windscreen' ? 8 : 6, na = p.id === 'windscreen' ? 16 : 6;
     for (let i = 0; i < nf; i++) for (let j = 0; j < na; j++) {
       const fa = lerp(p.f[0], p.f[1], i / nf), fb = lerp(p.f[0], p.f[1], (i + 1) / nf), aa = lerp(p.a[0], p.a[1], j / na), ab = lerp(p.a[0], p.a[1], (j + 1) / na);
+      // The canopy comes down past the doors' top edge, so its sides go up with them.
+      const am = (aa + ab) / 2, into = WAY.has((fa + fb) / 2, am) ? doorPanes[Math.cos(am * DEG) > 0 ? 1 : -1] : panes;
       into.push([[fa, aa], [fb, aa], [fb, ab], [fa, ab]].map(([f, a]) => toShell(merlinPoint(f, a, -d))));
     }
   }

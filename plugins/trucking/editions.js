@@ -22,8 +22,9 @@ const BULWARK = { base: '#4a4f57', trim: '#e8731c', hw: '#1e2126', deck: '#3a3e4
 // Navy and teal, after the Strand.
 const STRAND = { base: '#1b2a44', trim: '#2ab7b0', hw: '#11161f', deck: '#243248', bright: '#3ce0d4', glow: '#3ce0d4', glass: '#0e1a26', chrome: 0.35, flash: 'none', finish: 'metallic' };
 // Rust and primer, after the Mule. Matte, not weathered: weathering greys every panel alike, and the
-// salvaged door and the primer have to read as different panels.
-const MULE = { base: '#8a4a2a', trim: '#8f8e86', hw: '#2a2622', deck: '#5a4636', bright: '#b4b0a6', glow: '#ffae42', glass: '#2a3236', chrome: 0.12, flash: 'rust', finish: 'matte' };
+// salvaged door and the primer have to read as different panels. No flash either: the body carries
+// its own primer and patches, and the Patina flash over them picks whole panels and comes out as camouflage.
+const MULE = { base: '#8a4a2a', trim: '#8f8e86', hw: '#2a2622', deck: '#5a4636', bright: '#b4b0a6', glow: '#ffae42', glass: '#2a3236', chrome: 0.12, flash: 'none', finish: 'matte' };
 // `lot` marks the body the dealer sells the truck in, and is the lot card's blurb. Since 2026-11-12 the
 // lot sells only that body. The stock trucks are semi-retired: still on the hire line, at the driving
 // school and on the bench (swapping back is free), but nobody sells one new. A type with no `lot` row
@@ -36,7 +37,7 @@ export const EDITIONS = {
   },
   continental: {
     2076: { name: 'Continental 2076', mul: 0.6, paint: BULWARK,
-      desc: 'A slab cab with grille slats, a light bar and twin horns on the roof, on heavy pads under a deep skirt. Same sleeper, same deck, and a dash that shows the whole rig.',
+      desc: 'A slab cab with grille slats, a light bar and twin horns on the roof, on heavy pads. Same sleeper, same deck, quilted seats, and a dash that shows the whole rig.',
       lot: "A slab cab-over with the bed built in, a light bar and twin horns on the roof. Slow to wind up, slower to stop, and it'll take a whole market with it." },
   },
   drayman: {

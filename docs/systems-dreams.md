@@ -16,7 +16,7 @@ what pool it draws from.
 | Occupancy | **One player, always** | **One player, always** (was shared, pre-instancing) |
 | Storage | RAM only (`registerTransientZone`) | same |
 | Body | Stays in the room, asleep | Stays in the room, glassy-eyed |
-| Exit | `wake` verb / button, or any waking cause | **Timer only** — you cannot will your way out |
+| Exit | `wake` verb / button, or any waking cause | The timer, or `wake` at a cost |
 
 ### The drug mode split
 
@@ -348,8 +348,24 @@ and killed directly.
 `player._bodyZone` records where the body is — the trip-side equivalent of `player.sleeping.bodyZone`,
 read by `persistableZone` so a disconnect mid-trip checkpoints the real room.
 
-**No early exit.** A trip runs its timer. You cannot will your way out of a K-hole, and being unable to
-leave is most of the horror — so `wake` is dream-only and does not end a trip.
+**You can force yourself out, and it costs you.** `wake` ends a dissociative trip at any time (David, 2026-12-26;
+before that nothing did, for up to half an hour of ibogaine). The command gate fires `dream.wake` and the trip
+plugin answers it: half your stamina, sick on the floor, and Sick and Unsteady for half of what you had left,
+between 40 seconds and 3 minutes. Everything else in the dream gate applies here as it does to a sleeper:
+`DREAM_VERBS` and nothing more.
+
+**Nothing about your body reaches you while you're under.** [`away.js`](../server/engine/away.js) takes blows, health
+and credits out of what you're sent, and you find out when you're back. Your body is fought, robbed and killed
+where it lies (`isIn`, `returnToBody`). A second dose that kicks in puts you back in your body before it sends you
+off again.
+
+**At the wheel you go under in the seat.** The vehicle moves `current_zone` as it drives, so there's nowhere to put the
+mind. `player._under` is set instead, every command you type is refused, and the vehicle carries on with nobody
+steering.
+
+**In the 3D view** your body is seen to slump and lie there (`bodyRest`), and a template with a `space` puts you in a
+3D place only you can see. Ketamine's ten have one; the other drugs' rooms are words over the last thing you saw.
+See [altered-states.md](proposals/altered-states.md), part B.
 
 ### transform — psychedelics
 

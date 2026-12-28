@@ -21,7 +21,7 @@
 // ⚠ A BOX IS NEVER WIDER THAN 0.44 A SIDE (draw3DBoxAt's cap), so `box` cuts anything longer into
 // pieces that fit. `seg` doesn't: keep a segment's own length under 0.88.
 import {
-  DETAIL_LIFT, SHAPE_SINK, bakeSignText, blinkLight, draw3DBoxAt, drawFacetDrum, drawPlume, drawSmoke, emitSurfaceText,
+  DETAIL_LIFT, SHAPE_SINK, bakeSignText, blinkLight, draw3DBoxAt, drawFacetDrum, drawPlume, drawSmoke, emitSurfaceTextAt,
   emitWire, faceAway, faceYaw, flatsDropped, glowPool, markDoorway, massDropped,
 } from '../windshield.js';
 import { flatOut } from './models/downtown.js';
@@ -169,10 +169,10 @@ export function blockKit(a, bc, br, facing = 'north', size = [3, 2]) {
     if (faceAway(cam, ax, ay, bx - ax, by - ay)) return;
     // Read left to right as you face the wall: on the north and east walls that's toward smaller t.
     const up = READ_UP[side], tA = up ? t0 : t1, tB = up ? t1 : t0;
-    const q = [pt(tA, z1), pt(tB, z1), pt(tB, z0), pt(tA, z0)].map(([u, v, z]) => { const [wx, wy] = P(u, v); return cam.proj(wx, wy, z); });
-    if (!q.every((p) => p.f > 0.12)) return;
+    // world corners, not projected ones: with one end behind the eye the whole sign went out (ashway.js wallText)
+    const q = [pt(tA, z1), pt(tB, z1), pt(tB, z0), pt(tA, z0)].map(([u, v, z]) => { const [wx, wy] = P(u, v); return [wx, wy, z]; });
     const tex = bakeSignText(text, color, glow, false, true, undefined, opts);
-    if (tex) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+    if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
   }
 
   // ── LIGHT, SMOKE AND WIRE ────────────────────────────────────────────────────────────────────

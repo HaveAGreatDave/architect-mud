@@ -1,0 +1,18 @@
+{
+  "description": "Two strip lights over the gangway and a caged lamp in each cell. One of the strips flickers. The switch is upstairs.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_mq_precinct_block",
+  "light_type": "overhead",
+  "lumen_output": 1300,
+  "name": "strip lights",
+  "object_type": "light",
+  "power_draw_kw": null,
+  "price": 40,
+  "zone_id": "zone_mq_precinct_block"
+}

@@ -45,6 +45,10 @@
           "y1": 2.4
         }
       ],
+      "stairwell": {
+        "at": 4.74,
+        "wall": "left"
+      },
       "street_door": {
         "kind": "single",
         "w": 1

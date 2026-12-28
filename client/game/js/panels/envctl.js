@@ -75,7 +75,7 @@ function createView(el, kind) {
     clearTimeout(v.welcomeT);
     v.welcomeT = setTimeout(v.endWelcome, WELCOME_MS);
     const name = greet?.name || '', hello = greet?.owner || !name ? 'Welcome home' : 'Welcome';
-    try { window.AudioEngine?.speak(name ? `${hello}, ${name}.` : `${hello}.`, { channel: 'ui', seed: 30 }); } catch { /* no sound: the screen still says it */ }
+    try { window.AudioEngine?.speak(name ? `${hello}, ${name}.` : `${hello}.`, { channel: 'ui', seed: 'the apartment', sex: 'female', announcer: true }); } catch { /* no sound: the screen still says it */ }
     v.draw();
   };
   v.endWelcome = () => { clearTimeout(v.welcomeT); v.welcomeT = 0; if (v.page === 'welcome') { v.page = 'home'; v.draw(); } };

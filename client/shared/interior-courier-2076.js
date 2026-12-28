@@ -1,8 +1,9 @@
 // THE OSTREK COURIER 2076'S CAB: the reference truck cab to the 2076 bar (docs/proposals/hover-rigs.md).
 //
-// A refit, as the Drake 2076 is (`P.refit`): the stock truck room, wheel, gate, pedals, doors, overhead
-// and seats stay (truckFit in interior-fit.js), so every control and every trinket keeps its place,
-// and this file brings the board that replaces the clusters, stacks and switch banks:
+// A refit, as the Drake 2076 is (`P.refit`), on the stock truck's walls. The wheel, console, pedals, doors,
+// overhead and seats are interior-bigrig-kit.js, made to this file's `LOOK`: walnut, brass and oxblood. They
+// keep the stock cab's places, so every control and every trinket does too. This file brings the board that
+// replaces the clusters, stacks and switch banks:
 //   - a leather wing door to door, with a shelf behind it;
 //   - one band of glass on the wing's face, four live pages on it and thirteen glass keys along its foot;
 //   - a projected HUD low in the screen, with the Jake and the clutch mirrored in its corners;
@@ -20,6 +21,7 @@ import { makeKit, C, clamp, lerp, SHINY, TEXTURE } from './interior-kit.js';
 import { hotspotHalo, eased, pressPulse, HALO, bootAge, reveal, alertLight, sweep, lightLine, bandFrame, glassBand,
   holoFrame, holoProjector, lensLamp, wallSec, HOLO_LINE, HOLO_AMBER, HOLO_RED, HUD_LINE, HUD_AMBER, HUD_RED } from './interior-cockpit-kit.js';
 import { loft } from './interior-fit.js';
+import { surf, solid, boxPad, turned, facing, mug, flask, RUBBER, DARK, STEEL } from './interior-bigrig-kit.js';
 import { MPH_KMH } from './world-scale.js';
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -37,18 +39,38 @@ SHINY.set(T.carbon, { spec: 0.45, pow: 30 });
 SHINY.set(T.brass, { spec: 0.85, pow: 44 });
 SHINY.set(T.screen, { spec: 0.6, pow: 60 });
 // The wing's skin: the colourway's own dash key, as stitched hide.
-const HIDE = { lv: 1.26, spec: 0.26, pow: 12, grain: 0.015, tex: 'leather' };
+const HIDE = { lv: 1.55, spec: 0.26, pow: 12, grain: 0.015, tex: 'leather' };
 // The room's surfaces. The stock grain is stipple tuned for dark plastic, and on a pale colourway it
 // reads as concrete, so this cab's room is hide, cloth and carpet with the grain nearly off.
 const ROOM_MATS = {
   hard: { lv: 1.18, spec: 0.30, pow: 20, grain: 0.012, tex: 'leather' }, soft: { lv: 1.24, spec: 0.22, pow: 10, grain: 0.012, tex: 'leather' },
   card: { lv: 1.30, spec: 0.24, pow: 12, grain: 0.012, tex: 'leather' }, lower: { lv: 0.62, spec: 0.22, pow: 14, grain: 0.02, tex: 'carpet' },
-  fabric: { lv: 1.5, spec: 0, pow: 1, grain: 0.012, tex: 'fabric' }, floor: { lv: 0.5, spec: 0.05, pow: 4, grain: 0.02, tex: 'carpet' },
+  fabric: { lv: 2.3, spec: 0, pow: 1, grain: 0.012, tex: 'fabric' }, floor: { lv: 2.2, spec: 0.05, pow: 4, grain: 0.02, tex: 'carpet' },
+};
+
+// The furniture (interior-bigrig-kit.js): cream hide and walnut, with brass where a hand goes, after the pearl
+// body and its gold coach lines.
+const WALNUT = solid([74, 44, 24], 'wood', 0.42, 30), BRASS = solid(T.brass, 'brushed', 0.85, 44), OX = solid([92, 34, 26], 'leather', 0.26, 14);
+const LOOK = {
+  roll: surf('dash', HIDE), top: surf('dash', { ...HIDE, lv: 1.45 }), knee: surf('dash', { ...HIDE, lv: 1.2 }), strip: WALNUT, metal: BRASS, bezel: BRASS, stitch: T.brassDk,
+  carpet: solid([84, 72, 62], 'carpet'), mat: solid([64, 56, 50], 'carpet'), side: surf('dash', { ...HIDE, lv: 1.05 }), console: surf('dash', { ...HIDE, lv: 1.36 }),
+  seatA: surf('dash', { ...HIDE, lv: 1.5 }), seatB: solid([126, 76, 44], 'perf', 0.24, 14), piping: BRASS, gaiter: solid([70, 42, 28], 'leather', 0.24, 12),
+  header: surf('dash', { ...HIDE, lv: 1.35 }), headliner: surf('hdr', ROOM_MATS.fabric), visor: surf('dash', { ...HIDE, lv: 1.45 }), quilt: surf('dash', { ...HIDE, lv: 1.35, tex: 'quilt' }), curtain: solid([112, 38, 30], 'suede'), handle: solid([126, 76, 44], 'leather', 0.24, 14),
+  shroud: solid([46, 36, 30], 'leather', 0.2, 12), mirror: solid([224, 222, 214], 'paint', 0.6, 40), mirrors: ['case', 'case'],
+  knob: solid([88, 52, 28], 'wood', 0.6, 40), knobTop: [30, 22, 16], face: [15, 14, 12], ink: [238, 228, 200], needle: [255, 122, 60],
+  vents: [{ x: -0.465 }, { x: 0.305 }, { x: 0.875 }, { x: 1.605 }], glove: [0.96, 1.52],
+  dials: [{ x: 0.425, name: 'FUEL', read: (L) => num(L.fuel, 1), warn: [0, 0.15] }, { x: 0.59, name: 'BRAKE', read: (L) => num(L.brakeTemp), warn: [0.7, 1] }, { x: 0.745, clock: true }],
+  wheel: { rim: solid([82, 48, 26], 'wood', 0.6, 40), rimB: OX, grips: [[-28, 28], [152, 208]], spokes: [-90, 0, 180], spoke: solid([176, 178, 184], 'brushed', 0.9, 60), boss: OX, pad: solid([30, 24, 20], 'leather', 0.24, 14), word: 'OSTREK', ink: T.brass, wordH: 0.0125 },
+  freight(S, E, z) {
+    mug(E, S.K, [0.735, 0.035, z + 0.004], solid([222, 214, 194], 'paint', 0.5, 40));
+    boxPad(E, [0.31, 0.35], [-0.01, 0.13], [z + 0.004, z + 0.020], 0.004, solid([96, 34, 30], 'leather', 0.2, 12)); boxPad(E, [0.313, 0.347], [-0.006, 0.126], [z + 0.007, z + 0.017], 0.001, solid([222, 214, 190]), { seg: 1 });
+  },
 };
 
 export function courier2076Profile(base) {
   return { ...base, label: 'Courier 2076 cab',
-    refit: { tier: 2, dashToy: SHELF_TOY, mats: ROOM_MATS, fit: cr76Fit },
+    refit: { tier: 2, glow: [57, 208, 196], dashToy: SHELF_TOY, mats: ROOM_MATS, look: LOOK, fit: cr76Fit,
+      get band() { return { dash: DASH, curve: dashCurve, pages: SCREENS, v: PAGE_V, h: SCREEN_H, hood: { x: -0.03, w: 0.215 } }; } },
     hotspots(live) { return cr76Hotspots(this, live); } };
 }
 
@@ -245,12 +267,9 @@ export function cr76Fit(P, live, push) {
   sweep(K, ss.map((s) => { const c = curve(s); return [[0, 0], [-0.014, -0.006], [-0.022, -0.030], [-0.004, -0.058]].map(([f, z]) => at(c, f, z)); }), 'dash', 0.1, T.carbon);
   lightLine(K, ss.map((s) => { const c = curve(s); return at(c, -0.016, -0.004); }), 0.0028, al.rgb, lineK(0.85));
   lightLine(K, ss.slice(2, -2).map((s) => { const c = curve(s); return at(c, GT[0] + 0.02, GT[1] + 0.006); }), 0.0016, al.rgb, lineK(0.3));
-  // The same line carried back along each door and under the sill, so the alert reaches the whole cab.
-  for (const x of [P.xCentre - P.halfW + 0.012, P.xCentre + P.halfW - 0.012]) {
-    lightLine(K, [[x, 0.46, -0.335], [x, -0.30, -0.335]], 0.0022, al.rgb, lineK(0.5));
-    lightLine(K, [[x, 0.46, P.floor + 0.05], [x, -0.30, P.floor + 0.05]], 0.0022, al.rgb, lineK(0.22));
-  }
 
+  // The same line along each door, in the bead under the pull, so an alert reaches the whole cab.
+  for (const x of [P.xCentre - P.halfW + 0.006, P.xCentre + P.halfW - 0.006]) lightLine(K, [[x, -0.40, -0.440], [x, 0.50, -0.440]], 0.0018, al.rgb, lineK(0.5));
   // ── THE BAND ──
   glassBand(K, curve, { h: DASH.h, lean: DASH.lean, segs: N, lit, light: al.rgb, lightK: lineK(1), substrate: T.screen });
   for (const sc of SCREENS) {

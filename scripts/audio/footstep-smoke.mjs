@@ -16,7 +16,7 @@
 //     metre), standing still is silent, a jump isn't a step, Sound Detail off is silent
 //   • wet ground: every wet step has water on it, some on hard ground find a puddle, none on grass
 //   • surfaceOf: lane vs walkway, a bridge deck, dirt, grass, planking
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installAudioGlobals } from './offline-audio.mjs';
@@ -29,11 +29,29 @@ const check = (name, ok, detail = '') => { if (ok) pass++; else { fail++; consol
 installAudioGlobals();
 if (!globalThis.AudioEngine) new Function(readFileSync(join(ROOT, 'client/shared/audio-engine.js'), 'utf8'))();
 const AE = globalThis.AudioEngine;
+// ⚠ with the game's own catalogue up, as it is on the page: without one patch() answers from the bank itself, which is how
+// this gate stayed green while every step in the game was silent (2026-12-27)
+new Function(readFileSync(join(ROOT, 'client/shared/sfx-catalog.js'), 'utf8'))();
 const F = await import(pathToFileURL(join(ROOT, 'client/shared/footstep-sfx.js')).href);
 
 const M = new Map();
 check('patch ids are unique', new Set(F.BUILTINS.map((d) => d.id)).size === F.BUILTINS.length);
 for (const s of F.SURFACES) check(`a patch for ${s}`, !!F.patch(`fs-${s}`));
+{
+  const C = globalThis.SFXCatalog, got = [];
+  check('the catalogue knows them all', !!C && F.BUILTINS.every((d) => C.get(d.id)));
+  F.createFootsteps({ seed: 5, play: (d, g, o) => got.push([d, g, o]) }).step('walk', { surface: 'wood', detail: 'limited' }, { foot: 'L', in: 0.01 });
+  check('a step with the catalogue up is played', got.length === 1 && got[0][0]?.config?.layers?.length > 0 && got[0][1] > 0 && got[0][2]?.at === 0.01);
+  C.applyOverrides([{ id: 'fs-wood', enabled: 0 }]);
+  check('muted in the dev panel is silent', F.patch('fs-wood') === null);
+  C.applyOverrides([]);
+  // any module bank that asks the catalogue has to have joined it
+  const dir = join(ROOT, 'client/shared');
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && n !== 'sfx-catalog.js')) {
+    const src = readFileSync(join(dir, f), 'utf8');
+    if (/SFXCatalog\.get\(id\)/.test(src)) check(`${f} joins the catalogue it asks`, /SFXCatalog\?\.addBank\?\.\(/.test(src));
+  }
+}
 for (const d of F.BUILTINS) {
   const m = measure((await renderCue(AE, d)).getChannelData(0), SR);
   M.set(d.id, m);

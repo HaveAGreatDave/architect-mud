@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -521,7 +521,8 @@
         "next": "bsm_56",
         "style": "narration",
         "text": "What follows is forty minutes of the most explicit, most athletically ill-advised plumbing",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_56": {
         "_vine": {
@@ -531,7 +532,8 @@
         "next": "bsm_57",
         "style": "narration",
         "text": "in the history of the Basin. We're legally unable to show you any of it.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_57": {
         "_vine": {
@@ -541,7 +543,8 @@
         "next": "bsm_58",
         "style": "narration",
         "text": "Instead, please enjoy this exterior shot of the building.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_58": {
         "_vine": {
@@ -689,7 +692,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "Previously: Cruz fixed the boiler. Then he fixed the OTHER boiler. Then Greta died in a",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -797,7 +801,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "freight elevator, which we're contractually obliged to remind you was NOT Cruz's fault.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_80": {
         "_vine": {
@@ -907,7 +912,8 @@
         "next": "bsm_10",
         "style": "narration",
         "text": "Also, there was a war. It was mostly off-screen. Budget.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_90": {
         "_vine": {
@@ -917,7 +923,8 @@
         "next": "bsm_91",
         "style": "narration",
         "text": "Hard Wired will return in \"Hard Wired 5: Backflow Prevention\", assuming the Estate of Auggie",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_91": {
         "_vine": {
@@ -927,7 +934,8 @@
         "next": "bsm_92",
         "style": "narration",
         "text": "Prine can be reached, which it cannot.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_92": {
         "_vine": {
@@ -977,6 +985,42 @@
         "overlayType": "letterbox",
         "text": "",
         "type": "overlay"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Delphine Voss",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Cruz Mandible",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Greta Voss-Voss",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

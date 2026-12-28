@@ -32,6 +32,10 @@
       "face": 270,
       "floor_m": 10.94,
       "h": 3.25,
+      "stairwell": {
+        "at": 0.65,
+        "wall": "right"
+      },
       "studio": false,
       "w": 2.12,
       "windowless": true

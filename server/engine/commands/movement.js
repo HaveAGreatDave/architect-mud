@@ -878,7 +878,7 @@ export async function cmdMove(direction, player, broadcast, opts = {}) {
     }
   }
 
-  await dragFollowers(player.id, oldZoneId, direction, broadcast);
+  await dragFollowers(player.id, oldZoneId, direction, broadcast, targetId, opts.narrateDir);
 
   // District boundary crossing — turn an invisible neighborhood edge into a felt
   // threshold. Fires only when the district key actually changes; the one-line
@@ -934,12 +934,15 @@ export async function flushDirtyPositions() {
 
 // Move every live player following `leaderId` (a player or NPC id) out of
 // `fromZoneId` in `direction`, mirroring the leader's move. Used by cmdMove
-// (player leaders) and by ai-behaviour's moveEntity (NPC leaders).
-export async function dragFollowers(leaderId, fromZoneId, direction, broadcast) {
+// (player leaders) and by ai-behaviour's moveEntity (NPC leaders). `toZoneId` is where the leader went: a room with
+// several ways the same direction (a lift car has every floor `up`) would otherwise ask each follower which.
+export async function dragFollowers(leaderId, fromZoneId, direction, broadcast, toZoneId = null, narrateDir = null) {
   if (leaderId == null) return; // enemies key on instanceId, so entity.id is undefined — never drag on a nullish leader (would match every non-following player)
   const followers = getAllLivePlayers().filter(p => p.following === leaderId && p.current_zone === fromZoneId);
+  if (!followers.length) return;
+  const ways = exitTargets(getZone(fromZoneId), direction), sharedExit = !!toZoneId && ways.length > 1 && ways.includes(toZoneId);
   for (const follower of followers) {
-    const followerResult = await cmdMove(direction, follower, broadcast);
+    const followerResult = await cmdMove(direction, follower, broadcast, sharedExit ? { targetZoneId: toZoneId, ...(narrateDir ? { narrateDir } : {}) } : undefined);
     if (followerResult) broadcast(null, followerResult, null, follower.id);
   }
 }

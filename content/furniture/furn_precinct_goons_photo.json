@@ -1,0 +1,29 @@
+{
+  "description": "The District 9 Goons lined up on the ice in purple, with Sergeant Kozak in the middle and the C on his chest. Most of them work in this room. A used stick hangs under the frame on two hooks.",
+  "flags": {
+    "aliases": "photo,photograph,team,goons,picture,stick",
+    "club_banner": {
+      "club": "District 9 Goons",
+      "sport": "hockey"
+    },
+    "look": {
+      "arche": "prop",
+      "form": "teamphoto"
+    },
+    "spot": {
+      "along": -0.95,
+      "wall": "back",
+      "y": 1.98
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_goons_photo",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "team photo",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_bullpen"
+}

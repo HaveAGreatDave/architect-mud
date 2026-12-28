@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stubCanvas } from '../shapes/dom-stub.mjs';
+import { TILE_M } from '../../client/shared/world-scale.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let n = 0, bad = 0;
@@ -390,6 +391,15 @@ check('still one worker', WORKERS.length === 1);
   const a = mk(chair(0), true), moved = mk(chair(1), true), dark = mk(chair(0), false), same = mk(chair(0), true);
   check('a moved piece, or the lights out, is another copy; the same room is the same one', !!a && a.meshTag() === same.meshTag() && a.meshTag() !== moved.meshTag() && a.meshTag() !== dark.meshTag(),
     a ? [a.meshTag(), moved.meshTag(), dark.meshTag()].join(' ') : 'no room');
+  // and one built before the room next door was sent has a blind passage in that doorway, so it's another copy once it
+  // is: under one key the Penthouse's lounge stood its passage in the hall as a black box (2026-12-24)
+  const frame = { entry: [0, 0], side: 0, face: 0, floor: 0 }, spec = (to) => ({ w: 5, d: 5, h: 3, openings: [{ kind: 'door', wall: 'right', a: 2, b: 3, to, dir: 'east' }] });
+  const lounge = { zone: 'zone_smoke_a', spec: spec('zone_smoke_b'), pieces: [], frame }, hall = { zone: 'zone_smoke_b', spec: spec('zone_smoke_a'), pieces: [], frame };
+  const of = (rs, was = null) => RI.interiorRoomsOf({ tile: { x: 5, y: 5 }, rooms: rs }, { was }).find((r) => r.zone === 'zone_smoke_a');
+  const alone = of([lounge]), both = of([lounge, hall]), again = of([hall, lounge]);
+  check('a room built before its neighbour was sent is another copy once it is', !!alone && alone.meshTag() !== both.meshTag() && both.meshTag() === again.meshTag(), alone ? [alone.meshTag(), both.meshTag()].join(' ') : 'no room');
+  const held = new Map(RI.interiorRoomsOf({ tile: { x: 5, y: 5 }, rooms: [lounge, hall] }).map((r) => [r.key, r]));
+  check('and one sent again without a neighbour the view still has is the same copy', of([lounge], held).meshTag() === both.meshTag());
 }
 // third person (V): the worker's with footWorkerExt, the page's without (glass-120.md "Third person on the worker")
 {
@@ -438,6 +448,14 @@ check("the page's scene is kept as the worker takes over", H.FOOT_TUNE.keepPageM
   H.FOOT_TUNE.keepPageMs = keep;
   back('kept again', {}, PAGE_ROOM);
   check('back on, a swap keeps it again', H.footWorkerStats(ID).pageKept === true);
+  // a city that came out of a vehicle's seat isn't walked back into, so it goes sooner (st.pageFirst)
+  const now1 = performance.now;
+  st.pageFirst = { t0: 0, n: 3, done: 1, clear: 1 };
+  paint({ ...view, freeCam: camAt(-0.45) });
+  check("a seat's city is kept as the worker takes over", H.footWorkerStats(ID).pageKept === true);
+  performance.now = () => now1.call(performance) + H.FOOT_TUNE.keepSeatMs + 500;
+  paint({ ...view, freeCam: camAt(-0.45) });
+  check("…and let go well before a room's would be", H.FOOT_TUNE.keepSeatMs < H.FOOT_TUNE.keepPageMs / 5 && H.footWorkerStats(ID).pageKept === false && st.pageFirst === null);
 }
 
 // ── a resize is said ─────────────────────────────────────────────────────────────────────────────────────
@@ -465,7 +483,19 @@ W.RENDER_TUNE[tKey] = tWas;
 const b9 = w.posted.length;
 paint({ ...view, freeCam: camAt(-0.4), self: self(look2), interiorRooms: [room], liftDoors: { zone_smoke_lobby: { zone_smoke_lift: 0.4 } } });
 check("a lift's doors reach the worker", w.posted.slice(b9).find((m) => m.type === 'frame')?.view.liftDoors?.zone_smoke_lobby?.zone_smoke_lift === 0.4);
-check('the worker applies them to its rooms', read('client/game/js/panels/glass/foot-worker.js').includes('view.liftDoors[key]'));
+check('the worker applies them to its rooms', /RI\?\.liftDoorsOn\(rooms\.values\(\), view\.liftDoors\);/.test(read('client/game/js/panels/glass/foot-worker.js')));
+// ⚠ And with nothing said, shut. The leaves are out of the mesh, so a room nobody tells draws an open shaft: the
+// Solenne penthouse's landing, the first room you see out of the flat (2026-12-28).
+{
+  const { liftDoorsOn } = await import('../../client/game/js/panels/room-interiors.js'), was = {};
+  const rooms = ['landing', 'hall'].map((key) => ({ key, liftDoors(k) { was[key] = k; } }));
+  liftDoorsOn([...rooms, { key: 'yard' }], null);
+  check('every lift door stands shut while nothing is said of one', was.landing === 1 && was.hall === 1, JSON.stringify(was));
+  liftDoorsOn(rooms, { landing: { zone_car: 0.4 } });
+  check('and only the one named moves', was.landing?.zone_car === 0.4 && was.hall === 1, JSON.stringify(was));
+  // the page's copy would be sent only where the page has built that room's mesh, which it may not have
+  check("the page doesn't send its own lift doors over the worker's", !/const ROOM_LIVE = \[[^\]]*'liftDoorExtra'/.test(read('client/game/js/panels/glass/foot-host.js')));
+}
 
 // ── the worker's paint time: mean, median and worst ──────────────────────────────────────────────────────
 H.footWorkerStats(ID);
@@ -483,6 +513,8 @@ w.answer({ type: 'frame', seq: lastSeq, ms: 12, gl: true, ready: false });
 const r0 = H.footReady(ID);
 w.answer({ type: 'frame', seq: lastSeq, ms: 12, gl: true, ready: true });
 check('the veil waits for the worker to say its street is in', r0 === false && H.footReady(ID) === true && H.footReady('no-such-view') === true);
+w.answer({ type: 'frame', seq: lastSeq, ms: 12, gl: true, ready: true, roomUp: 'zone_a' });
+check('the worker says which room is whole on its picture', H.footRoomUp(ID, 'zone_a') === true && H.footRoomUp(ID, 'zone_b') === false && H.footRoomUp('no-such-view', 'zone_a') === false);
 check('the worker says the street is in only from a hand built with the bake loaded', /function worldIn/.test(read('client/game/js/panels/glass/foot-worker.js')) && /busy, hand:/.test(read('client/game/js/panels/glass/foot-build-worker.js')));
 {
   // the worker's own canvas over the page's: shown only once the worker has drawn, hidden only once the page has
@@ -718,9 +750,11 @@ check('fake-page exports aPage', typeof aPage === 'function');
 {
   const src = read('client/game/js/panels/gl/context.js');
   const body = src.slice(src.indexOf('  const LIVE = {'), src.indexOf('  function takeObst()'));
-  const L = new Function('const actorRecs = [], shd = null; let picks = 0; const pickActors = () => { picks++; };' + body
-    + '\nreturn { recs: actorRecs, hand(list) { actorRecs.length = 0; actorRecs.push(...list); tookActors = true; }, live: liveActors, n: () => picks };')();
-  const man = (x) => ({ x, y: 0, z: 0, hd: 0, ph: 0, clip: 'walk', o: { hd: { id: 'ann' } } });
+  const { aheadFor } = await import('../../client/game/js/panels/gl/live-movers.js');
+  const { hopHeard, hopNow, hopRecord, hopCarry, hopDraw } = await import('../../client/game/js/panels/jump-seen.js');
+  const L = new Function('aheadFor', 'hopCarry', 'hopDraw', 'const actorRecs = [], shd = null; let picks = 0; const pickActors = () => { picks++; };' + body
+    + '\nreturn { recs: actorRecs, hand(list) { actorRecs.length = 0; actorRecs.push(...list); tookActors = true; }, live: liveActors, n: () => picks };')(aheadFor, hopCarry, hopDraw);
+  const man = (x, o = {}) => ({ x, y: 0, z: 0, hd: 0, ph: 0, clip: 'walk', ...o, o: { hd: { id: 'ann' } } });
   const me = (x) => ({ self: true, x, y: 0, z: 0, hd: 0, ph: 0, o: { hd: { id: 'me' } } });
   const at = (id) => L.recs.find((r) => r.o.hd.id === id);
   L.hand([man(0), me(0)]); L.live({ self: me(0.01), at: 1000, now: 1010 });
@@ -731,10 +765,42 @@ check('fake-page exports aPage', typeof aPage === 'function');
   check('with no jump where the new hand lands', Math.abs(xs[0]) < 0.003, String(xs[0]));
   check('your body keeps up with every frame', at('me').x === 1.158);
   L.live({ self: null, at: 1100, now: 5000 });
-  check('a late hand doesn\'t march them off', at('ann').x < 0.02 + 0.18 * 0.2 + 1e-6, String(at('ann').x));
+  check('a late hand doesn\'t march them off', at('ann').x < 0.02 + 0.2 * 0.2 + 1e-6, String(at('ann').x));
   check('a frame with no body of yours draws none', !at('me'));
   L.hand([man(9)]); L.live({ self: null, at: 5100, now: 5110 });
   check('a jump further than a walk isn\'t smeared', at('ann').x === 9);
+  // close up, the legs stride by how far they've walked and an idle plays by its own phase: both go on every frame
+  L.hand([man(0, { walked: 5, hdClip: 'idleWatch', hdPh: 0.98 })]); L.live({ self: null, at: 9000, now: 9001 });
+  L.hand([man(0.02, { walked: 5.36, hdClip: 'idleWatch', hdPh: 0.99 })]);
+  const w = []; for (const t of [9110, 9130, 9150]) { L.live({ self: null, at: 9100, now: t }); w.push([at('ann').walked, at('ann').hdPh]); }
+  check('their legs go on striding between hands', w[0][0] >= 5 && w[1][0] - w[0][0] > 0.05 && w[2][0] - w[1][0] > 0.05, w.map((q) => q[0].toFixed(3)).join(' '));
+  check('and so does an idle', w[2][1] > w[1][1] && w[2][1] < 1, w.map((q) => q[1].toFixed(4)).join(' '));
+  // a fall plays once: carried on past its end it started again from standing
+  L.hand([man(0, { clip: 'die', once: 1, ph: 0.8 })]); L.live({ self: null, at: 20000, now: 20001 });
+  L.hand([man(0, { clip: 'die', once: 1, ph: 0.95 })]); L.live({ self: null, at: 20100, now: 20190 });
+  check('a clip that plays once holds at its end', at('ann').ph === 0.999, String(at('ann').ph));
+  // another player's jump, on the road through the whole of it: a build every 150 ms that lands 90 ms late, drawn at 60;
+  // and a machine so slow that a build is over half a second apart, and lands after the jump would have begun
+  const { JUMP } = await import('../../client/game/js/panels/foot-jump.js');
+  for (const [every, late, lead, from] of [[150, 90, 225, 40000], [560, 500, 600, 50000], [560, 500, 100, 60000]]) {
+    const Q = new Map(), per = TILE_M, zs = [], clips = [], pace = `builds ${every} ms apart${lead < late ? ', heard of late' : ''}: `;
+    hopHeard(Q, 'ann', { x: 0, y: 0, z0: 0, z1: 0, lead: null }, from);
+    let hands = [], next = from, was = 0;
+    for (let t = from; t < from + 4200; t += 16) {
+      if (t >= next) { next = t + every; const q = hopNow(Q, 'ann', t, () => 0, { lead }), base = { hdClip: 'idleWatch', hdPh: 0.2 }; hands.push({ at: t, land: t + late, m: man(0, { clip: 'idle', ...base, z: (q?.z || 0) / per, ...(q?.H ? { hop: hopRecord(q.H, q.H.t0, per, false) } : {}) }) }); }
+      if (hands[0] && t >= hands[0].land) { was = hands[0].at; L.hand([hands.shift().m]); }
+      if (was) { L.live({ self: null, at: was, now: t }); zs.push(at('ann').z * per); clips.push(at('ann').hdClip + ' ' + at('ann').clip); }
+    }
+    const step = Math.max(...zs.map((z, i) => (i ? Math.abs(z - zs[i - 1]) : 0))), ups = zs.filter((z, i) => i && z > 0.02 && zs[i - 1] <= 0.02).length;
+    check(pace + 'a jump between hands is its own arc', Math.abs(Math.max(...zs) - JUMP.stand) < 0.01 && ups === 1, `${Math.max(...zs).toFixed(3)} m, ${ups}`);
+    check(pace + 'never through the road, and never a leap from one frame to the next', Math.min(...zs) > -1e-6 && step < 0.075, `${Math.min(...zs).toFixed(3)} m, ${step.toFixed(3)} a frame`);
+    check(pace + 'and then what they were doing before it', clips.includes('leap hop') && clips.at(-1) === 'idleWatch idle' && new Set(clips).size === 2 && zs.at(-1) === 0, clips.at(-1));
+  }
+  // the map window moved under them between the two hands: they walk on, not jump
+  L.hand([man(0)]); L.live({ self: null, at: 30000, now: 30001, wc: [900, 900] });
+  L.hand([man(-9.98)]); const c = [];
+  for (const t of [30150, 30166, 30182]) { L.live({ self: null, at: 30100, now: t, wc: [910, 900] }); c.push(at('ann').x); }
+  check('a walker walks on through a recentre', Math.abs(c[0] + 10) < 0.001 && c[1] > c[0] + 1e-3 && c[2] > c[1] + 1e-3 && c[2] < -9.96, c.map((x) => x.toFixed(4)).join(' '));
 }
 // ── a flock on a ledge, and the close-up people's shadows ──
 {
@@ -750,6 +816,38 @@ check('fake-page exports aPage', typeof aPage === 'function');
   const hd = read('client/game/js/panels/gl/street-hd.js'), i = hd.indexOf('    shadowCasters(eye, T) {'), fn = hd.slice(i, hd.indexOf('\n    },\n', i) + 6);
   const C = new Function('ready', 'recs', 'stood', 'env', 'fig', 'return ({' + fn + '}).shadowCasters;')(() => true, [{ id: 'ann', rows: [] }], [[1, 2, 0]], { E: [0, 0], A: [0, 0, 0], s: 0.05 }, { depth() {} })([0, 0, 0.1], { range: 10, span: 4, max: 8 });
   check('somebody close up casts with their own body', C?.n === 1 && Math.abs(C.pts[0][1] - 0.1) < 1e-9);
+}
+// The ice under a rink's openings goes over as a picture with its camera, one at a time (room-carry.js `stream`).
+{
+  const RC = await import('../../client/game/js/panels/glass/room-carry.js');
+  const posts = [], host = RC.createPicHost((m) => posts.push(m), async () => ({ width: 8, height: 8, close() {} }));
+  const ice = { width: 8, height: 8 }, batch = { n: 6 }, x = (uver, uray) => ({ batch, ver: 1, under: ice, uver, uray });
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const a = RC.underOut(x(1, 'cam1'), host, null, 0); await settle();
+  check('the ice goes over with the camera it was drawn from', posts.length === 1 && posts[0].ack && posts[0].meta === 'cam1');
+  const b = RC.underOut(x(2, 'cam2'), host, a, 1); await settle();
+  check('and the next waits for the worker to say it has the last', b === a && posts.length === 1 && host.free(ice) === false);
+  host.got(a.pic); RC.underOut(x(3, 'cam3'), host, a, 2); await settle();
+  check('then only the latest goes', posts.length === 2 && posts[1].meta === 'cam3');
+  // with the worker's frames counted, two go at once and never a third, then one a frame it paints
+  const sent = [], at = { n: 0 }, two = RC.createPicHost((m) => sent.push(m), async () => ({ width: 8, height: 8, close() {} }), () => at.n);
+  const push = async (v) => { RC.underOut(x(v, 'c' + v), two, null, v); await settle(); return sent.length; };
+  const first = await push(1), second = await push(2); at.n++; const third = await push(3), held = two.free(ice);
+  two.got(sent[0].id); two.got(sent[0].id); const next = await push(4), slow = await push(5); at.n = 0; const again = await push(6);
+  check('the ice has a second picture on the way and never a third', first === 1 && second === 2 && third === 2 && !held, [first, second, third, held].join(' '));
+  check('and a worker slower than the page is sent one a frame it paints, its count started again or not',
+    next === 3 && slow === 3 && again === 4 && sent[3].meta === 'c6', [next, slow, again].join(' '));
+  check('no openings, no ice', RC.underOut({ ...x(4), batch: { n: 0 } }, host, a, 3) === null && RC.underOut(null, host, a, 3) === null);
+  const store = RC.createPicStore();
+  check('the worker draws no ice till a picture lands', store.under({ ...a }) === null);
+  store.take({ id: a.pic, bmp: { width: 8, height: 8, close() {} }, meta: 'cam1' });
+  const got = { ...a }, one = store.under(got);
+  check('then the picture with its own camera, the same record till another lands', one?.uray === 'cam1' && one.batch === batch && store.under(got) === one);
+  store.take({ id: a.pic, bmp: { width: 8, height: 8, close() {} }, meta: 'cam3' });
+  check('and the next with its', store.under(got).uray === 'cam3' && store.under(got).uver !== one.uver);
+  const was = W.RENDER_TUNE.footRink, rink = { key: 'r', underExtra: x(1, null) };
+  W.RENDER_TUNE.footRink = 1; const on = H.roomPageWhy(rink); W.RENDER_TUNE.footRink = 0; const off = H.roomPageWhy(rink); W.RENDER_TUNE.footRink = was;
+  check('a rink room is the worker\'s, and the page\'s with RENDER_TUNE.footRink 0', on === null && off === 'a rink', `${on} / ${off}`);
 }
 // A recentre moves the map window, and the hand waiting was built in the old one: drawn there until the new one lands.
 {

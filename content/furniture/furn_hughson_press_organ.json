@@ -1,0 +1,43 @@
+{
+  "description": "The electric organ everybody hears, a walnut console with two rows of keys on a rubber mat. It's wired to the light towers. A lamp is clipped over the music desk, and there's one sheet on it.",
+  "flags": {
+    "aliases": [
+      "organ",
+      "press box organ",
+      "keys",
+      "console",
+      "sheet"
+    ],
+    "instrument": "organ",
+    "interactions": [
+      "examine",
+      "play"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.9,
+        0.8,
+        1.35
+      ],
+      "form": "organ"
+    },
+    "spot": {
+      "at": [
+        5.1,
+        1
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_press_organ",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the ballpark's organ",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_pressbox"
+}

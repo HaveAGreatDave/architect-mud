@@ -25,17 +25,17 @@
 # See docs/bsm-format.md.
 
 ::cast
-NORVAL | Norval Dynamo | has a lot of skills
-KIPP | Kipp Dynamo | is training to be a cage fighter
-DUTCH | Uncle Dutch | threw it in '71
-GRAN | Gran Dynamo | out on the tailings
-TEO | Teo Sandoval | new
-DEB | Debra Wick | keychains, portraits
-CLAW | Claw Vance | Vance Combat Systems
+NORVAL | Norval Dynamo | has a lot of skills | male
+KIPP | Kipp Dynamo | is training to be a cage fighter | male
+DUTCH | Uncle Dutch | threw it in '71 | male
+GRAN | Gran Dynamo | out on the tailings | female
+TEO | Teo Sandoval | new | male
+DEB | Debra Wick | keychains, portraits | female
+CLAW | Claw Vance | Vance Combat Systems | male
 LAFONDA | LaFonda | on the relay
-SUMMER | Summer Ostrand | current Block Steward
-DON | Don Grebe | shoves people
-COACH | Warden Peale | runs the hall
+SUMMER | Summer Ostrand | current Block Steward | female
+DON | Don Grebe | shoves people | male
+COACH | Warden Peale | runs the hall | male
 TINA | Tina | a goat, mostly
 ::endcast
 

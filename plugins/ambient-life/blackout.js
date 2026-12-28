@@ -37,6 +37,8 @@
 import { on } from '../../server/engine/events.js';
 import { world, getZone } from '../../server/engine/world.js';
 import { sendToZone } from '../../server/engine/messaging.js';
+import { isDwellingZone } from '../../server/engine/zone-tags.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { isIndoorZone, getEnvironmentState, getZonePowerStatus } from '../../server/engine/environment.js';
 import { isNpcAsleep } from '../../server/engine/ai-behaviour.js';
 import { randInt } from '../../server/engine/util.js';
@@ -161,8 +163,10 @@ function reactorsIn(zoneId) {
 
 // Home, work, or just here. Home wins a tie: somebody who lives above their own
 // shop is at home in the flat and at work on the floor, and those are two zones.
+// Home has to be a dwelling: most of the cast has their post as home_zone, and
+// nobody in the precinct lobby swears at their fridge.
 function placeFor(npc, zoneId) {
-  if (npc.home_zone === zoneId) return 'home';
+  if (isHomeOf(npc, zoneId) && isDwellingZone(getZone(zoneId))) return 'home';
   if (npc.work_zone_id === zoneId) return 'work';
   return 'passing';
 }

@@ -90,7 +90,7 @@ export function drawRodRig(ctx, cam, v, now, env = {}) {
       const g2 = g * cr + h1 * sr, h2 = -g * sr + h1 * cr;
       const o = into || [0, 0, 0];
       o[0] = (H.ox || 0) + S * (f1 * fwdX + g2 * rgtX); o[1] = (H.oy || 0) + S * (f1 * fwdY + g2 * rgtY); o[2] = H.baseWz + S * VS * h2;
-      return o;
+      return H.seatMap ? H.seatMap(o) : o;   // (from your own saddle: windshield.js bodySeatMap)
     };
     // The same map as one matrix from the rig's METRES, for your own figure (angler.js anglerFigure): a matrix can't
     // stretch below the seat and not above it, so the whole of you takes the above-the-seat map (unstretched).

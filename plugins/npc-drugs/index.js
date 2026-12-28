@@ -38,6 +38,7 @@
  * with `ai.alarm` and posture uses with `player.posture`. The seam is one line in
  * tickEntityAI; expiry, flee steps and flavour are driven by this plugin's own tick.
  */
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { query } from '../../server/models/db.js';
 import { world, getZoneNpcs, getZone, getZonePlayers, getNpcsByFlag, hasActivePlayers } from '../../server/engine/world.js';
 import { schedule } from '../../server/engine/scheduler.js';
@@ -616,7 +617,7 @@ function preshowScan(flag, { rituals, kindFor, neverOut, drink }) {
     if (npc.hp != null && npc.hp <= 0) continue;
     if (DOSED.has(npc.id)) continue;                                   // already high
     if (npc._ai?.homeSleeping) continue;                               // asleep — it waits
-    if (!npc.home_zone || npc.zone_id !== npc.home_zone) continue;     // they do this at home
+    if (!isHomeOf(npc, npc.zone_id)) continue;                         // they do this at home, any room of it
 
     // How far out is curtain? null = staffed on nothing with a knowable start.
     const mins = npcNextShiftInMins(npc.id);

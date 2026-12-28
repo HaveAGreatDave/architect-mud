@@ -1,13 +1,13 @@
 {
   "name": "jail",
   "version": "1.0.0",
-  "description": "Downed-while-wanted players respawn in Precinct 9 holding, serve 1 min/star, have their gear confiscated, and are walked out by a guard.",
+  "description": "Downed-while-wanted players respawn in Precinct 9's cell block, serve 1 min/star, have their gear confiscated, and are walked out by a guard. People of the city are locked up there and let out again, three of them for good. A slate says who's inside, cleaning takes time off, prisoners can scratch a line into their cell's wall, and there's a grate in the wash block with a sewer behind it.",
   "after": ["surveillance", "doors", "augments"],
-  "commands": ["conceal", "concealresolve", "sentence", "time"],
-  "specializedActions": [{ "verb": "read", "requiredTag": "charge_sheet" }],
-  "hooks": ["player.respawnZone"],
-  "actions": { "consumes": ["WANTED_RAISE", "WANTED_PEAK", "WANTED_CHARGES", "WANTED_CLEAR", "TELEPORT", "CHARGE_CRIME"], "provides": ["ARREST"] },
-  "events": { "consumes": ["zone.entered", "player.logout", "player.login", "player.wiped"], "emits": [] },
-  "ticks": ["evidence purge (hourly)", "shift rotation + wanted-decay HUD (1m)"],
+  "commands": ["conceal", "concealresolve", "sentence", "time", "scratch", "unscrew", "crawl"],
+  "specializedActions": [{ "verb": "read", "requiredTag": "charge_sheet" }, { "verb": "read", "requiredTag": "prison_roll" }, { "verb": "read", "requiredTag": "cell_wall" }],
+  "hooks": ["player.respawnZone", "room.npcStage", "room.pieceState", "zone.describeRoom", "room.boards", "zone.cleaned", "furniture.describe", "furniture.acts", "player.appearanceNotes"],
+  "actions": { "consumes": ["WANTED_RAISE", "WANTED_PEAK", "WANTED_CHARGES", "WANTED_CLEAR", "TELEPORT", "CHARGE_CRIME", "GRANT_ITEM", "REMOVE_ITEM", "WANTED_STARS"], "provides": ["ARREST", "LOCK_UP_NPC", "BUY_ON_FINE"] },
+  "events": { "consumes": ["zone.entered", "player.logout", "player.login", "player.wiped", "player.death", "police.tookAlive", "player.stop"], "emits": ["room.peopleChanged", "furniture.changed", "vat.emerging", "inventory.changed", "room.boardChanged"] },
+  "ticks": ["evidence purge (hourly)", "shift rotation + wanted-decay HUD (1m)", "the lock-up (30s)"],
   "routePrefix": "/jail"
 }

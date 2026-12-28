@@ -102,6 +102,11 @@
           "y1": 2.3
         }
       ],
+      "stairwell": {
+        "at": 8.19,
+        "finish": "paint",
+        "wall": "right"
+      },
       "street_door": {
         "kind": "single",
         "w": 1

@@ -7,7 +7,7 @@
 //
 // A fake Image stands in, so nothing loads. No DOM, no GL, no files written.
 
-import { createFaceAtlasFeed, faceAtlasPath } from '../../client/game/js/panels/gl/face-atlas.js';
+import { createFaceAtlasFeed, faceAtlasPath, preloadFaceAtlases } from '../../client/game/js/panels/gl/face-atlas.js';
 import { FACE_ATLAS } from '../../client/game/js/panels/actor-faces.js';
 
 let fails = 0;
@@ -80,6 +80,20 @@ check(faceAtlasPath(false, false) === FACE_ATLAS.src && faceAtlasPath(true, fals
   createFaceAtlasFeed({ half: true, Img: fakeImage() }).poll();
   check(made[0].src.endsWith(FACE_ATLAS.inkHalf), 'half: the half-size inked atlas');
   check(createFaceAtlasFeed({ Img: undefined }).poll() === null, 'no Image: the stand-in stays');
+}
+
+// what a page fetches before anybody is on screen: only what this browser will draw, behind everything else
+{
+  const got = () => made.map((i) => i.src.split('/').pop() + (i.fetchPriority === 'low' ? '' : ' (not low)')).join(', ');
+  const name = (p) => p.split('/').pop();
+  look(true); made.length = 0; preloadFaceAtlases(fakeImage(), false);
+  check(got() === name(FACE_ATLAS.ink), 'preload, comic look: the inked atlas alone, got ' + got());
+  look(false); made.length = 0; preloadFaceAtlases(fakeImage(), false);
+  check(got() === [FACE_ATLAS.ink, FACE_ATLAS.src].map(name).join(', '), 'preload, look off: the inked and the plain, got ' + got());
+  look(true); made.length = 0; const Img = fakeImage(); preloadFaceAtlases(Img, true);
+  check(got() === name(FACE_ATLAS.inkHalf), 'preload, a phone: the half-size inked atlas alone, got ' + got());
+  createFaceAtlasFeed({ half: true, Img }).poll();
+  check(made.length === 1, 'a feed uses the preloaded atlas');
 }
 
 look(false);

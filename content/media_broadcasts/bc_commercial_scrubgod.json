@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_1",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -155,6 +155,18 @@
         "next": "bsm_10",
         "type": "camera_cut",
         "zone_id": "demo_surface"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "next": "bsm_1",
+        "npc_id": "npc_host",
+        "type": "staging"
       }
     }
   },

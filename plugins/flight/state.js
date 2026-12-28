@@ -672,7 +672,7 @@ export function fieldOpenTo(fieldZone, player) {
 export function runwayFor(fieldZone) {
   if (!fieldZone || fieldZone.grid_x == null) return null;
   const rx = fieldZone.grid_x, ry = fieldZone.grid_y, map = fieldZone.map_id;
-  const cl = getAllZones().filter(z => z.map_id === map && z.grid_x != null &&
+  const cl = getAllZones(z => z.map_id === map && z.grid_x != null &&
     (z.flags?.runway === 'ns' || z.flags?.runway === 'ew'));
   if (!cl.length) return null;
   let near = null, nd = Infinity;
@@ -777,9 +777,7 @@ export function hangarRampFor(zone) {
   if (!zone || zone.grid_x == null || !zone.flags?.airfield_id) return null;
   if (zone.flags.hangar_interior_zone) return zone;
   let best = null, nd = Infinity;
-  for (const z of getAllZones()) {
-    if (z.map_id !== zone.map_id || z.grid_x == null) continue;
-    if (!z.flags?.airfield_id || !z.flags?.hangar_interior_zone) continue;
+  for (const z of getAllZones((q) => q.map_id === zone.map_id && q.grid_x != null && !!q.flags?.airfield_id && !!q.flags?.hangar_interior_zone)) {
     const d = Math.max(Math.abs(z.grid_x - zone.grid_x), Math.abs(z.grid_y - zone.grid_y));
     if (d <= HANGAR_REACH && d < nd) { nd = d; best = z; }
   }
@@ -2116,11 +2114,14 @@ export function yachtHelmWindow(x, y, radius = FLIGHT_RADIUS) {
   return rows;
 }
 
+// The tiles an airfield is known by. Asked before getAllZones copies a tile: these lookups ride the
+// cockpit's 2 s poll, and three whole-world copies a poll was most of what a pilot cost.
+const isFieldTile = (z) => z.map_id === 'map_world' && z.grid_x != null && !!z.flags?.airfield_id;
+
 // Nearest airfield to a coord + the bearing to it (for the <30%-fuel guide icon).
 function nearestField(x, y) {
   let best = null, bestD = Infinity;
-  for (const z of getAllZones()) {
-    if (z.map_id !== 'map_world' || !z.flags?.airfield_id || z.grid_x == null) continue;
+  for (const z of getAllZones(isFieldTile)) {
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
     if (d < bestD) { bestD = d; best = z; }
   }
@@ -2133,8 +2134,7 @@ function nearestField(x, y) {
 const FIELD_TAG_RANGE = 24;
 function nearbyFields(x, y) {
   const all = [];
-  for (const z of getAllZones()) {
-    if (z.map_id !== 'map_world' || !z.flags?.airfield_id || z.grid_x == null) continue;
+  for (const z of getAllZones(isFieldTile)) {
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
     // gx/gy let the client project a live target ring at the field's spot; id keeps the
     // player's chosen target stable across the list re-sorting each tick.
@@ -2153,8 +2153,7 @@ function nearbyFields(x, y) {
 // (client/shared/window-sky.js airTraffic). `pad` is a field only a helicopter can use.
 export function fieldsNear(x, y, range) {
   const out = [];
-  for (const z of getAllZones()) {
-    if (z.map_id !== 'map_world' || !z.flags?.airfield_id || z.grid_x == null) continue;
+  for (const z of getAllZones(isFieldTile)) {
     if (Math.hypot(z.grid_x - x, z.grid_y - y) <= range) out.push({ id: z.flags.airfield_id, gx: z.grid_x, gy: z.grid_y, pad: vtolOnlyField(z) });
   }
   return out;
@@ -2169,9 +2168,8 @@ export function fieldsNear(x, y, range) {
 const LANDMARK_RANGE = 60, LANDMARK_MAX = 8;
 function nearbyLandmarks(x, y) {
   const all = [];
-  for (const z of getAllZones()) {
-    if (z.map_id !== 'map_world' || z.grid_x == null) continue;
-    const name = z.flags?.building_name; if (!name) continue;
+  for (const z of getAllZones((q) => q.map_id === 'map_world' && q.grid_x != null && !!q.flags?.building_name)) {
+    const name = z.flags.building_name;
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
     if (d > LANDMARK_RANGE) continue;
     all.push({ id: z.id, name, gx: z.grid_x, gy: z.grid_y, bearing: Math.round(bearingDeg(x, y, z.grid_x, z.grid_y)), dist: Math.round(d), _d: d });
@@ -2767,17 +2765,25 @@ export function worldContactsNear(x, y, range = 26, selfId = null) {
   return selfId == null ? out : out.filter((c) => c && c.id !== selfId);
 }
 
-// ── A HOVER CAR OR BIKE LEFT ON THE STREET, FOR THE VIEW ON FOOT ────────────
+// ── A VEHICLE LEFT ON THE STREET, FOR THE VIEW ON FOOT ──────────────────────
 // The open-tile index (vehicle-access.js) knows what's parked where, and each hover craft's entry says where she stands
 // (access.js indexAircraft `at`), so this is RAM only. Each is a contact standing still with nobody on her (`empty`,
 // which windshield.js openHullCrews leaves riderless), with `board`, the typed verb that climbs in, when this viewer
-// may: her owner, or anybody when she's unlocked (the server still decides, cmdBoard). Planes on a ramp aren't drawn:
-// only what you'd park in a street. Not part of worldContactsNear, so no cockpit counts a parked bike as traffic.
+// may: her owner, or anybody when she's unlocked (the server still decides, cmdBoard). Planes on a ramp aren't drawn,
+// only what you'd park in a street, or one somebody's climbed out of there. A truck, a racer or a boat is drawn once its
+// driver has got out, till the server restarts: where it stands to the metre is RAM only. Not part of worldContactsNear, so no cockpit counts a parked bike as traffic.
 export function parkedCraftNear(x, y, range, pid = null) {
   const out = [];
   for (const v of parkedNear(x, y, range)) {
-    const at = v.at;
-    if (v.kind !== 'aircraft' || !isHoverCraft(at.cls)) continue;
+    const at = v.at, board = v.ownerId === pid || !v.locked ? v.cmd : null;
+    // A truck, a racer or a boat, as it looked when its driver got out (vehicle-access.js `seen`), standing still
+    if (v.seen) {
+      out.push({ ...v.seen, id: v.kind + '_' + v.id, x: at.x, y: at.y, hdg: toDeg(at.hdg), ias: 0, power: 0, rich: 0, bang: 0, nitroOn: false, wake: 0, heads: false, braking: false,
+        ...(v.seen.podracer ? { podracer: { ...v.seen.podracer, thr: 0 } } : null), firing: false, empty: true, parked: true, ...(board ? { board } : null) });
+      continue;
+    }
+    // Any other aircraft only where somebody's climbed out of her on a street (`left`): the ones on a field are the field's
+    if (v.kind !== 'aircraft' || !(isHoverCraft(at.cls) || at.left)) continue;
     const live = liveAircraft.get(v.id);
     if (live && (live.row.airborne || live.occupants?.size)) continue;   // somebody's on her: she's a contact of her own
     const lv = live ? null : normalizeLivery(at.cd || {}, aircraftLiveryModel(at.cls, 0));

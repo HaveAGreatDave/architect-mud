@@ -10,7 +10,24 @@
     ],
     "interactions": [
       "sit"
-    ]
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        -4.8,
+        1.15
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_hughson_seats",
   "name": "the seats",

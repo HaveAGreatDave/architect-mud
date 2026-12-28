@@ -1,6 +1,6 @@
 import { escapeHtml as esc } from '../../../shared/dom.js';
 // Arrest booking record — a dismissible popup the server fires (type:'arrest_notice')
-// when you're processed into Precinct 9 holding. Shows the charge, your sentence,
+// when the officer hands you your charge sheet in Precinct 9 (plugins/jail/arrival.js). Shows the charge, your sentence,
 // that your property was seized, and the fine levied against your account. Purely
 // informational: it just closes. Modeled on the confirm.js themed window.
 
@@ -50,13 +50,13 @@ export function showArrestNotice(msg) {
       <button class="confirm-x" title="Dismiss">✕</button>
     </div>
     <div class="confirm-body">
-      <div class="arrest-banner">⛓ YOU HAVE BEEN PROCESSED INTO HOLDING ${starBar}</div>
+      <div class="arrest-banner">⛓ YOU ARE IN CUSTODY ${starBar}</div>
       <div class="arrest-row"><span class="arrest-label">Charge</span><span class="arrest-val">${esc(msg.charge || 'multiple outstanding warrants')}</span></div>
       <div class="arrest-row"><span class="arrest-label">Sentence</span><span class="arrest-val">${esc(msg.sentence || '—')}</span></div>
       <div class="arrest-row"><span class="arrest-label">Property</span><span class="arrest-val">${msg.confiscated || 0} item(s) seized: contraband logged to evidence, the rest returned on release</span></div>
-      <div class="arrest-row"><span class="arrest-label">Cash seized</span><span class="arrest-val">₵${held.toLocaleString()}, held at the desk</span></div>
+      <div class="arrest-row"><span class="arrest-label">Cash seized</span><span class="arrest-val">${held > 0 ? `₵${held.toLocaleString()}, held at the desk` : 'none'}</span></div>
       <div class="arrest-row"><span class="arrest-label">Fine (on release)</span><span class="arrest-val arrest-fine">−₵${fine.toLocaleString()}</span></div>
-      <div class="arrest-row"><span class="arrest-label">Returned on release</span><span class="arrest-val ${refundCls}">₵${refund.toLocaleString()}</span></div>
+      <div class="arrest-row"><span class="arrest-label">${refund < 0 ? 'You will owe' : 'Returned on release'}</span><span class="arrest-val ${refundCls}">₵${Math.abs(refund).toLocaleString()}</span></div>
       <div class="confirm-actions">
         <button class="confirm-ok">Acknowledge</button>
       </div>

@@ -3160,6 +3160,13 @@ export function getGameDateTime() {
 // HUD payload to build one integer — which is fine for a caller that wants the weather and wrong
 // for one on the every-move describe path.
 export function getGameHour() { return Math.floor(state.minutes / 60); }
+// 'spring' | 'summer' | 'autumn' | 'winter', or null before the clock has loaded (plugins/audio's beds)
+export function getSeason() { return state.season || null; }
+// The clock fields of `getEnvironmentState()` and none of its weather, power or moon: what the NPC AI
+// asks for, once or more an NPC every pass, when it wants to know who should be at work.
+export function getGameClock() {
+  return { minutes: state.minutes, hour: Math.floor(state.minutes / 60), dayOfWeek: state.dayOfWeek, timePhase: phaseForMinutes(state.minutes).name, timeScale: state.timeScale };
+}
 // The bird clock: the FRACTIONAL hour, the wall time it is true at, and the rate it runs at, which is
 // the shape client/shared/birds.js reads so a starling's evening lands on the same minute here as out of
 // the canopy. The floored hour above would put the room text up to an hour behind the picture.

@@ -1,7 +1,9 @@
 // COCKPIT: the flight instrument panel, the continuous flight sim and the targeting deck.
 // openTargeting reports { won } and the server's resolve command decides the outcome.
 
-import { keyFor } from '../../../shared/keybinds.js';
+import { keyFor, keyText, pressed } from '../../../shared/keybinds.js';
+import { makeContactTrack } from './world-feed.js';
+import { holdToConfirm } from './hold-confirm.js';
 import { setAreaPane } from '../render.js';
 import { state } from '../state.js';
 import { sfx, clampInt, clampNum, esc, mountOverlay, ensureChassisStyles, deviceHeader, bezelScrews, crtOverlays, deckStrip, setDeckLevel } from './minigame-common.js';
@@ -35,7 +37,7 @@ import { navHomeHTML, drawNavHome } from './nav-home.js';   // the HOME arrow on
 import { drakeWaterFrame, judgeWaterTouchdown, seaRough, drakeFeetAnim, BOAT_MAX_KT, SUB_MAX_KT } from './drake-water.js';   // the Drake on the water: hull landings, boat and sub modes
 import { depthMAt } from './seabed-scene.js';
 import { loadCss } from '../../../shared/dom.js';
-import { coverBoarding } from './board-cover.js';   // the street held over the pane while the cockpit builds
+import { coverLeaving, coverBoarding } from './board-cover.js';   // the street held over the pane while the cockpit builds
 
 // Fetched at module load so ensureFlightSimStyles / ensureHudStyles can apply them synchronously.
 const FSIM_CSS = await loadCss(new URL('./cockpit-fsim.css', import.meta.url));
@@ -68,6 +70,7 @@ import { hex2rgb, visorSpecFor, VIPER_SCALE } from './aircraft3d.js';
 import { createFreeCam, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { bindTouchGestures } from './touch-gestures.js';
 import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { createSeatExit } from './seat-exit.js';
 import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 import { claimSeatKeyboard, endSeatKeyboard, panelTakesKey } from './seat-keys.js';
 import { MOUSE_STICK, STICK_TUNE, STICK_HINT_ON, STICK_HINT_OFF, createMouseStick, bindMouseStick } from './mousestick.js';
@@ -78,7 +81,7 @@ import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../.
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
 import { isHoverCar } from '../../../shared/hover-cars.js';
 import { isHoverCraft, hoverCraft, isHoverBike, hoverBike } from '../../../shared/hover-bikes.js';
-import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
+import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, merlinSettle, merlinBrake, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
 const HUD_TINT_KEY = (craft) => 'fsim.hudTint.' + (craft || 'any');
 function savedHudTint(craft) { try { const v = localStorage.getItem(HUD_TINT_KEY(craft)); return HUD_TINTS[v] || isHudHex(v) ? v : 'green'; } catch { return 'green'; } }
@@ -172,6 +175,7 @@ const GROUND_LEAD = 3.5, CLIMB_SEC = 9, BANK_ANGLE = 25, CLIMB_PITCH = 6, CRUISE
 
 // Passenger look direction: hold Q (forward) or E (rear); release for the side window.
 let _paxView = 'side';       // 'side' | 'forward' | 'rear'
+let _paxExit = null, _paxAir = false;   // a passenger's way out (seat-exit.js), and whether it's a fall
 let _paxKeyHandlers = null;  // [onKeyDown, onKeyUp] once bound, so we can unbind cleanly
 const freeCam = createFreeCam();
 // Free-cam chrome is a body class. ⚠ It must hide the yoke, throttle and pedals: pointer capture covers
@@ -209,6 +213,7 @@ function bindPaxKeys() {
     const tg = (e.target && e.target.tagName) || '';
     if (tg === 'INPUT' || tg === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     const k = (e.key || '').toLowerCase();
+    if (pressed(e, 'flight.out')) { e.preventDefault(); if (!e.repeat) _paxExit?.press(); return; }
     if (k !== 'q' && k !== 'e') return;
     e.preventDefault();
     _paxView = k === 'q' ? 'forward' : 'rear';
@@ -216,6 +221,7 @@ function bindPaxKeys() {
   };
   const onKeyUp = (e) => {
     const k = (e.key || '').toLowerCase();
+    if (pressed(e, 'flight.out')) _paxExit?.release();
     if (k === 'q' || k === 'e') { _paxView = 'side'; updatePaxViewTag(); }
   };
   window.addEventListener('keydown', onKeyDown);
@@ -228,6 +234,7 @@ function unbindPaxKeys() {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   _paxKeyHandlers = null; _paxView = 'side';
+  _paxExit?.close(); _paxExit = null;
 }
 
 export function updateCockpit(state) {
@@ -419,6 +426,8 @@ function applyText(s) {
   const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
   const html = (id, v) => { const e = $(id); if (e) e.innerHTML = v; };
   if ($('ck-pax-dest')) {
+    _paxAir = !!s.airborne;
+    _paxExit?.tick(!s.airborne && !(s.spd > 3), 'Get out');
     set('ck-pax-dest', s.surface || (s.airborne ? 'in flight' : 'on the ramp'));
     set('ck-pax-alt', s.bandLabel || 'GND');
     set('ck-pax-spd', String(s.spd || 0));
@@ -478,11 +487,14 @@ function mountPassenger(s) {
       <span>HDG <b id="ck-pax-hdg">000°</b></span>
     </div>
     <div class="ck-warn" id="ck-warn" style="display:none"></div>
-    <div class="ck-pax-hint">Hold <b>Q</b> for the cockpit view · <b>E</b> for rear</div>
+    <div class="ck-pax-hint">Hold <b>Q</b> for the cockpit view · <b>E</b> for rear · <b>${esc(keyText('flight.out'))}</b> to get out</div>
   </div>`;
   setAreaPane(html);
   bindPaxKeys();
   wirePaxChrome();
+  _paxAir = !!s.airborne;
+  _paxExit?.close();
+  _paxExit = createSeatExit(document.querySelector('.ck-pax-window'), { action: 'flight.out', onOut: () => sendCmdSilent('bail'), onJump: () => sendCmdSilent('bail'), air: () => _paxAir });
 }
 
 // The fullscreen button. Keyboard ownership goes through seat-keys.js; don't rebind it here.
@@ -579,7 +591,7 @@ const TOUR_STEPS = [
     : 'The <b>throttle</b> sets engine power. Hold <span class="k">R</span> to add power, <span class="k">F</span> to cut it: or drag the lever. Run it <b>full</b> for takeoff, and ease it back to bleed off speed for landing.' },
   { id: 'fsim-flap', title: 'FLAPS', body: (m) => m
     ? '<b>Flaps</b> add lift so you can fly slower and steeper. <b>Drag the flap knob</b> down a notch or two for takeoff and landing; leave them <b>UP</b> for cruise.'
-    : '<b>Flaps</b> add lift so you can fly slower and steeper. Drag the flap knob, or tap <span class="k">Y</span> to extend / <span class="k">H</span> to retract: a notch or two for takeoff and landing; <b>UP</b> for cruise.' },
+    : '<b>Flaps</b> add lift so you can fly slower and steeper. Drag the flap knob, or tap <span class="k">Y</span> to extend / <span class="k">-</span> to retract: a notch or two for takeoff and landing; <b>UP</b> for cruise.' },
   { id: 'fsim-trim', title: 'TRIM', body: (m) => m
     ? '<b>Trim</b> takes the load off the yoke so you don\'t have to hold a climb by hand. <b>Drag the wheel</b> to the <b>T/O</b> mark for takeoff. Up = nose down, down = nose up.'
     : '<b>Trim</b> takes the load off the yoke so you don\'t have to hold a climb by hand. Drag the wheel, or roll the <span class="k">mouse&nbsp;wheel</span> over it, to the <b>T/O</b> mark for takeoff. Up = nose down, down = nose up.' },
@@ -1518,7 +1530,7 @@ export function openFlightSim(opts = {}) {
       <div class="dkx-trim" id="dkx-trim" title="trim: drag up for nose down, down for nose up"><span class="dkx-trim-val" id="dkx-trim-val">0</span><div class="dkx-trim-drum" id="dkx-trim-drum"><div class="dkx-trim-ridges" id="dkx-trim-ridges"></div></div><div class="dkx-trim-mark" id="dkx-trim-mark"></div><span class="dkx-thr-lbl">TRIM</span></div></div>
     </div>`;
   const html = `<div id="fsim-root" class="fsim${skin ? ' fsim-theme-' + skin.id : ''}${TYPES[opts.craftType]?.convert ? ' fsim-dkx' : ''}">
-    <div class="fsim-view">${adminBtn}${windshieldHTML('fsim-ws', 'FWD VIEW · ' + esc((opts.deviceName || P.name).toUpperCase()))}<div class="fsim-lamp" id="fsim-lamp">⚠ STALL</div><div class="fsim-heat" id="fsim-heat"><span class="fsim-heat-txt" id="fsim-heat-txt"></span><button class="fsim-coolbtn" id="fsim-coolbtn" tabindex="-1" title="coolant flush, drops engine temp sharply (limited per flight)">❄ COOLANT <b id="fsim-cool-n"></b></button></div><div class="fsim-dive" id="fsim-dive" style="opacity:0"></div><div class="fsim-killfeed" id="fsim-killfeed"></div><div class="fsim-toast" id="fsim-toast"></div><div class="fsim-ckride" id="fsim-ckride"></div><div class="fsim-tour" id="fsim-tour"></div><div class="fsim-viewtag" id="fsim-viewtag"></div><div class="fsim-fuel" id="fsim-fuel"><span class="fsim-fuel-ic">⛽</span><span class="fsim-fuel-pct" id="fsim-fuel-pct">--%</span><button class="fsim-refuel" id="fsim-refuel" title="refuel at this field" tabindex="-1">REFUEL</button></div><div class="fsim-reticle" id="fsim-reticle"><svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="12" fill="none" stroke="#ff6a3a" stroke-width="1"/><line x1="17" y1="1" x2="17" y2="7" stroke="#ff6a3a"/><line x1="17" y1="27" x2="17" y2="33" stroke="#ff6a3a"/><line x1="1" y1="17" x2="7" y2="17" stroke="#ff6a3a"/><line x1="27" y1="17" x2="33" y2="17" stroke="#ff6a3a"/><circle cx="17" cy="17" r="1.5" fill="#ff6a3a"/></svg></div><div class="fsim-weap" id="fsim-weap"><button class="fsim-weap-arm" id="fsim-arm" tabindex="-1">◈ SAFE</button><button class="fsim-weap-arm" id="fsim-wpn" tabindex="-1" title="weapon select, 1 guns / 2 missiles">GUN</button><button class="fsim-weap-fire" id="fsim-fire" tabindex="-1">FIRE</button><span class="fsim-weap-pips" id="fsim-weap-pips"></span><button class="fsim-weap-arm" id="fsim-flarebtn" tabindex="-1" title="countermeasures (X)">FLARE</button><button class="fsim-weap-arm" id="fsim-bombbtn" tabindex="-1" title="select the bomb rack (3), opens the dive sight" style="display:none">◎ BOMBS</button><button class="fsim-weap-arm" id="fsim-divebtn" tabindex="-1" title="dive computer (B), pushes over to the attack angle, then flies the pull-out at the release" style="display:none">⤵ DIVE</button></div><div class="fsim-spray-mist" id="fsim-spray"></div><div class="fsim-sprayrig" id="fsim-sprayrig" aria-hidden="true"><svg viewBox="0 0 200 96" preserveAspectRatio="xMidYMid meet"><line class="sr-boom" x1="14" y1="42" x2="186" y2="42"/><g class="sr-noz"><line x1="30" y1="42" x2="30" y2="47"/><line x1="54" y1="42" x2="54" y2="47"/><line x1="78" y1="42" x2="78" y2="47"/><line x1="122" y1="42" x2="122" y2="47"/><line x1="146" y1="42" x2="146" y2="47"/><line x1="170" y1="42" x2="170" y2="47"/></g><rect class="sr-hopper" x="80" y="16" width="40" height="26" rx="3"/><line class="sr-hatch" x1="86" y1="24" x2="114" y2="24"/><rect class="sr-door sr-door-l" x="80" y="42" width="20" height="6" rx="1.5"/><rect class="sr-door sr-door-r" x="100" y="42" width="20" height="6" rx="1.5"/><g class="sr-spray"><line class="sr-drop" x1="30" y1="48" x2="30" y2="58" style="animation-delay:.30s"/><line class="sr-drop" x1="54" y1="48" x2="54" y2="58" style="animation-delay:.42s"/><line class="sr-drop" x1="90" y1="50" x2="90" y2="60" style="animation-delay:.26s"/><line class="sr-drop" x1="100" y1="50" x2="100" y2="60" style="animation-delay:.36s"/><line class="sr-drop" x1="110" y1="50" x2="110" y2="60" style="animation-delay:.30s"/><line class="sr-drop" x1="122" y1="48" x2="122" y2="58" style="animation-delay:.46s"/><line class="sr-drop" x1="146" y1="48" x2="146" y2="58" style="animation-delay:.34s"/><line class="sr-drop" x1="170" y1="48" x2="170" y2="58" style="animation-delay:.40s"/></g></svg><span class="sr-tag">◊ BOOMS OPEN</span></div><button class="fsim-spraybtn" id="fsim-spraybtn" tabindex="-1" title="crop-duster, open the spray booms on a LOW pass" style="display:none">◊ SPRAY</button><button class="fsim-hopbtn" id="fsim-hopbtn" tabindex="-1" title="load the chemical hopper, pour a container in on the ground" style="display:none">⬗ HOPPER</button><div class="fsim-hop" id="fsim-hop"></div><button class="fsim-abortbtn" id="fsim-abortbtn" title="abort the flight, a recovery crew tows the aircraft back to a field and bills you">⤫ ABORT</button><button class="fsim-disembarkbtn" id="fsim-disembarkbtn" title="climb out of the aircraft (on the ground only)">⏏ DISEMBARK</button><button class="fsim-doorbtn" id="fsim-doorbtn" tabindex="-1" title="open or shut the doors (on the ground only)">⇿ DOORS</button><button class="fsim-getout" id="fsim-getout" tabindex="-1" title="climb out through the open door">⏏ GET OUT</button><button class="fsim-fsbtn" id="fsim-fsbtn" title="fullscreen">⛶</button><button class="fsim-bigbtn" id="fsim-bigbtn" title="${esc(BIGSCREEN_TITLE)}">${BIGSCREEN_GLYPH}</button><button class="fsim-viewbtn" id="fsim-viewbtn" title="external / cockpit view (V)">◎ EXT</button><button class="fsim-orbitreset" id="fsim-orbitreset" title="reset orbit camera to behind the craft">⟲</button><button class="fsim-glassbtn on" id="fsim-glassbtn" title="show / hide the 2-D instrument panel">▤</button><button class="fsim-tunebtn" id="fsim-tunebtn" title="render tuning">⚙</button><div class="fsim-tune" id="fsim-tune" style="display:none"></div><div class="fsim-extg" id="fsim-extg"><div class="fsim-extg-row"><span class="fsim-extg-lbl">IAS</span><b id="fsim-extg-ias">0</b><span class="fsim-extg-u">kt</span></div><div class="fsim-extg-row"><span class="fsim-extg-lbl">ALT</span><b id="fsim-extg-alt">0</b><span class="fsim-extg-u">ft</span></div></div><div class="fsim-sub" id="fsim-sub" style="display:none"><div class="fsim-subgauge" aria-hidden="true"><div class="fsim-subscale" id="fsim-subscale"><div class="fsim-subrating" id="fsim-subrating"></div><div class="fsim-subfloor" id="fsim-subfloor"></div><div class="fsim-subnow" id="fsim-subnow"><span id="fsim-subnowtxt"></span></div></div><div class="fsim-subtanks" title="ballast"><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-l"></div></div><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-r"></div></div></div></div><div class="fsim-subcol"><button class="fsim-subbtn" id="fsim-subdive" tabindex="-1" title="flood the ballast and dive, or blow it and surface. Under water the stick flies the depth (PgDn / PgUp step it)">⬇ DIVE</button><span class="fsim-subbal" id="fsim-subbal"></span><span class="fsim-subread" id="fsim-subread"></span></div></div>${PEDALS_HTML}${TYPES[opts.craftType]?.convert ? DKX_HTML : ''}</div>
+    <div class="fsim-view">${adminBtn}${windshieldHTML('fsim-ws', 'FWD VIEW · ' + esc((opts.deviceName || P.name).toUpperCase()))}<div class="fsim-lamp" id="fsim-lamp">⚠ STALL</div><div class="fsim-heat" id="fsim-heat"><span class="fsim-heat-txt" id="fsim-heat-txt"></span><button class="fsim-coolbtn" id="fsim-coolbtn" tabindex="-1" title="coolant flush, drops engine temp sharply (limited per flight)">❄ COOLANT <b id="fsim-cool-n"></b></button></div><div class="fsim-dive" id="fsim-dive" style="opacity:0"></div><div class="fsim-killfeed" id="fsim-killfeed"></div><div class="fsim-toast" id="fsim-toast"></div><div class="fsim-ckride" id="fsim-ckride"></div><div class="fsim-tour" id="fsim-tour"></div><div class="fsim-viewtag" id="fsim-viewtag"></div><div class="fsim-fuel" id="fsim-fuel"><span class="fsim-fuel-ic">⛽</span><span class="fsim-fuel-pct" id="fsim-fuel-pct">--%</span><button class="fsim-refuel" id="fsim-refuel" title="refuel at this field" tabindex="-1">REFUEL</button></div><div class="fsim-reticle" id="fsim-reticle"><svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="12" fill="none" stroke="#ff6a3a" stroke-width="1"/><line x1="17" y1="1" x2="17" y2="7" stroke="#ff6a3a"/><line x1="17" y1="27" x2="17" y2="33" stroke="#ff6a3a"/><line x1="1" y1="17" x2="7" y2="17" stroke="#ff6a3a"/><line x1="27" y1="17" x2="33" y2="17" stroke="#ff6a3a"/><circle cx="17" cy="17" r="1.5" fill="#ff6a3a"/></svg></div><div class="fsim-weap" id="fsim-weap"><button class="fsim-weap-arm" id="fsim-arm" tabindex="-1">◈ SAFE</button><button class="fsim-weap-arm" id="fsim-wpn" tabindex="-1" title="weapon select, 1 guns / 2 missiles">GUN</button><button class="fsim-weap-fire" id="fsim-fire" tabindex="-1">FIRE</button><span class="fsim-weap-pips" id="fsim-weap-pips"></span><button class="fsim-weap-arm" id="fsim-flarebtn" tabindex="-1" title="countermeasures (X)">FLARE</button><button class="fsim-weap-arm" id="fsim-bombbtn" tabindex="-1" title="select the bomb rack (3), opens the dive sight" style="display:none">◎ BOMBS</button><button class="fsim-weap-arm" id="fsim-divebtn" tabindex="-1" title="dive computer (B), pushes over to the attack angle, then flies the pull-out at the release" style="display:none">⤵ DIVE</button></div><div class="fsim-spray-mist" id="fsim-spray"></div><div class="fsim-sprayrig" id="fsim-sprayrig" aria-hidden="true"><svg viewBox="0 0 200 96" preserveAspectRatio="xMidYMid meet"><line class="sr-boom" x1="14" y1="42" x2="186" y2="42"/><g class="sr-noz"><line x1="30" y1="42" x2="30" y2="47"/><line x1="54" y1="42" x2="54" y2="47"/><line x1="78" y1="42" x2="78" y2="47"/><line x1="122" y1="42" x2="122" y2="47"/><line x1="146" y1="42" x2="146" y2="47"/><line x1="170" y1="42" x2="170" y2="47"/></g><rect class="sr-hopper" x="80" y="16" width="40" height="26" rx="3"/><line class="sr-hatch" x1="86" y1="24" x2="114" y2="24"/><rect class="sr-door sr-door-l" x="80" y="42" width="20" height="6" rx="1.5"/><rect class="sr-door sr-door-r" x="100" y="42" width="20" height="6" rx="1.5"/><g class="sr-spray"><line class="sr-drop" x1="30" y1="48" x2="30" y2="58" style="animation-delay:.30s"/><line class="sr-drop" x1="54" y1="48" x2="54" y2="58" style="animation-delay:.42s"/><line class="sr-drop" x1="90" y1="50" x2="90" y2="60" style="animation-delay:.26s"/><line class="sr-drop" x1="100" y1="50" x2="100" y2="60" style="animation-delay:.36s"/><line class="sr-drop" x1="110" y1="50" x2="110" y2="60" style="animation-delay:.30s"/><line class="sr-drop" x1="122" y1="48" x2="122" y2="58" style="animation-delay:.46s"/><line class="sr-drop" x1="146" y1="48" x2="146" y2="58" style="animation-delay:.34s"/><line class="sr-drop" x1="170" y1="48" x2="170" y2="58" style="animation-delay:.40s"/></g></svg><span class="sr-tag">◊ BOOMS OPEN</span></div><button class="fsim-spraybtn" id="fsim-spraybtn" tabindex="-1" title="crop-duster, open the spray booms on a LOW pass" style="display:none">◊ SPRAY</button><button class="fsim-hopbtn" id="fsim-hopbtn" tabindex="-1" title="load the chemical hopper, pour a container in on the ground" style="display:none">⬗ HOPPER</button><div class="fsim-hop" id="fsim-hop"></div><button class="fsim-abortbtn" id="fsim-abortbtn" title="abort the flight, a recovery crew tows the aircraft back to a field and bills you">⤫ ABORT</button><button class="fsim-disembarkbtn" id="fsim-disembarkbtn" title="climb out of the aircraft (${esc(keyText('flight.out'))})">⏏ DISEMBARK</button><button class="fsim-bailbtn" id="fsim-bailbtn" title="jump out in the air. Hold it, or hold ${esc(keyText('flight.out'))}">⏏ BAIL OUT</button><button class="fsim-doorbtn" id="fsim-doorbtn" tabindex="-1" title="open or shut the doors (on the ground only)">⇿ DOORS</button><button class="fsim-getout" id="fsim-getout" tabindex="-1" title="climb out through the open door">⏏ GET OUT</button><button class="fsim-fsbtn" id="fsim-fsbtn" title="fullscreen">⛶</button><button class="fsim-bigbtn" id="fsim-bigbtn" title="${esc(BIGSCREEN_TITLE)}">${BIGSCREEN_GLYPH}</button><button class="fsim-viewbtn" id="fsim-viewbtn" title="external / cockpit view (V)">◎ EXT</button><button class="fsim-orbitreset" id="fsim-orbitreset" title="reset orbit camera to behind the craft">⟲</button><button class="fsim-glassbtn on" id="fsim-glassbtn" title="show / hide the 2-D instrument panel">▤</button><button class="fsim-tunebtn" id="fsim-tunebtn" title="render tuning">⚙</button><div class="fsim-tune" id="fsim-tune" style="display:none"></div><div class="fsim-extg" id="fsim-extg"><div class="fsim-extg-row"><span class="fsim-extg-lbl">IAS</span><b id="fsim-extg-ias">0</b><span class="fsim-extg-u">kt</span></div><div class="fsim-extg-row"><span class="fsim-extg-lbl">ALT</span><b id="fsim-extg-alt">0</b><span class="fsim-extg-u">ft</span></div></div><div class="fsim-sub" id="fsim-sub" style="display:none"><div class="fsim-subgauge" aria-hidden="true"><div class="fsim-subscale" id="fsim-subscale"><div class="fsim-subrating" id="fsim-subrating"></div><div class="fsim-subfloor" id="fsim-subfloor"></div><div class="fsim-subnow" id="fsim-subnow"><span id="fsim-subnowtxt"></span></div></div><div class="fsim-subtanks" title="ballast"><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-l"></div></div><div class="fsim-subtank"><div class="fsim-subfill" id="fsim-subfill-r"></div></div></div></div><div class="fsim-subcol"><button class="fsim-subbtn" id="fsim-subdive" tabindex="-1" title="flood the ballast and dive, or blow it and surface. Under water the stick flies the depth (PgDn / PgUp step it)">⬇ DIVE</button><span class="fsim-subbal" id="fsim-subbal"></span><span class="fsim-subread" id="fsim-subread"></span></div></div>${PEDALS_HTML}${TYPES[opts.craftType]?.convert ? DKX_HTML : ''}</div>
     <div class="fsim-glass">
       <div class="fsim-pfd"><canvas id="fsim-pfd"></canvas></div>
       <div class="fsim-gauges"><canvas id="fsim-gauges"></canvas></div>
@@ -2109,7 +2121,7 @@ export function openFlightSim(opts = {}) {
   // it, R/F the throttle, Q/E (and X/C, comma/period) the pedals, Z held zooms, the arrows hold a look.
   // F was flares and is now throttle down: flares are N. The Drake's ramp is Shift+R, her night vision
   // Shift+N. Boats and trucks keep their own keys (boat-view.js, cab-view.js).
-  const KEYS = new Set(['a', 'z', 'q', 'w', 'e', 's', 'd', 'y', 'h', 'f', 'g', 'j', 'v', 'x', 'c', '1', '2', '3', ' ', '[', ']', '\\', ',', '.', 'k', 'l', 'r', 't', 'i', 'n', 'b', 'p', 'u']);
+  const KEYS = new Set(['a', 'z', 'q', 'w', 'e', 's', 'd', 'y', '-', '=', 'f', 'g', 'j', 'v', 'x', 'c', '1', '2', '3', ' ', '[', ']', '\\', ',', '.', 'k', 'l', 'r', 't', 'i', 'n', 'b', 'p', 'u']);
   const onKeyDown = (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
@@ -2117,6 +2129,8 @@ export function openFlightSim(opts = {}) {
     if (panelTakesKey(e)) return;
     const k = flightKey(e);
     if (k === 'escape' && gpsEl) { e.preventDefault(); gpsClose(); return; }
+    // H gets you out, whatever else is up (seat-exit.js): a press on the ground, held in the air.
+    if (k === 'h') { e.preventDefault(); if (!e.repeat && !F.crashCine && !F.deckCine) F.exit?.press(); return; }
     // ── The free camera ─────────────────────────────────────────────────────
     // Ahead of the KEYS allowlist. Detaching releases stick and pedal keys, so the aircraft flies on.
     // ⚠ O needs the external view to enter and must never need it to leave, or a stuck camera eats the controls.
@@ -2168,8 +2182,8 @@ export function openFlightSim(opts = {}) {
       case 'e': case '.': case 'c': F.pedalKey = 1; break;
       // Zoom, held.
       case 'z': F.zoomKey = true; break;
-      case 'y': if (!e.repeat) stepFlap(1); break;
-      case 'h': if (!e.repeat) stepFlap(-1); break;
+      case 'y': case '=': if (!e.repeat) stepFlap(1); break;
+      case '-': if (!e.repeat) stepFlap(-1); break;
       // Shift+G on a hover car steps its underglow: off, then each colour in UNDERGLOW_STEPS.
       case 'g': if (e.repeat) break; if (e.shiftKey && F.mr) { F.stepUnderglow?.(); break; } toggleGear(); break;
       // ⚠ I is the ignition on every aircraft: the 2-D rows (and ⏻) open folded.
@@ -2206,6 +2220,7 @@ export function openFlightSim(opts = {}) {
   };
   const onKeyUp = (e) => {
     const k = flightKey(e);
+    if (k === 'h') { F.exit?.release(); return; }
     if (freeCam.onKey(k, false)) return;
     if (k === 'arrowleft' || k === 'arrowright' || k === 'arrowdown') { setView(0); return; }   // release a look → forward
     if (k === 'w' || k === 's') { if (F.stickKey.y === (k === 'w' ? -1 : 1)) F.stickKey.y = 0; }
@@ -2297,7 +2312,7 @@ export function openFlightSim(opts = {}) {
       sendCmdSilent('flightevent engineoff');
       syncLights();
       // A helicopter never auto-parks on shutdown; `disembark` is the way out.
-      if (F.heli && F.rolling) { F.rolling = false; if (F.toast) F.toast('SHUT DOWN: type disembark to climb out'); }
+      if (F.heli && F.rolling) { F.rolling = false; if (F.toast) F.toast('SHUT DOWN: ' + keyText('flight.out') + ' gets you out'); }
     }
   });
 
@@ -2497,6 +2512,16 @@ export function openFlightSim(opts = {}) {
     sendCmdSilent('disembark');
     fsimToast('⏏ CLIMBING OUT…');
   });
+  const settled = () => !!(F.mr && merlinParkable(F));   // a hover craft stood still on its cushion
+  F.exit = createSeatExit(q('.fsim-view'), { action: 'flight.out', seen: () => [F.cls],
+    onOut: () => disembarkBtn?.click(),
+    // (where it is goes first, on the next frame, or the fall starts from where the server last heard of it)
+    onJump: () => { if (settled()) disembarkBtn?.click(); else { F.bailing = true; F.syncAcc = 99; } },
+    air: () => !(F.s && F.s.onGround) && F.reportedAirborne && !settled() });
+  // Out of the door in the air (plugins/flight/skydive.js), for the pointer: held, as the key is (F.exit), so a knock on
+  // either doesn't throw you out. The frame loop shows it only when you're too high to climb out.
+  const bailBtn = q('#fsim-bailbtn');
+  if (bailBtn) holdToConfirm(bailBtn, () => sendCmdSilent('bail'));
   // The Merlin's doors by hand: open them on the ground and sit with them open; GET OUT shows on
   // the open door. The frame loop shuts them if she leaves the ground.
   add(q('#fsim-doorbtn'), 'click', () => {
@@ -2713,7 +2738,7 @@ export function openFlightSim(opts = {}) {
       'ck:arm': () => ['MASTER ARM', F.armed ? 'ARMED · click to make safe' : 'SAFE · click to arm'],
       'ck:spray': () => ['SPRAY', F.sprayT && performance.now() - F.sprayT < 1900 ? 'valve open · the drones are out' : 'click to spray a pass (airborne and low)'],
       'ck:gps': () => ['GPS', F.gpsDest && F.apTargetId === 'gps' ? `to ${F.gpsDest.name} · click to change` : 'click to pick a destination (P)'],
-      'ck:hover': () => ['HOVER', !F.mr ? '' : F.mr.mode === 'road' ? 'on the road · click or K to lift into flight' : F.mr.mode === 'air' ? 'click or K to come down to the road (low and slow)' : 'changing over · click to turn back'],
+      'ck:hover': () => ['HOVER', !F.mr ? '' : F.mr.mode === 'road' ? 'on the road · click or K to lift into flight' : F.mr.mode === 'air' ? 'let the lever down and it settles itself · click or K does it for you, low and slow' : 'changing over · click to turn back'],
       'ck:lock': () => ['LOCK', F.mr?.lockReady ? 'over a pad · click or L to clamp down' : 'lights over a pad, slow · click or L'],
       'ck:boost': () => ['BOOST', F.mr?.over > 0 ? 'overheated · cooling' : `heat ${Math.round((F.mr?.heat || 0) * 100)}% · click for a burst, hold Space`],
       'ck:door': () => ['DOORS', !merlinParkable(F) ? 'stop first' : F.doorWant ? 'open · click to shut' : 'click to open'],
@@ -3139,6 +3164,14 @@ function merlinDoor(F, dt) {
   const t = F.doorLin;
   return (F.doorAnim = t * t * (3 - 2 * t));
 }
+// Leaving a seat for a view that has yet to build (the street, a fall): the seat's last frame stays over the pane till
+// `ready` says that one's drawn (board-cover.js).
+export function coverSeat(ready) {
+  if (!_fsim) return false;
+  if (_fsim.raf) cancelAnimationFrame(_fsim.raf);
+  fsimFrame(performance.now());
+  return coverLeaving(ready);
+}
 // The server's cockpit_close, held while a landed Merlin's doors open, so you see them swing before
 // the seat hands the pane back. Returns true when it took the close; `done` then runs when they're open.
 export function holdForDoors(done) {
@@ -3167,7 +3200,10 @@ function classAnim(F, dt) {
     const want = F.engineOn ? clampNum(0.12 + 0.45 * fwd + 0.3 * spd + (F.mr?.boostOn ? 0.6 : 0), 0, 1) : 0;
     F.pushRun = (F.pushRun || 0) + (want - (F.pushRun || 0)) * Math.min(1, dt * (want > (F.pushRun || 0) ? 3 : 1.2));
     F.pushAng = ((F.pushAng || 0) + dt * F.pushRun * 70) % (Math.PI * 2);
-    return { yawL: F.yawJetL, yawR: F.yawJetR, push: F.pushRun, pushAng: F.pushAng, door: merlinDoor(F, dt) };
+    // The legs fold up into their sleeves in the air and on the road, and are down again before it lands.
+    const S = F.s, up = S && !S.onGround && (merlinRoad(F) || (S.altitude || 0) - (S.groundFt || 0) > 20);
+    F.legsUp = clampNum((F.legsUp || 0) + (up ? dt : -dt) * 1.2, 0, 1);
+    return { yawL: F.yawJetL, yawR: F.yawJetR, push: F.pushRun, pushAng: F.pushAng, door: merlinDoor(F, dt), legs: F.legsUp };
   }
   if (F.cls === 'divebomber') return { diveBrake: (F.diveBrakeEase = clampNum((F.diveBrakeEase || 0) + ((F.diveAuto ? 1 : 0) - (F.diveBrakeEase || 0)) * Math.min(1, dt * 2.5), 0, 1)) };
   return undefined;
@@ -3619,7 +3655,7 @@ function fsimFrameBody(now) {
     const h = FIXED;
     // gear: fixed gear reports 0 (its drag is in dragP). collRaw and power let a heli autorotate.
     // The bank hold's back-pressure rides on top of the pilot's elevator (bank-hold.js `pull`).
-    step(s, { lift: F.lift || 0, elevator: F.bankPull ? clampNum(input.elevator + F.bankPull, -1, 1) : input.elevator, aileron: input.aileron, throttle: thr, throttles: thrs, collRaw: input.throttle, power: (F.engineOn && !F.deadStick && !bellyDown), noThrust: !visorLocked, boost: F.mr ? merlinBoostOn(F) : false, pit: !!F.mr?.pit, brake: merlinRoad(F) && (KS.y > 0 || F.throttleKey < 0) ? 1 : 0, flaps: input.flaps, pedal: input.pedal, trim: input.trim, gear: F.gearRetract ? (F.gearAnim ?? 1) : 0, dmgSurf: F.surfaces || null }, P, h);
+    step(s, { lift: F.lift || 0, elevator: F.bankPull ? clampNum(input.elevator + F.bankPull, -1, 1) : input.elevator, aileron: input.aileron, throttle: thr, throttles: thrs, collRaw: input.throttle, power: (F.engineOn && !F.deadStick && !bellyDown), noThrust: !visorLocked, boost: F.mr ? merlinBoostOn(F) : false, settle: merlinSettle(F), pit: !!F.mr?.pit, brake: merlinBrake(F, KS.y > 0 || F.throttleKey < 0), flaps: input.flaps, pedal: input.pedal, trim: input.trim, gear: F.gearRetract ? (F.gearAnim ?? 1) : 0, dmgSurf: F.surfaces || null }, P, h);
     // BOAT / SUB: the tail rotor pushes, the throttle sets speed, pedals and stick steer.
     if (F.dk?.boat && (F.dk.onWater || F.waterBelow) && F.engineOn && !F.deadStick) {
       const under = F.dk.submerged > 0, vmax = under ? SUB_MAX_KT : BOAT_MAX_KT;
@@ -3948,14 +3984,14 @@ function fsimFrameBody(now) {
       if (establishedClimb) {
         F.landGrade = landingGrade(sinkFpm).grade; F.landFpm = Math.round(sinkFpm);
         showLandingCard(root, sinkFpm);
-        if (F.toast) F.toast(F.heli ? 'DOWN: lift off again, or type disembark to climb out' : 'ROLL OUT: brake to a stop, then cut the ENGINE to park');
+        if (F.toast) F.toast(F.heli ? 'DOWN: lift off again, or ' + keyText('flight.out') + ' gets you out' : 'ROLL OUT: brake to a stop, then cut the ENGINE to park');
       } else { F.landGrade = null; F.landFpm = 0; }
     }
   }
   // Stopped: a fixed-wing at a field parks itself; a heli parks only on the Echelon, else prompt.
   if (F.rolling && s.onGround && s.airspeed < 5) {
     if ((F.onField && !F.heli) || (F.heli && F.onYacht)) finishLanding(F, s);
-    else if (!F.stopHinted) { F.stopHinted = true; if (F.toast) F.toast(F.heli ? 'DOWN: type disembark to climb out' : 'STOPPED: cut the ENGINE to shut down & park'); }
+    else if (!F.stopHinted) { F.stopHinted = true; if (F.toast) F.toast(F.heli ? 'DOWN: ' + keyText('flight.out') + ' gets you out' : 'STOPPED: cut the ENGINE to shut down & park'); }
   }
 
   // Client-side, because the server's onYacht lags a fast pass out of the catch.
@@ -4099,7 +4135,11 @@ function fsimFrameBody(now) {
     fuelWrap.classList.toggle('full', pct >= 100);
   }
 
-  document.getElementById('fsim-disembarkbtn')?.classList.toggle('on', F.mr ? merlinParkable(F) : !!s.onGround);
+  const canOut = F.mr ? merlinParkable(F) : !!s.onGround;
+  document.getElementById('fsim-disembarkbtn')?.classList.toggle('on', canOut);
+  F.exit?.tick(canOut && Math.abs(s.airspeed || 0) <= 1.5 && !(F.input.throttle > 0.03) && !F.crashCine && !F.deckCine && !freeCam.active, isHoverBike(F.cls) ? 'Get off' : 'Get out');
+  // in its place in the air: the way out that doesn't wait for the ground
+  document.getElementById('fsim-bailbtn')?.classList.toggle('on', !s.onGround && F.reportedAirborne && !(F.mr && merlinParkable(F)) && !F.crashCine && !F.deckCine);
   if (isHoverCar(F.cls)) {
     if (!s.onGround && F.doorWant) F.doorWant = false;   // never airborne with the doors out
     document.getElementById('fsim-doorbtn')?.classList.toggle('on', merlinParkable(F));
@@ -4447,7 +4487,7 @@ function fsimFrameBody(now) {
     gpsTo: apTarget ? { rel: (((Math.atan2(apTarget.dx, -apTarget.dy) * 180 / Math.PI) - s.heading) % 360 + 540) % 360 - 180, dist: tripM('air', apTarget.dist) / NM_M } : null, viewYaw: F.viewYaw, extYaw: F.extOrbit || 0, extPitch: F.extPitch ?? REST_PITCH,
     windowClass: F.viewYaw ? F.cls : undefined,
     windVec: (atmos.windKt > 1 && F.reportedAirborne) ? { dir: atmos.windDir, kt: atmos.windKt } : null,
-    contacts: contactView, designated,
+    contacts: F.divers?.size ? [...(contactView || []), ...F.divers.frame(F.pos.x, F.pos.y)] : contactView, designated,
     // Tracers whenever the trigger is held, solution or not.
     firing: !!(F.firing && F.armed && F.reportedAirborne && F.weapon !== 'msl'), muzzle: F.muzzleT && (now - F.muzzleT < 60), muzzleT: F.muzzleT || 0, gunMs: F.gunMs,
     chinGun: F.chinGun,
@@ -4498,6 +4538,7 @@ function fsimFrameBody(now) {
   applyFlightDrugFx(root.querySelector('.fsim-view'), document.getElementById('fsim-ws'), dt);
   perfEnd();
 
+  if (F.bailing && !(F.reportedAirborne || F.rolling || (s.onGround && F.engineOn))) { F.bailing = false; sendCmdSilent('bail'); }   // nothing to sync first
   // Sync while flying, rolling out and ⚠ taxiing, or the server keeps her at the gate. ~3 Hz near traffic.
   const taxiing = s.onGround && F.engineOn;
   const syncEvery = contactNear <= FAST_SYNC_RANGE ? 0.33 : 1.2;
@@ -4506,6 +4547,7 @@ function fsimFrameBody(now) {
     F.syncAcc = 0;
     sendCmdSilent(`flightsync ${F.pos.x.toFixed(2)} ${F.pos.y.toFixed(2)} ${Math.round(s.altitude)} ${Math.round(s.airspeed)} ${Math.round(s.heading)} ${Math.round(thr * 100)} ${Math.round(s.vs)} ${s.onGround ? 1 : 0} ${s.stalled ? 1 : 0} ${Math.round(s.bank || 0)} ${Math.round((s.pitch || 0) + (F.dk?.flarePitch || 0))}${drakeSyncTail(F)}`);
     if (F.dk?.subPending) { sendCmdSilent(F.dk.subPending); F.dk.subPending = null; }
+    if (F.bailing) { F.bailing = false; sendCmdSilent('bail'); }
     // Our measured murmurations, so the server's bird strike hits the cloud we see.
     F.flockAcc = (F.flockAcc || 0) + syncEvery;
     if (F.flockAcc >= 2 && MURMUR_MEASURED.size) {
@@ -5239,7 +5281,10 @@ export function flightSimHopper(msg) {
 export function flightSimContacts(msg) {
   const F = _fsim; if (!F || !msg) return;
   const now = performance.now();
-  F.contacts = (msg.contacts || []).map(c => ({ ...c, t: now }));
+  // somebody falling (plugins/flight/skydive.js) is drawn and nothing else: never a target, a dart on the map or a noise
+  const all = msg.contacts || [], divers = all.filter((c) => c?.cls === 'diver');
+  if (divers.length || F.divers) (F.divers ??= makeContactTrack()).update(divers);
+  F.contacts = all.filter((c) => c?.cls !== 'diver').map(c => ({ ...c, t: now }));
 }
 
 // Dispatch uses this to keep room renders off the cockpit.

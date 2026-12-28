@@ -11,7 +11,7 @@ import '../reach-neon.js';
 import { drawEntrance } from '../entrance.js';   // registers the Reach's neon signs (the Coyote's badge) with the neon kit
 import {
   DECO_PULL, DETAIL_LIFT, FACE_EPS, SHAPE_SINK, TR, awning, bakeNeonArt, clamp, faceYaw, flatsDropped, massDropped, rgb, bakeSignText, blinkLight, draw3DBoxAt, drawBarrelRoof, drawFacetDrum,
-  drawRing, drawSmoke, emitDecoFill, emitFace, emitFlat, emitRecessBay, emitSurfaceText, emitWire,
+  drawRing, drawSmoke, emitDecoFill, emitFace, emitFlat, emitRecessBay, emitSurfaceTextAt, emitWire,
   glowPool, markHidden, mast, perchBird, verticalMarquee, westClutter, westGable, westHangSign,
   westPorch, windWheel, windsockLimp,
 } from '../../windshield.js';
@@ -60,8 +60,9 @@ export const REACH_ARMS = {
       }
       // hand-lettered NO MANIFESTS board bolted beside the bay (surface text on the gable)
       { const bz0 = oTop + wallTop * 0.02, bz1 = oTop + wallTop * 0.16, bhw = hw * 0.5;
-        const TL = P(-bhw, hw + 0.006, bz1), TR = P(bhw, hw + 0.006, bz1), BR = P(bhw, hw + 0.006, bz0), BL = P(-bhw, hw + 0.006, bz0);
-        if ([TL, TR, BR, BL].every(p => p.f > 0.12)) { const tex = bakeSignText('BUZZARD FIELD', '#e8c25a', night ? 1 : 0, false); emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha); } }
+        const W = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
+        const TL = W(-bhw, hw + 0.006, bz1), TR = W(bhw, hw + 0.006, bz1), BR = W(bhw, hw + 0.006, bz0), BL = W(-bhw, hw + 0.006, bz0);
+        { const tex = bakeSignText('BUZZARD FIELD', '#e8c25a', night ? 1 : 0, false); emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha); } }
       if (night) { const [obx, oby] = F(0, hw); glowPool(ctx, cam, obx, oby, wallTop * 0.3, '255,200,132', 13, alpha * 0.34); }
     }
     // 3) STILTED SPOTTER'S SHACK — a tin box on four legs standing back-right, clear of the shed.
@@ -204,12 +205,12 @@ export const REACH_ARMS = {
     const BW = 0.23, BH = BW * 1.45, bz0 = EAVE + 0.01, bz1 = bz0 + BH, BY = FFY + 0.028;
     box(0, FFY + 0.014, 0.012, 0.012, bz0 + 0.03, bz1 - 0.06, 'ty_reach_iron', true, 41);   // the standoff it hangs on
     if (frontVis) {
-      const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
+      const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
       const q = [P(-BW / 2, BY, bz1), P(BW / 2, BY, bz1), P(BW / 2, BY, bz0), P(-BW / 2, BY, bz0)];
-      if (q.every((p) => p.f > 0.12)) {
+      {
         const t = (now || 0) / 1000, stutter = dn && t % 9 < 0.5 && Math.floor(t * 14) % 2 === 0;
         const tex = bakeNeonArt('reach.coyotesrest', dn ? 1 : 0, stutter ? 'name:5' : '', BW / BH);
-        emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
     }
     if (dn) { const [gx, gy] = F(0, YF + 0.14); glowPool(ctx, cam, gx, gy, (bz0 + bz1) / 2, '255,140,48', 14, alpha * 0.34 * dn); glowPool(ctx, cam, gx, gy, bz1 - BH * 0.1, '70,220,255', 8, alpha * 0.18 * dn); }
@@ -256,16 +257,16 @@ export const REACH_ARMS = {
       const u = s * 0.165;
       win('f', u, G0 + 0.04, 0.19, 0.058, { lit: true, spill: true });
       if (frontVis) {   // the neon in the window: SALOON on the left, the holo pint on the right
-        const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
+        const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
         const y = YF + 0.012;
         if (s < 0) {
           const tex = bakeSignText('SALOON', '#ff3fb4', dn ? 1 : 0, false, false, true, { font: 'western' });
           const q = [P(u - 0.05, y, 0.15), P(u + 0.05, y, 0.15), P(u + 0.05, y, 0.105), P(u - 0.05, y, 0.105)];
-          if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+          if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
         } else {
           const tex = bakeNeonArt('reach.holopint', dn ? 1 : 0, '', 0.66 / 1.45);
           const q = [P(u - 0.028, y, 0.18), P(u + 0.028, y, 0.18), P(u + 0.028, y, 0.065), P(u - 0.028, y, 0.065)];
-          if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+          if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
         }
       }
     }
@@ -274,16 +275,16 @@ export const REACH_ARMS = {
       const x = s * 0.24 + s * -0.0, y = PORCH - 0.03;
       box(x, y, 0.004, 0.004, F2 - 0.032, F2 - 0.02, 'ty_reach_iron', true, 95 + s);
       if (frontVis) {
-        const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
+        const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
         const tex = bakeNeonArt('reach.colddisc', dn ? 1 : 0, '', 1 / 1.45), r = 0.026;
         const q = [P(x - r, y, F2 - 0.02), P(x + r, y, F2 - 0.02), P(x + r, y, F2 - 0.02 - r * 2 * 1.45), P(x - r, y, F2 - 0.02 - r * 2 * 1.45)];
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+        if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
       }
     }
     // the chalkboard by the door, on its easel
     box(0.105, YF + 0.045, 0.022, 0.006, G0, G0 + 0.085, DARK, true, 97);
     pane('f', YF + 0.0515, 0.087, 0.123, G0 + 0.03, G0 + 0.08, [38, 44, 40], null, 1, 1.4);
-    if (frontVis) { const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); }; const tex = bakeSignText('POKER 9PM', '#e8e4d8', 0, false, true, true, { font: 'script' }); const q = [P(0.089, YF + 0.053, G0 + 0.075), P(0.121, YF + 0.053, G0 + 0.075), P(0.121, YF + 0.053, G0 + 0.04), P(0.089, YF + 0.053, G0 + 0.04)]; if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3); }
+    if (frontVis) { const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; }; const tex = bakeSignText('POKER 9PM', '#e8e4d8', 0, false, true, true, { font: 'script' }); const q = [P(0.089, YF + 0.053, G0 + 0.075), P(0.121, YF + 0.053, G0 + 0.075), P(0.121, YF + 0.053, G0 + 0.04), P(0.089, YF + 0.053, G0 + 0.04)]; if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3); }
 
     // 6) THE PORCH FURNITURE AND THE STREET EDGE: barrels and a bench on the boards, a trough and a
     //    hitching rail at the edge with a hover bike tied to it, and a charging post with its lamp.
@@ -323,11 +324,11 @@ export const REACH_ARMS = {
     for (const y of [-0.22, 0.12]) win('w', y, G0 + 0.06, 0.17, 0.036, {});
     { // the ghost sign: faded cream paint on the board, never lit
       const tex = bakeSignText('ROOMS · BATHS · CARDS', 'rgb(206,190,156)', 0, false, true, true, { font: 'western' });
-      const P = (u, z) => { const [wx, wy] = F(XW - 0.004, u); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(XW - 0.004, u); return [wx, wy, z]; };
       const q = [P(-0.30, F4 + 0.15), P(0.22, F4 + 0.15), P(0.22, F4 + 0.04), P(-0.30, F4 + 0.04)];
       const [ax, ay] = F(XW, 0), [bx, by] = F(XW - 1, 0);
       const vis = ((cam.ex || 0) - ax) * (bx - ax) + ((cam.ey || 0) - ay) * (by - ay) > 0;
-      if (vis && tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha * 0.62, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2);
+      if (vis && tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha * 0.62, DETAIL_LIFT * 2, DETAIL_LIFT * 2);
     }
     for (const z of [G0, F2, F3, F4]) for (const y of [-0.22, 0.0]) if (z !== G0 || y < 0) win('e', y, z + 0.05, z + 0.15, 0.036, { shutters: z === F4, ac: z === F3 && y === 0 });
     { // the outside stair: a flight up the Layover's side from the street end to a landing at the
@@ -466,8 +467,8 @@ export const REACH_ARMS = {
       // VA ANCY (dead 'C') on a small board facing the strip — surface text with a buzz flicker.
       const bz0 = h * 0.58, bz1 = h * 0.8, bhw = fh * 0.3;
       const [blx, bly] = F(fh * 0.86 - bhw, fh * 0.9 + 0.05), [brx, bry] = F(fh * 0.86 + bhw, fh * 0.9 + 0.05);
-      const TL = cam.proj(blx, bly, bz1), TR = cam.proj(brx, bry, bz1), BR = cam.proj(brx, bry, bz0), BL = cam.proj(blx, bly, bz0);
-      if ([TL, TR, BR, BL].every(p => p.f > 0.12)) { const t = now || 0, buzz = (Math.sin(t * 0.02) > -0.6) ? 0.85 : 0.2; const tex = bakeSignText('VA ANCY', '#ff8fb0', night ? 1 : 0, false); emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha * buzz); } }
+      const TL = [blx, bly, bz1], TR = [brx, bry, bz1], BR = [brx, bry, bz0], BL = [blx, bly, bz0];
+      { const t = now || 0, buzz = (Math.sin(t * 0.02) > -0.6) ? 0.85 : 0.2; const tex = bakeSignText('VA ANCY', '#ff8fb0', night ? 1 : 0, false); emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha * buzz); } }
     // 4) A porch light kept burning like a habit.
     { const [lx, ly] = F(-fh * 0.95, fh * 1.14); glowPool(ctx, cam, lx, ly, wallTop * 0.7, '255,206,140', 6, alpha * (night ? 0.5 : 0.28)); }
     // ONE LONG WALK PAST EVERY DOOR, which is the whole plan of a lodging house and the reason
@@ -519,8 +520,9 @@ export const REACH_ARMS = {
     // 4) THE DRY GOODS painted across the parapet in white, and a smaller price board by the door.
     if (frontVis) {
       const bz0 = frontTop * 0.62, bz1 = frontTop * 0.86, bhw = fh * 0.84;
-      const TL = P(-bhw, FR + 0.006, bz1), TR = P(bhw, FR + 0.006, bz1), BR = P(bhw, FR + 0.006, bz0), BL = P(-bhw, FR + 0.006, bz0);
-      if ([TL, TR, BR, BL].every(p => p.f > 0.12)) { const tex = bakeSignText('THE DRY GOODS', '#f2ead6', night ? 1 : 0, false); emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha); }
+      const W = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
+      const TL = W(-bhw, FR + 0.006, bz1), TR = W(bhw, FR + 0.006, bz1), BR = W(bhw, FR + 0.006, bz0), BL = W(-bhw, FR + 0.006, bz0);
+      { const tex = bakeSignText('THE DRY GOODS', '#f2ead6', night ? 1 : 0, false); emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha); }
       if (night) { const [wx, wy] = F(-fh * 0.4, fh * 0.96); glowPool(ctx, cam, wx, wy, bodyTop * 0.52, '255,198,124', 11, alpha * 0.42); }   // goods-lit window
     }
     if (night) glowPool(ctx, cam, dx, dy, bodyTop * 0.6, '255,208,132', 12, alpha * 0.18);
@@ -551,8 +553,9 @@ export const REACH_ARMS = {
       for (const [txt, col, z0, z1, hwm] of [['ASSAY', '#dfe6ea', frontTop * 0.66, frontTop * 0.9, 1],
                                              ['WE DO NOT ASK WHERE', '#9aa4a8', frontTop * 0.5, frontTop * 0.6, 1.04]]) {
         const w = bhw * hwm;
-        const TL = P(-w, FR + 0.006, z1), TR = P(w, FR + 0.006, z1), BR = P(w, FR + 0.006, z0), BL = P(-w, FR + 0.006, z0);
-        if ([TL, TR, BR, BL].every(p => p.f > 0.12)) { const tex = bakeSignText(txt, col, night ? 1 : 0, false); emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha); }
+        const W = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
+        const TL = W(-w, FR + 0.006, z1), TR = W(w, FR + 0.006, z1), BR = W(w, FR + 0.006, z0), BL = W(-w, FR + 0.006, z0);
+        { const tex = bakeSignText(txt, col, night ? 1 : 0, false); emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha); }
       }
     }
     if (night) glowPool(ctx, cam, dx, dy, bodyTop * 0.7, '150,200,224', 10, alpha * 0.16);
@@ -624,11 +627,11 @@ export const REACH_ARMS = {
       const cell = (i, n) => [x0 + span * (i / N), x0 + span * ((i + n) / N)];
       for (const [txt, i, n, flip] of [['THE LONG SO', 0, 11, false], ['A', 11, 1, true], ['K', 12, 1, false]]) {
         const [xa, xb] = cell(i, n);
-        const tl = P(xa, FR + 0.006, bz1), tr = P(xb, FR + 0.006, bz1), br = P(xb, FR + 0.006, bz0), bl = P(xa, FR + 0.006, bz0);
-        if (![tl, tr, br, bl].every(p => p.f > 0.12)) continue;
+        const W = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
+        const tl = W(xa, FR + 0.006, bz1), tr = W(xb, FR + 0.006, bz1), br = W(xb, FR + 0.006, bz0), bl = W(xa, FR + 0.006, bz0);
         const tex = bakeSignText(txt, '#cfe9df', night ? 1 : 0, false);
         const [A, B, C, D] = flip ? [bl, br, tr, tl] : [tl, tr, br, bl];
-        emitSurfaceText(ctx, cam, [A, B, C, D], tex, false, alpha);
+        emitSurfaceTextAt(ctx, cam, [A, B, C, D], tex, alpha);
       }
     }
     // 5) Steam glow at the eaves and a warm wet light out of the doorway.
@@ -657,8 +660,9 @@ export const REACH_ARMS = {
       { const [rx, ry] = F(0, hw * 0.96); drawFacetDrum(ctx, cam, rx, ry, oTop, oTop + h * 0.08, odw, odw, 6, alpha, (f) => `rgb(${118 + f.nl * 44 | 0},${114 + f.nl * 40 | 0},${106 + f.nl * 34 | 0})`, 'rgb(70,68,64)'); }
       // THE LAST LOA — freehand, and then they gave up on the second D.
       { const bz0 = oTop + h * 0.1, bz1 = oTop + h * 0.22, bhw = hw * 0.66;
-        const TL = P(-bhw, hw + 0.006, bz1), TR = P(bhw, hw + 0.006, bz1), BR = P(bhw, hw + 0.006, bz0), BL = P(-bhw, hw + 0.006, bz0);
-        if ([TL, TR, BR, BL].every(p => p.f > 0.12)) { const tex = bakeSignText('THE LAST LOA', m.neon || '#ffb14a', night ? 1 : 0, false); emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha); } }
+        const W = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
+        const TL = W(-bhw, hw + 0.006, bz1), TR = W(bhw, hw + 0.006, bz1), BR = W(bhw, hw + 0.006, bz0), BL = W(-bhw, hw + 0.006, bz0);
+        { const tex = bakeSignText('THE LAST LOA', m.neon || '#ffb14a', night ? 1 : 0, false); emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha); } }
       if (night) { const [bx, by] = F(0, hw); glowPool(ctx, cam, bx, by, wallTop * 0.34, '255,200,132', 12, alpha * 0.36); }
     }
     // 3) TWO TRAILERS on their legs alongside, grass grown up through the axles.

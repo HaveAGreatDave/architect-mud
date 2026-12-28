@@ -262,13 +262,17 @@ export function roomToGlass(L, origin, bearing, floorM = 0) {
 // `d` is the cut room's depth, metres, as eyeBase takes it (msg.cut.d): the room is moved onto its tile the same way.
 // `near` (one-world, room-interiors.js): a building's rooms are drawn together, so a room just past its tile's edge
 // (the Cherry Pit's VIP, beside an 11 m floor) stays where the plan puts it, against its neighbours. Pulled onto the
-// tile, it stood inside the club floor as a box. Only a room more than a tile off is moved, as onTile was written for.
+// tile, it stood inside the club floor as a box.
+// ⚠ HOWEVER FAR OFF, up to NEAR_TILES. A room over one tile away used to be pulled back all the same, so every far room of
+// a building on several tiles (the Coliseum's stands and dugout, the Press's floor, a yard's bunk room) stood on top of
+// the lobby (2026-12-26).
+const NEAR_TILES = 6;
 export function roomOrigin(fr, bearing, d = 0, { near = false } = {}) {
   if (!fr || !Array.isArray(fr.entry) || !Number.isFinite(fr.side)) return null;
   const rad = (bearing || 0) * Math.PI / 180, s = Math.sin(rad), c = Math.cos(rad);
   const u0 = -fr.entry[0], v0 = -fr.entry[1], [ax, ay] = anchorOf(fr);
   const raw = { x: ax - (c * m2t(u0) - s * m2t(v0)), y: ay - (s * m2t(u0) + c * m2t(v0)) };
   const mx = raw.x - Math.sin(rad) * m2t(d / 2), my = raw.y + Math.cos(rad) * m2t(d / 2);
-  const p = !near ? onTile(raw, rad, d) : Math.abs(mx) <= 1 && Math.abs(my) <= 1 ? raw : onTile(raw, rad, 0);
+  const p = !near ? onTile(raw, rad, d) : Math.abs(mx) <= NEAR_TILES && Math.abs(my) <= NEAR_TILES ? raw : onTile(raw, rad, 0);
   return [p.x, p.y];
 }

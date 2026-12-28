@@ -152,7 +152,7 @@ function showerSteam(g, P, h, t, k, land) {
   }
 }
 
-// The bowl of a toilet in its own frame (gl/room-fittings.js pan and hung): where its water sits and how wide
+// The bowl of a toilet in its own frame (gl/room-fittings.js pan and hung, gl/room-cells.js combi): where its water sits and how wide
 function bowlOf(p, k) {
   const hd = (p.d / k) / 2;
   return p.form === 'hung' ? { c: [0, 0.32, -hd + 0.36], r: 0.11, rim: 0.4 } : { c: [0, 0.3, -hd + 0.42], r: 0.12, rim: 0.4 };

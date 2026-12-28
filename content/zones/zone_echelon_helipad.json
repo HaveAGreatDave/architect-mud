@@ -92,6 +92,16 @@
           ]
         ]
       },
+      "kiosk": {
+        "at": [
+          -3.2,
+          16.4
+        ],
+        "face": "front",
+        "fly": true,
+        "kept": "On the pad",
+        "label": "HELIPAD"
+      },
       "open": true,
       "studio": false,
       "tone": {

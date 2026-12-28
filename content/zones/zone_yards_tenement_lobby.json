@@ -81,7 +81,11 @@
           6.65
         ],
         "climb": "back",
-        "w": 1.1
+        "w": 0.7
+      },
+      "stairwell": {
+        "at": 13.1,
+        "wall": "left"
       },
       "street_door": {
         "kind": "single",

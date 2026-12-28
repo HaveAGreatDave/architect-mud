@@ -103,7 +103,7 @@ lettered in the legend face, and every control drawn works.
 | Push / pull the yoke (W/S, mouse Y, relative) | locked: W throttles up, S brakes | pitch. W tips it forward and it goes; S pulls back |
 | The pedals (Q/E, X/C) | a little steering | yaw, with the side thrusters firing |
 | Right paddle | throttle up a step | collective up |
-| Left paddle | throttle down / brake | collective down |
+| Left paddle | throttle down / brake | collective down; it lands itself from there ([the settle](#how-the-four-work-as-built)) |
 | START, LIGHTS, PANEL, CABIN (the face, built) | the four circuits | the four circuits |
 | HOVER (lower spoke, yellow ring, K, built) | up into flight | down to the road |
 | LOCK (lower spoke, green ring, L, built) | clamp onto the pad under you | clamp onto the pad under you |
@@ -147,6 +147,20 @@ gated by `scripts/merlin-modes.mjs`.
   toast says which). A 3.6 s descent to ride height (1.6 ft), levelling and slowing, then the
   `merlin_road` row takes over (`stepRoad` in flight-model.js). On the road: up to 14 ft and the heli
   row again in 2.4 s. Pressed mid-change, it turns round.
+- **The settle** (2026-12-27, every hover car and bike): you don't need HOVER to come down. Let the
+  lever down (F) and it lands itself. The fans keep turning and brake the sink over the last 65 ft or so
+  (`settleSink` in flight-model.js: 120 ft/min at the ground plus 30 for every foot above it), and at
+  ride height the road row takes over, still rolling if it was moving. The same press of F then brakes
+  it to a stop without backing it up. From 200 ft it takes about ten seconds.
+  - It works up to three quarters of the craft's top speed without BOOST (`SETTLE_VNE`): about 160 to
+    180 kt in a car and 217 to 262 on a bike. Above that it isn't slowed, and it crashes if it hits. A toast
+    warns three seconds before. There's no settle with the engine off either.
+  - W and F held together stay just under that limit, so it still lands itself. BOOST can go past it.
+  - On a rooftop pad or a hill, where HOVER won't go, it lands on its feet as gently. Over water it slows and
+    warns, and going in still drowns it. An ordinary building's roof is still something you hit.
+  - It has to have been 8 ft up first, so lifting off never drops it onto the road, and holding R near
+    the ground climbs.
+  - HOVER's own descent shuts the lever as well. It used to leave it up, and the car drove itself off.
 - **Road mode** is flight at 1.6 ft, so `onGround` stays false and the server's reconcile, odometer
   and landing rules apply unchanged. Every surface is the same to it. Wind and turbulence leave it
   alone. A building is a glance, not a crash: it's turned off the wall and slowed, and over 30 kt it

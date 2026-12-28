@@ -25,7 +25,7 @@
 // Coordinates go up in WORLD tiles and are moved into the map window's frame by uWc in the vertex
 // shader, so the mesh is built once per landform and never rebuilt as the window recentres.
 import { viewProjMatrix, mat4f } from './camera.js';
-import { declareProgram, layerProgram } from './programs.js';
+import { declareProgram, layerProgramAsync } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LAKE_SPREAD } from '../../../../shared/lava.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
@@ -864,9 +864,17 @@ function buildCards(list) {
   return new Float32Array(out);
 }
 
-export function createVolcanoLayer(gl) {
-  const AT = [[0, 'aPos'], [1, 'aNormal'], [2, 'aMat']];
-  const rock = layerProgram(gl, VERT, FRAG, 'volcano', AT), flow = layerProgram(gl, FLOW_VERT, FLOW_FRAG, 'lava flows', AT);
+const AT = [[0, 'aPos'], [1, 'aNormal'], [2, 'aMat']];
+
+// The layer's two programs, polled and never waited on (core/program.js layerProgramAsync): poll `ready()`, then hand
+// this to createVolcanoLayer. About 3.5 s of Direct3D compiling, and the mountains' meshes are built a few ms a frame
+// after the street is up (windshield.js hillMesh), so they come in late whatever this does.
+export function volcanoPrograms(gl) {
+  const rock = layerProgramAsync(gl, VERT, FRAG, 'volcano', AT), flow = layerProgramAsync(gl, FLOW_VERT, FLOW_FRAG, 'lava flows', AT);
+  return { ready: () => { const r = rock.ready(), f = flow.ready(); return r && f; }, get rock() { return rock.p; }, get flow() { return flow.p; } };
+}
+
+export function createVolcanoLayer(gl, { rock, flow }) {
   const locs = (prog) => { const U = (n) => gl.getUniformLocation(prog, n); return {
     vp: U('uViewProj'), wc: U('uWc'), top: U('uTop'), plume: U('uPlume'), cam: U('uCam'), time: U('uTime'), erupt: U('uErupt'),
     sun: U('uSun'), day: U('uDay'), night: U('uNight'), fogCol: U('uFogCol'), fog: U('uFog'), sky: U('uSky'), eye: U('uEye'),
@@ -957,5 +965,6 @@ export function createVolcanoLayer(gl) {
   }
   return { draw };
 }
-declareProgram(VERT, FRAG, [[0, 'aPos'], [1, 'aNormal'], [2, 'aMat']]);
-declareProgram(FLOW_VERT, FLOW_FRAG, [[0, 'aPos'], [1, 'aNormal'], [2, 'aMat']]);
+// late: compiled after the street's, and the loading screen never waits for them (volcanoPrograms)
+declareProgram(VERT, FRAG, AT, { late: true });
+declareProgram(FLOW_VERT, FLOW_FRAG, AT, { late: true });

@@ -1,0 +1,42 @@
+{
+  "description": "The second row, on the third-base side. The arms are cast iron, and one has a cup holder made from a tin can.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "middle row",
+      "second row"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        -4.8,
+        2.6
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_seats_mid_third",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the middle row",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

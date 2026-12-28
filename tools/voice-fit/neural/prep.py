@@ -1,12 +1,13 @@
 """prep.py: training data for the neural voice stage (tools/voice-fit/neural/README.md).
 
-  <venv python> tools/voice-fit/neural/prep.py <vctk dir> <out dir> [--speakers p360,p361] [--procs 4] [--limit N]
+  <venv python> tools/voice-fit/neural/prep.py <vctk dir> <out dir> [--speakers p360,p361] [--procs 4] [--limit N] [--tag r]
 
 For each North American and English speaker in VCTK (or --speakers): exports ORACLE's tracks for the
 speaker's lines with the natural voice of their sex (in RP for the English), warps them onto the recording by MFA's
 phones (ddsp/vctk.py timing, ddsp/data.py item), measures the speaker's pitch, and writes
 <out dir>/<spk>.npz. A speaker already written is skipped, so a stopped run carries on.
-Where <vctk dir> holds a picked.json it's LibriTTS's (libri.py), and the speakers and recordings come from that.
+Where <vctk dir> holds a picked.json it's libri.py's or raised.py's, and the speakers and recordings come from that.
+--tag r writes <spk>-r.npz, more lines from somebody <out dir> may have already; train.py puts the two together.
 
 Each npz holds every kept line end to end, at 10 ms frames:
   audio  int16 at 24 kHz, 240 samples a frame     tracks float16 (frames, 24), ORACLE's, warped
@@ -74,7 +75,7 @@ def low():
         os.nice(10)
 
 
-def one(vctk, out, spk, who, limit):
+def one(vctk, out, spk, who, limit, tag=''):
     import soundfile as sf
     from scipy.signal import resample_poly, butter, sosfiltfilt
     import data, vctk as V
@@ -117,17 +118,19 @@ def one(vctk, out, spk, who, limit):
             P.append(np.array([PHONE_IX[c] for c in it['phone_code'][::2]], np.int16))
             X.append(np.column_stack([it['acc'][::2], it['pos'][::2]]).astype(np.float16))
             F.append(f0[::2]); start.append(at); nfr.append(n); names.append(name); at += n
+    if not F:
+        return spk, 0, 0, dict(why), time.time() - t0
     F = np.concatenate(F)
-    tmp = out / f'{spk}.tmp.npz'
+    tmp = out / f'{spk}{tag}.tmp.npz'
     np.savez(tmp, audio=np.concatenate(A), tracks=np.concatenate(T), phone=np.concatenate(P), aux=np.concatenate(X), f0=F,
              start=np.array(start), frames=np.array(nfr), name=np.array(names), f0med=np.float32(np.median(F)), sex=np.array(sex), accent=np.array(accent or 'ga'))
-    tmp.replace(out / f'{spk}.npz')
+    tmp.replace(out / f'{spk}{tag}.npz')
     return spk, len(names), at / 100, dict(why), time.time() - t0
 
 
 def main():
     a, opt = sys.argv[1:], {}
-    for flag in ('--speakers', '--procs', '--limit'):
+    for flag in ('--speakers', '--procs', '--limit', '--tag'):
         if flag in a:
             k = a.index(flag); opt[flag] = a[k + 1]; del a[k:k + 2]
     vctk, out = Path(a[0]), Path(a[1])
@@ -135,14 +138,18 @@ def main():
     who = speakers(vctk)
     if '--speakers' in opt:
         who = {s: who[s] for s in opt['--speakers'].split(',')}
-    todo = {s: x for s, x in who.items() if not (out / f'{s}.npz').exists()}
+    tag = f"-{opt['--tag']}" if '--tag' in opt else ''
+    todo = {s: x for s, x in who.items() if not (out / f'{s}{tag}.npz').exists()}
     print(f'{len(who)} speakers, {len(todo)} to do', flush=True)
-    t0, secs = time.time(), 0
+    t0, secs, failed = time.time(), 0, []
     with ProcessPoolExecutor(int(opt.get('--procs', 4)), initializer=low) as ex:
-        for f in as_completed([ex.submit(one, vctk, out, s, x, int(opt.get('--limit', 10 ** 9))) for s, x in todo.items()]):
-            spk, n, s, why, t = f.result(); secs += s
+        jobs = {ex.submit(one, vctk, out, s, x, int(opt.get('--limit', 10 ** 9)), tag): s for s, x in todo.items()}
+        for f in as_completed(jobs):
+            try: spk, n, s, why, t = f.result(); secs += s
+            except Exception as e: failed.append(jobs[f]); print(f'{jobs[f]}: FAILED, {str(e)[:200]}', flush=True); continue
             print(f'{spk}: {n} lines, {s / 60:.1f} min of speech, dropped {why}, {t:.0f} s', flush=True)
     print(f'{secs / 60:.0f} min of speech in {time.time() - t0:.0f} s')
+    if failed: raise SystemExit(f'{len(failed)} speakers failed ({", ".join(failed)}); run it again for them')
 
 
 if __name__ == '__main__':

@@ -20,7 +20,7 @@
 //
 // Frame: absolute world tiles, x east, y south, z up. `win` is the map window: `at(rx, ry)` a cell
 // by window index, `wide` (see kitPlace), `R`, `wcx`, `wcy`.
-import { KIT, KIT_M, LEVEL, M, kitPlace, kitTowerV, kitLiftKey, kitLiftCall, kitLiftShow, kitCarZ } from './street-kit.js';
+import { KIT, KIT_M, LEVEL, M, kitFray, kitPlace, kitTowerV, kitLiftKey, kitLiftCall, kitLiftShow, kitCarZ } from './street-kit.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -75,7 +75,7 @@ function regionAt(win, X, Y) {
 /** How high the ground is at a world point on a kit tile: the lane's or the walkway's. null off the kit. */
 export function kitGroundAt(win, X, Y) {
   const r = regionAt(win, X, Y);
-  return r ? (r.kind === 'lane' ? LANE_Z : KERB_H) : null;
+  return r ? (r.kind === 'lane' ? LANE_Z : KERB_H) * (win.soil ? kitFray(r.place, X - r.cx, Y - r.cy) : 1) : null;
 }
 // A region by its tile and its side or quadrant, built the way regionAt builds one.
 function regionOf(win, rx, ry, kind, a, b) {
@@ -179,6 +179,14 @@ function crossesLane(win, x0, y0, x1, y1) {
   return false;
 }
 
+// Where the paving breaks up into mud (kitFray) whoever is on it comes down with it. On the height that's drawn alone, so
+// the routes keep the kerb's.
+function settled(win, x, y, z) {
+  if (!win.soil || !(z > 0) || z > KERB_H + 1e-6) return z;
+  const r = regionAt(win, x, y);
+  return r ? z * kitFray(r.place, x - r.cx, y - r.cy) : z;
+}
+
 // One figure, one frame. `h` is the actor's held record (its follower lives on it as `h.kw`),
 // (X, Y) where the pass put them this frame and `zRaw` the height it would stand them at,
 // `frugal` whether they walk to the bridge rather than pay. Returns { x, y, z, moving, dx, dy }.
@@ -188,7 +196,7 @@ export function kitWalk(h, X, Y, zRaw, now, win, frugal) {
   let s = h.kw;
   if (!s) {
     s = h.kw = { x: X, y: Y, z: zq, path: null, i: 0, goal: null, t: now };
-    return { x: X, y: Y, z: zq, moving: false, dx: 0, dy: 0 };
+    return { x: X, y: Y, z: settled(win, X, Y, zq), moving: false, dx: 0, dy: 0 };
   }
   const dt = clamp((now - s.t) / 1000, 0, 0.25);
   s.t = now;
@@ -244,7 +252,7 @@ export function kitWalk(h, X, Y, zRaw, now, win, frugal) {
   // Not riding the lifts: step round a lift tower on its lane side rather than through it. Drawn only, so
   // the line they keep and the routes stay as they were.
   const [ox, oy] = s.br ? [s.x, s.y] : dodgeTower(win, s.x, s.y);
-  return { x: ox, y: oy, z: s.z, moving, dx: f[0], dy: f[1] };
+  return { x: ox, y: oy, z: settled(win, ox, oy, s.z), moving, dx: f[0], dy: f[1] };
 }
 
 // Where (X, Y) is drawn so it never stands inside a footbridge's lift tower: past either end of the tower

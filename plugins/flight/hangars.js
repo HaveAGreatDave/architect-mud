@@ -21,17 +21,17 @@ import { unlockedLiveries, unlockKeysFor, liveriesFor, aircraftLiveryModel } fro
 import { getFlagsIn } from '../../server/engine/flags.js';
 import { fieldStocks } from './acquisition.js';
 import { indexAircraft, unindexAircraft } from './access.js';
-import { getZoneFurniture, addPlayerToZone, removePlayerFromZone, getMinimapData, getAllLivePlayers, getZonePlayers } from '../../server/engine/world.js';
+import { world, getZoneFurniture, addPlayerToZone, removePlayerFromZone, getMinimapData, getAllLivePlayers, getZonePlayers } from '../../server/engine/world.js';
 import { giveItemById } from '../../server/engine/inventory.js';
 import { sendToZone } from '../../server/engine/messaging.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { pilotStatusForField, charterParkedAt } from './charter.js';
 import { isPilotLicensed } from './checkride.js';
-import { prefersTextMinigamesOrDefault } from '../../server/engine/presentation.js';
+import { prefersTextMinigamesOrDefault, textMinigamesSync } from '../../server/engine/presentation.js';
 import { emit, on } from '../../server/engine/events.js';
 import { getZonePrecip } from '../../server/engine/environment.js';
 import { takeFreshVehicle } from '../../server/engine/fresh-vehicle.js';
-import { bayKindOf, noteStandHand, registerStandKind, raiseStand, standTaken, standAt, standKindDef } from '../../server/engine/vehicle-stand.js';
+import { bayKindOf, noteStandHand, relistStandHand, registerStandKind, raiseStand, standTaken, standRepainted, standAt, standKindDef } from '../../server/engine/vehicle-stand.js';
 import { escapeHtml } from '../../server/engine/html.js';
 // `tune` also belongs to broadcast (tune a channel); flight wins it and hands
 // back when you're not tuning an aircraft. `repair` shadows the engine gear-repair
@@ -42,6 +42,7 @@ import { commands as broadcastCommands } from '../broadcast/index.js';
 import { commands as commerceCommands } from '../commerce/index.js';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
+const BAY_RENT = 200;   // a bay of your own at a field's hangar (`hangar rent`)
 
 // The direction the "Exit Hangar" button walks the player out of a walk-in hangar
 // interior. Interiors were originally seeded with an `out` exit, but the district
@@ -143,7 +144,7 @@ async function buildCards(player, field) {
     `SELECT a.id, a.name, a.rental, a.is_wreck, a.hangar_id, a.damage, a.fuel, a.custom_data,
             a.owner_id, t.data tdata, t.id type_id, t.name tname, t.class, t.fuel_capacity, t.fuel_type, t.seats, t.hardpoints,
             t.hull_hp, t.cargo_capacity, t.cruise_speed, t.fuel_burn_base, t.max_takeoff_weight,
-            t.handling, t.altitude_ceiling
+            t.handling, t.altitude_ceiling, t.price_buy
      FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id
      WHERE a.parked_zone_id=$1 AND ((a.owner_id=$2 AND a.is_wreck=0) OR a.is_wreck=1)
      ORDER BY a.is_wreck, a.rental, t.price_buy`,
@@ -191,6 +192,7 @@ async function buildCards(player, field) {
       // Repair (mechanics bench): what a DIY vs. shop fix would cost right now.
       diyCost: r.rental ? 0 : Math.ceil(r.damage * r.hull_hp * 6),
       shopCost: r.rental ? 0 : Math.ceil(r.damage * r.hull_hp * 15),
+      sellValue: r.rental ? 0 : saleValue(r.price_buy, liveAircraft.get(r.id)?.row.damage ?? r.damage),
       // Tuning: continuous knob values, the reachable ± the dials clamp to, the base
       // numbers the client mirrors for live-drag preview, and the authoritative
       // performance snapshot the graph shows for the committed tune.
@@ -290,7 +292,7 @@ async function textHangarBay(player, field, selectId, opts) {
     + ` <span class="text-dim">(text display mode; Tablet → Settings → Display Mode to change)</span>`;
   msg += `\n<span class="furniture-label">Your bay:</span> `
     + (mine.length ? `${clean(mine[0].name)}: ${link('hangar store', 'store')} · ${link('hangar pull', 'pull')}`
-      : `<span class="text-dim">you rent none here</span>: ${link('hangar rent', 'hangar rent')} <span class="text-dim">(200₵/period, safe from thieves)</span>`);
+      : `<span class="text-dim">you rent none here</span>: ${link('hangar rent', 'hangar rent')} <span class="text-dim">(${BAY_RENT}₵/period, safe from thieves)</span>`);
 
   if (craft.length) {
     const sel = selectId ? craft.filter(c => c.id === selectId) : [];
@@ -351,6 +353,21 @@ function servicedCraft(player, field) {
   if (spot.grid_x == null) return null;
   const fx = live.fx ?? live.row.grid_x, fy = live.fy ?? live.row.grid_y;
   return Math.hypot(fx - spot.grid_x, fy - spot.grid_y) < 0.5 ? live : null;
+}
+
+/** A room with the field's own screen in it: what's yours and what's for sale, and every service job. */
+export const hasDisplay = (zone) => !!(zone?.flags?.hangar_ramp && (zone.flags.room?.stand?.kiosk || zone.flags.room?.kiosk));
+// The room at this field that has one, a hangar before a terminal. One look through the rooms, on a verb, never on a move.
+function displayNameOf(field) {
+  let best = null;
+  for (const z of world.zones.values()) if (z.flags?.hangar_ramp === field.id && hasDisplay(z) && (!best || (z.flags.hangar_interior && !best.flags.hangar_interior))) best = z;
+  return best ? { name: best.name } : null;
+}
+/** Put down on a hangar's floor on foot: the room with its screen is walked, and a hangar with none deals the old bay. */
+export async function ontoHangarFloor(player, ms = 60) {
+  const zone = getZone(player.current_zone);
+  if (!hasDisplay(zone) || textMinigamesSync(player)) { await pushHangarBay(player); return; }
+  setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === zone.id && !p.aircraftId) emit('roomstage.open', { player: p, world: true }); }, ms).unref?.();
 }
 
 export async function pushHangarBay(player, selectId, opts = {}) {
@@ -419,9 +436,12 @@ export async function pushHangarBay(player, selectId, opts = {}) {
   // tug's panel lists what's parked here from this hand
   const room = getZone(player.current_zone);
   const stand = !!room?.flags?.room && bayKindOf(room) === 'aircraft';
-  if (stand) noteStandHand(player.id, room.id, craft.filter((c) => !c.wreck).map((c) => ({ id: c.id, name: c.tail })));
+  if (stand) noteStandHand(player.id, room.id, craft.filter((c) => !c.wreck).map((c) => ({ id: c.id, name: c.tail, look: { cls: c.class, armed: c.class === 'heli' && c.hardpoints > 0, livery: c.livery } })));
   sendToPlayer(player.id, { type: 'hangar_bay_open', data: {
     stand,
+    // the screen all of this is done at (client panels/hangar-kiosk-service.js), where the field has one: you're in the
+    // room with it, or it's in the room named. The old pane is only for a field with none (dispatch.js)
+    display: hasDisplay(room) ? { here: true, zone: room.id } : displayNameOf(field), asked: !!opts.asked,
     field: fieldName(field),
     // Tells the client whether "Close" also has to walk the player back out to
     // the ramp (standing inside the walk-in hangar) or just dismisses the panel
@@ -438,7 +458,7 @@ export async function pushHangarBay(player, selectId, opts = {}) {
     // the counter opening because you walked in, not because you asked: somebody walking in GLASS keeps the room they
     // walked into (dispatch.js), as at the truck yard, the marina and the racer lot
     arrived: !!opts.arrived,
-    hasBay: mine.length > 0, credits: player.credits || 0, craft, chemCans,
+    hasBay: mine.length > 0, bayRent: garageHere(player) ? 0 : BAY_RENT, credits: player.credits || 0, craft, chemCans,
     // Fuel types this field pumps (from the ramp or its hangar bowser) — the panel
     // shows a Refuel action on a craft whose fuel type is stocked and tank isn't full.
     fuelStocks: fieldStocks(field),
@@ -483,6 +503,7 @@ async function writeLivery(ac, next) {
   const cd = { ...(ac.custom_data || {}), livery: merged };
   await query('UPDATE aircraft SET custom_data=$1 WHERE id=$2', [JSON.stringify(cd), ac.id]);
   const live = liveAircraft.get(ac.id); if (live) live.row.custom_data = cd;
+  standRepainted(ac.id, { livery: normalizeLivery(cd, ac.model) });   // she may be out on the hangar floor, being looked at
 }
 
 // Save a paint job from the panel: paintset <id> <base> <trim> <pattern> <finish> <cabin> <uphol> <decal> <accent> <ground>.
@@ -616,7 +637,7 @@ async function cmdHangarAct(args, raw, player, broadcast) {
 // `fleet`/`carousel` are legacy aliases for the same unified hangar-bay — kept as
 // commands (so old muscle memory and any linked text still works) but they open
 // the identical floor pushHangarBay already builds (craft + buy/rent catalogs).
-const cmdFleet = (args, raw, player) => pushHangarBay(player);
+const cmdFleet = (args, raw, player) => pushHangarBay(player, null, { asked: true });
 
 // ── Hangars ───────────────────────────────────────────────────────────────────
 // `showroom` is a friendlier alias for opening the visual hangar — the 3D turntable
@@ -625,7 +646,7 @@ const cmdFleet = (args, raw, player) => pushHangarBay(player);
 async function cmdShowroom(args, raw, player) {
   const field = fieldOf(player);
   if (!field) return { type: 'emote', message: 'Your aircraft are at the airfields: the showroom is there (or in a hangar).' };
-  return pushHangarBay(player);
+  return pushHangarBay(player, null, { asked: true });
 }
 
 // `view <tail>` — open the showroom already turned to one aircraft, matched by tail/
@@ -636,7 +657,7 @@ async function cmdView(args, raw, player) {
   const field = fieldOf(player);
   if (!field) return undefined;
   const want = args.join(' ').trim().toLowerCase();
-  if (!want) return pushHangarBay(player);
+  if (!want) return pushHangarBay(player, null, { asked: true });
   const cards = await buildCards(player, field);
   if (!cards.length) return { type: 'emote', message: 'None of your aircraft are here to view.' };
   const hit = cards.find(c => c.id === want)
@@ -646,7 +667,7 @@ async function cmdView(args, raw, player) {
     const names = cards.map(c => `<b>${clean(c.tail)}</b>`).join(', ');
     return { type: 'emote', message: `No aircraft here matches "${clean(want)}". On the floor: ${names}.` };
   }
-  return pushHangarBay(player, hit.id);
+  return pushHangarBay(player, hit.id, { asked: true });
 }
 
 async function cmdHangar(args, raw, player) {
@@ -656,19 +677,19 @@ async function cmdHangar(args, raw, player) {
   const { rows: mine } = await query('SELECT * FROM hangars WHERE field_zone=$1 AND owner_id=$2', [field.id, player.id]);
 
   // Bare `hangar` opens the visual hangar. `hangar list` keeps the old text view.
-  if (!sub || sub === 'open' || sub === 'panel') return pushHangarBay(player);
+  if (!sub || sub === 'open' || sub === 'panel') return pushHangarBay(player, null, { asked: true });
 
   if (sub === 'list') {
     const { rows: stored } = await query('SELECT a.name, t.name tname FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.hangar_id IN (SELECT id FROM hangars WHERE field_zone=$1 AND owner_id=$2)', [field.id, player.id]);
     const head = `<span class="text-cyan">HANGARS: ${fieldName(field)}:</span>`;
-    if (!mine.length) return { type: 'output', message: `${head}\nYou rent no hangar here. <span class="action-link" data-action="cmd" data-cmd="hangar rent">hangar rent</span>: ${200}₵/period, and your craft is safe from thieves.` };
+    if (!mine.length) return { type: 'output', message: `${head}\nYou rent no hangar here. <span class="action-link" data-action="cmd" data-cmd="hangar rent">hangar rent</span>: ${BAY_RENT}₵/period, and your craft is safe from thieves.` };
     const list = stored.length ? stored.map(s => `· ${s.tname} "${s.name}"`).join('\n') : '· (empty)';
     return { type: 'output', message: `${head}\nYour hangar (${mine[0].name}). Stored:\n${list}\n<span class="action-link" data-action="cmd" data-cmd="hangar store">hangar store</span> · <span class="action-link" data-action="cmd" data-cmd="hangar pull">hangar pull</span>` };
   }
 
   if (sub === 'rent') {
     if (mine.length) return { type: 'emote', message: 'You already rent a hangar here.' };
-    const cost = 200;
+    const cost = BAY_RENT;
     if ((player.credits || 0) < cost) return { type: 'emote', message: `A hangar runs ${cost}₵/period. You're short.` };
     if (!(await adjustCredits(player, -cost, undefined, 'hangar:rent'))) return { type: 'emote', message: `A hangar runs ${cost}₵/period. You're short.` };
     await query('INSERT INTO hangars (id,field_zone,name,owner_id,rent_paid_until,rent_per_period) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -1194,6 +1215,8 @@ async function cmdLoadout(args, raw, player) {
 // flies; a write-off should be insured or salvaged, not sold (wrecks are
 // excluded below, and the tablet's own aircraft list already filters them out).
 // Drops any insurance policy on her too — nothing left to insure.
+/** What the dealer gives for one: half the list price, less for a hurt hull. */
+export const saleValue = (priceBuy, damage) => Math.max(1, Math.round((priceBuy || 0) * 0.5 * (1 - (damage || 0) * 0.5)));
 export async function sellAircraft(player, aircraftId) {
   const { rows } = await query(
     `SELECT a.id, a.owner_id, a.rental, a.is_wreck, a.damage, a.airborne, t.price_buy, t.name tname
@@ -1213,12 +1236,13 @@ export async function sellAircraft(player, aircraftId) {
   if (airborne) return { type: 'error', message: "Land her first. Can't sell an aircraft in the air." };
   if (live?.occupants?.size) return { type: 'error', message: 'Clear everyone out of her first.' };
 
-  const value = Math.max(1, Math.round((ac.price_buy || 0) * 0.5 * (1 - (damage || 0) * 0.5)));
+  const value = saleValue(ac.price_buy, damage);
   if (live) liveAircraft.delete(aircraftId);
   await query('DELETE FROM aircraft WHERE id=$1', [aircraftId]);
   unindexAircraft(aircraftId);
   await query('DELETE FROM insurance_policies WHERE aircraft_id=$1', [aircraftId]);
   await adjustCredits(player, value, undefined, 'hangar:sell');
+  standTaken(aircraftId);   // off the floor, if she was out on it
   return { type: 'output', message: `<span class="item-grant">Sold the ${clean(ac.tname)} for ${value}₵.</span>`, player_update: { credits: player.credits } };
 }
 
@@ -1241,6 +1265,7 @@ export async function cancelRental(player, aircraftId) {
 
   if (live) liveAircraft.delete(aircraftId);
   await query('DELETE FROM aircraft WHERE id=$1', [aircraftId]);
+  standTaken(aircraftId);
   return { type: 'output', message: `<span class="item-grant">Returned the ${clean(ac.tname)}: the rental slot is free.</span>` };
 }
 
@@ -1394,6 +1419,17 @@ function garageHere(player) {
   }
   return null;
 }
+// What the display on a pad with a garage says about one of yours (room-hangar-kiosk.js): where she is, and the terminal's
+// own verb for her. The terminal isn't a piece in a walked room, so on the glass is where you'd press it. `r` is her
+// row, with `hangar_id`, `custom_data` and her class as `tclass`. Nothing where the room has no terminal.
+export function garageRow(zoneId, r) {
+  const f = getZoneFurniture(zoneId).find((fu) => fu.flags?.sky_garage)?.flags;
+  if (!f) return {};
+  const id = String(r.id);
+  if (!r.hangar_id) return GARAGE_FITS.has(r.tclass) ? { move: { label: 'PARK BELOW', cmd: `garage ${f.public ? 'park' : 'store'} ${id}` } } : {};
+  const slot = cdOf(r).garage_slot;
+  return { below: true, where: f.public ? `In the carousel${slot ? `, slot ${slot}` : ''}` : 'In the garage under the pad', move: { label: 'BRING HER UP', cmd: `garage pull ${id}` } };
+}
 // Everyone's GLASS plays the pad going down (or coming up) on the pad's tile, inside its guard glass
 // (world-feed.js padLiftAt). The sky garage has no ride overlay, so this is the whole picture.
 const GARAGE_LIFT_MS = 9000;
@@ -1403,7 +1439,13 @@ function padLiftAll(field, dir) {
   const push = { type: 'pad_lift', x, y, dir, ms: GARAGE_LIFT_MS };
   for (const pl of getAllLivePlayers()) sendToPlayer(pl.id, push);
 }
+// `garage`, and a display in the room reads the list again after a move, or it goes on saying where she was
 async function cmdGarage(args, raw, player) {
+  const out = await garageVerb(args, raw, player);
+  if (out && args[0]) await relistStandHand(player).catch(() => {});
+  return out;
+}
+async function garageVerb(args, raw, player) {
   const term = garageHere(player);
   if (!term) return undefined;
   // A public garage (`flags.public`) is the Stacked Deck: a carousel under the pad, a ticket for

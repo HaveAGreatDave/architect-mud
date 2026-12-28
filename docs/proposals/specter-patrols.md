@@ -43,7 +43,7 @@ A beat is content: one `content/patrol_beats/<id>.json` per beat, listing its ti
 - **Shakedowns** run on a scheduler tick, run only while somebody is online (`hasActivePlayers()`), every few minutes per beat. A real unit on a tile with a local NPC picks one of:
   - **Stop and search:** the NPC's `flags.carry` loses an item, which goes to the Precinct's evidence locker.
   - **Rough-up:** the NPC is hurt (an `injured` status that clears in hours) and its relation to SPECTER drops.
-  - **Haul in:** the NPC leaves its routine for Holding for a game day, then walks home.
+  - **Haul in:** the NPC goes to the cells under Precinct 9 through the jail plugin's `LOCK_UP_NPC`, and is let out later ([systems-jail.md](../systems-jail.md)). (It was Holding for a game day until 2026-12-25.)
   - Each is room text and a beat to the client for the 3D clip. RAM state plus a coalesced write; no awaited query on the tick.
   - Never a quest-giver mid-quest or a shopkeeper during their own shift hours. A `flags.no_shakedown` opts a named NPC out.
 - **Ignoring you:** a unit only looks at you through `policeSpot`. Without stars, the most you get is a line ("The officer looks you up and down and moves on").
@@ -82,7 +82,7 @@ An officer sent on foot runs, at 4.5 m/s (`STREETFOE_TUNE.RESPOND_MS` in plugins
 |---|---|---|
 | Patrol Officer, Trooper, Heavy, Arbiter | `bestiary.js` (built) | Draw them in the street layer as people, not foes, when they're on patrol; walk, idle, search and baton clips |
 | K9 | `enemy_wanted_patrol_drone` (built) | A big shepherd's size, rigid parts on 27 bones posed on the GPU (`gl/k9-rig.js`): idle scan and sniff, menace, a stalking walk, a gallop, the pounce and the collapse |
-| Scout drone | the Architect Scout Drone's hexagon (`enemy_architect_drone`, built) as a new `enemy_specter_scout` in the `police` family | Repaint in fleet white and gunmetal with a red and blue strobe and a searchlight cone; bob and bank; flies at rooftop height. The Architect's own black-and-gold drone stays its own and rare |
+| Scout drone | the Architect Scout Drone's hexagon (`enemy_architect_drone`, built) as a new `enemy_specter_scout` in the `police` family | Repainted in SPECTER-PD's black and purple (`client/shared/pd-colours.js`) with a red and blue strobe and a searchlight cone; bob and bank; flies at rooftop height. The Architect's own black-and-gold drone stays its own and rare |
 | WARDEN pole | new street-furniture piece | Pole, black box and solar panel as static mesh; a pan-and-tilt head with a telescoping lens, a status light, an amber scan lamp with its patch on the pavement, and a red beacon that move each frame (see "How a WARDEN behaves"); LOD to a line far off |
 
 Shakedown clips play on both figures (built). The NPC stands an arm's length off the officer, facing it: hands up for a search, cowering for a rough-up. A rough-up's blows (`ROUGH_BLOWS_S`) are the officer's baton and fists, solved onto the NPC by the same strike IK as a fight (fight-strike.js). Each lands on the NPC's figure as a hit with the part knocked along the blow, and the last puts them down on the pavement for `DOWN_S`. The server sends the officer's target as `sk` on its foe record and the NPC's state as a `shake` street pose; the contact time is worked out in the view. The phone keeps the ambient units out, as it does street life.

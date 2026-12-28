@@ -7,10 +7,12 @@
 // fake and individually meaningless. What has to hold is that an odometer reading turns into the
 // right void room, every time, for a whole haul.
 import { world, getAllZones, setLivePlayer, removeLivePlayer, addPlayerToZone, removePlayerFromZone } from '../../server/engine/world.js';
-import { isOpenTile, noteGone } from '../../server/engine/vehicle-access.js';
+import { isOpenTile, noteGone, noteParked } from '../../server/engine/vehicle-access.js';
+import { _runs } from '../../server/engine/vehicle-runon.js';
+import { tick as skydiveTick, SKYDIVE } from '../flight/skydive.js';
 import { mapWindow, surfaceAt, isRoadCell, bounds as worldBounds } from '../flight/state.js';
 import { TYPES, SURFACES, createTruckState, step, truckShift, truckSplit, bestGear, truckHitch, truckUnhitch, FADE_AT } from '../../client/game/js/panels/flight-model.js';
-import { VOIDS, _test as voidTest } from '../voidwalking/index.js';
+import { VOIDS, atWindow, _test as voidTest } from '../voidwalking/index.js';
 import { corridorFor, corridorAt, corridorLocate, corridorPos, corridorProvider, TILES_PER_ROOM, CORRIDOR_R, OFFROAD_R, nodeAt, sOfNode, roomLenOf, reliefPathFor, HIGH_OFF, trailFor, trailPos, campsOf, trailOffsetOn, isCampOn,
   addWreck, wrecksOn, wreckAhead, _clearWrecks, roadKm, signsBetween, ARROW_WORDS, isCarriageway, pavedAt, lanesAt, PAVED_R, attachSigns, joinRoutes, reverseRoute, pairKey, surfaceDirtAt, dirtAt, conditionAt, BROKEN_TO_DIRT } from './corridor.js';
 import { highGroundAt, landformTile, landforms, coneAt } from '../../client/shared/wildlands.js';
@@ -49,7 +51,7 @@ import { runScale, scaleAt, clearCustoms, afterDrive } from './scale.js';
 import { lockTick, lockVerdict, lockSelects, _forceLockDraw, doorDown, _test as lockTest } from './lock.js';
 import { emit } from '../../server/engine/events.js';
 import { hitcherAt, hitcherAhead, hitcherSOf, HITCHER_KINDS } from './hitchers.js';
-import { roadNetwork, roadCellAt, worldRoadProvider, clearRoadNet, farRoadLines, FAR_TOL, nearRibbons, _test as _roadnetTest } from './roadnet.js';
+import { roadNetwork, roadsAhead, roadCellAt, worldRoadProvider, clearRoadNet, farRoadLines, FAR_TOL, nearRibbons, _test as _roadnetTest } from './roadnet.js';
 import { tryDoorBoard, rigLocked, passHitcher } from './state.js';
 import { effTruckParams, tuneRange, repairCost, wearFor, wearForImpact, bandOf, FIELD_CAP,
   breakChance, fixOdds, BREAKDOWNS, FIX_GRACE_TILES } from './rig.js';
@@ -928,6 +930,18 @@ async function regressBody({ run, check, getPlayer }) {
   // provider. These are the four things that has to mean.
   {
     const win = voidTest.currentWindow();
+    // next week's roads, built a step at a time before the week turns over (first, as the network is cleared and built again just below)
+    {
+      const shape = (n) => JSON.stringify([n.window, n.routes.map((r) => [r.L, r.nodes, r.legs, (r.signs || []).length])]);
+      check("next week's roads aren't started with days to go", roadsAhead(2 * 3600_000) === null);
+      const now = roadNetwork(win);
+      let steps = 0;
+      while (roadsAhead(60_000) !== true && steps < 60) steps++;
+      check("next week's roads come in steps, inside the hour, and this week's stay as they were",
+        steps > now.routes.length && steps < 60 && voidTest.currentWindow() === win && roadNetwork(win) === now, String(steps));
+      const [ahead, fresh] = atWindow(win + 1, () => { const a = roadNetwork(); clearRoadNet(); return [a, roadNetwork()]; });
+      check('and they are the roads a new week would have built', ahead !== fresh && shape(ahead) === shape(fresh) && ahead.window === win + 1);
+    }
     clearRoadNet();
     const net = roadNetwork(win);
     check('the world has a road network without anybody driving on it',
@@ -4056,6 +4070,53 @@ async function regressBody({ run, check, getPlayer }) {
           const { rows: [after] } = await query('SELECT owner_id, depot_zone, custom_data FROM trucks WHERE id = $1', [theirs]);
           check('…and parked again it is still theirs, on the street, locked',
             after?.owner_id === OTHER && after?.depot_zone === street.id && after?.custom_data?.locked === true, JSON.stringify(after)?.slice(0, 100));
+
+          // H with it still moving (plugins/flight/skydive.js getOut): you're out on the road at its speed, and it goes on without you
+          const hold = SKYDIVE.holdMs, was = { hp: player.hp, posture: player.posture }; SKYDIVE.holdMs = 0;
+          const land = async () => { if (player.skydive) player.skydive.by = 'server'; for (let i = 0; i < 30 && player.skydive; i++) await skydiveTick(1); };
+          try {
+            await query(`UPDATE trucks SET custom_data = '{"locked": false, "heading": 90}'::jsonb WHERE id = $1`, [theirs]);
+            player.current_zone = street.id; player.hp = player.hp_max || 100;
+            await run('drive');
+            const rg = rigOf(player);
+            Object.assign(rg, { leg: 'city', x: street.grid_x, y: street.grid_y, heading: 90, speed: 45, engineOn: true });
+            await run('bail quiet');
+            const plan = _runs.get('truck:' + theirs)?.plan;
+            check('out of a moving truck, the wheel\'s let go of and you\'re in the air', !rigOf(player) && !!player.skydive?.low && player.skydive.pace < 1, JSON.stringify([!!rigOf(player), !!player.skydive]));
+            const { rows: [end] } = await query('SELECT owner_id, depot_zone, custom_data FROM trucks WHERE id = $1', [theirs]);
+            check('…and the truck rolls on, its row already where it stops', !!plan && plan.v > 0 && !!end?.depot_zone && end.custom_data?.locked === true && end.owner_id === OTHER, JSON.stringify([plan, end])?.slice(0, 200));
+            await land();
+            check('…and 45 mph hurts and doesn\'t kill', !player.skydive && player.hp < 100 && player.hp > 50, `hp=${player.hp}`);
+            // over the edge of the tile it stopped on, on foot beside it: H still gets you in, and it starts where it stopped
+            noteGone('truck', theirs);
+            const next = getAllZones().find((z) => z.map_id === 'map_world' && isOpenTile(z.id) && Math.abs(z.grid_x - street.grid_x) + Math.abs(z.grid_y - street.grid_y) === 1);
+            if (next) {
+              const dx = next.grid_x - street.grid_x, dy = next.grid_y - street.grid_y, tx = street.grid_x + dx * 0.44, ty = street.grid_y + dy * 0.44, foot = [player._onFoot, player._footPos];
+              await query(`UPDATE trucks SET depot_zone = $2, custom_data = '{"locked": false, "heading": 90}'::jsonb WHERE id = $1`, [theirs, street.id]);
+              const park = (locked) => noteParked(street.id, { kind: 'truck', id: theirs, name: 'Theirs', ownerId: OTHER, locked, cmd: `drive ${theirs}`, at: { x: tx, y: ty, hdg: 90 } });
+              try {
+                player._onFoot = true; player._footPos = { x: street.grid_x + dx * 0.6, y: street.grid_y + dy * 0.6, hdg: 0, t: Date.now() };
+                player.current_zone = next.id; park(true);
+                await run(`drive ${theirs}`);
+                check('a locked one over the edge doesn\'t move you', !rigOf(player) && player.current_zone === next.id, player.current_zone);
+                park(false);
+                await run(`drive ${theirs}`);
+                check('a truck beside you on the next tile over is one you can get into', rigOf(player)?.truckId === theirs && player.current_zone === street.id, `${rigOf(player)?.truckId} ${player.current_zone}`);
+                check('…and it starts from where it stopped, not the middle of the tile', Math.abs((rigOf(player)?.x ?? 0) - tx) < 1e-6 && Math.abs((rigOf(player)?.y ?? 0) - ty) < 1e-6, `${rigOf(player)?.x},${rigOf(player)?.y} for ${tx},${ty}`);
+              } finally { if (rigOf(player)) { rigOf(player).speed = 0; await run('park'); } [player._onFoot, player._footPos] = foot; }
+            }
+            // …and out of the other seat, with somebody else driving, who keeps the truck
+            const D = 'regress_h_driver', dr = { playerId: D, leg: 'city', x: street.grid_x, y: street.grid_y, heading: 90, speed: 30, zoneId: street.id, type: { name: 'Scrapper' }, passengers: new Set() };
+            rigs.set(D, dr); boardPassenger(dr, player); player.hp = player.hp_max || 100;
+            try {
+              await run('hop');
+              check('a passenger can jump out at speed too, and the driver keeps going', !!player.skydive?.low && !dr.passengers.has(player.id) && rigs.get(D) === dr && dr.speed === 30, JSON.stringify([!!player.skydive, dr.passengers.size]));
+              await land();
+            } finally { rigs.delete(D); alightPassenger(player); }
+          } finally {
+            SKYDIVE.holdMs = hold; delete player.skydive; player.hp = was.hp; player.posture = was.posture;
+            await new Promise((r) => setTimeout(r, 0));
+          }
         } finally {
           if (rigOf(player)) await run('park');
           await query('DELETE FROM trucks WHERE id = $1', [theirs]).catch(() => {});

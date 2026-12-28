@@ -5,8 +5,8 @@
     "interactions": [],
     "notable": true,
     "spot": {
-      "along": 1.2,
-      "wall": "left"
+      "along": 0.85,
+      "wall": "right"
     },
     "vends_packs": 1
   },

@@ -16,6 +16,7 @@ import { token as personToken } from '../../client/shared/person-token.js';
 import { BASE_ATTACK_MS, ENEMY_BEAT_MS, BEAT_DAMAGE_SCALE, BRACE_DAMAGE, hitBonus, defenseBonus, swingInterval, spendSwingStamina, consumeDodge, consumeBrace, swingVerb, missLine, nextAct, spendNextAct, armDodge, armBrace, getStance, HEAVY_DAMAGE, HEAVY_HIT, DODGE_HEAVY, heavyNext, countBlow, armOpening, takeOpening } from './stance.js';
 import { knockOut, isOut } from './unconscious.js';
 import { applyEffect, mobSupportsEffect } from './effects.js';
+import { isAway } from './away.js';
 import { sendToPlayer } from './messaging.js';
 import { PART_TO_SLOT, DEFAULT_BODY_PART_WEIGHTS, partLabelOf, hitWeightsForPlayer } from './body-parts.js';
 import { mutationFlag } from './mutations.js';
@@ -709,6 +710,7 @@ function playerMissLine(player, targetName, power) {
 // it lifts none: your next beat comes when your cycle says (docs/proposals/fight-timeline.md). Lifting the cooldown
 // here used to let your swing land in the instant after the blow that spent it.
 async function playerDefence(player) {
+  if (isAway(player)) return { dodgeTerm: 0, dodged: false, braced: false };   // a body with nobody in it (away.js)
   const dodgeTerm = (await effectiveSkill(player, 'dodge')) + defenseBonus(player);
   const dodged = consumeDodge(player);
   const braced = consumeBrace(player);
@@ -2044,7 +2046,7 @@ export async function pvpSwing(attacker, defender) {
   if (!hit) {
     // Defender trains Dodge for evading — the closer the call, the better (abs margin).
     // Not against another of their own characters: sparring with an alt pays nothing.
-    if (!samePerson(attacker.id, defender.id)) await awardSkillUse(defender.id, 'dodge', margin);
+    if (!isAway(defender) && !samePerson(attacker.id, defender.id)) await awardSkillUse(defender.id, 'dodge', margin);
     return {
       hit: false,
       killed: false,
@@ -2154,6 +2156,8 @@ export async function playerAttackNpc(player, npcId, weaponStats) {
   if (npc._dead) return { success: false, message: `${npc.name} is already dead.` };
   // Some NPCs cannot be attacked at all (tutorial attendants, protected quest-givers).
   // A general seam: flags.no_attack refuses combat; flags.no_attack_message flavors it.
+  // (`_noAttack`, RAM: the same for a while, and its text. Somebody in a locked cell, plugins/jail/lockup.js)
+  if (npc._noAttack) return { success: false, message: npc._noAttack };
   if (npc.flags?.no_attack) {
     return { success: false, message: npc.flags.no_attack_message || `Something stops you. ${npc.name} can't be harmed.` };
   }

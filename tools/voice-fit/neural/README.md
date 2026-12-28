@@ -56,6 +56,39 @@ OPTS="--from <vctk>/neural/run2-final.pt --share 0.5" bash tools/voice-fit/neura
 - The log scores the readers' held-out lines apart, as `books`. The VCTK score compares with the second run's: `run2-final.pt` reads 0.678, 0.168 and 0.673 through the new loader too.
 - **RP's own vowels.** Until this run, START, LOT, TRAP and GOOSE in RP had no number in `feats.py` and shared the tapped T's, in training and in the game. They have their own now, and the English speakers were prepared again for it (`data3`).
 
+## Effort and raised voices
+
+The network is told how hard each moment is said, so a big call can be a raised voice and not a calm one pitched up. `effort.py` measures it from a recording: the balance of 1 to 4 kHz against what's under it, compared with the same speaker saying the same phone, averaged over about a second. 0 is the speaker's middle and 2 is about as hard as anybody in the recordings. Weights from before this start with the new input at nothing, so `--from` still works.
+
+`raised.py` finds the speech to learn it from:
+
+- `libri` scans every line of a LibriTTS set for a second that's 3 semitones and 1.5 dB over the reader's middle. In train-clean-100, with the third run's lines left out, that's 5.3 hours from 87 readers.
+- `lombard` takes Lombard Grid ([Zenodo](https://zenodo.org/records/3736465), CC BY 4.0): 54 people, half their sentences plain and half over noise.
+
+```
+$PY -I tools/voice-fit/neural/raised.py libri <LibriTTS/train-clean-100> <raised100> --had <libri>
+$PY -I tools/voice-fit/neural/raised.py lombard <lombardgrid> <lombard>
+bash tools/voice-fit/neural/raised.sh $PY <raised100> <vctk>/neural/data4       # data4 starts as data3's files, linked
+OPTS="--from <vctk>/neural/run3-final.pt --share 0.5 --raised 0.25" bash tools/voice-fit/neural/night.sh $PY <vctk>/neural/data4 <vctk>/neural/run4 acoustic:30 joint:300
+```
+
+- `--raised 0.25` keeps a quarter of every batch on lines with a raised second in them.
+- The log scores held-out raised lines as `raised`, then again with their effort read as 0. The gap between the two is how much the network has learned to use it.
+- `web/excite.mjs` is the blind test: the game's own big calls and calm lines, as its presenters, in two voices. `--measure` prints how far each voice's balance and pitch rise.
+
+That run, the fourth, took 5.5 hours on 44.9 hours of speech, 9.6 of them with raised lines. Acoustic error on held-out lines:
+
+| | Run 3 | Run 4 |
+|---|---|---|
+| Calm (VCTK) | 0.664 | 0.657 |
+| Books | 0.940 | 0.647 |
+| Raised | 1.125 | 0.634 |
+| Raised, effort read as 0 | | 0.665 |
+
+Run 3's figures are from the start of run 4, and it had never heard the new books or Lombard speakers, so only the calm row compares like with like.
+
+**The fifth run (2026-12-25)** went after run 4's gravel: `--clear 1 --reach 1 --ref <vctk>/neural/run4-final.pt` (`train.py`'s header says what each does), with `raised.py` over train-clean-360 added as `data5`. It trained in three legs, `run5a`, `run5b` and `run5`, and came out at 0.651 held out. `rasp.py <run or .pt> <data dir>` measures gravel. Its acoustic half and its vocoder learned to ring at 1 kHz together, which sounds like a cardboard tube, so use its vocoder with run 4's acoustic half. Run `tone.py <test dir>` before asking anybody to listen.
+
 ## In a browser
 
 `pack.py` writes the voice as one file, and `client/shared/sibyl/` runs it with no library: `kernel.js` is a hand-assembled WebAssembly SIMD matrix multiply and `voice.js` is the rest of the network in JavaScript.

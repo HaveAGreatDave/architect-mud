@@ -1,18 +1,21 @@
 // patrons: NPCs out for the evening at a bar or a lounge.
 //
-// The engine's HAVE_LIFE node (server/engine/ai-behaviour.js) asks two sync hooks off shift:
-// `npc.outing` names a venue to walk to, and `npc.lingering` keeps somebody there while it says so.
-// This plugin answers both from a RAM table of visits, and a 30s tick does the sitting, the serving,
-// the sipping and the set in the corner. A venue is a room with a `bar_counter`; a lounge is a public
-// room with a TV and somewhere to sit. Nothing here queries the DB.
+// plugins/freetime decides who goes out, when and where. This plugin tells it what bars and lounges there
+// are (the sync `npc.hangouts` hook) and looks after people once they arrive (`npc.visit`): it keeps a RAM
+// table of visits, answers the engine's `npc.lingering` from it, and a 30s tick does the sitting, the
+// serving, the sipping and the set in the corner. A venue is a room with a `bar_counter`; a lounge is a
+// public room with a TV and somewhere to sit. A visit anywhere else is only a seat. Nothing here queries the DB.
 
-import { world, getZoneFurniture, getZone, getZonePlayers } from '../../server/engine/world.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
+import { world, getZoneFurniture, getZonePlayers } from '../../server/engine/world.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { setPosture, getPosture } from '../../server/engine/posture.js';
 import { sendToZone } from '../../server/engine/messaging.js';
 import { getGameHour } from '../../server/engine/environment.js';
 import { isNpcAtWork, moveEntity } from '../../server/engine/ai-behaviour.js';
 import { getBroadcast } from '../../server/engine/messaging.js';
+import { on } from '../../server/engine/events.js';
+import { isDwellingZone } from '../../server/engine/zone-tags.js';
 import { query } from '../../server/models/db.js';
 import { stainZone } from '../../server/engine/bodily.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
@@ -21,11 +24,8 @@ import { wayOutOf } from '../ambient-life/eviction.js';
 import { archetypeOf, formOf } from '../../client/shared/room-layout.js';
 import { drinkUp, tipsyOf } from '../ambient-life/tipsy.js';
 
-const OUTING_CHANCE = 0.3;            // per HAVE_LIFE roll inside the evening window
-const OUTING_GAP_MS = 90 * 60_000;    // one night out per NPC per this long
-const REACH = 15;                     // tiles from home a venue may be
-const STAY_MS = [15 * 60_000, 35 * 60_000];
-const EN_ROUTE_MS = 15 * 60_000;      // give up on a walk that never arrives
+const STAY_MS = [15 * 60_000, 35 * 60_000];   // a visit nobody gave an end to
+const FULL = 6;                       // patrons in one bar before it's not offered to anybody else
 const SIP_CHANCE = 0.25, ROUND_MS = 3.5 * 60_000, MAX_ROUNDS = 6;
 const VENUE_TTL_MS = 10 * 60_000;
 const LOUNGE_NAME = /lounge|bar|pub|tavern|saloon|club|common room|waiting|rec room|break room|den/i;
@@ -36,7 +36,6 @@ const DRINKS = {
 };
 
 export const visits = new Map();   // npcId -> { zone, kind, since, until, arrived, seat, rounds, nextRound }
-const lastOut = new Map();         // npcId -> ms
 const tvBy = new Map();            // zoneId -> npcId who put the set on
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -57,7 +56,7 @@ function venueList(anchorOf) {
   if (venues && Date.now() - venuesAt < VENUE_TTL_MS) return venues;
   const out = [];
   for (const [id, z] of world.zones) {
-    if (z.flags?.is_apartment || z.flags?.private_to || z.flags?.no_patrons) continue;
+    if (isDwellingZone(z) || z.flags?.private_to || z.flags?.no_patrons) continue;   // a bar in somebody's flat is theirs
     const furn = getZoneFurniture(id);
     if (!furn.length) continue;
     const seats = furn.filter(seatKind);
@@ -90,24 +89,20 @@ function freeSeat(zoneId, kind) {
 }
 
 // ── Hooks ───────────────────────────────────────────────────────────────────────
-function outing({ npc, anchorOf }) {
-  if (!npc || npc._dead || !npc.home_zone || npc.flags?.animal || npc.flags?.no_outing) return null;
-  if (npc.flags?.personality === 'bartender' || npc.npc_type === 'enemy') return null;
-  if (visits.has(npc.id)) return { zone: visits.get(npc.id).zone };
-  if (!evening(getGameHour())) return null;
-  if (Date.now() - (lastOut.get(npc.id) || 0) < OUTING_GAP_MS) return null;
-  if (Math.random() > OUTING_CHANCE) return null;
-  const home = anchorOf ? anchorOf(getZone(npc.home_zone) || getZone(npc.zone_id)) : getZone(npc.home_zone);
-  if (!Number.isFinite(home?.grid_x)) return null;
-  const near = venueList(anchorOf).filter((v) => Number.isFinite(v.x) && !isBarred(npc.id, v.id)
-    && Math.max(Math.abs(v.x - home.grid_x), Math.abs(v.y - home.grid_y)) <= REACH
-    && patronsIn(v.id).length < 6);
-  if (!near.length) return null;
-  const v = pick(near);
-  lastOut.set(npc.id, Date.now());
-  visits.set(npc.id, { zone: v.id, kind: v.kind, since: Date.now(), arrived: false, seat: null, rounds: 0, nextRound: 0 });
-  return { zone: v.id };
+// Every bar and lounge there is, or with `npc` the ones that would have them now: not full, and not barred.
+// A bartender doesn't spend a night off in a bar.
+function hangouts({ npc, anchorOf }) {
+  if (npc?.flags?.personality === 'bartender') return null;
+  return venueList(anchorOf).filter((v) => !npc || (!isBarred(npc.id, v.id) && patronsIn(v.id).length < FULL))
+    .map((v) => ({ zone: v.id, kind: v.kind, x: v.x, y: v.y }));
 }
+
+// Somebody's come in. The next tick finds them a seat.
+function visit({ npc, zone, kind, until }) {
+  if (!npc || npc._dead || !zone) return;
+  visits.set(npc.id, { zone, kind, since: Date.now(), until, arrived: false, seat: null, rounds: 0, nextRound: 0 });
+}
+on('npc.visit', visit);
 
 function lingering({ npc, zoneId }) {
   const v = npc && visits.get(npc.id);
@@ -117,7 +112,7 @@ function lingering({ npc, zoneId }) {
 const tvOn = (zoneId) => tvBy.has(zoneId);
 
 // (homeward is a function declaration further down)
-export const hooks = { 'npc.outing': outing, 'npc.lingering': lingering, 'room.tvOn': tvOn, 'npc.homeward': (c) => homeward(c) };
+export const hooks = { 'npc.hangouts': hangouts, 'npc.lingering': lingering, 'room.tvOn': tvOn, 'npc.homeward': (c) => homeward(c) };
 
 // ── The evening, one tick at a time ───────────────────────────────────────────
 function bartenderIn(zoneId) {
@@ -129,7 +124,8 @@ function bartenderIn(zoneId) {
 
 function leave(npc, v, why) {
   visits.delete(npc.id);
-  if (npc.zone_id === v.zone && getPosture(npc) !== 'standing') setPosture(npc, 'standing');
+  // (sent home by the weather with the stool still under them, they'd walk there sitting down)
+  if (getPosture(npc) !== 'standing' && (npc.zone_id === v.zone || npc.sittingOn === v.seat)) setPosture(npc, 'standing');
   if (why && npc.zone_id === v.zone) say(v.zone, `${npc.name} ${why}`);
   if (tvBy.get(v.zone) === npc.id) {
     const next = patronsIn(v.zone).find(([, o]) => o.arrived);
@@ -140,7 +136,7 @@ function leave(npc, v, why) {
 
 function arrive(npc, v, now) {
   v.arrived = true;
-  v.until = now + rnd(...STAY_MS);
+  v.until ??= now + rnd(...STAY_MS);
   const s = freeSeat(v.zone, v.kind);
   if (s) {
     v.seat = s.f.name;
@@ -301,9 +297,9 @@ function homeward({ npc }) {
 function staggerTick(now) {
   for (const [id, until] of [...staggering]) {
     const npc = world.npcs.get(id);
-    if (!npc || npc._dead || until < now || npc.zone_id === npc.home_zone) {
+    if (!npc || npc._dead || until < now || isHomeOf(npc, npc.zone_id)) {
       staggering.delete(id);
-      if (npc && npc.zone_id === npc.home_zone && getZonePlayers(npc.zone_id).length) say(npc.zone_id, `${npc.name} gets the door open at the third go and falls in.`);
+      if (npc && isHomeOf(npc, npc.zone_id) && getZonePlayers(npc.zone_id).length) say(npc.zone_id, `${npc.name} gets the door open at the third go and falls in.`);
       continue;
     }
     if (getPosture(npc) === 'lying') { setPosture(npc, 'standing'); say(npc.zone_id, `${npc.name} gets back up, slowly.`); continue; }
@@ -322,14 +318,14 @@ function staggerTick(now) {
 
 // ── The tick ────────────────────────────────────────────────────────────────────
 export function patronTick(now = Date.now()) {
-  const late = !evening(getGameHour());
+  const shut = !evening(getGameHour());
   for (const [id, b] of barred) if (b.until < now) barred.delete(id);
   for (const [id, v] of [...visits]) {
     const npc = world.npcs.get(id);
     if (!npc || npc._dead) { visits.delete(id); if (tvBy.get(v.zone) === id) tvBy.delete(v.zone); continue; }
+    const late = shut && (v.kind === 'bar' || v.kind === 'lounge');
     if (!v.arrived) {
-      if (npc.zone_id === v.zone) arrive(npc, v, now);
-      else if (now - v.since > EN_ROUTE_MS || late) visits.delete(id);
+      if (npc.zone_id === v.zone) arrive(npc, v, now); else visits.delete(id);
       continue;
     }
     if (npc.zone_id !== v.zone) { leave(npc, v, null); continue; }
@@ -337,7 +333,7 @@ export function patronTick(now = Date.now()) {
     const level = tipsyOf(npc, now);
     if (isNpcAtWork(npc)) { leave(npc, v, 'checks the time and goes.'); if (level >= 2) stagger(npc); continue; }
     if (now > v.until || late) {
-      leave(npc, v, level >= 3 ? 'lurches off the stool and staggers out.' : v.rounds ? 'finishes the drink and heads out.' : 'gets up and heads out.');
+      leave(npc, v, level >= 3 ? 'lurches off the stool and staggers out.' : v.rounds ? 'finishes the drink and heads out.' : v.seat ? 'gets up and heads out.' : 'heads out.');
       if (level >= 2) stagger(npc);
       continue;
     }
@@ -360,4 +356,4 @@ export function patronTick(now = Date.now()) {
 
 schedule('30s', () => patronTick());
 
-export const _test = { visits, lastOut, tvBy, barred, staggering, fights, outing, lingering, tvOn, homeward, patronTick, staggerTick, actDrunk, startFight, throwOut, isBarred, freeSeat, venueList, seatKind, evening, resetVenues: () => { venues = null; } };
+export const _test = { visits, tvBy, barred, staggering, fights, hangouts, visit, lingering, tvOn, homeward, patronTick, staggerTick, actDrunk, startFight, throwOut, isBarred, freeSeat, venueList, seatKind, evening, resetVenues: () => { venues = null; } };

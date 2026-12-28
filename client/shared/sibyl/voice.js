@@ -6,7 +6,8 @@
 //   for (const p of v.stream(line, [[26, 0.7], [3, 0.3]])) // the same sound in pieces, { at, audio, last }
 //
 // `line` is what speak() posts to the worklet ({ tracks, frames, frame }) with the phone trace on
-// it ([{ p, at, acc }]). A speaker is an index, or a blend: [[index, weight], ...]. The arithmetic
+// it ([{ p, at, acc }]), and `effort`, how hard it's said: 0 is the speaker's middle and about 2 a shout
+// (effort.py). A speaker is an index, or a blend: [[index, weight], ...]. The arithmetic
 // is tools/voice-fit/neural/model.py's, step for step, and check.mjs beside it holds the two
 // together. kernel.js does the matrices; the rest is cheap enough to be plain JavaScript.
 import { makeKernel } from './kernel.js';
@@ -14,12 +15,15 @@ import { makeKernel } from './kernel.js';
 const D = 256, TILE = 32, UP = 768;
 // How many frames either side a frame hears: the convolutions of each half added up (model.py).
 const ACT = 51, VOC = 27, FADE = 120;
+const EFFORT = 3;                    // model.py's EFFORT
 // Phones no training speaker used, as the nearest one they did: the Canadian raised vowels, and
 // RP's two in a file with no English speakers.
 const ALIAS = { AWC: 'AW', AYC: 'AY', OWC: 'OW', EYC: 'EY' }, ALIAS_RP = { ERR: 'ER', OWR: 'OW' };
 // Where slide() starts and is all the way in, Hz. From 0 it dragged the attendant's pitch from 89 to 82 Hz; from
 // 150 to 400 he was harder to follow (2026-12-23).
 const BEND_LO = 300, BEND_HI = 800;
+// hush(): where the bottom of a whisper falls away, Hz, and what makes up for frames of noise adding up quieter than frames of voice.
+const HUSH_HZ = 350, HUSH_GAIN = 2;
 const up8 = (n) => (n + 7) & ~7;
 
 function halfToFloat(h) {
@@ -98,6 +102,7 @@ export class NeuralVoice {
     v.alias = meta.cast?.some(c => c.accent === 'rp') ? ALIAS : { ...ALIAS, ...ALIAS_RP };
     v.phoneIx = new Map(meta.phones.map((p, i) => [p, i]));
     v.log = new Set(meta.log);
+    v.effort = T['ac.inp.weight'].shape[1] === (T['ac.mean'].a.length + 98) * 7;      // a file from before 2026-12-24 has no such input
     return v;
   }
 
@@ -209,9 +214,11 @@ export class NeuralVoice {
       }
     }
     const med = median(f0), own = this.register(speaker) * pitch;
-    // (never more than five semitones off the speaker's own: past that it's a voice nobody trained on)
-    const k = register > 0 ? own * Math.max(0.75, Math.min(1.335, med / register)) / med : own / med;
-    return { T, cond, phone, f0: Float32Array.from({ length: T }, (_, n) => f0[n * 2] * k) };
+    // ORACLE lifts a big call 8 to 14 semitones, which is a voice nobody trained on, so it stops at five. Seven was
+    // tried (2026-12-25): it won nothing in the blind tests and brought the gravel back (Tug's goal, 0% of it to 14%).
+    const st = Math.min(5, 12 * Math.log2(med / register));
+    const k = register > 0 ? own * Math.max(0.75, 2 ** (st / 12)) / med : own / med;
+    return { T, cond, phone, effort: Math.max(-EFFORT, Math.min(EFFORT, +line.effort || 0)), f0: Float32Array.from({ length: T }, (_, n) => f0[n * 2] * k) };
   }
 
   // a speaker's place in the network, and their usual pitch; a blend is between its people in both
@@ -224,15 +231,16 @@ export class NeuralVoice {
     return out;
   }
 
-  acoustic({ T, cond, phone, f0 }, speaker) {
+  acoustic({ T, cond, phone, f0, effort = 0 }, speaker) {
     const A = this.T, mean = A['ac.mean'].a, std = A['ac.std'].a, em = A['ac.phone.weight'].a, sp = this.place(speaker);
-    const NC = mean.length, C = NC + 96 + 1, X = new Float32Array(T * C), NM = this.meta.mel;
+    const NC = mean.length, C = NC + 96 + (this.effort ? 2 : 1), X = new Float32Array(T * C), NM = this.meta.mel;
     const line = up8(T) * D * 4, x = this.lineAt, s = x + line;
     this.need(line * 2);
     for (let t = 0; t < T; t++) {
       for (let c = 0; c < NC; c++) X[t * C + c] = Math.max(-5, Math.min(5, (cond[t * NC + c] - mean[c]) / std[c]));
       for (let c = 0; c < 96; c++) X[t * C + NC + c] = em[phone[t] * 96 + c];
-      X[t * C + C - 1] = Math.log2(f0[t] / 150);
+      X[t * C + NC + 96] = Math.log2(f0[t] / 150);
+      if (this.effort) X[t * C + C - 1] = effort;
     }
     this.conv7(this.M['ac.inp'], X, C, T, x);
     for (let t = 0, q = x >> 2; t < T; t++, q += D) for (let c = 0; c < D; c++) this.f[q + c] += sp[c];
@@ -258,7 +266,8 @@ export class NeuralVoice {
     }
   }
 
-  vocoder(mel, f0, T) {
+  // `whisper`, 0 to 1: how much of the voice is taken out (hush below); `t0` is the line's frame these start on.
+  vocoder(mel, f0, T, whisper = 0, t0 = 0) {
     const NM = this.meta.mel, C = NM + 1, X = new Float32Array(T * C), line = up8(T) * D * 4, x = this.lineAt, s = x + line;
     this.need(line * 2);
     for (let t = 0; t < T; t++) { for (let c = 0; c < NM; c++) X[t * C + c] = (mel[t * NM + c] + 5) / 2; X[t * C + NM] = Math.log2(f0[t] / 150); }
@@ -278,10 +287,12 @@ export class NeuralVoice {
       }
     };
     re.fill(0); im.fill(0);
+    const hx = whisper > 0 ? new Float64Array(H + 1) : null, hy = whisper > 0 ? new Float64Array(H + 1) : null;
     this.head('vo', this.M['vo.out'], x, T, (t, o) => {
+      if (hx) this.hush(f, o, H, f0[t], t0 + t, whisper, hx, hy);
       for (let q = 0; q <= H; q++) {
         const m = Math.exp(Math.min(6, f[o + q])), p = f[o + H + 1 + q];
-        const a = m * Math.cos(p), c = q === 0 || q === H ? 0 : m * Math.sin(p);
+        const a = hx ? hx[q] : m * Math.cos(p), c = q === 0 || q === H ? 0 : hx ? hy[q] : m * Math.sin(p);
         // S + iR for the pair, and its mirror image: conj(S) + i conj(R)
         const r = (N - q) % N;
         if (t % 2 === 0) { re[q] = a; im[q] = c; if (r !== q) { re[r] = a; im[r] = -c; } }
@@ -292,6 +303,24 @@ export class NeuralVoice {
     const y = new Float32Array((T - 1) * hop);
     for (let n = 0; n < y.length; n++) y[n] = out[n + H] / Math.max(sum[n + H], 1e-8);
     return y;
+  }
+
+  // A whisper is the same mouth with breath through it in place of the voice. So a frame's spectrum is evened out
+  // across its harmonics, which leaves the vowel's shape and no pitch, given random phases, which makes it noise, and
+  // turned down under the first formant, where a whisper has next to nothing. The noise is off the frame's place in the
+  // line, so a line in pieces is still the whole line's own samples. `k` of it is laid against the rest of the voice.
+  hush(f, o, H, f0, frame, k, re, im) {
+    const hz = this.sr / this.meta.fft, W = Math.max(2, Math.round(f0 / hz / 2)), P = (this.sumP ||= new Float64Array(H + 2));
+    for (let q = 0; q <= H; q++) P[q + 1] = P[q] + Math.exp(2 * Math.min(6, f[o + q]));
+    let r = Math.imul(frame + 1, 0x9E3779B1) | 1;
+    const keep = Math.sqrt(1 - k), air = Math.sqrt(k) * HUSH_GAIN;
+    for (let q = 0; q <= H; q++) {
+      const a = Math.max(0, q - W), b = Math.min(H, q + W), low = (q * hz) ** 2;
+      const n = air * Math.sqrt((P[b + 1] - P[a]) / (b + 1 - a)) * low / (low + HUSH_HZ * HUSH_HZ);
+      r ^= r << 13; r ^= r >>> 17; r ^= r << 5;
+      const u = (r >>> 0) / 4294967296 * 2 * Math.PI, m = keep * Math.exp(Math.min(6, f[o + q])), p = f[o + H + 1 + q];
+      re[q] = m * Math.cos(p) + n * Math.cos(u); im[q] = m * Math.sin(p) + n * Math.sin(u);
+    }
   }
 
   setupFft() {
@@ -319,8 +348,8 @@ export class NeuralVoice {
   // given the frames either side it can hear, so the pieces are the whole line's own samples. A piece
   // runs FADE samples into the next and the two cross, so a player that resamples each on its own
   // leaves no click. `at` is the sample it starts on.
-  *stream(line, speaker, { pitch = 1, register = 0, mods = null, first = 50, next = 150 } = {}) {
-    const { T, cond, phone, f0 } = this.inputs(line, speaker, pitch, register), NM = this.meta.mel, NC = cond.length / T, hop = this.meta.hop;
+  *stream(line, speaker, { pitch = 1, register = 0, mods = null, whisper = 0, first = 50, next = 150 } = {}) {
+    const { T, cond, phone, f0, effort } = this.inputs(line, speaker, pitch, register), NM = this.meta.mel, NC = cond.length / T, hop = this.meta.hop;
     const mel = new Float32Array(T * NM), end = T - 1;
     const { pitch: drift, formant } = bends(mods, T, hop / this.sr);
     if (drift) for (let t = 0; t < T; t++) f0[t] *= 2 ** (drift[t] / 1200);
@@ -331,12 +360,12 @@ export class NeuralVoice {
       const lo = Math.max(0, a - 3 - VOC), hi = Math.min(T, b + 4 + VOC);
       if (hi > made) {
         const s = Math.max(0, made - ACT), e = Math.min(T, hi + ACT);
-        const m = this.acoustic({ T: e - s, cond: cond.subarray(s * NC, e * NC), phone: phone.subarray(s, e), f0: f0.subarray(s, e) }, speaker);
+        const m = this.acoustic({ T: e - s, cond: cond.subarray(s * NC, e * NC), phone: phone.subarray(s, e), f0: f0.subarray(s, e), effort }, speaker);
         mel.set(m.subarray((made - s) * NM, (hi - s) * NM), made * NM);
         if (formant) this.slide(mel, formant, made, hi);
         made = hi;
       }
-      const y = this.vocoder(mel.subarray(lo * NM, hi * NM), f0.subarray(lo, hi), hi - lo), last = b === end;
+      const y = this.vocoder(mel.subarray(lo * NM, hi * NM), f0.subarray(lo, hi), hi - lo, whisper, lo), last = b === end;
       const audio = y.slice((a - lo) * hop, (b - lo) * hop + (last ? 0 : FADE));
       if (a) for (let i = 0; i < FADE; i++) audio[i] *= i / FADE;
       if (!last) for (let i = 0, n = audio.length - FADE; i < FADE; i++) audio[n + i] *= 1 - i / FADE;

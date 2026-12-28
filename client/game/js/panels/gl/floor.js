@@ -31,10 +31,12 @@ import { SEA_DETAIL_GLSL, SEA_DETAIL_AMT, bindSeaDetail } from './sea-detail.js'
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
 import { TOON_GLSL } from './toon.js';
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
+import { lampGlsl, LAMP_GROUND_UNIFORMS, bindLampGround } from './lamp-ground.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { CLIFF_ROCK_GLSL } from './cliff-rock.js';
 import { ASH_COVER_GLSL } from './ash-cover.js';
+import { BIOME_GROUND, GROUND_BLEND_BYTES, groundBlendRow } from '../../../../shared/ground-palette.js';
 
 // Which of two natural grounds shows at a point; the notes are where the floor uses it. The grass and stones that stand
 // on the ground ask it too (gl/ground-kit.js), so both stop at one line. ⚠ It stays in this file: scripts/shapes/groundblend.mjs reads it here.
@@ -99,6 +101,8 @@ ${PROP_SHADOW_GLSL}
 uniform highp sampler2D uFigMap; uniform mat4 uFigVP; uniform float uFigOn; uniform float uFigTexel; uniform float uFigBias;
 uniform float uFigGround;
 ${FIG_SHADOW_GLSL}
+uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
+${lampGlsl('ground', 'grey')}
 uniform float uDpr;        // gl_FragCoord is in device pixels; everything above is in CSS
 uniform float uViewH;
 // The TAA jitter (camera.js JITTER) in device pixels, 0 when it's off. See the ⚠ at the top of main.
@@ -547,6 +551,10 @@ vec4 groundTap(float layer, vec2 p, vec2 dx, vec2 dy, vec2 k) {
 // What the high places of each ground do to its colour, by GROUND_LAYERS: grass tips yellower, stone tops paler.
 const vec3 GTINT[6] = vec3[6](vec3(0.55, 0.30, -0.10), vec3(0.16, 0.14, 0.12), vec3(0.08, 0.05, 0.0), vec3(0.10, 0.12, 0.16), vec3(0.10, 0.08, 0.05), vec3(0.46, 0.41, 0.36));
 
+// Bare earth, for where a slab has gone: the 'dirt' ground's own colour, and its texture as a natural tap's alpha says it.
+const vec3 SOIL = vec3(${BIOME_GROUND.dirt.map((c) => (c / 255).toFixed(4)).join(', ')});
+const float SOIL_A = ${((GROUND_BLEND_BYTES[groundBlendRow('dirt')][3] + 0.01) / 255).toFixed(5)};
+
 // How the wind has left the ash (GROUND_LAYERS 5): under 0.5 it's scoured down to char and clinker, over it pale powder has
 // drifted. Long the way the wind runs, off the world's own noise, so it never comes round as something in the layer would.
 // Each size goes as its wavelength nears the pixel. 'fp' is this pixel's ground footprint.
@@ -946,6 +954,9 @@ void main() {
   // window edge the far fade below puts the smooth weights back.
   vec4 qc = vec4(c00, c10, c01, c11), qg = vec4(w00, w10, w01, w11);   // the shares colour and turf were laid with
   float slabK = step(0.5, max(max(m00.b, m10.b), max(m01.b, m11.b))) * (1.0 - (1.0 - uShoreKinds) * step(0.5, max(max(s00.a, s10.a), max(s01.a, s11.a))));
+  vec4 g00 = vec4(0.0), g10 = vec4(0.0), g01 = vec4(0.0), g11 = vec4(0.0);
+  if (uBlend > 0.5 || uGTexK > 0.001 || slabK > 0.0) { g00 = lut4At(ix, iy); g10 = lut4At(ix + 1, iy); g01 = lut4At(ix, iy + 1); g11 = lut4At(ix + 1, iy + 1); }
+  float plateK = 0.0, plateD = 0.0; vec3 plateC = vec3(0.0);   // THE SLABS GIVE OUT, below: how much of one is here, the shadow at its foot, its colour
   if (slabK > 0.0) {
     float hx = smoothstep(0.47, 0.53, fxr), hy = smoothstep(0.47, 0.53, fyr);
     float h00 = (1.0 - hx) * (1.0 - hy), h10 = hx * (1.0 - hy), h01 = (1.0 - hx) * hy, h11 = hx * hy;
@@ -957,6 +968,53 @@ void main() {
     // And a quay is a slab with the sea against it: square, where a beach is a curve (glShoreKinds;
     // gl/water.js coverAt has the same rule). Its rim is wet.
     waterW = dot(qc, vec4(s00.a, s10.a, s01.a, s11.a));
+    // ── THE SLABS GIVE OUT (RENDER_TUNE.slumGround) ──
+    // Where Old Coldwater's mud comes up to the paving the slab has cracked into plates, and the nearer the mud the fewer
+    // are left. A paved tap with 1 to 127 in its blend texel is broken that much (floorLutBytes). Each plate is kept or
+    // gone as a whole, by its own middle, so an edge steps round slabs; the joints open and the corners crumble as they
+    // thin out. Where one has gone the ground is earth and is blended as earth below, by turning its tap into one.
+    vec4 pv = step(0.5, vec4(m00.b, m10.b, m01.b, m11.b)), al = vec4(g00.a, g10.a, g01.a, g11.a);
+    vec4 brk = pv * (1.0 - step(0.5, al)) * min(al * 2.008, 1.0);
+    if (max(max(brk.x, brk.y), max(brk.z, brk.w)) > 0.0 && fOut <= 0.0 && max(max(s00.a, s10.a), max(s01.a, s11.a)) < 0.5) {
+      const float PN = 12.0;   // plates a tile, about 1.5 m each
+      vec2 pw = vec2(wx, wy) + uWc, fr = vec2(fxr, fyr);
+      vec2 sp = fr * PN + (vec2(vnoiseT(pw.x * 4.3 + 2.0, pw.y * 4.3), vnoiseT(pw.x * 4.3 - 6.0, pw.y * 4.3 + 7.0)) - 0.5) * 1.5;
+      sp.x += 0.5 * mod(floor(sp.y), 2.0);
+      vec2 pc = floor(sp), pf = sp - pc;
+      ivec2 pid = (ivec2(ix, iy) + ivec2(floor(uWc - uR + 0.5))) * int(PN) + ivec2(pc);
+      float ph = vn2h(pid.x * 3 + 5, pid.y * 7 - 3), ph2 = vn2h(pid.x - 41, pid.y + 97);
+      vec2 mid = clamp((pc + 0.5) / PN, 0.0, 1.0);
+      vec4 hold = pv * (1.0 - 0.26 * brk);
+      float left = mix(mix(hold.x, hold.y, mid.x), mix(hold.z, hold.w, mid.x), mid.y);
+      float rough = vnoiseT(pw.x * 19.0, pw.y * 19.0) - 0.5;
+      float stay = left + (ph - 0.5) * 0.62 + (vnoiseT(pw.x * 1.1 + 3.0, pw.y * 1.1 - 8.0) - 0.5) * 0.30;
+      vec2 pe = min(pf, 1.0 - pf);
+      float px = fpx * PN, open = 0.035 + 0.17 * smoothstep(0.95, 0.52, stay), rim = min(pe.x, pe.y) + rough * 0.16 - max(0.0, 0.16 - pe.x - pe.y) * step(0.45, ph2);
+      float here = smoothstep(0.50 - 0.02, 0.50 + 0.02, stay), solid = smoothstep(open - px * 0.7, open + max(0.02, px * 0.7), rim) * here;
+      // From the air a plate is under a pixel, and the ground takes the share of it that's left.
+      float avg = smoothstep(0.30, 0.86, mix(mix(hold.x, hold.y, fr.x), mix(hold.z, hold.w, fr.x), fr.y));
+      plateK = mix(solid, avg * 0.8, clamp(px * 1.6 - 0.55, 0.0, 1.0));
+      plateD = here * (1.0 - solid) * exp(-max(0.0, open - rim) * 26.0) * (1.0 - clamp(px * 1.6, 0.0, 1.0));
+      vec4 pq = vec4(w00, w10, w01, w11) * pv + 1e-4 * pv;
+      plateC = (s00.rgb * pq.x + s10.rgb * pq.y + s01.rgb * pq.z + s11.rgb * pq.w) / dot(pq, vec4(1.0));
+      // Its own shade of grey, cracked across once or twice, and mud trodden over it, more on the ones nearest the edge.
+      float hair = abs(vnoiseT(pw.x * 6.7 + ph * 9.0, pw.y * 6.7 - ph2 * 9.0) - 0.5);
+      plateC *= (0.60 + 0.20 * ph2) * (1.0 - 0.40 * (1.0 - smoothstep(0.008, 0.02 + px * 0.1, hair)) * clamp(1.0 - px * 3.0, 0.0, 1.0));
+      plateC *= 1.0 + rough * 0.22 * clamp(1.0 - fpx * 40.0, 0.0, 1.0) + 0.16 * smoothstep(open + 0.09, open + 0.02, rim) * here;
+      float film = smoothstep(0.30, 0.72, vnoiseT(pw.x * 2.6 - 5.0, pw.y * 2.6 + 9.0) + 0.30 * (1.0 - stay) + rough * 0.25);
+      plateC = mix(plateC, SOIL * (0.92 + 0.3 * ph), film * 0.62);
+      // The rest is earth: broken taps become it, whole paving gives its share up, and the shares go smooth again.
+      vec4 bt = step(0.001, brk);
+      s00.rgb = mix(s00.rgb, SOIL, bt.x); s10.rgb = mix(s10.rgb, SOIL, bt.y); s01.rgb = mix(s01.rgb, SOIL, bt.z); s11.rgb = mix(s11.rgb, SOIL, bt.w);
+      g00.a = mix(g00.a, SOIL_A, bt.x); g10.a = mix(g10.a, SOIL_A, bt.y); g01.a = mix(g01.a, SOIL_A, bt.z); g11.a = mix(g11.a, SOIL_A, bt.w);
+      vec4 ew = vec4(w00, w10, w01, w11) * (1.0 - pv * (1.0 - bt)) + 1e-4 * bt;
+      ew /= dot(ew, vec4(1.0));
+      qc = qg = ew;
+      base = s00.rgb * ew.x + s10.rgb * ew.y + s01.rgb * ew.z + s11.rgb * ew.w;
+      grassW = m00.r * ew.x + m10.r * ew.y + m01.r * ew.z + m11.r * ew.w;
+      shadeW = (m00.g * w00 + m10.g * w10 + m01.g * w01 + m11.g * w11) * 2.0;
+      pavedW = 0.0;
+    }
   }
   // The first water is so thin you see the ground through it, so the strip under the sea mesh's faded
   // edge is this shore's own ground, not the open sea's blue: sand off a beach, mud off a marsh. A quay
@@ -1001,7 +1059,6 @@ void main() {
   // further down it stands in for. fpx fades it out from the air, and the noise comes back (all but the hair cracks, gtC).
   vec4 gt = vec4(0.0); vec3 gtc = vec3(0.0); float gtK = 0.0, gtC = 0.0;
   if (uBlend > 0.5 || uGTexK > 0.001) {
-    vec4 g00 = lut4At(ix, iy), g10 = lut4At(ix + 1, iy), g01 = lut4At(ix, iy + 1), g11 = lut4At(ix + 1, iy + 1);
     vec4 nat = step(0.5, vec4(g00.a, g10.a, g01.a, g11.a));
     vec4 wn = vec4(w00, w10, w01, w11) * nat;
     float wN = dot(wn, vec4(1.0));
@@ -1065,6 +1122,13 @@ void main() {
         base *= mix(vec3(1.0), ash, ashK);
       }
     }
+  }
+  // The plates that are left (THE SLABS GIVE OUT, above) lie over whatever the earth came to. Their mud is laid on further
+  // down, thinner than it lies between them (mudW).
+  if (plateK > 0.0 || plateD > 0.0) {
+    base = mix(base, plateC, plateK) * (1.0 - 0.45 * plateD);
+    gt *= 1.0 - plateK; gtc *= 1.0 - plateK; gtK *= 1.0 - plateK;
+    grassW *= 1.0 - plateK; pavedW = plateK;
   }
   // Footfall takes the smooth blend, like the materials: wear, litter and the green vote.
   // yardW is worked dirt (a works yard), packed in g's low three bits under the path bits; see
@@ -1417,7 +1481,7 @@ void main() {
                + (vnoiseT(gwx * 13.0 + 6.0, gwy * 13.0 - 4.0) - 0.5) * 0.25 * ldet(13.0, fpx, detail) + 0.1;
     float lvl = 1.02 - wearW * 1.1;
     float band = max(0.03, fpx * 2.5);
-    mudW = max(smoothstep(lvl - band, lvl + band, trod), pathW * smoothstep(0.0, 0.2, wOwn)) * landK;
+    mudW = max(smoothstep(lvl - band, lvl + band, trod), pathW * smoothstep(0.0, 0.2, wOwn)) * landK * (1.0 - 0.90 * plateK);
     // Wet in green country and dry in the desert; wetter along a track, in its ruts, and in rain.
     float damp = (0.30 + wearW * 0.35 + pathW * 0.18 + rutW * 0.25) * mix(0.45, 1.0, greenW) + uMud * 0.40;
     damp = clamp(damp + (vnoiseT(gwx * 2.7 + 8.0, gwy * 2.7 - 1.0) - 0.5) * 0.45, 0.0, 1.0);
@@ -1451,7 +1515,7 @@ void main() {
         ch += (-0.12 * (1.0 - smoothstep(0.7, 1.0, be)) + 0.05 * smoothstep(0.85, 1.0, be) * (1.0 - smoothstep(1.0, 1.3, be))) * pressK;
       }
     }
-    base = mix(base, mudCol, mudW);
+    base = mix(base, mudCol * (1.0 - 0.45 * plateD), mudW);
     tex = mix(tex, shadeW * macro * (1.0 + ch - rutW * 0.18 + bermW * 0.09 - pathW * 0.05), mudW);
     // Standing water: a few puddles always, many more after rain, more often in a rut.
     if (mudW > 0.02 && wearW > 0.3) {
@@ -1492,16 +1556,21 @@ void main() {
       float an = h2 * 6.2832, ca = cos(an), sa = sin(an);
       vec2 q = fract(lc) - 0.5 - (vec2(h3, h4) - 0.5) * 0.3;
       q = vec2(q.x * ca + q.y * sa, -q.x * sa + q.y * ca);
-      vec2 sz = vec2(0.10 + 0.14 * h3, 0.05 + 0.07 * h2);
+      int pick = int(h4 * 6.0);
+      vec2 sz = vec2(0.10 + 0.14 * h3, 0.05 + 0.07 * h2) * (pick == 1 ? 0.85 : pick == 3 || pick == 4 ? 0.34 : 0.55);
+      // torn at the edges, folded once across, and trodden into whatever it's lying on
+      float torn = vnoiseT(gwx * 90.0 + 3.0, gwy * 90.0 - 7.0) - 0.5;
+      q += torn * 0.045;
       float px7 = fpx * 7.0;   // the pixel's footprint, in this lattice's cells
       float inside = (1.0 - smoothstep(sz.x - px7, sz.x + px7, abs(q.x))) * (1.0 - smoothstep(sz.y - px7, sz.y + px7, abs(q.y)));
-      int pick = int(h4 * 6.0);
       vec3 lcol = pick == 0 ? vec3(0.74, 0.72, 0.66)    // paper
                 : pick == 1 ? vec3(0.52, 0.40, 0.26)    // cardboard
                 : pick == 2 ? vec3(0.26, 0.36, 0.50)    // a faded blue bag
                 : pick == 3 ? vec3(0.44, 0.24, 0.13)    // a rusted can
                 : pick == 4 ? vec3(0.18, 0.34, 0.22)    // green glass
                 : vec3(0.07, 0.07, 0.08);               // a black bag
+      lcol *= q.x + q.y * (h3 - 0.5) * 3.0 > (h2 - 0.5) * 0.08 ? 1.06 : 0.80;
+      lcol = mix(lcol, base, 0.22 + 0.45 * smoothstep(-0.05, 0.28, torn));
       base = mix(base, lcol, inside * lk);
       tex = mix(tex, shadeW, inside * lk * 0.6);
     }
@@ -1923,7 +1992,12 @@ void main() {
                    cr * 90.0 + foam * 175.0 + gln * 66.0 + spc * 205.0) / 255.0;
   float capAdd = cap * 205.0 * ih * (0.45 + 0.55 * uNm) / 255.0;
   vec3 mAdd = moon * ih * vec3(120.0, 140.0, 185.0) / 255.0;
-  vec3 col = ((base * tex + spec) * ih + uHor * haze) * uNm
+  // The land's own share of its day colour at night: the city's dark or the country's, and the lamps in it. The water,
+  // the haze and the glints on it keep the sky's dim, which is what they show.
+  float nightK = uNm;
+  if (uLampK.w > 0.5) nightK = mix(lampGround(vec2(wx, wy), 0.0, 1.0), uNm, smoothstep(0.3, 0.7, waterW));
+  float lk = nightK / max(uNm, 0.02);
+  vec3 col = ((base * tex * lk + spec) * ih + uHor * haze) * uNm
            + mAdd + capAdd * vec3(1.0, 1.0, 1.06);
   // ── A CLIFF FACE (gl/ground-height.js) ──────────────────────────────────────────────────────
   // Steep ground is rock: the relief's height is the cliff, so the face is shaded here from the
@@ -1950,7 +2024,7 @@ void main() {
       }
       cliffSh = smoothstep(0.0, 1.0, clamp(cliffSh, 0.0, 1.0));
       cliffSh = mix(1.0, cliffSh, uCliffK.y * smoothstep(0.05, 0.16, uSunElev) * (1.0 - smoothstep(50.0, 70.0, d)));
-      col -= base * tex * ih * uNm * 0.46 * (1.0 - cliffSh);
+      col -= base * tex * lk * ih * uNm * 0.46 * (1.0 - cliffSh);
     }
   }
   if (gzHit) {
@@ -1983,11 +2057,11 @@ void main() {
       vec3 faceL = sky * mix(vec3(1.0), vec3(0.90, 0.98, 1.12), 0.6) + 0.86 * lam * vec3(1.05, 1.0, 0.93), face = rock * faceL;
       if (uCliffK.x > 0.0) face = cliffRock(face, vec3(hp, hz), nrm, lam > 0.02 ? cliffL : normalize(vec3(cliffL.xy * 0.4, 1.0)), cpx, uCliffK.x, 0.0);
       if (ash > 0.01) face = ashCover(face, dot(face, vec3(1.0)) / max(dot(rock * faceL, vec3(1.0)), 1e-3), faceL, vec3(hp, hz), nrm, cpx, ash, 0.0);
-      col = mix(col, (face * ih + uHor * haze) * uNm, steep);
+      col = mix(col, (face * lk * ih + uHor * haze) * uNm, steep);
     }
   }
   // Greyer as well as darker after dark, as the walls and roads are; the lights below add colour back.
-  col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uNm) * 1.1, 0.0, 0.85));
+  col = lampGrey(col, nightK);
 
   // Aerial perspective for the arid wildlands. Clear-weather haze is deliberately light, so a dry
   // plain would otherwise keep near-full saturation up to a high horizon and read as a looming
@@ -2177,6 +2251,7 @@ const ROAD_SEG = new Float32Array(MAX_ROAD * 4);
 const FRAG_MATH = FRAG.replace('#version 300 es\n', '#version 300 es\n#define VNOISE_MATH\n');
 
 const GROUND_TEX_UNIT = 12;   // nothing else in the floor's program is on it
+const LAMP_UNIT = 5;          // nor on this
 
 export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const prog = layerProgram(gl, VERT, noiseTex ? FRAG : FRAG_MATH, 'floor');
@@ -2186,6 +2261,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const PL = { propGround: U('uPropGround'), figGround: U('uFigGround') };
   for (const n of FIG_SHADOW_UNIFORMS) PL[n] = U(n);
   for (const n of PROP_SHADOW_UNIFORMS) PL[n] = U(n);
+  for (const n of LAMP_GROUND_UNIFORMS) PL[n] = U(n);
   const loc = {
     EH: U('uEH'), pitch: U('uPitch'), horizonY: U('uHorizonY'), depth: U('uDepth'), cx: U('uCx'), halfW: U('uHalfW'),
     LAT: U('uLAT'), sinh: U('uSinh'), cosh: U('uCosh'), A: U('uA'), dpr: U('uDpr'), viewH: U('uViewH'), jitPx: U('uJitPx'),
@@ -2467,6 +2543,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     // Unit 10, past the prop map's 9. Every draw, on or off.
     bindFigShadow(gl, PL, 10, s.fig || null);
     if (PL.figGround) gl.uniform1f(PL.figGround, s.fig ? s.fig.ground : 0);
+    bindLampGround(gl, PL, LAMP_UNIT, s.lampGround);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

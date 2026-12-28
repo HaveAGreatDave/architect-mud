@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "A lounge above the concourse with a long bar down one side and windows over the field down the other. The carpet is patterned with baseballs and worn through to the backing in a path from the stairs to the bar. A door east has PLATINUM on it in silver.",
+  "description": "A lounge above the concourse, glass along the whole of its north side and the field below it. Chesterfields and wing chairs face the glass, and a long bar runs along the wall behind them. The carpet is worn through from the stairs to the bar. The door east, PLATINUM, only opens for a ticket.",
   "exits": {
     "down": "zone_hughson_concourse",
     "east": "zone_hughson_platinum",
@@ -15,17 +15,188 @@
     "is_interior": true,
     "open_all_hours": true,
     "room": {
-      "w": 12,
+      "balcony": false,
       "d": 9,
+      "decor": {
+        "carpets": [
+          {
+            "border": "#140d08",
+            "rect": [
+              -8.1,
+              8.1,
+              0.5,
+              5.7
+            ]
+          }
+        ],
+        "downlights": false,
+        "frieze": {
+          "h": 0.22,
+          "hex": "#1e1c1a",
+          "line": "#c49a52",
+          "y": 2.95
+        },
+        "lights": [
+          {
+            "at": [
+              -4.6,
+              3.6
+            ],
+            "drop": 0.55,
+            "k": 1.2,
+            "kind": "tiers",
+            "r": 0.5,
+            "tiers": 3
+          },
+          {
+            "at": [
+              0.6,
+              3.6
+            ],
+            "drop": 0.55,
+            "k": 1.2,
+            "kind": "tiers",
+            "r": 0.5,
+            "tiers": 3
+          },
+          {
+            "at": [
+              5.4,
+              3.6
+            ],
+            "drop": 0.55,
+            "k": 1.2,
+            "kind": "tiers",
+            "r": 0.5,
+            "tiers": 3
+          }
+        ],
+        "plants": [
+          [
+            -8,
+            8.4,
+            1.1
+          ],
+          [
+            8,
+            5,
+            1
+          ]
+        ],
+        "rug": false,
+        "sconces": {
+          "kind": "fan",
+          "points": [
+            [
+              "left",
+              1.4
+            ],
+            [
+              "left",
+              5.4
+            ],
+            [
+              "right",
+              1.2
+            ],
+            [
+              "right",
+              6.4
+            ],
+            [
+              "back",
+              -7.4
+            ]
+          ],
+          "y": 2.1
+        },
+        "walls": {
+          "hex": "#5a3a24",
+          "kind": "walnut",
+          "rail": 1,
+          "y1": 2.5
+        }
+      },
+      "doors": {
+        "down": [
+          -4.23,
+          6.6
+        ],
+        "east": 1
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "boards",
       "h": 3.4,
+      "rink": {
+        "at": [
+          0,
+          -108.4
+        ],
+        "ice": 11.334,
+        "look": 0,
+        "open": [
+          {
+            "a": -8.38,
+            "b": 8.38,
+            "glass": true,
+            "wall": "front",
+            "y0": 0.35,
+            "y1": 3.12
+          }
+        ],
+        "sport": "baseball"
+      },
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 3.5,
+            "h": 0.36,
+            "kind": "gilt",
+            "sub": "Ticket holders",
+            "text": "Platinum Box",
+            "w": 2.4,
+            "wall": "right",
+            "y": 2.72
+          },
+          {
+            "at": 5.6,
+            "h": 0.34,
+            "kind": "enamel",
+            "sub": "Staff only",
+            "text": "Press Box",
+            "w": 1.8,
+            "wall": "back",
+            "y": 2.55
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "stair": {
+        "at": [
+          7.6,
+          8.3
+        ],
+        "climb": "left",
+        "w": 1.1
+      },
       "studio": false,
-      "balcony": false
-    },
-    "window": {
-      "description": "Tall windows over the first-base line, filmed with old smoke. The field is green below them, and the lamps along the roof's rails hang level with the glass.",
-      "light": 0.6,
-      "name": "the club windows",
-      "visibility": 0.8
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#d8ccb4",
+        "trim": "#2a1c12",
+        "wall": "#5a3e2a"
+      },
+      "w": 17,
+      "windowless": false
     },
     "world_exit_zone": "zone_ballpark_896_920"
   },

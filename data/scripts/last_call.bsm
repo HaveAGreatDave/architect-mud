@@ -26,17 +26,17 @@
 # here spawns a studio NPC and nothing presence-gates. See docs/bsm-format.md.
 
 ::cast
-PRECINCT VOICE | Precinct Voice | 
-REFUGEE WOMAN | Refugee Woman | 
-PICKETT | Pickett | 
-CADE | Cade | a man who stuck his neck out once
-REEDER | Reeder | at the deck, "Before the Light"
-SABLE | Captain Sable | Precinct 9, retired abruptly
-PATRON | Patron | 
-KOLE | August Kole | the Long Watch's walking voice
-MIRA | Mira | the reason he stopped
-HELM | Curator Helm | the Machine, given a good coat
-VIG | Vig | 
+PRECINCT VOICE | Precinct Voice | | female
+REFUGEE WOMAN | Refugee Woman | | female
+PICKETT | Pickett | | male
+CADE | Cade | a man who stuck his neck out once | male
+REEDER | Reeder | at the deck, "Before the Light" | male
+SABLE | Captain Sable | Precinct 9, retired abruptly | male
+PATRON | Patron | | male
+KOLE | August Kole | the Long Watch's walking voice | male
+MIRA | Mira | the reason he stopped | female
+HELM | Curator Helm | the Machine, given a good coat | male
+VIG | Vig | | male
 ::endcast
 
 TITLE lastcall_title

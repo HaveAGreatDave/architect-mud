@@ -1,0 +1,9 @@
+{
+  "a": "zone_cw_checkin",
+  "b": "zone_cw_security",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_cw_checkin_west_door",
+  "lockable": true,
+  "one_way": false
+}

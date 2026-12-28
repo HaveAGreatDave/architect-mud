@@ -28,6 +28,7 @@ import { hasTag } from '../../server/engine/tags.js';
 // brickwork; the graffiti plugin owns the tag itself and this only removes it.
 import { tagsAt, removeTagsAt } from '../graffiti/index.js';
 import { query } from '../../server/models/db.js';
+import { gatherHook } from '../../server/engine/plugins.js';
 
 // Marks removed per action. A proper tool clears the room; hands do one mark and
 // make you regret it.
@@ -186,7 +187,9 @@ async function doClean(args, raw, player) {
       msg += ` <span class="text-dim">It'll stay that way as long as you keep it that way.</span>`;
     }
   }
-  return { type: 'output', message: msg + paintMsg, refresh: true };
+  // Somebody else may have something to say about it (a prisoner's sentence, plugins/jail): a line each
+  const more = removed > 0 ? await gatherHook('zone.cleaned', { player, zoneId, marks: removed }) : [];
+  return { type: 'output', message: [msg + paintMsg, ...more].join('\n'), refresh: true };
 }
 
 export const commands = {

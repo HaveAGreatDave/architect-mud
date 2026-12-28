@@ -18,6 +18,7 @@
 // hand-picked mapCenter is a coin flip that passes today and goes vacuous the first time anybody
 // touches a constant — the same way worldresidue's own header records it claiming for months to
 // measure pedestrians it never ran. So the camera is placed ON a real anchor, found by asking.
+import { readFileSync } from 'node:fs';
 import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { flocksNear, flockState, flockClearance, flockOnSegment, birdContacts, BIRD_M_PER_TILE, BIRD_MASS_KG, BIRD_TUNE_EVADE, flockEdgeHeading, FLOCK_AREA, GOOSE_PERIOD, GOOSE_SETTLE_MS, U_GROUND, GOOSE_SPAN, SKEIN_ACROSS, skeinSlot, skeinForm, SPECIES, speciesAt, placeOf, habitatState, flockAt, flockPeriod, flockSize, flockSpreadScale, flockDrawRange, FLOCK_REF, BIRD_TUNE, groundSpot, groundPatchR, FORM_WORDS, birdDaylight, callsIn } from '../../client/shared/birds.js';
 import { agitation, agitationWave, K_NEIGHBOURS, MURMUR_RULES as MR } from '../../client/game/js/panels/murmur.js';
@@ -253,6 +254,21 @@ const faceHigh = Math.max(ground.faces, air.faces);
 if (faceHigh > FACE_MAX) problems.push(`a frame pushed ${faceHigh} fauna faces, over the ${FACE_MAX} this budget allows — see GOOSE_MAX_FLOCKS`);
 if (ground.gooseCards || air.gooseCards) problems.push(`${ground.gooseCards + air.gooseCards} goose billboard(s) reached the scatter layer — a drawer has gone back to a card, and the texture cache is not this feature’s to spend`);
 notes.push(`drew ${ground.quads.length} walking and ${airborne(air).length} airborne birds; ${faceHigh} faces of a ${FACE_MAX} budget`);
+
+// ── 1a. NEVER INDOORS ─────────────────────────────────────────────────────────
+// A bird whose place is inside a room you're standing in isn't drawn, whatever put it there; the rest of the flock is.
+{
+  const xs = ground.quads.map((q) => q.wx).sort((a, b) => a - b), mid = xs[xs.length >> 1];
+  const box = [mid, -1e4, 1e5, 1e4, -1, 3], inBox = (q) => q.wx > mid && q.z < 3;
+  T = T_GROUND ?? 1e6;
+  const at = viewAt(CENTRE, 0, 12), inside = paint({ ...at, interiorInside: true, indoors: [box] }), outside = paint({ ...at, interiorInside: false, indoors: [box] });
+  if (!ground.quads.some(inBox)) problems.push('the indoor check has no bird in its room to leave out');
+  if (inside.quads.some(inBox)) problems.push(`${inside.quads.filter(inBox).length} bird(s) were drawn inside the room you're in`);
+  if (!inside.quads.length) problems.push('the indoor rule took out the birds outside the room as well');
+  if (outside.quads.length !== ground.quads.length) problems.push('the indoor rule reached a view that is not indoors');
+  if (!/for \(int i = 0; i < uInN; i\+\+\)[^\n]*return b;/.test(readFileSync(new URL('../../client/game/js/panels/gl/fauna.js', import.meta.url), 'utf8'))) problems.push('the GPU flocks no longer leave out the rooms you are in');
+  notes.push(`${ground.quads.length - inside.quads.length} of ${ground.quads.length} birds left out of a room`);
+}
 
 // ── 1b. THE SPACING IS WRITTEN AGAINST THE DRAWN BIRD ─────────────────────────
 // `GOOSE_SPAN` is stated in birds.js rather than imported, because that file is shared with the

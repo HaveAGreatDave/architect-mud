@@ -6,7 +6,24 @@
       "charles's seat",
       "brass plate",
       "front row"
-    ]
+    ],
+    "look": {
+      "arche": "seat",
+      "dims": [
+        0.64,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        1.9,
+        1.15
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_hughson_charlesseat",
   "name": "Sir Charles's seat",

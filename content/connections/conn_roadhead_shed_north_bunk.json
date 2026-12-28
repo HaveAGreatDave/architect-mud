@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_roadhead_shed_north_bunk",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

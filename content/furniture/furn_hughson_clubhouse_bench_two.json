@@ -1,0 +1,39 @@
+{
+  "description": "A plank bench in front of the lockers. A roll of tape and a deck of cards have been left on the end of it.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "tape",
+      "cards"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        2.6,
+        0.5,
+        0.5
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        2.3,
+        2.3
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_clubhouse_bench_two",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the short bench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_clubhouse"
+}

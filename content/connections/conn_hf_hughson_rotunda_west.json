@@ -1,0 +1,9 @@
+{
+  "a": "zone_hughson_rotunda",
+  "b": "zone_hughson_hall",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_hf_hughson_rotunda_west",
+  "lockable": true,
+  "one_way": false
+}

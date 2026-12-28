@@ -10,7 +10,8 @@ import { emit } from "../events.js";
 import { loggedPanelsSync } from "../presentation.js";
 import { randomUUID } from "crypto";
 import { pick } from '../util.js';
-import { resolveCorpse } from '../world.js';
+import { resolveCorpse, bodyZoneOf } from '../world.js';
+import { isAway } from '../away.js';
 import { linkedRefusal } from '../same-person.js';
 
 // Looting, or stowing onto, a body that belongs to another of this player's
@@ -193,7 +194,8 @@ async function cmdLootCorpse(targetStr, player, broadcast) {
 	// Rifling through a sleeping victim's pockets is a deeply shady act. Announce
 	// the deed, and — if anyone's awake to see it — roll Deception to keep a
 	// straight face. Fail in front of witnesses and you bottle it, sheepishly.
-	const isSleeping = !!targetPlayer.sleeping || !!targetPlayer.offline_sleeping;
+	// (or away in their head on a dissociative, with the body on the floor: engine/away.js)
+	const isSleeping = !!targetPlayer.sleeping || !!targetPlayer.offline_sleeping || isAway(targetPlayer);
 	if (isSleeping) {
 		const lootView = async () => lootReply(await buildLootView({ id: targetPlayer.id, name: targetPlayer.handle, butcher_table: [] }, player), player);
 		const result = await attemptSneakyLoot(player, targetPlayer, broadcast);
@@ -207,12 +209,12 @@ async function cmdLootCorpse(targetStr, player, broadcast) {
 // behind a Deception check. Returns "proceed" to open the loot GUI, or a result
 // object (the sheepish bail-out) to abort.
 async function attemptSneakyLoot(player, targetPlayer, broadcast) {
-	const name = targetPlayer.handle;
+	const name = targetPlayer.handle, how = isAway(targetPlayer) ? 'slumped' : 'sleeping';
 	const witnesses = getZonePlayers(player.current_zone)
 		.filter((p) => p.id !== player.id && p.id !== targetPlayer.id && !p.sleeping);
 
 	const selfDevious = pick([
-		`You lower yourself beside the sleeping ${name} and start rifling through their belongings with the tenderness of a raccoon at a bin.`,
+		`You lower yourself beside the ${how} ${name} and start rifling through their belongings with the tenderness of a raccoon at a bin.`,
 		`Holding your breath, you slip a hand toward ${name}'s pockets, moving with all the grace of a man defusing a bomb made of loose change.`,
 		`You get to work on ${name}'s pockets, telling yourself this is basically a wellness check. A wellness check with upside.`,
 	]);
@@ -220,8 +222,8 @@ async function attemptSneakyLoot(player, targetPlayer, broadcast) {
 	if (witnesses.length) {
 		broadcast(player.current_zone, { type: "zone_event", message: pick([
 			`${player.handle} sinks into a crouch and begins picking through ${name}'s pockets with the focus of a surgeon and the morals of a seagull.`,
-			`${player.handle} tiptoes up to the sleeping ${name}, hands hovering, doing a truly unconvincing impression of someone who belongs there.`,
-			`${player.handle} leans over ${name}'s sleeping body and starts *very slowly* patting them down, glancing around like a meerkat with a guilty conscience.`,
+			`${player.handle} tiptoes up to the ${how} ${name}, hands hovering, doing a truly unconvincing impression of someone who belongs there.`,
+			`${player.handle} leans over ${name}'s ${how} body and starts *very slowly* patting them down, glancing around like a meerkat with a guilty conscience.`,
 		]) }, player.id);
 
 		const check = await skillCheck(player, "deception", 4 + 3 * witnesses.length);
@@ -230,7 +232,7 @@ async function attemptSneakyLoot(player, targetPlayer, broadcast) {
 			broadcast(player.current_zone, { type: "zone_event", message: pick([
 				`${player.handle} freezes mid-reach as the room turns to look, then loudly insists they were 'just checking ${name} was still breathing.' Nobody is convinced.`,
 				`Caught red-handed over ${name}, ${player.handle} snatches their hand back and gives the room a weak, guilty little wave.`,
-				`${player.handle} jolts upright from ${name}'s sleeping form, pockets suspiciously empty, and announces to no one in particular that they 'dropped a coin.'`,
+				`${player.handle} jolts upright from ${name}'s ${how} form, pockets suspiciously empty, and announces to no one in particular that they 'dropped a coin.'`,
 			]) }, player.id);
 			return { type: "emote", message: pick([
 				`Eyes on the back of your neck. You withdraw your hand and pretend to tuck ${name}'s blanket in with the warmth of a man who has definitely never stolen anything. Better leave it, for now.`,
@@ -252,7 +254,7 @@ export async function resolveCorpseOrPlayer(corpseId, player) {
 	// ⚠ ONLY a body that can't object. This used to take any player whose saved
 	// current_zone matched, awake and online included (and that row lags up to a
 	// minute), so `lootall <id>` stripped a living player of everything they wore.
-	// Online: they must be asleep, with the body in this room, read from the live
+	// Online: they must be asleep or away (engine/away.js), with the body in this room, read from the live
 	// world. Offline: the same offline_sleeping body the other plugins look for.
 	if (!corpseId || corpseId === player.id) return null;
 	// ⚠ AND NOT IN A PROTECTED ROOM. `loot <name>` has always refused there, but
@@ -261,8 +263,7 @@ export async function resolveCorpseOrPlayer(corpseId, player) {
 	if (getZoneProtection(player.current_zone)) return null;
 	const live = getLivePlayer(corpseId);
 	if (live) {
-		const bodyZone = live.sleeping?.bodyZone || live._bodyZone || live.current_zone;
-		if (!live.sleeping || bodyZone !== player.current_zone) return null;
+		if (!(live.sleeping || isAway(live)) || bodyZoneOf(live) !== player.current_zone) return null;
 		return { id: live.id, name: live.handle, zoneId: player.current_zone, butcher_table: [] };
 	}
 	const { rows } = await query(

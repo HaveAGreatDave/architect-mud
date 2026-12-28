@@ -1,4 +1,4 @@
-import { world, propsOf } from './world.js';
+import { world, propsOf, exitsVersion } from './world.js';
 import { neighborZoneIds } from './exits.js';
 
 // Can a route cross this tile? The resolved `routable` property answers it — terrain
@@ -90,63 +90,91 @@ function storeRoute(key, startId, path) {
   for (let i = 0; i < path.length - 1; i++) routeCache.set(key + path[i], { path, i, until });
 }
 
-// Drop every cached route. For anything that rewires the map wholesale (a content
+// Drop every cached route and the search graph. For anything that rewires the map wholesale (a content
 // reload); a single exit edit is caught by the first-step check or the expiry.
-export function clearRouteCache() { routeCache.clear(); }
+export function clearRouteCache() { routeCache.clear(); graphVersion = -1; }
+
+// ── The search graph ─────────────────────────────────────────────────────────
+// A search used to look every tile up by its string id and sort its exits again at each
+// step, which was most of what the NPC AI pass cost (2026-12-24). Each tile now has one
+// record holding its neighbours' records and its step cost, made the first time a search
+// reaches it, and a search keeps its working numbers on the records under its own `run`.
+//
+// The records are dropped when an authored exit or a zone is changed (exitsVersion), and
+// every GRAPH_TTL_MS for the edits nothing announces (a flag, an icon). ⚠ A transient
+// room's exits are rewired in place as the void walks grow, and an id with no zone yet may
+// get one, so those two are `live`: read again by every search that reaches them.
+const GRAPH_TTL_MS = 60_000;
+let graph = new Map(), graphVersion = -1, graphUntil = 0, run = 0;
+
+function readNode(n) {
+  const zone = world.zones.get(n.id);
+  n.live = !zone || world.transientZones.has(n.id);
+  n.blocked = isBlocked(zone);
+  n.step = stepCost(zone);
+  n.next = zone ? neighborZoneIds(zone).map(nodeOf) : [];
+}
+// The record of a tile, unread until a search visits it (`next` null).
+function nodeOf(id) {
+  let n = graph.get(id);
+  if (!n) graph.set(id, n = { id, live: true, blocked: false, step: 0, next: null, run: 0, cost: Infinity, hops: 0, from: null });
+  return n;
+}
+// First touch in this search: read the tile if it needs it, and clear the last search's numbers.
+function touch(n) {
+  n.run = run;
+  if (n.live) readNode(n);
+  n.cost = Infinity; n.hops = 0; n.from = null;
+}
+function startSearch(startId) {
+  const now = Date.now(), v = exitsVersion();
+  if (v !== graphVersion || now > graphUntil) { graph = new Map(); graphVersion = v; graphUntil = now + GRAPH_TTL_MS; }
+  run++;
+  const s = nodeOf(startId);
+  touch(s);
+  s.cost = 0;
+  return s;
+}
+function pathTo(node) {
+  const path = [];
+  for (let n = node; n; n = n.from) path.push(n.id);
+  return path.reverse();
+}
 
 function search(startId, targetId, maxDistance, roads, avoid) {
   if (roads) return findRoadPath(startId, targetId, maxDistance, avoid);
 
-  const parent = new Map([[startId, null]]);
-  const dist = new Map([[startId, 0]]);
-  const queue = [startId];
+  const queue = [startSearch(startId)];
+  for (let i = 0; i < queue.length; i++) {
+    const n = queue[i];
+    if (n.id === targetId) return pathTo(n);
+    if (n.hops >= maxDistance) continue;
 
-  while (queue.length) {
-    const current = queue.shift();
-    const currentDist = dist.get(current);
-
-    if (current === targetId) {
-      const path = [];
-      let node = targetId;
-      while (node !== null) {
-        path.unshift(node);
-        node = parent.get(node);
-      }
-      return path;
-    }
-
-    if (currentDist >= maxDistance) continue;
-
-    const zone = world.zones.get(current);
-    if (!zone) continue;
-
-    for (const neighborId of neighborZoneIds(zone)) {
-      if (avoid && neighborId !== targetId && avoid.has(neighborId)) continue;
+    for (const m of n.next) {
+      if (m.run === run && m.cost !== Infinity) continue;   // already queued
+      if (avoid && m.id !== targetId && avoid.has(m.id)) continue;
+      if (m.run !== run) touch(m);
       // Open water isn't standable — skip it even in the plain-BFS fallback so the
       // initial GPS line routes around the basin instead of cutting straight across
       // it (the target itself is exempt, matching the road search / avoid handling).
-      if (neighborId !== targetId && isBlocked(world.zones.get(neighborId))) continue;
-      if (!parent.has(neighborId)) {
-        parent.set(neighborId, current);
-        dist.set(neighborId, currentDist + 1);
-        queue.push(neighborId);
-      }
+      if (m.id !== targetId && m.blocked) continue;
+      m.cost = 1; m.hops = n.hops + 1; m.from = n;
+      queue.push(m);
     }
   }
-
   return null;
 }
 
-// A tiny binary min-heap of [cost, id] pairs — the priority frontier for the road search.
+// A tiny binary min-heap of [cost, record] pairs — the priority frontier for the road search.
 // Keeps findRoadPath at O(E log V) so it's cheap enough for NPC AI to path every tick, not
 // just an on-demand player GPS lookup. Lazy deletion: a node can be pushed more than once as
 // cheaper routes to it are found; the pop loop skips entries whose cost is already stale.
 class MinHeap {
   constructor() { this.a = []; }
   get size() { return this.a.length; }
-  push(cost, id) {
-    const a = this.a; a.push([cost, id]); let i = a.length - 1;
-    while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+  push(cost, node) {
+    const a = this.a; a.push([cost, node]); let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; const t = a[p]; a[p] = a[i]; a[i] = t; i = p; }
   }
   pop() {
     const a = this.a, top = a[0], last = a.pop();
@@ -155,7 +183,7 @@ class MinHeap {
       for (;;) { let s = i; const l = 2 * i + 1, r = l + 1;
         if (l < n && a[l][0] < a[s][0]) s = l;
         if (r < n && a[r][0] < a[s][0]) s = r;
-        if (s === i) break; [a[s], a[i]] = [a[i], a[s]]; i = s;
+        if (s === i) break; const t = a[s]; a[s] = a[i]; a[i] = t; i = s;
       }
     }
     return top;
@@ -166,42 +194,25 @@ class MinHeap {
 // `hops` tracks path length so `maxDistance` still bounds the route the same way BFS does.
 // `avoid` (Set of zone ids, target exempt) prunes tiles from the frontier — see findPath.
 function findRoadPath(startId, targetId, maxDistance, avoid = null) {
-  const parent = new Map([[startId, null]]);
-  const cost = new Map([[startId, 0]]);
-  const hops = new Map([[startId, 0]]);
-  const heap = new MinHeap(); heap.push(0, startId);
+  const heap = new MinHeap(); heap.push(0, startSearch(startId));
 
   while (heap.size) {
-    const [d, current] = heap.pop();
-    if (current === targetId) break;
-    if (d > (cost.get(current) ?? Infinity)) continue;   // stale heap entry — a cheaper one already settled this node
+    const [d, n] = heap.pop();
+    if (n.id === targetId) return pathTo(n);
+    if (d > n.cost) continue;   // stale heap entry — a cheaper one already settled this node
+    if (n.hops >= maxDistance) continue;
 
-    const hop = hops.get(current);
-    if (hop >= maxDistance) continue;
-
-    const zone = world.zones.get(current);
-    if (!zone) continue;
-
-    for (const neighborId of neighborZoneIds(zone)) {
-      if (avoid && neighborId !== targetId && avoid.has(neighborId)) continue;
-      const nz = world.zones.get(neighborId);
-      const step = stepCost(nz);
-      if (!isFinite(step)) continue;                 // impassable (water)
-      const nd = d + step;
-      if (nd < (cost.get(neighborId) ?? Infinity)) {
-        cost.set(neighborId, nd);
-        hops.set(neighborId, hop + 1);
-        parent.set(neighborId, current);
-        heap.push(nd, neighborId);
+    for (const m of n.next) {
+      if (avoid && m.id !== targetId && avoid.has(m.id)) continue;
+      if (m.run !== run) touch(m);
+      const nd = d + m.step;                         // Infinity for water, so never cheaper
+      if (nd < m.cost) {
+        m.cost = nd; m.hops = n.hops + 1; m.from = n;
+        heap.push(nd, m);
       }
     }
   }
-
-  if (!parent.has(targetId)) return null;
-  const path = [];
-  let node = targetId;
-  while (node != null) { path.unshift(node); node = parent.get(node); }
-  return path[0] === startId ? path : null;
+  return null;
 }
 
 // BFS outward from origin, returning a Map<zoneId, distance> up to maxHops.

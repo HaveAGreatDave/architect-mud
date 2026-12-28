@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -1388,7 +1388,8 @@
         "next": "bsm_221",
         "style": "narration",
         "text": "The tape went out on an unlicensed mast on a Tuesday. By Friday it had been recopied four hundred times by people with no equipment and worse ethics.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_221": {
         "_vine": {
@@ -1398,7 +1399,8 @@
         "next": "bsm_222",
         "style": "narration",
         "text": "Nobody paid Auggie Prine for a single copy. That wasn't how it worked. It worked like weather.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_222": {
         "_vine": {
@@ -1408,7 +1410,8 @@
         "next": "bsm_223",
         "style": "narration",
         "text": "What Auggie Prine got instead was the next one, financed by everyone in the Basin who wanted to be near it.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_223": {
         "_vine": {
@@ -2570,7 +2573,8 @@
         "next": "bsm_326",
         "style": "narration",
         "text": "For about three years, in a rented house above a dead city, a group of people who had been thrown away by everything made the best work of their lives.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_326": {
         "_vine": {
@@ -2580,7 +2584,8 @@
         "next": "bsm_327",
         "style": "narration",
         "text": "It's important to say that out loud, because of what happens next, and because everyone who tells this story afterwards leaves this part out.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_327": {
         "_vine": {
@@ -3403,7 +3408,8 @@
         "next": "bsm_5",
         "style": "narration",
         "text": "There's a period the Basin doesn't put in its histories, because the people who lived it are still alive and still embarrassed.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_40": {
         "_vine": {
@@ -4527,7 +4533,8 @@
         "next": "bsm_6",
         "style": "narration",
         "text": "For eight years after the Handoff, the towers stayed up and nobody owned them. No licence. No authority. No signal police. Just a mast, a generator, and whoever climbed up there first.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_50": {
         "_vine": {
@@ -4746,7 +4753,8 @@
         "next": "bsm_519",
         "style": "narration",
         "text": "By order of the Reclamation Authority, the broadcast spectrum of the Coldwater Basin is hereby reassigned to licensed operators.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_519": {
         "_vine": {
@@ -4756,7 +4764,8 @@
         "next": "bsm_520",
         "style": "narration",
         "text": "Unlicensed transmission is a Class Two infraction. Licences are available. The fee is forty thousand credits per mast per year, payable in advance, and the character requirements are attached.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_52": {
         "_vine": {
@@ -4776,7 +4785,8 @@
         "next": "bsm_521",
         "style": "narration",
         "text": "It took the Reclamation Authority one afternoon and one clerk to end eight years, and neither the afternoon nor the clerk has ever been named in a history.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_521": {
         "_vine": {
@@ -5664,7 +5674,8 @@
         "next": "bsm_7",
         "style": "narration",
         "text": "And what went up those masts, night after night, to every set still working in the Basin, was filth. Everybody watched it. Nobody has ever admitted to it. That's the period, and those are the people, and this is what it cost them.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_60": {
         "_vine": {
@@ -6793,7 +6804,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "Everybody in this picture is a real person. The names have been changed to protect them from their families, and the families from the tape.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -9813,6 +9825,210 @@
         "style": "verbatim",
         "text": "Joanie Faust says, \"You have got ONE thing. One. An accident. A thing that happened to you in the womb that you didn't earn and can't lose.\"",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Deacon Vox",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Denny Faust",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_10": {
+        "_vine": {
+          "x": 2280,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Colonel",
+        "next": "bsm_look_11",
+        "type": "staging"
+      },
+      "bsm_look_11": {
+        "_vine": {
+          "x": 2500,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Todd Vane",
+        "next": "bsm_look_12",
+        "type": "staging"
+      },
+      "bsm_look_12": {
+        "_vine": {
+          "x": 2720,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Fisk Gondolli",
+        "next": "bsm_look_13",
+        "type": "staging"
+      },
+      "bsm_look_13": {
+        "_vine": {
+          "x": 2940,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Rashad Ghazi",
+        "next": "bsm_look_14",
+        "type": "staging"
+      },
+      "bsm_look_14": {
+        "_vine": {
+          "x": 3160,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Maurice Tam",
+        "next": "bsm_look_15",
+        "type": "staging"
+      },
+      "bsm_look_15": {
+        "_vine": {
+          "x": 3380,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Joanie Faust",
+        "next": "bsm_look_16",
+        "type": "staging"
+      },
+      "bsm_look_16": {
+        "_vine": {
+          "x": 3600,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "the licensing clerk",
+        "next": "bsm_pre_0",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Auggie Prine",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Marguerite Sable",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Kestrel",
+        "next": "bsm_look_5",
+        "type": "staging"
+      },
+      "bsm_look_5": {
+        "_vine": {
+          "x": 1180,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Reed Halloran",
+        "next": "bsm_look_6",
+        "type": "staging"
+      },
+      "bsm_look_6": {
+        "_vine": {
+          "x": 1400,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Buck Ozarow",
+        "next": "bsm_look_7",
+        "type": "staging"
+      },
+      "bsm_look_7": {
+        "_vine": {
+          "x": 1620,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Wilby Crane",
+        "next": "bsm_look_8",
+        "type": "staging"
+      },
+      "bsm_look_8": {
+        "_vine": {
+          "x": 1840,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Val Crane",
+        "next": "bsm_look_9",
+        "type": "staging"
+      },
+      "bsm_look_9": {
+        "_vine": {
+          "x": 2060,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Scotty Kell",
+        "next": "bsm_look_10",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

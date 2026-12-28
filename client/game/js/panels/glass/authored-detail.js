@@ -8,11 +8,16 @@
 import {
   DETAIL_LIFT, FACE_EPS, MESH_SINK, NEON_ART, RENDER_TUNE, SHAPE_SINK, SIGN_BOARD_OUT, STROKE_SINK,
   TAG_WALL_MARGIN, TUNE, WALL_COL, bakeSignText, bakeTagText, bracketCol, clamp, dRand, detailQuad,
-  dripStain, emitLightRunner, emitSurfaceText, emitSurfaceTextAt, faceY, glowPool, hexRgb, markDoorway, mix, nearOrMesh, powerNight,
+  dripStain, emitLightRunner, emitSurfaceTextAt, faceY, glowPool, hexRgb, markDoorway, mix, nearOrMesh, powerNight,
   rgb, signLabel, tagHandFor, tagWordFor, texCanvas, wallSpanAt,
 } from '../windshield.js';
+import { barFamilyOf, noteShade } from './trim.js';
 import { DETAIL_SCHEMA } from '../../../../shared/building-model-schema.js';
 import { paintFlash } from '../../../../shared/flash-sheets.js';
+import { STOREY_TILES } from '../../../../shared/world-scale.js';
+
+// What a windowBay's `room` says is behind its glass: paneAt's kinds (gl/core/glsl/pane.js).
+const PANE_ROOM = { home: 1, shop: 2, hall: 3, eatery: 4, empty: 5 };
 
 const _neonArtTex = new Map();
 // Which frame of an artwork's `seq` is showing at `now`, or -1 for a sign with no flasher. `phase`
@@ -123,11 +128,10 @@ function neonDim(hex, k) {
 // to project the corners and drop the whole picture once any of them came within `f` 0.065 of the
 // eye, so a tag, a neon picture or a papered window vanished as its near end swung past you while
 // the rest was still on screen. emitSurfaceTextAt needs no round trip through `unproj` and the decal
-// layer clips at the near plane per pixel. `proj` clamps `f` at 0.06, so only a picture with every
-// corner at the clamp, wholly behind the eye, is left out.
+// layer clips at the near plane per pixel. ⚠ NOT EVEN ONE WHOLLY BEHIND THE EYE IS LEFT OUT: a building is
+// recorded once and kept, so a picture skipped because your back was to it stayed off when you turned round.
 function wallDecal(c, pts, tex, alpha, lift, deep) {
   const wq = pts.map(([lx, ly, lz]) => { const [wx, wy] = c.F(lx, ly); return [wx, wy, lz]; });
-  if (!wq.some((p) => { const q = c.cam.proj(p[0], p[1], p[2]); return q && q.f > 0.061; })) return;
   emitSurfaceTextAt(c.ctx, c.cam, wq, tex, alpha, lift, deep);
 }
 
@@ -159,7 +163,7 @@ export const AUTHORED_DETAIL = {
   // `seed` picks the cards (the tile's by default), `panes` the bars stacked up it, `damp` how
   // far the oldest cards at the foot have gone brown, `dots` the share with a red dot.
   flashWindow: (c, d) => {
-    AUTHORED_DETAIL.windowBay(c, { ...d, bars: 0, transom: 0, door: 0, glass: '#1a1412', glow: '#4a2c1a' });
+    AUTHORED_DETAIL.windowBay(c, { ...d, bars: 0, transom: 0, door: 0, room: 0, glass: '#1a1412', glow: '#4a2c1a' });
     const half = c.V(d.half), hh = c.V(d.hh), z = c.V(d.z), y = faceY(c.ly), out = c.ly < 0 ? -1 : 1;
     if (!(half > 0) || !(hh > 0)) return;
     const lit = powerNight(c.night) ? 1 : 0;
@@ -959,16 +963,15 @@ export const AUTHORED_DETAIL = {
       // mark — but `undefined` reaches `label.length` and throws inside the detail layer.
       // `nightInk` is a backlit name: dark letters on the board by day, lit letters after dark.
       const tex = bakeSignText(say, (c.night && d.nightInk) || d.ink || inkFor(bare ? shadeOf(d.pal || c.pal, 1) : board), c.night ? 1 : 0, false, true, true, d);
-      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
-      if (w.every((q) => q.f > 0.065)) {   // proj clamps at 0.06; 0.12 blanked the words as you walked up to the board
+      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return [wx, wy, z2]; });
+      {   // world corners, no test on them: any test on the projected ones blanks the words as you walk up to the board
         // `perTile` boards are canvas-painted, so their lettering has to be too — see the ⚠ on
         // `onCanvas` in emitSurfaceText, or the board covers its own words in GLASS 2.
         // ⚠ AND BARE LETTERING CLEARS ONLY ITS OWN BRICKWORK. There is no board to get in front
         // of, so it takes the tie-breaker `tag` takes: at the board's `DETAIL_LIFT * 2.5` pull the
         // paint would stand a finger's width off the wall it is supposed to be ON, which shows as
         // a name sliding across its own building as you drive past it.
-        emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha * (bare ? 0.92 : 1),
-          bare ? DETAIL_LIFT : DETAIL_LIFT * 2, false, bare ? FACE_EPS : FACE_EPS * 2);   // the board is already out at SIGN_BOARD_OUT
+        emitSurfaceTextAt(c.ctx, c.cam, w, tex, c.alpha * (bare ? 0.92 : 1), bare ? DETAIL_LIFT : DETAIL_LIFT * 2, bare ? FACE_EPS : FACE_EPS * 2);   // the board is already out at SIGN_BOARD_OUT
       }
     }
   },
@@ -1015,6 +1018,7 @@ export const AUTHORED_DETAIL = {
     const P = d.pal || c.pal;
     const head = shadeOf(P, 0.34), sill = shadeOf(P, 1.28), jamb = shadeOf(P, 0.66), rim = shadeOf(P, 0.92);
     const Q = (pts, fill, a, o) => detailQuad(c.ctx, c.cam, c.F, pts, fill, a, o || {});
+    const bar = barFamilyOf(P);                     // what its bars and leaves are made of (trim.js); the surround is the wall's own
     const fr = Math.min(half, hh) * 0.26;           // frame width in the plane of the wall
     const ho = half + fr, vo = hh + fr;
     // 1) The surround, flat on the wall: one plate, so the frame is a shape and not four strips.
@@ -1067,9 +1071,17 @@ export const AUTHORED_DETAIL = {
     // 3) The glazing, at the BACK of the reveal — on the wall plane, where a window actually is.
     //    Lit from inside after dark, and a dark sheet by day: never the wall colour, because a
     //    window that matches its wall is a painted rectangle again.
+    //    `pane` says what's behind it (gl/core/glsl/pane.js): a street door has a hall, a wide sheet at pavement height a
+    //    shop, anything else a home. `room` (PANE_ROOM) says otherwise, and `room: 0` keeps the flat fill.
+    const pane = d.room === 0 ? 0 : d.room ? PANE_ROOM[d.room] || 1
+      : d.door ? 3 : z - hh < STOREY_TILES * 0.4 && z + hh < STOREY_TILES * 1.4 && half > hh * 0.75 && hh > STOREY_TILES * 0.22 ? 2 : 1;
     const yg = y + sgn * FACE_EPS;
-    Q([[c.lx - half, yg, z + hh], [c.lx + half, yg, z + hh], [c.lx + half, yg, z - hh], [c.lx - half, yg, z - hh]],
-      c.night ? (d.glow || (d.door ? '#efd9ae' : '#cfe6ff')) : (d.glass || (d.door ? '#1e262e' : '#243040')), c.alpha * (c.night ? 0.96 : 0.9), { lift: DETAIL_LIFT * 1.3 });
+    // ⚠ A pane is shaded, so its corners go counter-clockwise from outside (emitFlat's rule). Written left to right they
+    // do that on a front only: a back wall, and a flank whose frame is mirrored, came out facing into the building, black.
+    const [g0x, g0y] = c.F(c.lx, y), [g1x, g1y] = c.F(c.lx + 1, y), [g2x, g2y] = c.F(c.lx, y + sgn);
+    const gw = (g1x - g0x) * (g2y - g0y) - (g1y - g0y) * (g2x - g0x) > 0 ? half : -half;
+    Q([[c.lx - gw, yg, z + hh], [c.lx + gw, yg, z + hh], [c.lx + gw, yg, z - hh], [c.lx - gw, yg, z - hh]],
+      c.night ? (d.glow || (d.door ? '#efd9ae' : '#cfe6ff')) : (d.glass || (d.door ? '#1e262e' : '#243040')), c.alpha * (c.night ? 0.96 : 0.9), { lift: DETAIL_LIFT * 1.3, pane });
     // 4) Mullions and a transom, on the glazing. A shopfront is one sheet and a tenement window is
     //    four panes, and these two fields are the whole difference between them.
     // ⚠ A BAY WITH NO `bars` GETS JOLENE'S WINDOW, NOT A FLAT SHEET. A pane with no frame in it is
@@ -1084,11 +1096,11 @@ export const AUTHORED_DETAIL = {
     const yb2 = yg + sgn * FACE_EPS;
     for (let i = 1; i <= bars; i++) {
       const bx = c.lx - half + (2 * half) * (i / (bars + 1)), t = Math.max(half * 0.02, 0.004);
-      Q([[bx - t, yb2, z + hh], [bx + t, yb2, z + hh], [bx + t, yb2, z - hh], [bx - t, yb2, z - hh]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45 });
+      Q([[bx - t, yb2, z + hh], [bx + t, yb2, z + hh], [bx + t, yb2, z - hh], [bx - t, yb2, z - hh]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45, trim: bar });
     }
     if (transom) {
       const tz = z + hh - 2 * hh * clamp(transom, 0.05, 0.95), t = Math.max(hh * 0.035, 0.004);
-      Q([[c.lx - half, yb2, tz + t], [c.lx + half, yb2, tz + t], [c.lx + half, yb2, tz - t], [c.lx - half, yb2, tz - t]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45 });
+      Q([[c.lx - half, yb2, tz + t], [c.lx + half, yb2, tz + t], [c.lx + half, yb2, tz - t], [c.lx - half, yb2, tz - t]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45, trim: bar });
     }
     // ── `rails`: A PERIOD WINDOW'S GLAZING BARS ─────────────────────────────────────────────────
     //
@@ -1100,14 +1112,14 @@ export const AUTHORED_DETAIL = {
       const top = transom ? z + hh - 2 * hh * clamp(transom, 0.05, 0.95) : z + hh, t = Math.max(hh * 0.022, 0.003);
       for (let i = 1; i <= rails; i++) {
         const zr = z - hh + (top - (z - hh)) * (i / (rails + 1));
-        Q([[c.lx - half, yb2, zr + t], [c.lx + half, yb2, zr + t], [c.lx + half, yb2, zr - t], [c.lx - half, yb2, zr - t]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45 });
+        Q([[c.lx - half, yb2, zr + t], [c.lx + half, yb2, zr + t], [c.lx + half, yb2, zr - t], [c.lx - half, yb2, zr - t]], jamb, c.alpha, { lift: DETAIL_LIFT * 1.45, trim: bar });
       }
     }
     // The leaves. Drawn in both renderers, unlike the mullions: one door a building is nothing to
     // pay, and a doorway with no leaves in it reads as a lit window that reaches the pavement.
     // `leaves: 0` leaves them out for a door that's drawn moving instead (glass/street-doors.js barredLeaf).
     if (d.door && d.leaves !== 0) {
-      const n = d.door >= 2 ? 2 : 1, L = { lift: DETAIL_LIFT * 1.45 };
+      const n = d.door >= 2 ? 2 : 1, L = { lift: DETAIL_LIFT * 1.45, trim: bar === 'pump' ? 'metal' : bar };
       const zb = z - hh, zt = d.transom ? z + hh - 2 * hh * clamp(d.transom, 0.05, 0.95) : z + hh;
       const t = Math.max(half * 0.03, 0.003), bt = Math.max((zt - zb) * 0.012, 0.003);
       if (n === 2) Q([[c.lx - t, yb2, zt], [c.lx + t, yb2, zt], [c.lx + t, yb2, zb], [c.lx - t, yb2, zb]], jamb, c.alpha, L);   // meeting stile
@@ -1307,8 +1319,8 @@ export const AUTHORED_DETAIL = {
       // Cropped and fitted, exactly as `signBoard` is and for the same reason — a hoarding is sized
       // off the deck it stands on and lettered with whatever the tile is called.
       const tex = bakeSignText(say, d.ink || inkFor(board), c.night ? 1 : 0, false, !d.neon, true, d);
-      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
-      if (w.every((q) => q.f > 0.065)) {
+      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return [wx, wy, z2]; });
+      {
         // ⚠ THE PULL IS MEASURED FROM `yF`, THE BOARD'S OWN FACE, so it only has to win a tie with
         // the board and clear the surround channel at `yFace`. It was `DETAIL_LIFT * 2.5` — 0.05 of a
         // tile, a fifth of a typical hoarding's height — which stood the tube lettering visibly off
@@ -1316,7 +1328,7 @@ export const AUTHORED_DETAIL = {
         // on a small roof board seen low and oblique ("PAWNBROKER" hanging off its hoarding), so it
         // is `FACE_EPS * 2` now: past the surround at `yFace` and no further. Chrome Clinic's
         // fitting then crosses its name from one heading; that is on `signfit`'s KNOWN list.
-        emitSurfaceText(c.ctx, c.cam, w, tex, false, c.alpha, DETAIL_LIFT * 2, false, FACE_EPS * 2);
+        emitSurfaceTextAt(c.ctx, c.cam, w, tex, c.alpha, DETAIL_LIFT * 2, FACE_EPS * 2);
       }
     }
   },
@@ -1429,8 +1441,8 @@ export const AUTHORED_DETAIL = {
       // vertical bake, so the blade is unchanged by construction.
       const vert = !d.horiz;
       const tex = bakeSignText(txt, d.ink || inkFor(face), c.night ? 1 : 0, vert, true, !vert, d);
-      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return c.cam.proj(wx, wy, z2); });
-      if (w.every((q) => q.f > 0.065)) {
+      const w = pts.map(([lx, ly, z2]) => { const [wx, wy] = c.F(lx, ly); return [wx, wy, z2]; });
+      {
         // `vertical` down the panel, which is what a hung blade is for. Painted ink rather than
         // neon: the panel itself is the lit surface, so a glowing letter on a glowing board is the
         // same soup `signBoard` used to make.
@@ -1440,7 +1452,7 @@ export const AUTHORED_DETAIL = {
         // no mark, on every blade that has ever drawn. The schema promises both keys on all three
         // sign kinds; two of the three delivered. `tight` is inert under `vertical` either way,
         // which is why nothing looked wrong enough to chase.
-        emitSurfaceText(c.ctx, c.cam, w, tex, vert, c.alpha, DETAIL_LIFT * 2);
+        emitSurfaceTextAt(c.ctx, c.cam, w, tex, c.alpha, DETAIL_LIFT * 2);
       }
     }
   },
@@ -1596,9 +1608,21 @@ export const DETAIL_PX = Object.fromEntries(Object.entries(DETAIL_SCHEMA).map(([
 
 // A palette key to a shaded CSS colour. One place, so a detail part and the wall behind it cannot
 // disagree about what the building is made of.
+// Whether a light at a model's local (x, y, z) hangs in front of one of its windows. A glow is a soft disc, and
+// against clear glass a disc is a ball floating in the street, so the caller draws it faint (GLASS_GLOW).
+export function overGlass(list, V, x, y, z) {
+  for (const d of list) {
+    if (d.kind !== 'windowBay') continue;
+    const u = d.face === 'x' ? -y : x, v = d.face === 'x' ? x : y;   // the part's own frame, as detailLayer turns it
+    const ly = V(d.cy), out = (v - ly) * (ly < 0 ? -1 : 1);
+    if (out > -0.005 && out < 0.16 && Math.abs(u - V(d.cx)) <= V(d.half) && Math.abs(z - V(d.z)) <= V(d.hh) + 0.012) return true;
+  }
+  return false;
+}
 export function shadeOf(pal, k) {
   const c = WALL_COL[pal] || [110, 116, 124];
-  return `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+  const css = `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+  return MESH_SINK && !SHAPE_SINK ? noteShade(css, pal, k) : css;   // a mesh capture remembers what a shade came from (trim.js)
 }
 // Lettering that can be READ against a given board, for the callers that paint text onto a panel
 // they were also given the colour of. Two answers, not a gradient: a sign painter picks the dark

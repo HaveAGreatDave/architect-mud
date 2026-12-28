@@ -123,6 +123,8 @@ def accents(d):
         by.setdefault(l['spk'], []).append(d / 'mfa/aligned' / l['spk'] / f"{l['name']}.TextGrid")
     tally = {'ga': 0, 'rp': 0, 'neither': 0}
     for s, v in P['speakers'].items():
+        if v.get('known'):                                            # raised.py's: settled already
+            v.setdefault('rp', -1); continue
         r, n = rp_share(d, by[s][:80], prons)
         k = 'rp' if r >= RP_FROM else 'ga' if r <= GA_TO else 'neither'
         v['rp'], v['accent'], v['drop'] = round(r, 2), 'rp' if k == 'rp' else None, k == 'neither' or n < 20

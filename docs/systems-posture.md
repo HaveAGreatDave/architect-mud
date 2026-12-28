@@ -12,7 +12,7 @@ persisted to the `players` table:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `player.posture` | `"standing"` \| `"sitting"` \| `"lying"` \| `"kneeling"` \| `"scavenging"` \| `"butchering"` | current posture; absent = `"standing"`. The last two are **activity postures** owned by their plugins ([scavenging](systems-scavenging.md), butchering) — the posture string is the authoritative activity flag, and a companion state object (`scavengeState` / `butcherState`) carries the bookkeeping; when posture stops reading the activity value, the owning plugin's tick discards the stale state. |
+| `player.posture` | `"standing"` \| `"sitting"` \| `"lying"` \| `"kneeling"` \| `"scavenging"` \| `"butchering"` \| `"unscrewing"` | current posture; absent = `"standing"`. The last three are **activity postures** owned by their plugins ([scavenging](systems-scavenging.md), butchering, [jail](systems-jail.md)'s grate) — the posture string is the authoritative activity flag, and a companion state object (`scavengeState` / `butcherState`) carries the bookkeeping; when posture stops reading the activity value, the owning plugin's tick discards the stale state. |
 | `player.sittingOn` | `string \| null` | furniture name when sitting on a piece; `null` = the ground |
 
 **Anything that reads or changes posture uses these two fields.** Do not reintroduce a parallel

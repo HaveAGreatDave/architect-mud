@@ -9,14 +9,34 @@ import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
 import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG, roomDetailOf, roomReliefFor } from './gl/room-mesh.js';
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
-import { ROOM_CHUNK } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
+import { ROOM_CHUNK, ownOf } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
 import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
-import { roomBounds, roomPanes, roomOutWalls, roomDoorQuads } from './glass/interiors-near.js';
+import { roomBounds, roomPanes, roomOutWalls, roomDoorQuads, roomDoorTo } from './glass/interiors-near.js';
 import { createBatch, vtx } from './gl/ballpark-mesh.js';
 import { displayExtra } from './room-display.js';   // a showroom's cars on their plinths, part of the room (room-display.js)
 import { TILE_M } from '../../../shared/world-scale.js';
 import { messageSeenAt } from '../../../shared/self-look.js';
+// THE GLASS THAT BELONGS TO THE FURNITURE, out of a room's glass batch: bottles and the drink in them, a humidor's door, a
+// display case's lid. The batch also holds the window panes, which GLASS draws only under their shutters (the view's
+// already behind them), and a fire's sheets, which gl/room-sky.js draws. So nothing in it was drawn, and a bar's shelves
+// stood empty (2026-12-27). A pane says so in its uv (metres along it from 100, its middle); GLOSS 4 is glass and 44 a liquid (gl/lab-mesh.js).
+// Its own batch, whose vertices still know their piece, or null with none.
+export function furnitureGlass(g) {
+  if (!g?.n) return null;
+  const S = 12, keep = [], own = ownOf(g);
+  for (let i = 0; i + 2 < g.n; i += 3) {
+    const m = g.data[i * S + 11];
+    if ((m === 4 || m === 44) && g.data[i * S + 6] < 50) keep.push(i);
+  }
+  if (!keep.length) return null;
+  const data = new Float32Array(keep.length * 3 * S), mine = own && new Uint16Array(keep.length * 3);
+  keep.forEach((i, k) => {
+    data.set(g.data.subarray(i * S, (i + 3) * S), k * 3 * S);
+    if (mine) for (let j = 0; j < 3; j++) mine[k * 3 + j] = own[i + j];
+  });
+  return { data, n: keep.length * 3, ...(mine ? { own: mine } : {}) };
+}
 // how open a void room's shut door is (spec.door_until): 0 till its message, then out to 1 over DOOR_OPEN_MS, stepped
 // so the walls aren't rebuilt every frame while it opens
 const DOOR_OPEN_MS = 1600;
@@ -48,14 +68,18 @@ export function placeOnVessel(room, { x = 0, y = 0, heading = 0, ride = null } =
 }
 // A room's openings onto a rink (`kind: 'open'` panes, which the mesh leaves as holes: gl/room-mesh.js), as two triangles
 // each in the room's frame, for the ice to be painted into (freelook-view.js owRinkTick). Null with none.
+// A glazed one (the Press Box: `rink.open` with `glass`) is a 'curtain' window like any other, and in a room at a rink
+// every window is onto the ice (room-layout.js `rink`). Its ice hangs just outside its frame, which stands 0.148 m back
+// (gl/room-mesh.js drawPane), and a little past it all round, so no street shows at its edges from the side.
+const GLAZED_BACK = 0.16, GLAZED_PAST = 0.1;
 export function openHoles(L) {
-  const S = L?.spec, W = S?.w || 4, D = S?.d || 4, ps = (S?.windows || []).filter((q) => q.kind === 'open');
+  const S = L?.spec, W = S?.w || 4, D = S?.d || 4, ps = (S?.windows || []).filter((q) => q.kind === 'open' || (S.rink && q.kind === 'curtain'));
   if (!ps.length) return null;
   const b = createBatch(ps.length * 6), n = [0, 1, 0], uv = [0, 0], col = [1, 1, 1];
   for (const q of ps) {
-    const y0 = q.y0 ?? 0, y1 = q.y1 ?? (S.h || 2.6);
-    const at = (t) => (q.wall === 'front' ? [t, 0] : q.wall === 'back' ? [t, D] : q.wall === 'left' ? [-W / 2, t] : [W / 2, t]);
-    const A = at(q.a), B = at(q.b), c = [L.world(A[0], A[1], y0), L.world(B[0], B[1], y0), L.world(B[0], B[1], y1), L.world(A[0], A[1], y1)];
+    const g = q.kind === 'curtain' ? GLAZED_PAST : 0, o = g && GLAZED_BACK, y0 = (q.y0 ?? 0) - g, y1 = (q.y1 ?? (S.h || 2.6)) + g;
+    const at = (t) => (q.wall === 'front' ? [t, -o] : q.wall === 'back' ? [t, D + o] : q.wall === 'left' ? [-W / 2 - o, t] : [W / 2 + o, t]);
+    const A = at(q.a - g), B = at(q.b + g), c = [L.world(A[0], A[1], y0), L.world(B[0], B[1], y0), L.world(B[0], B[1], y1), L.world(A[0], A[1], y1)];
     for (const i of [0, 1, 2, 0, 2, 3]) vtx(b, c[i], n, uv, col, 0);
   }
   return b;
@@ -237,6 +261,13 @@ const keep = (k, m) => {
   for (const a of asked.keys()) if (!built.has(a) && !waiting.has(a)) asked.delete(a);
 };
 
+// A LIFT'S DOORS ON EVERY ROOM THAT HAS THEM, for a thread that draws rooms it isn't running (glass/foot-worker.js). `said`
+// is freelook-view.js owLiftDoorTick's { room key: how far shut }, or null while every lift door is shut and staying so.
+// ⚠ NOTHING SAID IS SHUT, NOT NO DOORS. The leaves are lifted out of the mesh to slide (gl/room-mesh.js liftLeaves,
+// `landDoors`), so a room nobody has told about them draws an open shaft. Out of the Solenne's penthouse with every lift
+// standing shut, its landing had no lift doors at all (2026-12-28).
+export function liftDoorsOn(rooms, said = null) { for (const r of rooms) r.liftDoors?.(said?.[r.key] ?? 1); }
+
 // `data` is /api/building-rooms (or the plugin's equivalent): { tile: { x, y }, rooms: [{ zone, spec, rows or pieces, frame }] }.
 // `lampOn(zone)` says whether a room's lights are on, and `lampLevel(zone)` (0.1 to 1) how far up its dimmer is; the
 // lamp's light is scaled by it and its mesh isn't, as on the Stage, where dimming needs no rebuild. Returns the rooms for a view's `interiorRooms`.
@@ -250,7 +281,10 @@ const LAMP_RGB = [0.32, 0.24, 0.14];
 // with them hanging so (gl/room-mesh.js `drawn`, as room-stage.js builds it), under a key of its own.
 export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1, drawn = () => false, itemOf, shift = null, was = null } = {}) {
   if (!data?.rooms?.length || !data.tile) return [];
+  // the rooms a doorway can open into: these, and the building's others the view already has (a tall one's come a few
+  // at a time, and the next lot leaves out some of the last)
   const all = new Set(data.rooms.map((r) => r.zone)), out = [];
+  if (was) for (const r of was.values()) if (r.gx === data.tile.x && r.gy === data.tile.y) all.add(r.zone);
   for (const r of data.rooms) {
     // a vessel's room is placed on her hull each frame (placeOnVessel); here, as she'd sit pointing north on her tile
     const V = r.frame?.vessel || null;
@@ -260,7 +294,12 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     // the server lays a room out itself (plugins/roomstage buildingRoomsNear); the Modelshop sends the rows
     const pieces = r.pieces || layRows(r.rows || [], r.spec, { finish: r.spec.finish, ...(itemOf ? { itemOf } : {}) }).pieces;
     const L = roomLayout(r.spec, pieces), M = roomToGlass(L, origin, bearing, Number(r.frame.floor) || 0);
-    const seed = hashOf(r.zone), on = !!lampOn(r.zone), dr = !!drawn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + '|p' + hashOf(JSON.stringify(pieces)) + (dr ? '|d' : '');
+    // ⚠ AND THE NEIGHBOURS IT WAS BUILT WITHOUT ARE IN ITS KEY. A doorway to a room that wasn't sent is lined with a dark
+    // passage 80 cm past the wall (gl/room-mesh.js `joined`). A tall building's rooms come a few at a time, so the
+    // Penthouse's lounge, built from two floors up without its hall, kept that passage once the hall was here, and it
+    // stood in the hall as a black box with gilt sides (2026-12-24).
+    const apart = [...new Set((r.spec?.openings || []).filter((o) => o?.to && !all.has(o.to)).map((o) => o.to))].sort();
+    const seed = hashOf(r.zone), on = !!lampOn(r.zone), dr = !!drawn(r.zone), bk = (r.key || r.zone) + '|' + (on ? 1 : 0) + '|' + seed + '|p' + hashOf(JSON.stringify(pieces)) + (dr ? '|d' : '') + (apart.length ? '|x' + apart.join(',') : '');
     const old = was?.get(r.key || r.zone)?.baseKey?.() || null;
     // (all but the street door's own, which glass/street-doors.js draws and swings: gl/room-mesh.js `shown`)
     // `doorsIn`: the street's glass doors stay in the room's batches, drawn shut. GLASS moves nothing in them, and
@@ -295,11 +334,14 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       box: roomBounds(L, M, data.tile.x, data.tile.y),
       panes: roomPanes(r.spec, L, M),
       outWalls: roomOutWalls(L.spec || r.spec, L, M),
-      doorQuads: roomDoorQuads(L.spec || r.spec, L, M),
+      doorQuads: roomDoorQuads(L.spec || r.spec, L, M), doorTo: roomDoorTo(L.spec || r.spec, L, M),
+      // the rooms its openings lead to (glass/interiors-near.js roomsReached)
+      links: ((L.spec || r.spec)?.openings || []).map((o) => o && o.to).filter(Boolean),
       // a room's own dimmer (flags.room.dim: a cell lit by its high windows, a vat hall by its vats) as the Stage has it
       dayK: Number.isFinite(r.spec?.daylight) ? r.spec.daylight : 1,
       // how far up its dimmer is (0.1 to 1), 0 with the lights off: the lamps' strength goes as its square, as on the Stage
-      lampLevel: on && !r.spec?.unlit ? Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) : 0,
+      // (times the room's own `dim`, as the Stage had it: left out, the vat hall and the cells had their lamps full up, 2026-12-27)
+      lampLevel: on && !r.spec?.unlit ? Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) * (Number(r.spec?.dim) || 1) : 0,
       lamp: on && !r.spec?.unlit ? LAMP_RGB.map((c) => c * Math.max(0.1, Math.min(1, Number(lampLevel(r.zone)) || 1)) * (Number(r.spec?.dim) || 1)) : null,
       // whether its whole mesh can be had this frame; if not, it's asked for and the room stays a box meanwhile
       // (`later`: asked ahead of need, interiors-near.js warmAhead, so it waits behind the rooms wanted now)
@@ -404,6 +446,9 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         // every other room's panes go too, for the shutters and blinds (gl/interiors.js draws glass parts only under them,
         // so bare glass still shows the view): without them a panel's shutters printed their line and nothing came down
         const glass = !m.glass?.n ? [] : vatRoom ? [{ batch: m.glass, glass: true, cut: (m.vats || []).map((v) => v.glass).filter((g) => g && g[1] > 0) }] : [{ batch: m.glass, glass: true }];
+        // and the glass that's its furniture's, drawn see-through over the room whatever the shutters do
+        const hung = vatRoom ? null : furnitureGlass(m.glass);
+        if (hung) glass.push({ batch: hung, glass: true, hung: true });
         const out = [{ batch: m.solid }, { batch: m.screen, screen: true }, ...[...m.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) })), ...glass];
         out.up = () => spend(k, m); out.gone = () => letGone(k, m);
         return out;

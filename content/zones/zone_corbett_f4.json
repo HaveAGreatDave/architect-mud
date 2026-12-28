@@ -32,6 +32,11 @@
       "face": 180,
       "floor_m": 10.92,
       "h": 3.64,
+      "stairwell": {
+        "at": 0.65,
+        "finish": "walnut",
+        "wall": "right"
+      },
       "studio": false,
       "w": 2.12,
       "windowless": true

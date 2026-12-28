@@ -918,12 +918,6 @@ body.cine-intro .st-tag,
 .fl-bare .fl-hint,
 .fl-bare .foot-dock,
 .fl-bare .ow-card { display: none !important; }
-/* through a telescope (standBlock `scope`): a round eyepiece with a soft dark edge, black round it */
-.fl-scope .fl-view { background: #000; }
-.fl-scope .fl-view .ws-wrap {
-	-webkit-mask-image: radial-gradient(circle closest-side, #000 90%, rgba(0,0,0,0.6) 96%, transparent 100%);
-	mask-image: radial-gradient(circle closest-side, #000 90%, rgba(0,0,0,0.6) 96%, transparent 100%);
-}
 body.cine-intro #output-container { grid-column: 1; border-left: none; border-right: none; }
 body.cine-intro #area-pane {
 	max-height: none !important;
@@ -16295,14 +16289,24 @@ body.dfx-on.dfx-jitter #output-container {
 	50%      { transform: scale(calc(1 + 0.05 * var(--dfx-i))); opacity: 1; }
 }
 
+/* GLASS draws all of it itself, in depth (gl/altered.js, flight-drugfx.js handOver), so nothing is laid over its canvas
+   as well. The log keeps what's its own, and takes the colour grade #main gave it: #output only, since the 3-D view is
+   in #output-container beside it. */
+body.dfx-gl.dfx-on #main, body.dfx-gl.dfx-on.dfx-sway #main, body.dfx-gl.dfx-on.dfx-breathe #main, body.dfx-gl.dfx-on.dfx-blur #main { animation: none; transform: none; filter: none; }
+body.dfx-gl.dfx-on.dfx-jitter #output-container { animation: none; transform: none; }
+body.dfx-gl.dfx-on #output { filter: saturate(var(--dfx-sat)) contrast(var(--dfx-con)); }
+body.dfx-gl #dfx-tunnel, body.dfx-gl #trip-overlay { display: none; }
+
 /* Motion sensitivity, in ONE place for all ten symptoms — the app's own switch
    as well as the OS preference, because a player who turned Motion off in
    Settings has said the same thing. The colour grade, the ghosting and the
    closing dark survive: those are not motion, and stripping them would leave a
    drunk player with no cue at all. */
+/* ⚠ `[class]` is there for its weight: without it `body.dfx-on.dfx-sway #main` outranked these, and a player whose system
+   asked for no motion still got the sway, the breathing and the shake. */
 @media (prefers-reduced-motion: reduce) {
-	body.dfx-on #main, body.dfx-on #output, body.dfx-on #output-container, #dfx-tunnel { animation: none; }
-	body.dfx-on #main, body.dfx-on #output-container { transform: none; }
+	body.dfx-on[class] #main, body.dfx-on[class] #output, body.dfx-on[class] #output-container, #dfx-tunnel { animation: none; }
+	body.dfx-on[class] #main, body.dfx-on[class] #output-container { transform: none; }
 }
 :root[data-motion="off"] body.dfx-on #main,
 :root[data-motion="off"] body.dfx-on #output,

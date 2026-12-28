@@ -49,11 +49,12 @@ def pack(c, small, meta, path):
 
 @torch.no_grad()
 def main():
+    also = sys.argv.pop(sys.argv.index('--also') + 1).split(',') if '--also' in sys.argv else []
     run, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     c = torch.load(run / 'last.pt' if run.is_dir() else run, map_location='cpu', weights_only=True)
     # LibriTTS's readers taught it; they aren't cast, and their rows would be 60 KB of every download
-    keep = [i for i, s in enumerate(c['speakers']) if s[0] == 'p']
+    keep = [i for i, s in enumerate(c['speakers']) if s[0] == 'p' or s in also]
     c['ac'] = {**grow(c['ac']), 'spk.weight': c['ac']['spk.weight'][keep]}; c['speakers'] = [c['speakers'][i] for i in keep]
     n = lambda m: 1 + max(int(k.split('.')[1]) for k in c[m] if k.startswith('blocks.'))
     meta = {'sr': SR, 'hop': HOP, 'fft': NFFT, 'mel': NMEL, 'phones': PHONES, 'track': TRACK, 'log': LOG, 'use': USE,
@@ -79,9 +80,10 @@ def main():
             for l in lines:
                 k = str(l['id']); s = c['speakers'].index(spk)
                 co, ph, f0 = inputs(d, L[k], k, c['f0med'][spk])
-                m = ac(co, ph, f0, torch.tensor([s])); y = vo(m, f0)
+                e = len(idx) % 3 * 0.75                                       # effort: none, some, a lot
+                m = ac(co, ph, f0, torch.tensor([s]), torch.full_like(f0, e)); y = vo(m, f0)
                 tr = np.fromfile(Path(d) / f'{k}.f32', np.float32)
-                idx.append({'text': l['text'], 'speaker': s, 'line': {'frames': L[k]['frames'], 'frame': L[k]['frame'], 'trace': L[k]['trace']},
+                idx.append({'text': l['text'], 'speaker': s, 'line': {'frames': L[k]['frames'], 'frame': L[k]['frame'], 'trace': L[k]['trace'], 'effort': e},
                             'T': co.shape[1], 'tracks': [put(tr), tr.size], 'f0': [put(f0[0].numpy()), f0.shape[1]],
                             'cond': [put(co[0].numpy()), co[0].numel()], 'melOut': [put(m[0].T.numpy()), m[0].numel()], 'audio': [put(y[0].numpy()), y.shape[1]]})
     (out / 'parity.json').write_text(json.dumps(idx)); (out / 'parity.bin').write_bytes(b''.join(blob))

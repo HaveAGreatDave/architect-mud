@@ -469,11 +469,59 @@ On 2026-12-14 David found the fitted bodies' joins worse than the old body's. Lo
 Still to do:
 
 - the jagged line where the thighs cross the torso along the groin's V, on both bodies, seen close;
-- the chest meeting the deltoid in a vertical crease from the front: they're separate surfaces. Above 1.32 m it's a curve now ([Corrective shapes](#corrective-shapes)), but a faint line is still visible below that;
-- the old arm's top standing as a small tab over the shoulder in a T-pose, on the old body as on the fitted;
 - checking `lite`, `crowd` and `far` by eye against the fitted surface;
 - the growth bones' bases on the chest (extra arms, wings, stalks), not yet looked at on the fitted body;
 - deleting the old station path.
+
+### The shoulder, joined
+
+**Built 2026-12-25.** The torso and each arm were separate lofts, with the arm going in through the torso's side. The arm's round stood 4 to 11 mm up over the slope from the neck, the chest stood 2 to 4 cm out over the arm in front, and a pose opened the crease between them. Clothes hull the body, so every sleeve did the same and read as a shoulder pad.
+
+[figure-shoulder.js](../../client/game/js/panels/figure-shoulder.js) makes the two one surface, on the sculpted figure at both of its levels. `SHOULDER.on = 0` turns it off.
+
+- **The surface.** Each point near the seam, on either part, moves onto the smooth union of the two surfaces, so the crease is filled by a fillet up to 1 cm deep. No point is added or taken away, since the street's bodies pair builds point for point. A top and its sleeves are joined the same way. Where the arm comes out of a sleeveless top the fillet is a third of that, so the armhole stays an edge.
+- **The skin weights.** `shoulderShare` says how much of a point the upper arm has, from where the point is, for the torso, the arm and whatever is worn over them. With a rule for each, a point on the seam went to two places when the arm moved.
+- **The chest's front corner** is eased back toward the arm before they're joined (`tuck`), and so is anything worn on the chest. The vertex shader used to do this for the torso alone (`seamTuck`).
+- **A cross-body strap** lies in one slanting plane, over the top of the shoulder beside the neck. It went round the outside of the arm, and tore there when the arm moved.
+- **A poncho** goes with the arms at its sides, a little less below the elbow. Left on the chest, the sleeves came through its front. A walking arm still comes out past its edge.
+
+The join adds a few milliseconds to building a figure, once for each look. [figure-shoulder.mjs](../../scripts/shapes/figure-shoulder.mjs) checks it on seven builds in four outfits: the shoulder's line never climbs more than 3.5 mm on its way out, the chest is no further over the arm than the fillet takes it, and the two sides of the seam are skinned alike. The figure from before the join fails it 66 times.
+
+### The arms
+
+**Built 2026-12-28.** David asked for a check on people's arms, how they look and how they move. The arms were measured against ANSUR II (the 2012 US Army survey), and every clip's elbow was measured through its whole cycle. [figure-arm.mjs](../../scripts/shapes/figure-arm.mjs) is the check, kept as a gate.
+
+How they look:
+
+- **The wrist** is one surface ([figure-arm.js](../../client/game/js/panels/figure-arm.js) `joinWrist`). The hand and the forearm were two parts of different sizes, so a bare arm had a ring round it like a cuff. Both now ease onto one outline over the last few centimetres.
+- **The forearm** is thicker below the elbow on a thin man, whose arm was a stick.
+- **The deltoid** ends partway down the upper arm in front, where the biceps starts.
+- **The elbow** comes to a point when it's bent (`psdBend` in figure-hd.js). There's a ring of the mesh at the point, and the skin gives way over a shorter stretch behind than in front, where the crease is.
+- **The biceps** rises as the elbow bends and the triceps flattens (`flexPush`), by the person's own muscle.
+
+How they move:
+
+- **No elbow bends the wrong way.** Several clips bent one past 160 degrees, backwards or sideways: drinking from a can or a mug, a pill, the muck, shaking a tin, pointing and laughing, swaying to a song. `hingeArms` in figure-reach.js also takes any sideways bend left after a hand has been sent to something and turns the upper arm instead, so the hand stays where it was.
+- **A hanging arm hangs** (the `hang` layer in [actor-layers.js](../../client/game/js/panels/actor-layers.js)): the elbow a little behind the shoulder, bent 10 to 26 degrees and not the same as the other one, the upper arm turned in so the palm faces the thigh, and a slow drift. It lets go of an arm that's doing something, and of a walker's.
+
+`FLEX_TILT` tilts the light over the muscles in the lit pass only. The shaders came out smaller than they went in ([shader-size.mjs](../../scripts/gl/shader-size.mjs)).
+
+After changing an arm clip, run `node scripts/shapes/figure-arm.mjs --report`. It fails an elbow bent past 155 degrees, more than 5 the wrong way or sideways, and an arm that jumps.
+
+### Hair that breaks up
+
+**Built 2026-12-25.** A cut was laid out in even rows, every lock as wide as the next and ending level with it, so the hair read as a helmet of planks with a comb's teeth for ends. Close up, a lock is now a `tress` in [figure.js](../../client/game/js/panels/figure.js): a large, middling or small lock, a smaller one beside it that leaves it on the way down, and now and then a loose strand. `HAIR_BREAK` says how far each cut breaks up and how thick its locks lie. Cuts that are tied, twisted or stood up on purpose aren't in it and keep their locks whole.
+
+- A lock has four sides, a ridge and two sharp edges, where it had six and a flat top. The shader's strand lines run down each slope.
+- **The afro** is one closed mass whose surface is a crowd of round curls (`curlMass`). It was nearly 400 flat blades on a sphere, which read as a pinecone, and it was the heaviest figure in the game at 46,900 triangles. It's 35,300 now.
+- A lock that turns up at its end keeps its side direction from the point before (`lockFrame`). It flipped over there, and hockey hair's flicked ends folded.
+- At the light level only the afro and the ends of hockey hair changed.
+
+The Figure Lab gave the shader the cut's number where the game gives it the cut's paint, so every cut past the first six had a skullet's bald dome in the Lab only. That's fixed.
+
+### The shine on worn cloth
+
+**Built 2026-12-25.** Rubber and metal cloth took the same flat white glint as a buckle or a goggle's lens, so a dark coat had hard blots of white on it, as bright in a dark room as in a lit one. Leather had no shine at all. Under the comic look all three now take a lighter tone of their own colour where the light glances off the form, with a brushed edge, and only as bright as the light there. Rubber and metal have a small brighter core inside it. Glasses, buckles, helmets and other hard things keep the white glint (`SHINE_WORN` in [gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js) lists the slots that count as worn).
 
 ### The clean-up of 2026-12-23
 
@@ -631,16 +679,17 @@ Not built: the eyes, brows and mouth themselves uneven. Those are the shader's p
 
 ## Corrective shapes
 
-Built 2026-12-22. At five places skinning alone left the skin the wrong shape, and there it now changes shape with the joints' angles. It's all in the vertex shader of [gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js). The angles are worked out on the CPU in `pose()` from the bones (`uPsdA` for the arms' lift, `uPsdB` for the hips and knees, `uPsdC` for the elbows), so every caller gets them without passing anything: rooms, the street's close-ups and the Figure Lab. The ink shell runs the same functions, so the outline moves with the skin. Clothes follow because a garment hulls the skin under it and is skinned with the same weights. `FIGURE_PSD` holds each one's strength; `on: 0` turns them all off, for an A/B in the Lab.
+Built 2026-12-22, and the raised shoulder 2026-12-25. At five places skinning alone left the skin the wrong shape, and there it now changes shape with the joints' angles. It's all in the vertex shader of [gl/figure-hd.js](../../client/game/js/panels/gl/figure-hd.js). The angles are worked out on the CPU in `pose()` from the bones (`uPsdA` for the arms' lift, `uPsdB` for the hips and knees, `uPsdC` for the elbows), so every caller gets them without passing anything: rooms, the street's close-ups and the Figure Lab. The ink shell runs the same functions, so the outline moves with the skin. Clothes follow because a garment hulls the skin under it and is skinned with the same weights. `FIGURE_PSD` holds each one's strength; `on: 0` turns them all off, for an A/B in the Lab.
 
 - **The armpit** (`skinPos`).
-  - The cause: the torso's shoulder is partly weighted to the upper arm (`torsoW` in figure.js: 0.55 at the side, 0.85 on the round past the joint). Dual-quaternion skinning turns a half-weighted point halfway round the shoulder joint, along an arc, so under a raised arm those points stood out past the joint as a lobe, and the arm rose off a shelf.
-  - As the arm goes up (0.5 to 1.9 rad from hanging), the shoulder's points from 1.1 to 1.5 m blend 70% toward linear blend skinning (`skinLin`). That pulls a half-weighted point in along the chord, where the armpit's hollow belongs.
+  - The cause: the torso's shoulder is partly weighted to the upper arm (`torsoW` in figure.js, by `shoulderShare`). Dual-quaternion skinning turns a half-weighted point halfway round the shoulder joint, along an arc, so under a raised arm those points stood out past the joint as a lobe, and the arm rose off a shelf.
+  - As the arm goes up (0.5 to 1.9 rad from hanging), the shoulder's points from 1.1 to 1.43 m blend 70% toward linear blend skinning (`skinLin`). It fades out from 1.37 m, because over the top it left a dip beside the neck. That pulls a half-weighted point in along the chord, where the armpit's hollow belongs.
   - Past a T-pose (1.6 to 2.6 rad), the side and the lats from 1.0 to 1.42 m are drawn up with the upper arm itself, up to 80%. The back takes more than the front: the lats go up with the arm, while drawing the pectoral's edge out toward the elbow made a fin. An arm raised forward takes less (`sideFwd`), or the chest's front went up to the elbow as a sheet.
   - Points with any forearm or hand weight are left alone. This isn't the helper bone tried on 2026-12-01: no new bone is weighted, and no point turns further than its own bones turn it.
-- **The chest into the deltoid** (`seamTuck`, before skinning).
-  - The cause: the torso stops at the shoulder's plane in a rounded edge. At 1.30 m on the man that edge stood 2 to 3 cm in front of the deltoid: the torso's front is at z 0.106 at x 0.16, the arm's at about 0.05. So from the front the two met in a straight vertical line.
-  - The torso's front in the last few centimetres before the plane, from 1.21 to 1.47 m, is eased back by 85% of its depth, and its normal is turned halfway toward the arm's. The deltoid now laps over the pectoral with a curved edge at the top. Sleeves aren't touched.
+- **The raised shoulder** (`capRound`, strength `FIGURE_PSD.cap`). Two faults, both on the skin round the joint:
+  - Hanging, the skin between the deltoid and the top of the shoulder cuts straight across, close by the joint. Swung up level, that was a notch up to 38 mm deep with the deltoid a knob beside it. As the arm comes up (0.7 to 1.6 rad) the cut is let out to meet both sides and the deltoid drawn in. How far is the figure's own: the skin is 12 mm from the joint on one woman and 34 mm on one man, and one amount for everybody made a spike on her. `levelCap` in [figure-shoulder.js](../../client/game/js/panels/figure-shoulder.js) measures it once a build and keeps it on the figure as `cap`. It lets go from 1.9 to 2.5 rad, where the skin folds.
+  - An upper arm turned about its own length (`handsUp` 55°, folded arms 80°) took the whole deltoid round with it, which left a pleat across the shoulder and a beak on top. The turn (`armTwist`) is now taken back out of the top of the arm and grows to the whole by the elbow. A robot's plates are rigid and keep it.
+  - The ink had no line on the underside of a raised arm near the armpit, because the line there is left off for an arm hanging against the chest. It's back once the arm is up.
 - **Sitting** (`psdBend`).
   - As the hip bends (0.7 to 1.45 rad), the lower glutes spread 1.2 cm out and 2.2 cm up, and the back of the thigh flattens by 1.2 cm and widens.
   - They're pushed in bind space before skinning, as `flexPush` is, so the skin turns them with the thigh. In a chair they flatten against the seat and spread sideways.
@@ -653,7 +702,9 @@ Checked in the Figure Lab, off against on:
 - people: the man and the woman at weights 0, 0.5 and 1, and the man at `mass` 0 and 1;
 - bare and dressed, on the fitted body.
 
-Sleeves and trousers follow the skin with nothing breaking through, and the T-pose is unchanged.
+Sleeves and trousers follow the skin with nothing breaking through.
+
+[figure-shoulder.mjs](../../scripts/shapes/figure-shoulder.mjs) swings the arm out level on 56 shoulders and fails a notch deeper than 15.5 mm, or 20.5 mm at the light level. It has its own copy of `capRound`'s curve, and fails if the shader's numbers change without it.
 
 Every figure program still links. Timed cold with `scripts/gl/compile-time.mjs` against the commit before: the lit program took 20.5 s against 20.0 s, and the others are within a second of before. The fragment shaders aren't touched.
 

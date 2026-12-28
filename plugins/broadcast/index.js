@@ -32,11 +32,11 @@ import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, talkHold, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow } from './sequences.js';
+import { deskSegment, deskOverlay, talkHold, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow, personaSex } from './sequences.js';
 import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { moodSpec } from '../../client/shared/expressions.js';
-import { moodOfLine, moodOfSpeech } from '../../client/shared/npc-acts.js';
+import { moodOfLine, moodOfSpeech, speakerOf } from '../../client/shared/npc-acts.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
 import { buildHighlightShow, boothSegments } from './sports/highlight-show.js';
 import { gameLore } from './sports/club-lore.js';
@@ -48,7 +48,9 @@ import {
   getGameshowSubject, gameshowSubjectIds,
 } from './gameshow.js';
 import { installAudienceGate } from './audience.js';
-import { buildTangent, canTangent, tangentHoldMs } from './tangents.js';
+import { buildTangent, canTangent } from './tangents.js';
+import { readSeconds } from '../../client/shared/read-time.js';
+import { isCameraLine } from '../../client/shared/sequence.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { findPath } from '../../server/engine/pathfinding.js';
 import { registerPurchaseStamp } from '../../server/engine/vendor.js';
@@ -136,6 +138,21 @@ const tvWatchers = new Map();
 // its own map lets a player watch the wall set on one channel and the tablet on
 // another at the same time.
 const tabletTuners = new Map();
+// stage3d.get(playerId) = channelId: whose set has the 3-D picture up on it (the client says when it
+// goes up and comes down, tv.js tellStage).
+const stage3d = new Map();
+// Whether everybody watching a channel has its 3-D picture up, so nobody is reading the lines nobody
+// says (STAGED_AIR_MS). One set on the text picture and they're held for a reading, for all of them.
+function _allIn3d(channelId) {
+  if (!stage3d.size) return false;
+  let n = 0;
+  for (const watching of [tvWatchers, tabletTuners]) for (const [pid, cid] of watching) {
+    if (cid !== channelId) continue;
+    if (stage3d.get(pid) !== channelId) return false;
+    n++;
+  }
+  return n > 0;
+}
 // deckWatchers.get(playerId) = channelId — players with the mediadeck preview open.
 const deckWatchers = new Map();
 // deckRecent.get(channelId) = last few formatted lines, so a freshly-opened deck
@@ -153,7 +170,7 @@ function _recordDeckMessage(channelId, message) {
   deckRecent.set(channelId, ring);
 }
 
-on('tv.watch',   ({ playerId, channelId }) => { tvWatchers.set(playerId, channelId); sendCatchUp(playerId, channelId); });
+on('tv.watch',   ({ playerId, channelId }) => { stage3d.delete(playerId); tvWatchers.set(playerId, channelId); sendCatchUp(playerId, channelId); });
 // A quick tap closes the panel — you stop watching, but the set keeps playing and the
 // room keeps overhearing it (ambient continues). So a plain unwatch just drops you as a
 // viewer; it does NOT switch the set off.
@@ -169,7 +186,7 @@ on('tv.unwatch', ({ playerId }) => {
   // directly rather than going through this event.
   const p = world.players.get(playerId);
   if (p && loggedPanelsSync(p) && tvWatchers.has(playerId)) return;
-  tvWatchers.delete(playerId); catchUpSent.delete(playerId);
+  tvWatchers.delete(playerId); catchUpSent.delete(playerId); stage3d.delete(playerId);
 });
 
 // Called by the `displaymode` verb when a player changes rung. Dropping to `log`
@@ -269,9 +286,11 @@ async function sendTvClubs(playerId, sport) {
 // The stage for a text show on the TV's 3-D button (client tv-stage.js): the set it's played on
 // and the people in it, with their looks. Who's in it is the programme's own cast, and for a show
 // performed on its stage, anybody standing there now, so it has who's really there. Asked once a programme.
-on('tv.stage', ({ playerId, channel }) => {
+on('tv.stage', ({ playerId, channel, live }) => {
+  // the set saying its 3-D picture went up or came down, which isn't a request for one
+  if (typeof live === 'boolean') { if (live) stage3d.set(playerId, channel); else stage3d.delete(playerId); return; }
   try {
-    const s = stageFor(channel);
+    const s = stageFor(channel, _runtimeFor(playerId, channel));
     // the channel's own off-air slate, shown while the set loads (tv-stage.js coverSlate) in place of a half-built set
     if (s.set) {
       const g = channelRuntime.get(channel)?.offlineGraphicId ? graphicsCache.get(channelRuntime.get(channel).offlineGraphicId) : null;
@@ -387,8 +406,20 @@ function _itemOnAir(state) {
   return list.find((i) => i.broadcastId === bid) || list.find((i) => i.broadcastId && bid.startsWith(i.broadcastId + ':')) || null;
 }
 // The stage again, as an overlay riding a line to every TV on the channel: the set changed mid-show.
-function _stageSwap(channelId) {
-  try { const { type, ...rest } = stageFor(channelId); return { ...rest, overlayType: 'stage' }; } catch { return null; }
+function _stageSwap(channelId, state) {
+  try { const { type, ...rest } = stageFor(channelId, state); return { ...rest, overlayType: 'stage' }; } catch { return null; }
+}
+// Whether whoever says a line on air is a man or a woman, for their voice: the script's own word (::cast, @look), then
+// the NPC they are, by id or by the name on the line, then how a set dresses them, then what the name itself says ("Mr
+// Prosser"). '' is nobody's word, and the client goes by the name. Jerry Rosenberg had a woman's voice until 2026-12-27
+// because none of this was sent. `id` may be missing; `name` is what the line is attributed to.
+function _sexOnAir(graph, id, name) {
+  const lc = String(name || '').trim().toLowerCase();
+  const look = _castLooks(graph).find((l) => l.dress.sex && ((id && l.npc_id === id) || (lc && l.name?.toLowerCase() === lc)));
+  if (look) return look.dress.sex;
+  let npc = (id && world.npcs.get(id)) || null;
+  if (!npc && lc) for (const n of world.npcs.values()) if (n.name?.toLowerCase() === lc) { npc = n; break; }
+  return npc?.sex || (lc && (_namedLook(lc).sex || personaSex({ name }))) || '';
 }
 // How a set dresses somebody with no NPC (`looks`, keyed by lower-case name): the booth's dressing for an
 // announcer, so he's the same man at the desk. { sex, figure } or {}.
@@ -401,8 +432,8 @@ function _namedLook(name) {
   }
   return {};
 }
-function stageFor(channelId) {
-  const state = channelRuntime.get(channelId), none = { type: 'tv_stage', channel: channelId, set: null };
+function stageFor(channelId, state = channelRuntime.get(channelId)) {
+  const none = { type: 'tv_stage', channel: channelId, set: null };
   if (!state) return none;
   const item = _itemOnAir(state);
   const bid = state.graphBlackboard?.activeBroadcastId || item?.broadcastId || null;
@@ -419,7 +450,7 @@ function stageFor(channelId) {
   if (scene && scene.bid === bid) {
     const sset = setOfId(graphicsCache, scene.id);
     // a film's cast have no NPCs; the looks its ::cast gives them are who stands there
-    if (sset) return { ...none, set: sset, broadcast: bid, programName: item?.broadcastName || '', people: _castLooks(item?.broadcastGraph).filter((l) => l.name).map((l) => ({ id: `cast:${l.name}`, name: l.name, ...l.dress })) };
+    if (sset) return { ...none, set: sset, broadcast: bid, programName: item?.broadcastName || '', people: _castLooks(item?.broadcastGraph).filter((l) => l.name && l.dress.figure).map((l) => ({ id: `cast:${l.name}`, name: l.name, ...l.dress })) };
   }
   const graph = item?.broadcastGraph || null, zone = graph?._locationZone || state.studioZoneId || null;
   // The sports desk between games (assembleSportsMagazine) is no playlist row, so it's found by its graph's
@@ -464,7 +495,7 @@ function stageFor(channelId) {
   for (const l of _castLooks(graph)) {
     const p = l.npc_id ? people.find((x) => x.id === l.npc_id) : people.find((x) => x.name === l.name);
     if (p) Object.assign(p, l.dress);
-    else if (l.name && people.length < 16) people.push({ id: `cast:${l.name}`, name: l.name, ...l.dress });
+    else if (l.name && l.dress.figure && people.length < 16) people.push({ id: `cast:${l.name}`, name: l.name, ...l.dress });
   }
   // the mood each of them is in now (a script's MOOD lines so far), for a viewer tuning in after they were set
   const feeling = state.graphBlackboard?.moods?.bid === bid ? state.graphBlackboard.moods.on : null;
@@ -595,7 +626,7 @@ on('tablet_tv.catchup', ({ playerId }) => {
 });
 on('tablet_tv.unwatch', ({ playerId })            => { tabletTuners.delete(playerId); catchUpSent.delete(playerId); });
 
-on('player.logout', ({ id })              => { tvWatchers.delete(id); deckWatchers.delete(id); tabletTuners.delete(id); catchUpSent.delete(id); _lastBugLine.delete(id); gameshowForgetPlayer(id); });
+on('player.logout', ({ id })              => { tvWatchers.delete(id); stage3d.delete(id); deckWatchers.delete(id); tabletTuners.delete(id); catchUpSent.delete(id); _lastBugLine.delete(id); gameshowForgetPlayer(id); });
 
 // studioZoneIndex.get(studioZoneId) = channelId
 // Enables O(1) lookup in zone.broadcast relay listener.
@@ -1380,7 +1411,7 @@ function _vineDuration(graph, interval) {
     const node = graph.nodes[nodeId];
     if (!node) break;
     if (node.type === 'say' || node.type === 'ticker') total += interval;
-    else if (node.type === 'wait') total += node.data?.seconds ?? 5;
+    else if (node.type === 'wait') total += node.data?.seconds ?? node.data?.duration ?? 5;
     else if (node.type === 'credits') total += node.data?.duration ?? 10;
     else if (node.type === 'title_card') total += node.data?.theme ? Math.max(_themeDurationMs(node.data.theme) / 1000, node.data?.duration ?? 10) : (node.data?.duration ?? 10);
     else if (node.type === 'music') total += 8;
@@ -1648,12 +1679,15 @@ async function loadChannelRuntimes() {
       const dur = item.duration_override || naturalDur;
       let broadcastGraph = item.broadcast_graph;
       if (broadcastGraph && typeof broadcastGraph === 'object') {
-        broadcastGraph = _normalizeBroadcastGraph({ ...broadcastGraph, _broadcastId: item.broadcast_id });
+        broadcastGraph = _normalizeBroadcastGraph(broadcastGraph);
       } else if (typeof broadcastGraph === 'string') {
-        try { broadcastGraph = _normalizeBroadcastGraph({ ...JSON.parse(broadcastGraph), _broadcastId: item.broadcast_id }); } catch { broadcastGraph = null; }
+        try { broadcastGraph = _normalizeBroadcastGraph(JSON.parse(broadcastGraph)); } catch { broadcastGraph = null; }
       } else {
         broadcastGraph = null;
       }
+      // _normalizeBroadcastGraph strips _broadcastId, so it's stamped after, as everywhere else. Without it
+      // the blackboard never knew which show was on, and every film crashed at its first change of scene.
+      if (broadcastGraph) broadcastGraph._broadcastId = item.broadcast_id;
       // The stage travels with the GRAPH, stamped once here rather than threaded
       // through ten tick call sites. It is a property of the programme, not of the
       // tick: a show shot in a church basement is shot there every time it airs.
@@ -2302,23 +2336,9 @@ function buildCameraSnapshot(zoneId) {
   return parts.join(' ');
 }
 
-// On-air length of one pass of a NORMALIZED graph, in seconds — measured with the
-// walker's own nodeHoldMs, so a title card's hold is counted as the airtime it really
-// takes. Ads are linear chains; a branch is followed down its 'next' port only.
-function _graphDurationSec(graph) {
-  if (!graph?._start || !graph.nodes) return 0;
-  const edges = graph.edges || [];
-  let id = graph._start, total = 0;
-  const seen = new Set();
-  while (id && !seen.has(id)) {
-    seen.add(id);
-    const node = graph.nodes[id];
-    if (!node) break;
-    if (node.type !== 'start') total += nodeHoldMs(node);
-    id = _resolveEdge(edges, id, 'next');
-  }
-  return total / 1000;
-}
+// On-air length of one pass of a NORMALIZED graph, in seconds: the walker's own holds
+// (_graphLapSec). Ads are linear chains; a branch is followed down its 'next' port only.
+function _graphDurationSec(graph) { return _graphLapSec(graph); }
 
 // One ad's runtime — its graph's measured length, or (no graph) lines × interval.
 function _adDurationSec(ad) {
@@ -4175,7 +4195,7 @@ function _rerunPass(nowMs) {
     if (result.style === 'overlay') { sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null }); continue; }
     if (result.style === 'live_relay') continue;
     const formatted = formatMessage(result.text, 'tv', null, result.style);
-    if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.gameday && !result.gameday.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+    if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', ...(result.duration != null ? { duration: result.duration } : {}), ...(result.sex ? { sex: result.sex } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.gameday && !result.gameday.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
     if (result.scorebug) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: (r.lastScorebug = { overlayType: 'scorebug', ...result.scorebug }) });
     if (result.gameday) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: (r.lastGameday = { overlayType: 'gameday', ...result.gameday }) });
     if (result.graphic) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.graphic });
@@ -6555,16 +6575,12 @@ async function getCurrentMessage(state, nowMs) {
         // A film must NOT fall through to the generic paths below — the walker would
         // wrap to _start and put the distributor card back up, and the flat-message
         // path would read the picture's whole dialogue list out as bare lines.
-        // Park the blackboard so tomorrow's screening seeks cleanly from the top.
-        const bb = state.graphBlackboard;
-        if (bb && bb.activeBroadcastId === item.broadcastGraph._broadcastId) {
-          bb.currentNode = null;
-          bb.waitUntil = null;
-          bb.activeBroadcastId = null;
-        }
+        // Park the blackboard so tomorrow's screening seeks cleanly from the top, and hand it to the
+        // ads, which are graphs of their own (without `state` they had no lines and the tail was dark).
+        _parkGraph(state, item.broadcastGraph);
         state.currentProgramName = null;
         state.currentPlaybackMode = null;
-        return _fillCommercialTail(realElapsed - item.filmRuntime, state.commercialBroadcasts || []);
+        return _fillCommercialTail(realElapsed - item.filmRuntime, state.commercialBroadcasts || [], state, nowMs);
       } else if (item.broadcastGraph) {
         const r = tickBroadcastGraph(state.channelId, item.broadcastGraph, state, nowMs, segElapsed);
         if (r) r.programName = item.broadcastName || null;
@@ -7063,13 +7079,19 @@ async function _getDeckMessage(zoneId, nowMs, state, strict = false) {
 // legacy deck_active path and the pirate queue. Graph / weather / sports items
 // walk the channel blackboard exactly like the scheduled path; flat lists loop on
 // their own duration. Returns null when the item is empty/dark this tick.
+// One beat of a tape's own graph. The walker's blackboard is marked as the tape's, so a hold between
+// two of its lines isn't taken for an empty deck (_deckTick).
+function _tapeTick(graph, state, nowMs, elapsedSec = 0) {
+  state.tapeOn = graph._broadcastId || null;
+  return tickBroadcastGraph(state.channelId, graph, state, nowMs, elapsedSec);
+}
 function _playDeckItem(item, state, nowMs) {
   if (!item) return null;
   if (state) {
     state.currentFallbackMessages = item.fallbackMessages || [];
     if (item.playback_mode === 'weather') {
       const g = getWeatherGraph(item);
-      return g ? tickBroadcastGraph(state.channelId, g, state, nowMs) : null;
+      return g ? _tapeTick(g, state, nowMs) : null;
     }
     if (item.playback_mode === 'sports') {
       const airSlot = sportsAiringSlot(item.sportsScript, sportsSlotIndex(), nowMs);
@@ -7090,11 +7112,9 @@ function _playDeckItem(item, state, nowMs) {
       const scheduledSport = sportOnChannel(state.channelId);
       if (scheduledSport && scheduledSport !== sportOf(item.sportsScript).id) return null;
       const g = getSportsGraph(item.sportsScript, airSlot, overrideFor(item.sportsScript, airSlot));
-      return g ? tickBroadcastGraph(state.channelId, g, state, nowMs, sportsAiringElapsedSec(airSlot, g, nowMs)) : null;
+      return g ? _tapeTick(g, state, nowMs, sportsAiringElapsedSec(airSlot, g, nowMs)) : null;
     }
-    if (item.broadcastGraph) {
-      return tickBroadcastGraph(state.channelId, item.broadcastGraph, state, nowMs);
-    }
+    if (item.broadcastGraph) return _tapeTick(item.broadcastGraph, state, nowMs);
   }
   if (!item.messages.length) return null;
   const elapsed = (nowMs / 1000) % (item.messages.length * item.message_interval);
@@ -7225,9 +7245,69 @@ function _emergencyMessage(state, nowMs) {
 // the TV is standing rather than the channel's transmitter zone: there a deck may
 // only answer for the channel it is plugged into. See _zoneDeck.
 async function _resolveTickMessage(deckZoneId, state, nowMs, strict = false) {
-  if (emergencyOverride) return _emergencyMessage(state, nowMs);
-  const deckResult = deckZoneId ? await _getDeckMessage(deckZoneId, nowMs, state, strict) : null;
-  return deckResult || await getCurrentMessage(state, nowMs);
+  return _withFreeBeats(state, async () => {
+    if (emergencyOverride) return _emergencyMessage(state, nowMs);
+    const tape = deckZoneId ? await _deckTick(deckZoneId, state, nowMs, strict) : undefined;
+    return tape !== undefined ? tape : getCurrentMessage(state, nowMs);
+  });
+}
+// What a room's deck has on this tick: a beat, null while its tape holds one, or undefined when there's
+// nothing playing in it and the channel's own programme is on. The programme used to be asked for on
+// every tick the tape was holding a line, on the same blackboard, so each put the other back to its
+// title card and neither got past it.
+async function _deckTick(zoneId, state, nowMs, strict) {
+  state.tapeOn = null;
+  const beat = await _getDeckMessage(zoneId, nowMs, state, strict);
+  if (beat) return beat;
+  return state.tapeOn && state.graphBlackboard?.activeBroadcastId === state.tapeOn ? null : undefined;
+}
+// A beat that takes no airtime (`free`: a CAM, MARK or MOOD line, the stage being dressed, the matte)
+// goes out in the same tick as the beat it leads into, as its `before`. Each used to take a tick of
+// its own, so four directions in a row were four seconds of nobody speaking.
+async function _withFreeBeats(state, next) {
+  const before = [];
+  let last = null;
+  for (let i = 0; i < 24; i++) {
+    const beat = await next();
+    if (beat?.free) { before.push(beat.overlay ?? null); last = beat; continue; }
+    if (!last || (beat && beat.key !== state.lastMsgKey)) return before.length ? { ...beat, before } : beat;
+    break;
+  }
+  before.pop();
+  return { ...last, ...(before.length ? { before } : {}) };
+}
+function _sendBefore(playerId, channelId, result, type = 'tv_overlay') {
+  for (const overlay of result.before || []) sendToPlayer(playerId, { type, channelId, overlay: overlay && { ...overlay, before: true } });
+}
+
+// ── A room's own tape ──
+// A VCR is channel 0 in every room that has one, and each room's tape is its own programme. They all ran
+// on channel 0's one walker, so two rooms with tapes in either took each other's lines (the same tape) or
+// kept putting each other back to the title card (different ones). A deck with something in it gets a
+// runtime of its own, which reads through to the channel's for everything it hasn't set itself.
+const tapeRuntimes = new Map();   // "<deckId>|<channelId>" → runtime
+function _tapeRuntime(zoneId, channelId) {
+  const state = channelRuntime.get(channelId);
+  if (!state || emergencyOverride) return null;
+  const deck = _zoneDeck(zoneId, channelId, true);
+  if (!deck) return null;
+  const f = deck.flags && typeof deck.flags === 'object' ? deck.flags : _deckFlags(deck), key = `${deck.id}|${channelId}`;
+  if (!(f.deck_active || f.deck_cam_source?.deviceId || f.pirate_owner || f.deck_programme)) { tapeRuntimes.delete(key); return null; }
+  let own = tapeRuntimes.get(key);
+  if (!own) {
+    own = Object.assign(Object.create(state), {
+      lastMsgKey: '', wasActive: false, lastBeat: null, tapeOn: null, currentFallbackMessages: [], currentProgramName: null, currentPlaybackMode: null,
+      graphBlackboard: { currentNode: null, waitUntil: null, npcAnchor: null, npcAnchorId: null, activeBroadcastId: null, hostAbsent: false, absentDetectedAt: null, techDiffMode: false, standbyCardUp: false, airedAny: false },
+    });
+    tapeRuntimes.set(key, own);
+  } else if (Object.getPrototypeOf(own) !== state) Object.setPrototypeOf(own, state);   // the channels were reloaded
+  return own;
+}
+// The runtime behind what this player's set is showing: their room's own tape while one is playing, or the channel's.
+function _runtimeFor(playerId, channelId) {
+  const zoneId = tvWatchers.get(playerId) === channelId ? world.players.get(playerId)?.current_zone : null;
+  const own = zoneId ? _tapeRuntime(zoneId, channelId) : null;
+  return own?.tapeOn || own?.lastBeat ? own : channelRuntime.get(channelId);
 }
 
 // ── Broadcast tick ───────────────────────────────────────────────────────────
@@ -7509,7 +7589,178 @@ function _joinNames(names) {
   return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
 }
 
-async function broadcastTick() {
+// What a channel (or, with `tapeZone`, the deck in that room) puts out this tick, worked out once
+// whoever is watching: { result } with the beat and its graphics, { result: null } when there's nothing
+// new, with `offAir` on the tick it went dark, or { empty } when the deck has nothing playing.
+async function _airTick(state, nowMs, tapeZone = null) {
+  const channelId = state.channelId, none = { result: null, offAir: null };
+  const goDark = () => {
+    if (!state.wasActive) return none;
+    state.wasActive = false;
+    state.lastBeat = null;   // off air — nothing for a late tuner to catch up to
+    return { result: null, offAir: _offAirMessage(state, channelId) };
+  };
+  // No working transmitter (media deck) → the channel can't get on air. Fire the
+  // one-shot off_air transition (offline graphic / static) and skip content.
+  if (!channelTransmitterLive(state)) return goDark();
+  let result;
+  try {
+    if (tapeZone) {
+      result = await _withFreeBeats(state, () => _deckTick(tapeZone, state, nowMs, true));
+      if (result === undefined) { state.wasActive = false; state.lastBeat = null; return { empty: true }; }
+    } else result = await _resolveTickMessage(null, state, nowMs, true);
+  } catch (err) {
+    console.error(`[broadcast] tick error (${channelId}):`, err.message);
+    // Handled anyway: the walker may already have advanced, and the tablet pass must not
+    // re-resolve and advance it a second time.
+    return none;
+  }
+  // null during a wait node means the graph is still running — don't trigger off_air
+  if (!result) return state.graphBlackboard?.waitUntil > nowMs ? none : goDark();
+  // The same beat again is still on the screen. Until 2026-12-27 it counted as nothing on, so a show
+  // told in timed lines threw up the off-air card a second after each of them.
+  if (result.key === state.lastMsgKey) return none;
+  state.wasActive = true;
+  state.lastMsgKey = result.key;
+  if (result.style === 'overlay' || result.style === 'live_relay') return { result };
+  // Audio rides any result carrying a resolved def — a `music` node, or a `title_card`
+  // whose theme song/sample starts the moment the card appears.
+  if (!formatMessage(result.text, 'tv', null, result.style) && !result.song && !result.sample) return { result, blank: true };
+
+  // A score-bug rides along with the spoken line (sports). It's a persistent
+  // overlay the client keeps on-screen and updates in place — sent every line so
+  // late-tuners pick up the current state within one beat.
+  const scorebugOverlay = result.scorebug ? { overlayType: 'scorebug', ...result.scorebug } : null;
+  if (result.scorebug) noteVenuePlay(result.scorebug);
+  // Gameday: the rich per-at-bat snapshot that drives the animated sub-screen.
+  // Rides the same tv_overlay channel as the score-bug; the client keeps it if the
+  // Gameday view is open and ignores it otherwise.
+  const gamedayOverlay = result.gameday ? { overlayType: 'gameday', ...result.gameday } : null;
+  // Standings bug: during a sports airing (score-bug present), flash the league
+  // table up on a slow cadence per channel. It's a transient graphic that rides
+  // the same tv_overlay channel and auto-dismisses client-side; it coexists with
+  // the persistent score-bug rather than replacing it.
+  //
+  // ALWAYS the table for the sport on screen, never the other one — which is what
+  // the score-bug's own `sport` is read for. Each league supplies its own heading
+  // and its own last column (run differential / points).
+  let standingsOverlay = null;
+  const bugSport = scorebugOverlay?.sport || 'baseball';
+  if (scorebugOverlay && seasonOf(bugSport).phase !== 'worldseries'
+      && nowMs - (_lastStandingsBug.get(channelId) || 0) > STANDINGS_BUG_EVERY_MS) {
+    _lastStandingsBug.set(channelId, nowMs);
+    const rows = await refreshStandings(nowMs, bugSport);
+    if (rows.length) standingsOverlay = standingsBugFor(bugSport, rows);
+  }
+  const programName = result.programName ?? state.currentProgramName ?? null;
+  // Remember what's now on screen, so anyone tuning in mid-beat gets the picture
+  // immediately instead of waiting out the rest of the line.
+  _recordBeat(state, result, programName, scorebugOverlay, gamedayOverlay, nowMs);
+  return { result, scorebugOverlay, gamedayOverlay, standingsOverlay };
+}
+
+// One tuned room's share of it: the set, for whoever's watching it, and what the rest of the room
+// overhears. SYNC BY CONTRACT, like the tick it's called from: it only reads and sends.
+function _airToRoom(zoneId, players, channelId, deviceType, state, air, nowMs, servedThisTick) {
+  const { result, offAir, scorebugOverlay = null, gamedayOverlay = null, standingsOverlay = null } = air;
+  if (!result) {
+    if (offAir) for (const player of players) if (tvWatchers.get(player.id) === channelId) sendToPlayer(player.id, offAir);
+    return;
+  }
+  // live_relay: NPC spoke in zone; the zone relay already sent it to the TV watchers.
+  if (result.style === 'live_relay') return;
+  // Overlay events (show_overlay / clear_overlay) go direct to TV watchers,
+  // and mirror to deck-preview watchers so the media deck shows on-screen
+  // graphics the same as a TV would.
+  if (result.style === 'overlay') {
+    for (const player of players) {
+      if (tvWatchers.get(player.id) === channelId) {
+        servedThisTick.add(`${player.id}:${channelId}`);
+        _sendBefore(player.id, channelId, result);
+        sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null });
+      }
+      if (deckWatchers.get(player.id) === channelId) {
+        _sendBefore(player.id, channelId, result, 'deck_overlay');
+        sendToPlayer(player.id, { type: 'deck_overlay', channelId, overlay: result.overlay ?? null });
+      }
+    }
+    return;
+  }
+  if (air.blank) { for (const player of players) if (tvWatchers.get(player.id) === channelId) _sendBefore(player.id, channelId, result); return; }
+
+  const formatted = formatMessage(result.text, deviceType, getZone(zoneId), result.style);
+  const programName = result.programName ?? state.currentProgramName ?? null;
+  // Rate-limit the overheard `[TV]` line for non-watchers so a talky channel
+  // doesn't flood the room feed. Decided once per zone+channel per tick.
+  const ambientKey = `${zoneId}:${channelId}`;
+  const ambientDue = result.speech && nowMs - (_lastAmbientLine.get(ambientKey) || 0) >= AMBIENT_LINE_EVERY_MS;
+  if (ambientDue) _lastAmbientLine.set(ambientKey, nowMs);
+
+  // Those watching this channel get the full panel message; anyone else in a tuned zone
+  // overhears a spoken line as ambient background TV.
+  for (const player of players) {
+    if (tvWatchers.get(player.id) === channelId) {
+      servedThisTick.add(`${player.id}:${channelId}`);
+      _sendAir(player.id, channelId, player, formatted, programName, result, scorebugOverlay, gamedayOverlay, standingsOverlay);
+    } else if (ambientDue && !loggedPanelsSync(player)) {
+      // NOT overheard at the Display Mode `log` rung. This is a set somebody
+      // ELSE is watching, leaking one spoken line into the room every so
+      // often — scenery on screen, and read aloud it interleaves a stranger's
+      // game show with the player's own game, in the same voice, with no way
+      // to tell them apart. A player who wants the programme has `tv watch`,
+      // which reaches the log in full and is the deliberate act.
+      sendToPlayer(player.id, { type: 'broadcast_ambient', speechText: result.speechText, channel: channelId });
+    }
+    // Deck preview — independent of TV panel subscription. (The score-bug is a
+    // TV-viewer feature; the deck-preview monitor doesn't render it.)
+    if (deckWatchers.get(player.id) === channelId && formatted) {
+      sendToPlayer(player.id, { type: 'deck_broadcast', message: formatted, channel: channelId, style: result.style || 'raw' });
+    }
+  }
+  // (once a beat, however many rooms it goes to)
+  if (formatted && !air.kept) { air.kept = true; _recordDeckMessage(channelId, formatted); deckIdleChannels.delete(channelId); }
+  // Carry the show's identity alongside the line. A subscriber reacting to
+  // what just aired would otherwise have to look the channel back up, and
+  // by the time it did the next beat could already have replaced it.
+  emit('broadcast.message', {
+    channelId, zoneId, text: result.text,
+    programName, stationName: state.stationName || null,
+    mode: state.currentPlaybackMode || (state.channelType === 'news' ? 'news' : null),
+    style: result.style || 'raw',
+    // The moment a sports line calls, when it calls one (a goal, a home run, a
+    // fight): see `say` in assembleSportsGraph. Most beats carry none.
+    ...(result.play ? { play: result.play } : {}),
+  });
+}
+
+// One beat to one viewer, on the wall set or the tablet: what leads into it, the line, its sound and
+// its graphics.
+function _sendAir(playerId, channelId, player, formatted, programName, result, scorebugOverlay, gamedayOverlay, standingsOverlay) {
+  // Display Mode `log` — the broadcast reaches the LOG rather than a panel.
+  // Without this a viewer on that rung got nothing at all: the client's
+  // `broadcast` handler returns early when no TV view is open, so every
+  // line, score bug and overlay was dropped on the floor. The TV was the
+  // one system with no written form whatsoever.
+  //
+  // SYNC BY CONTRACT — this is the broadcast tick. `loggedPanelsSync` reads
+  // the latch hydrated at login and never awaits (see presentation.js).
+  const toLog = loggedPanelsSync(player);
+  if (!toLog) _sendBefore(playerId, channelId, result);
+  if (formatted) sendToPlayer(playerId, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.sex ? { sex: result.sex } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.vo ? { vo: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
+  if (result.song) sendToPlayer(playerId, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
+  if (result.sample) sendToPlayer(playerId, { type: 'audio_sample', def: result.sample });
+  // A log-rung viewer has no panel to take an overlay, so the score and the
+  // standings flash are written out instead (score only when it changes —
+  // the bug rides every line, which would be spam in a log).
+  if (toLog) { sendOverlayLines(playerId, scorebugOverlay, standingsOverlay, result.graphic); return; }
+  if (scorebugOverlay) sendToPlayer(playerId, { type: 'tv_overlay', channelId, overlay: scorebugOverlay });
+  if (gamedayOverlay) sendToPlayer(playerId, { type: 'tv_overlay', channelId, overlay: gamedayOverlay });
+  if (standingsOverlay) sendToPlayer(playerId, { type: 'tv_overlay', channelId, overlay: standingsOverlay });
+  if (result.graphic) sendToPlayer(playerId, { type: 'tv_overlay', channelId, overlay: result.graphic });
+}
+
+// (`at`: the time to run it at, for the regress; the scheduler passes nothing)
+async function broadcastTick(at) {
   // Idle-gate. The zone loop below self-gates on per-zone players, but the
   // live-stage acting pass fires on `_watchedZones` (camera-observed studios) —
   // and that set is only rebuilt by refreshWatchedZones, which is itself
@@ -7519,7 +7770,7 @@ async function broadcastTick() {
   // which pinned Neon's compute awake 24/7. With no players there are no TV/deck
   // watchers and no one on a spy feed, so nothing this tick does is observable.
   if (!hasActivePlayers()) return;
-  const nowMs = Date.now();
+  const nowMs = Number.isFinite(at) ? at : Date.now();
   _noteSportsSlot(nowMs);   // see the slot turn over on the second it does (sportsSegElapsedSec)
   _pushStudioLive();
   _pushHeadlines(nowMs).catch(() => {});
@@ -7543,199 +7794,24 @@ async function broadcastTick() {
     if (!getZonePlayers(zoneId).length) continue;
     for (const cid of channelMap.keys()) activeChannels.add(cid);
   }
+  // What's on is worked out once a tick for each channel, then handed to every room tuned to it: the
+  // walker is stateful, and working it out again for the next room moved the show on a line that the
+  // first room never got (rooms on one channel split its lines between them until 2026-12-27).
+  const tapeAir = new Map();   // a deck's own runtime → what it put out this tick
   for (const [zoneId, channelMap] of zoneTunings) {
     const players = getZonePlayers(zoneId);
     if (!players.length) continue;
-
     for (const [channelId, deviceType] of channelMap) {
       const state = channelRuntime.get(channelId);
       if (!state) continue;
-
-      // No working transmitter (media deck) → the channel can't get on air. Fire the
-      // one-shot off_air transition (offline graphic / static) and skip content.
-      if (!channelTransmitterLive(state)) {
-        let offAir = null;
-        if (state.wasActive) {
-          state.wasActive = false;
-          state.lastBeat = null;   // off air — nothing for a late tuner to catch up to
-          offAir = _offAirMessage(state, channelId);
-          for (const player of players) {
-            if (tvWatchers.get(player.id) === channelId) sendToPlayer(player.id, offAir);
-          }
-        }
-        if (!tickResults.has(channelId)) tickResults.set(channelId, { result: null, offAir });
-        continue;
+      const own = _tapeRuntime(zoneId, channelId);
+      let air = own ? tapeAir.get(own) : null;
+      if (own && !air) tapeAir.set(own, air = await _airTick(own, nowMs, zoneId));
+      if (!air || air.empty) {
+        air = tickResults.get(channelId);
+        if (!air) tickResults.set(channelId, air = await _airTick(state, nowMs));
       }
-
-      let result;
-      try {
-        // Media deck check: a loaded cassette in this zone overrides channel content
-        // — but only a deck plugged into the channel being watched (a VCR is channel
-        // 0), and a city-wide emergency override wins over even that.
-        result = await _resolveTickMessage(zoneId, state, nowMs, true);
-      } catch (err) {
-        console.error(`[broadcast] tick error (${channelId}):`, err.message);
-        // Mark it handled anyway — the walker may already have advanced, and the
-        // tablet pass must not re-resolve and advance it a second time.
-        if (!tickResults.has(channelId)) tickResults.set(channelId, { result: null, offAir: null });
-        continue;
-      }
-      if (!result || result.key === state.lastMsgKey) {
-        // null during a wait node means the graph is still running — don't trigger off_air
-        const stillWaiting = !result && state.graphBlackboard?.waitUntil > nowMs;
-        let offAir = null;
-        if (!stillWaiting && state.wasActive) {
-          state.wasActive = false;
-          state.lastBeat = null;   // off air — nothing for a late tuner to catch up to
-          offAir = _offAirMessage(state, channelId);
-          for (const player of players) {
-            if (tvWatchers.get(player.id) === channelId)
-              sendToPlayer(player.id, offAir);
-          }
-        }
-        if (!tickResults.has(channelId)) tickResults.set(channelId, { result: null, offAir });
-        continue;
-      }
-      state.wasActive = true;
-      state.lastMsgKey = result.key;
-      // Claim the tick for this channel before any early `continue` below, so the
-      // tablet pass reuses this beat rather than re-advancing the graph walker.
-      if (!tickResults.has(channelId)) tickResults.set(channelId, { result });
-
-      // Overlay events (show_overlay / clear_overlay) go direct to TV watchers,
-      // and mirror to deck-preview watchers so the media deck shows on-screen
-      // graphics the same as a TV would.
-      if (result.style === 'overlay') {
-        for (const player of players) {
-          if (tvWatchers.get(player.id) === channelId)
-            sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null });
-          if (deckWatchers.get(player.id) === channelId)
-            sendToPlayer(player.id, { type: 'deck_overlay', channelId, overlay: result.overlay ?? null });
-        }
-        continue;
-      }
-
-      // live_relay: NPC spoke in zone; zone relay already sent to TV watchers — just track state
-      if (result.style === 'live_relay') {
-        state.wasActive = true;
-        state.lastMsgKey = result.key;
-        continue;
-      }
-
-      const zone = getZone(zoneId);
-      const formatted = formatMessage(result.text, deviceType, zone, result.style);
-      // Audio rides any result carrying a resolved def — a `music` node, or a `title_card`
-      // whose theme song/sample starts the moment the card appears.
-      const isMusic = !!result.song;
-      const isSample = !!result.sample;
-      if (!formatted && !isMusic && !isSample) continue;
-
-      const programName = result.programName ?? state.currentProgramName ?? null;
-
-      // Split players: those watching this channel get the full panel message;
-      // anyone else in a tuned zone overhears a spoken line as ambient background TV
-      // (once per new message, per the lastMsgKey guard above — not every tick).
-      // A score-bug rides along with the spoken line (sports). It's a persistent
-      // overlay the client keeps on-screen and updates in place — sent every line so
-      // late-tuners pick up the current state within one beat.
-      const scorebugOverlay = result.scorebug ? { overlayType: 'scorebug', ...result.scorebug } : null;
-      if (result.scorebug) noteVenuePlay(result.scorebug);
-
-      // Gameday: the rich per-at-bat snapshot that drives the animated sub-screen.
-      // Rides the same tv_overlay channel as the score-bug; the client keeps it if the
-      // Gameday view is open and ignores it otherwise.
-      const gamedayOverlay = result.gameday ? { overlayType: 'gameday', ...result.gameday } : null;
-
-      // Standings bug: during a sports airing (score-bug present), flash the league
-      // table up on a slow cadence per channel. It's a transient graphic that rides
-      // the same tv_overlay channel and auto-dismisses client-side; it coexists with
-      // the persistent score-bug rather than replacing it.
-      //
-      // ALWAYS the table for the sport on screen, never the other one — which is what
-      // the score-bug's own `sport` is read for. Each league supplies its own heading
-      // and its own last column (run differential / points).
-      let standingsOverlay = null;
-      const bugSport = scorebugOverlay?.sport || 'baseball';
-      if (scorebugOverlay && seasonOf(bugSport).phase !== 'worldseries'
-          && nowMs - (_lastStandingsBug.get(channelId) || 0) > STANDINGS_BUG_EVERY_MS) {
-        _lastStandingsBug.set(channelId, nowMs);
-        const rows = await refreshStandings(nowMs, bugSport);
-        if (rows.length) standingsOverlay = standingsBugFor(bugSport, rows);
-      }
-
-      // Attach this beat's graphics to the tick record so a portable tuner on the
-      // same channel gets the identical score-bug / gameday / standings.
-      const tr = tickResults.get(channelId);
-      if (tr && tr.result === result) Object.assign(tr, { scorebugOverlay, gamedayOverlay, standingsOverlay });
-
-      // Rate-limit the overheard `[TV]` line for non-watchers so a talky channel
-      // doesn't flood the room feed. Decided once per zone+channel per tick.
-      // Remember what's now on screen, so anyone tuning in mid-beat gets the picture
-      // immediately instead of waiting out the rest of the line.
-      _recordBeat(state, result, programName, scorebugOverlay, gamedayOverlay, nowMs);
-
-      const ambientKey = `${zoneId}:${channelId}`;
-      const ambientDue = result.speech && nowMs - (_lastAmbientLine.get(ambientKey) || 0) >= AMBIENT_LINE_EVERY_MS;
-      if (ambientDue) _lastAmbientLine.set(ambientKey, nowMs);
-
-      for (const player of players) {
-        if (tvWatchers.get(player.id) === channelId) {
-          servedThisTick.add(`${player.id}:${channelId}`);
-          // Display Mode `log` — the broadcast reaches the LOG rather than a panel.
-          // Without this a viewer on that rung got nothing at all: the client's
-          // `broadcast` handler returns early when no TV view is open, so every
-          // line, score bug and overlay was dropped on the floor. The TV was the
-          // one system with no written form whatsoever.
-          //
-          // SYNC BY CONTRACT — this is the broadcast tick. `loggedPanelsSync` reads
-          // the latch hydrated at login and never awaits (see presentation.js).
-          const toLog = loggedPanelsSync(player);
-          if (formatted) sendToPlayer(player.id, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
-          if (isMusic) sendToPlayer(player.id, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
-          if (isSample) sendToPlayer(player.id, { type: 'audio_sample', def: result.sample });
-          // A log-rung viewer has no panel to take an overlay, so the score and the
-          // standings flash are written out instead (score only when it changes —
-          // the bug rides every line, which would be spam in a log).
-          if (toLog) sendOverlayLines(player.id, scorebugOverlay, standingsOverlay, result.graphic);
-          if (!toLog) {
-            // Overlays are panel-only by nature. Sending them to a viewer with no panel
-            // is pure wire traffic they can never see.
-            if (scorebugOverlay) sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: scorebugOverlay });
-            if (gamedayOverlay) sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: gamedayOverlay });
-            if (standingsOverlay) sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: standingsOverlay });
-            if (result.graphic) sendToPlayer(player.id, { type: 'tv_overlay', channelId, overlay: result.graphic });
-          }
-        } else if (ambientDue && !loggedPanelsSync(player)) {
-          // NOT overheard at the Display Mode `log` rung. This is a set somebody
-          // ELSE is watching, leaking one spoken line into the room every so
-          // often — scenery on screen, and read aloud it interleaves a stranger's
-          // game show with the player's own game, in the same voice, with no way
-          // to tell them apart. A player who wants the programme has `tv watch`,
-          // which reaches the log in full and is the deliberate act.
-          //
-          // Sync by contract — this is the broadcast tick (see `toLog` above).
-          sendToPlayer(player.id, { type: 'broadcast_ambient', speechText: result.speechText, channel: channelId });
-        }
-        // Deck preview — independent of TV panel subscription. (The score-bug is a
-        // TV-viewer feature; the deck-preview monitor doesn't render it.)
-        if (deckWatchers.get(player.id) === channelId && formatted) {
-          sendToPlayer(player.id, { type: 'deck_broadcast', message: formatted, channel: channelId, style: result.style || 'raw' });
-        }
-
-      }
-      if (formatted) { _recordDeckMessage(channelId, formatted); deckIdleChannels.delete(channelId); }
-      // Carry the show's identity alongside the line. A subscriber reacting to
-      // what just aired would otherwise have to look the channel back up, and
-      // by the time it did the next beat could already have replaced it.
-      emit('broadcast.message', {
-        channelId, zoneId, text: result.text,
-        programName, stationName: state.stationName || null,
-        mode: state.currentPlaybackMode || (state.channelType === 'news' ? 'news' : null),
-        style: result.style || 'raw',
-        // The moment a sports line calls, when it calls one (a goal, a home run, a
-        // fight): see `say` in assembleSportsGraph. Most beats carry none.
-        ...(result.play ? { play: result.play } : {}),
-      });
+      _airToRoom(zoneId, players, channelId, deviceType, own && !tapeAir.get(own).empty ? own : state, air, nowMs, servedThisTick);
     }
   }
 
@@ -7750,7 +7826,7 @@ async function broadcastTick() {
   // broadcast camera and any SPECTER spy device). This makes the cast perform their
   // lines for anyone in the room or on a spy feed, not only for TV viewers.
   for (const [channelId, state] of channelRuntime) {
-    if (activeChannels.has(channelId)) continue;   // already driven by a tuned TV zone
+    if (tickResults.has(channelId)) continue;   // already driven by a tuned TV zone (a room on its own tape doesn't drive it)
     const studio = state.studioZoneId;
     if (!studio) continue;
     const observed = getZonePlayers(studio).length > 0 || _watchedZones.has(studio);
@@ -7839,8 +7915,10 @@ async function broadcastTick() {
     deckIdleChannels.delete(channelId);
     state.lastMsgKey = result.key;
     if (result.style === 'overlay') {
-      for (const [pid, cid] of deckWatchers) if (cid === channelId)
+      for (const [pid, cid] of deckWatchers) if (cid === channelId) {
+        _sendBefore(pid, channelId, result, 'deck_overlay');
         sendToPlayer(pid, { type: 'deck_overlay', channelId, overlay: result.overlay ?? null });
+      }
       continue;
     }
     if (result.style === 'live_relay') continue;
@@ -7900,8 +7978,8 @@ async function _tabletBroadcastPass(tickResults, activeChannels, nowMs, servedTh
         continue;
       }
       if (!result || result.key === state.lastMsgKey) {
-        const stillWaiting = !result && state.graphBlackboard?.waitUntil > nowMs;
-        if (!stillWaiting && state.wasActive) {
+        const stillOn = !!result || state.graphBlackboard?.waitUntil > nowMs;
+        if (!stillOn && state.wasActive) {
           state.wasActive = false;
           state.lastBeat = null;   // off air — nothing for a late tuner to catch up to
           const offAir = _offAirMessage(state, channelId);
@@ -7937,7 +8015,7 @@ async function _tabletBroadcastPass(tickResults, activeChannels, nowMs, servedTh
     const { result, scorebugOverlay = null, gamedayOverlay = null, standingsOverlay = null } = payload;
 
     if (result.style === 'overlay') {
-      for (const pid of viewers) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null });
+      for (const pid of viewers) { _sendBefore(pid, channelId, result); sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.overlay ?? null }); }
       continue;
     }
     if (result.style === 'live_relay') continue;
@@ -7950,19 +8028,7 @@ async function _tabletBroadcastPass(tickResults, activeChannels, nowMs, servedTh
     const programName = result.programName ?? state.currentProgramName ?? null;
     _recordBeat(state, result, programName, scorebugOverlay, gamedayOverlay, nowMs);
 
-    for (const pid of viewers) {
-      // The `log` rung, as the room-set tick does it: the line goes to the log and
-      // the overlays are written out. Sync by contract (this is a tick).
-      const toLog = loggedPanelsSync(world.players.get(pid));
-      if (formatted) sendToPlayer(pid, { type: 'broadcast', message: formatted, channel: channelId, style: result.style || 'raw', programName, ...(toLog ? { toLog: true } : {}), ...(result.duration != null ? { duration: result.duration } : {}), ...(result.excite ? { excite: result.excite } : {}), ...(result.mood ? { mood: result.mood, ...(result.moodI != null ? { moodI: result.moodI } : {}) } : {}), ...(result.crowd ? { crowd: true } : {}), ...(result.cue ? { cue: true } : {}), ...(result.lex ? { lex: result.lex } : {}), ...(result.voice ? { voice: result.voice } : {}), ...(result.speaker ? { speaker: result.speaker } : {}), ...(gamedayOverlay && !gamedayOverlay.lead ? { hasGameday: true } : result.call ? { hasGameday: 'call' } : {}) });
-      if (isMusic) sendToPlayer(pid, { type: 'audio_music', def: result.song, owner: 'tv', ...(result.songOnce ? { once: true } : {}) });
-      if (isSample) sendToPlayer(pid, { type: 'audio_sample', def: result.sample });
-      if (toLog) { sendOverlayLines(pid, scorebugOverlay, standingsOverlay, result.graphic); continue; }
-      if (scorebugOverlay) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: scorebugOverlay });
-      if (gamedayOverlay) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: gamedayOverlay });
-      if (standingsOverlay) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: standingsOverlay });
-      if (result.graphic) sendToPlayer(pid, { type: 'tv_overlay', channelId, overlay: result.graphic });
-    }
+    for (const pid of viewers) _sendAir(pid, channelId, world.players.get(pid), formatted, programName, result, scorebugOverlay, gamedayOverlay, standingsOverlay);
   }
 }
 
@@ -7984,6 +8050,8 @@ function _recordBeat(state, result, programName, scorebugOverlay, gamedayOverlay
     duration: result.duration ?? null,
     hasGameday: !!gamedayOverlay,
     graphic: result.graphic || null,
+    sex: result.sex || '',
+    vo: !!result.vo,
   };
   // The score-bug is persistent (re-sent every line while a game is on air), so a
   // late tuner needs it — but only while it's still current. A stale bug from the
@@ -8014,7 +8082,7 @@ const CATCHUP_BUG_MAX_AGE_MS = 90_000;   // a score-bug older than this is last 
 const catchUpSent = new Map();   // playerId → { channelId, beat }
 
 function sendCatchUp(playerId, channelId) {
-  const state = channelRuntime.get(channelId);
+  const state = _runtimeFor(playerId, channelId);
   const beat = state?.lastBeat;
   if (!beat) return;
   // Tickers scroll their own text and off-air/overlay beats are transitions, not a
@@ -8033,6 +8101,8 @@ function sendCatchUp(playerId, channelId) {
       ...(toLog ? { toLog: true } : {}),
       ...(beat.duration != null ? { duration: beat.duration } : {}),
       ...(beat.hasGameday ? { hasGameday: true } : {}),
+      ...(beat.sex ? { sex: beat.sex } : {}),
+      ...(beat.vo ? { vo: true } : {}),
     });
   }
   // A log-rung viewer has no set to paint, so a late tuner hears the score in words.
@@ -8170,7 +8240,11 @@ registerNpcScheduleChecker((npcId) => {
       // GO_TO_STUDIO walks one tile per 15s AI tick, so a host who comes on shift at the
       // instant the slot opens is a quarter of an hour of stand-by card away from the couch.
       // The guest's lead was never about the guest — it was about the walk.
-      const lead = TALKSHOW_GUEST_CALL_LEAD;
+      // On a daily channel the call is _staffCallSlot's below, a walk's worth. Only the guest comes a
+      // whole slot early: at timeScale 1 that's three real hours, a long time to have the host off his evening.
+      const lead = state.scheduleMode === 'daily' && npcId !== item.talkshowScript?.guestNpc ? 0 : TALKSHOW_GUEST_CALL_LEAD;
+      // A daily slot shorter than the block lets them go when it ends.
+      if (state.scheduleMode === 'daily' && gameSecs >= item.startTime + item.duration + talkshowCastTailMin() * 60) continue;
       // The tail is for the WHOLE cast, not just the guest: an episode straddling the
       // slot boundary needs everyone who is in it to still be standing there.
       if (item.npcStaff?.includes(npcId) && talkshowAiring(item.talkshowScript, lead, talkshowCastTailMin())) return true;
@@ -8569,7 +8643,10 @@ on('zone.broadcast', ({ zoneId, msg }) => {
   // there — not only on channels typed `live`. This is the audience seam: walk into
   // shot, heckle the host, knock something over, and the city sees it. It still needs
   // a working camera in the room to have a picture at all.
-  const acted = state.channelType === 'live' || state.graphBlackboard?.activeBroadcastId;
+  // A row that plays its own script (a film, a drama) goes by its plain broadcast id and is a recording, so
+  // nobody on the floor is in it. A show put together for tonight has more on the end of its id.
+  const activeId = state.graphBlackboard?.activeBroadcastId;
+  const acted = state.channelType === 'live' || (activeId && !state.playlist?.some((i) => i.broadcastId === activeId));
   if (!acted || !state.wasActive) return;
   // ⚠ THE AIR IS SEIZED — STAND DOWN. While an emergency override is up, no channel
   // is carrying its own content, so a studio floor's chatter is going out over a
@@ -9245,12 +9322,28 @@ function _themeDurationMs(name) {
 // may hold for less than this. Matches the client's own card floor in tv.js.
 const CARD_MIN_HOLD_MS = 2600;
 
-function nodeHoldMs(node) {
+const CROWD_EVENTS = new Set(['LAUGHTER', 'APPLAUSE', 'CHEERING', 'BOOING', 'GASPING', 'MURMURING']);
+const UNSEEN_EVENTS = new Set(['COMMERCIAL_BREAK', 'DISSOLVE', 'RETURN_FROM_BREAK', 'FADE_IN']);
+// What a spoken line holds past its own reading: the voice's head start (SIBYL's lead), the breath the
+// set leaves between two lines (tv.js lineGap), and a little over, so a show's holds never run
+// shorter than its voices and the set's queue never builds.
+const LINE_AIR_MS = 550;
+const _readMs = (text, who) => Math.max(1300, readSeconds(text, who) * 1000 + LINE_AIR_MS);
+
+// `who` is the name the line airs under, since people talk at their own pace.
+function nodeHoldMs(node, who = '') {
   const d = node.data || {};
   switch (node.type) {
-    case 'npc_action':
-    case 'event':
-      return 3000;
+    // the audience's laugh, and a fade or a hush: a beat, not a scene. A break, a dissolve or the picture
+    // coming back draws nothing itself in either picture, so it's gone by the next tick.
+    case 'event': {
+      const ev = String(d.event_type || '').toUpperCase();
+      return CROWD_EVENTS.has(ev) ? 2000 : UNSEEN_EVENTS.has(ev) ? 500 : 1500;
+    }
+    case 'npc_action': {
+      const act = d.message || d.action || '';
+      return act ? Math.max(1500, _readMs(`${who || ''} ${act}`)) : 0;
+    }
     case 'music':
       return (getSongDefByName(d.song) || getSampleDefByName(d.song)) ? 8000 : 5000;
     case 'title_card':
@@ -9260,8 +9353,10 @@ function nodeHoldMs(node) {
       // Floored: a card is a picture that has to be READ. An authored duration of 0 (or a
       // fraction of a second) put the logo on screen and took it away in the same breath.
       return Math.max(CARD_MIN_HOLD_MS, (d.duration ?? 10) * 1000);
+    // The script compiler writes a WAIT's length as `duration`, a graph built here as `seconds`. Only
+    // `seconds` was read until 2026-12-27, so every WAIT 1 in a script was five seconds of nothing.
     case 'wait':
-      return (d.seconds ?? 5) * 1000;
+      return (d.seconds ?? d.duration ?? 5) * 1000;
     case 'credits':
     case 'tech_difficulties':
       return Math.max(CARD_MIN_HOLD_MS, (d.duration ?? 10) * 1000);
@@ -9271,65 +9366,126 @@ function nodeHoldMs(node) {
         || (node.type === 'overlay' && !d.graphic_id ? 'text_card' : 'lower_third');
       // The letterbox matte is a persistent layer, not a card: it holds no airtime at
       // all (duration_s 0) and stays up until something switches it off.
-      return (d.duration_s ?? (overlayType === 'text_card' ? 5 : 6)) * 1000;
+      const ms = (d.duration_s ?? (overlayType === 'text_card' ? 5 : 6)) * 1000;
+      // A lower third is a caption over the picture. It stays up for its own duration and
+      // the show carries on under it.
+      return overlayType === 'lower_third' ? Math.min(ms, LOWER_THIRD_AIR_MS) : ms;
     }
+    // the ticker crawls along the bottom while the show goes on over it
+    case 'ticker':
+      return TICKER_AIR_MS;
+    // A script's CAM line names no room and takes no airtime: it goes up with whatever comes
+    // next. A cut to a real room is a picture to read.
+    case 'camera_cut':
+      return d.zone_id ? 5000 : 0;
     default: {
-      // say / ticker / camera_cut, … — scale the on-screen hold to how long the voice
-      // needs to read the line, so the read-aloud never has to speed up and nothing is
-      // cut off. ~110 ms/char (calibrated to the formant synth, which averages ~94 ms/char
-      // — the margin covers slower per-narrator voices), capped at 30 s of speech, plus a
-      // buffer before the next line. A small floor keeps very short lines readable.
-      // The cap is the ONLY thing that can now clip a read (the voice no longer
-      // compresses to fit — see AudioEngine.speak), so it's set past any sane line.
-      // Sports lines pass an explicit holdMs and keep it.
+      // A line holds for as long as the voice takes to say it (client/shared/read-time.js, fitted
+      // to the voice itself) and LINE_AIR_MS. The set's own queue starts each line as the last one
+      // ends, so a small miss either way is a breath more or less and never a word cut off.
+      // Sports lines and the sports desk pass an explicit holdMs and keep it.
       //
-      // FITTED, NOT GUESSED. 110ms/char dated from when estimateDuration silently
-      // under-reported the real read length, so it was covering an error rather than
-      // a voice. With that fixed and the pace retuned, the coefficient was re-fitted
-      // against every line in the .bsm corpus read by the SLOWEST possible narrator
-      // (the speed range floor, 1.24) — because the average voice is not what has to
-      // fit. 75ms/char + 900ms leaves 0.5% of lines overrunning, essentially all of
-      // them the >273-char crawl copy that the read-aloud filter never voices. Below
-      // ~70 the overrun rate climbs sharply (2%, then 4%, then 10%) for progressively
-      // less dead air, so this sits just above that knee.
-      //
-      // A small overrun is now SAFE: the client queues (tv.js _pump), so it delays
-      // the next line rather than cutting the current one mid-word. That safety is
-      // what allows a fitted coefficient instead of a defensive one.
+      // Until 2026-12-27 this was 64 ms a character and 450, fitted to the slowest voice, and it
+      // left 1.4 s of nothing after the average line.
       if (d.holdMs != null) return d.holdMs;
       const text = typeof d.text === 'string' ? d.text : '';
-      if (!text) return 8000;                          // e.g. runtime camera snapshot — sane default
-      // 2026-12-10: tightened from 75 ms/char + 900 ms, which left a long silence after
-      // every line for the ordinary voice (the fit is to the SLOWEST narrator). A slow
-      // read now runs over and the TV's queue holds the next line behind it, which still
-      // leaves the client's own beat (lineGapMs, ~180 ms) between lines: a little air.
-      const voiceMs = Math.min(text.length * 64, 30000);
-      return Math.max(1800, voiceMs + 450);
+      if (!text) return 2000;
+      if (d.style === 'ticker') return TICKER_AIR_MS;
+      // "The camera pulls back." is the picture's to do: nobody reads it out or sees it written
+      if (d.style === 'narration' && !d.vo && isCameraLine(text)) return 1300;
+      if (d.style === 'verbatim') { const m = /^(.+?) says, "([\s\S]*)"$/.exec(text); if (m) return _readMs(m[2], m[1]); }
+      return _readMs(text, d.style === 'narration' || d.style === 'ambient' ? '' : who);
     }
   }
+}
+const LOWER_THIRD_AIR_MS = 2000;
+const TICKER_AIR_MS = 1500;
+// The most a line nobody says is held for when every set on the channel has its 3-D picture up.
+// The picture performs the line and doesn't read it out or caption it, so holding it for a
+// reading was half a minute of a still room.
+const STAGED_AIR_MS = 2400;
+// The most any other beat with nobody speaking holds while every set is in 3-D (_quietMs). What the
+// script gave a length of its own to (a card, an intermission, the credits, a text card) keeps it.
+const QUIET_CARD_MS = 5000;     // a title card nobody timed, which is otherwise 10 s
+const QUIET_ACT_CARD_MS = 4000; // ACT 1, and the plates before a film
+const QUIET_MUSIC_MS = 3000;    // the song goes on playing under what comes next
+const QUIET_WAIT_MS = 3000;
+const QUIET_TICKER_MS = 500;    // it crawls under what comes next
+const QUIET_CROWD_MS = 1000;    // a second reaction on top of the first
+function _quietMs(node, ms) {
+  const d = node.data || {};
+  switch (node.type) {
+    case 'title_card': return d.duration == null && !(d.theme && _themeDurationMs(d.theme) > 0) ? Math.min(ms, QUIET_CARD_MS) : ms;
+    case 'tech_difficulties': return d.duration == null ? Math.min(ms, QUIET_CARD_MS) : ms;
+    case 'music': return Math.min(ms, QUIET_MUSIC_MS);
+    case 'wait': return Math.min(ms, QUIET_WAIT_MS);
+    case 'ticker': return Math.min(ms, QUIET_TICKER_MS);
+    case 'npc_action': return Math.min(ms, STAGED_AIR_MS);
+    default: return ms;
+  }
+}
+// The people a graph gives lines to, by the names they air under: who the 3-D picture can have do something.
+const _casts = new WeakMap();
+function _castOf(graph) {
+  let names = _casts.get(graph);
+  if (names) return names;
+  names = new Set();
+  for (const { type, data: d = {} } of Object.values(graph.nodes || {})) {
+    if (type === 'npc_anchor') names.add(_anchorName(d));
+    else if (type === 'say' && d.style === 'verbatim') names.add(/^(.+?) says, "/.exec(d.text || '')?.[1]);
+  }
+  names.delete(null); names.delete(undefined);
+  _casts.set(graph, names);
+  return names;
+}
+// How early a line is sent when it follows another. The tick only looks once a second, so a line
+// sent on time arrives anything up to a second late, and the voice stops and waits for it. The
+// set queues a line that comes early (tv.js appendMessage) and starts it as the last one ends.
+const LINE_LEAD_MS = BROADCAST_TICK_MS;
+
+// The name an anchor's lines air under.
+const _anchorName = (d) => d?.display || world.npcs?.get(d?.npc_id)?.name || _anchorFallbackName(d?.npc_id) || null;
+// A node's hold in the graph it's in. A game's own length is counted in whole ticks
+// (assembleSportsGraph holdOf), so a game is walked in whole ticks too.
+function _airMs(graph, node, who) {
+  const ms = nodeHoldMs(node, who);
+  return graph?._game ? Math.ceil(ms / BROADCAST_TICK_MS) * BROADCAST_TICK_MS : ms;
+}
+// Whether what follows `nodeId` on air is another ordinary line, past whatever takes no airtime.
+function _nextIsLine(graph, nodeId) {
+  for (let i = 0; i < 12 && nodeId; i++) {
+    const node = graph.nodes[nodeId], d = node?.data || {};
+    if (!node) return false;
+    if (node.type === 'say') return d.holdMs == null && d.style !== 'ticker';
+    if (!(node.type === 'staging' || node.type === 'npc_anchor' || (node.type === 'camera_cut' && !d.zone_id))) return false;
+    nodeId = _resolveEdge(graph.edges || [], nodeId, 'next');
+  }
+  return false;
 }
 
 // Real-time length of ONE lap of an assembled graph, in seconds, measured with the same
 // holds the live walker uses. This is what an acted-live show actually occupies on air —
 // unlike _vineDuration, which bills every line a flat `interval` and walks `node.next` (a
 // property a normalized graph no longer has). 0 when nothing in the graph holds airtime.
+const _laps = new WeakMap();   // graph → { sec, at }: asked every tick, and a feature is a thousand nodes
 function _graphLapSec(graph) {
   if (!graph?._start || !graph?.nodes) return 0;
+  const kept = _laps.get(graph);
+  if (kept && Date.now() - kept.at < 30_000) return kept.sec;
   const edges = graph.edges || [];
   const TIMED = new Set(['say', 'ticker', 'camera_cut', 'overlay', 'show_overlay', 'title_card',
     'event', 'npc_action', 'music', 'credits', 'tech_difficulties', 'wait']);
-  let total = 0, nodeId = graph._start;
+  let total = 0, nodeId = graph._start, who = null;
   const seen = new Set();
   while (nodeId && !seen.has(nodeId)) {
     seen.add(nodeId);
     const node = graph.nodes[nodeId];
     if (!node) break;
-    if (TIMED.has(node.type) && !(node.type === 'overlay' && node.data?.overlayType === 'letterbox')) {
-      total += Math.ceil(nodeHoldMs(node) / BROADCAST_TICK_MS) * BROADCAST_TICK_MS / 1000;
-    }
+    if (node.type === 'npc_anchor') who = _anchorName(node.data);
+    if (TIMED.has(node.type) && !(node.type === 'overlay' && node.data?.overlayType === 'letterbox')) total += _airMs(graph, node, who);
     nodeId = _resolveEdge(edges, nodeId, 'next');
   }
-  return total;
+  _laps.set(graph, { sec: total / 1000, at: Date.now() });
+  return total / 1000;
 }
 
 // Seek offset for an ACTED-LIVE show in a daily slot, in real seconds.
@@ -9369,18 +9525,34 @@ function _dailyLoopFill(state, item, graph, segElapsedGameSec, nowMs) {
   if (!(lap > 0) || !(item.duration > 0)) return { seek: real };
   const passesAvailable = Math.max(1, Math.floor((item.duration / scale) / lap));
   const showWindow = passesAvailable * lap;
-  if (real < showWindow) return { seek: real % lap };
+  const early = _overEarly(state, graph, showWindow - real, lap, item.duration / scale - real, nowMs);
+  if (early == null && real < showWindow) return { seek: real % lap };
   // Park the graph so tomorrow's airing seeks cleanly from the top rather than
   // resuming mid-pass, and free the blackboard for the ad's own graph to use.
-  const bb = state.graphBlackboard;
-  if (bb && bb.activeBroadcastId === graph._broadcastId) {
-    bb.currentNode = null;
-    bb.waitUntil = null;
-    bb.activeBroadcastId = null;
-  }
+  _parkGraph(state, graph);
   state.currentProgramName = null;
   state.currentPlaybackMode = null;
-  return { ad: _fillCommercialTail(real - showWindow, state.commercialBroadcasts || [], state, nowMs) };
+  return { ad: _fillCommercialTail(early ?? real - showWindow, state.commercialBroadcasts || [], state, nowMs) };
+}
+function _parkGraph(state, graph) {
+  const bb = state.graphBlackboard;
+  if (!bb || bb.activeBroadcastId !== graph._broadcastId) return;
+  bb.currentNode = null;
+  bb.waitUntil = null;
+  bb.activeBroadcastId = null;
+}
+// Seconds since a show finished its last pass ahead of the clock, or null while it's still on. The
+// 3-D picture doesn't wait out a line nobody says (STAGED_AIR_MS), so a show watched there gets to
+// its end early, and what's left of its time is too short for another pass. Without this it put its
+// title card up again and was cut off a minute in.
+function _overEarly(state, graph, leftSec, lapSec, slotLeftSec, nowMs) {
+  const id = graph._broadcastId, over = state.passOver;
+  if (over?.id === id && nowMs < over.until) return (nowMs - over.at) / 1000;
+  const bb = state.graphBlackboard;
+  const done = bb?.activeBroadcastId === id && bb.airedAny && !bb.currentNode && !bb.tangent && !(bb.waitUntil > nowMs);
+  if (!done || leftSec <= 0 || leftSec > lapSec * 0.75) return null;
+  state.passOver = { id, at: nowMs, until: nowMs + slotLeftSec * 1000 };
+  return 0;
 }
 
 // Walk a VINE graph forward by segElapsedMs, setting bb.currentNode / bb.waitUntil
@@ -9388,8 +9560,9 @@ function _dailyLoopFill(state, item, graph, segElapsedGameSec, nowMs) {
 function _seekGraph(graph, bb, segElapsedMs, nowMs) {
   const edges = graph.edges || [];
   let nodeId = graph._start;
-  let remaining = segElapsedMs;
+  let remaining = segElapsedMs, who = null;
   bb.moods = null;
+  bb.midway = false;
 
   // Node types that occupy on-air time (produce a message + a hold). Everything else
   // (start/condition/loop/anchor/random/set_flag/inject_news/break/clear_overlay) is
@@ -9409,7 +9582,7 @@ function _seekGraph(graph, bb, segElapsedMs, nowMs) {
     if (!node) break;
     if (node.type === 'wait') {
       // Wait produces no message; after it, playback advances to the next node.
-      const waitMs = Math.ceil(nodeHoldMs(node) / BROADCAST_TICK_MS) * BROADCAST_TICK_MS;
+      const waitMs = _airMs(graph, node, who);
       if (remaining >= waitMs) { remaining -= waitMs; nodeId = _resolveEdge(edges, nodeId, 'next'); }
       else { bb.waitUntil = nowMs + (waitMs - remaining); bb.currentNode = _resolveEdge(edges, nodeId, 'next'); return; }
     } else if (node.type === 'overlay' && (node.data?.overlayType === 'letterbox')) {
@@ -9420,18 +9593,16 @@ function _seekGraph(graph, bb, segElapsedMs, nowMs) {
       bb.pendingLetterbox = !!node.data?.on;
       nodeId = _resolveEdge(edges, nodeId, 'next');
     } else if (CONTENT_TYPES.includes(node.type)) {
-      // Quantize the hold up to the tick grid — a 6s overlay occupies two 5s ticks.
-      const holdMs = Math.ceil(nodeHoldMs(node) / BROADCAST_TICK_MS) * BROADCAST_TICK_MS;
+      const holdMs = _airMs(graph, node, who);
       if (remaining >= holdMs) { remaining -= holdMs; nodeId = _resolveEdge(edges, nodeId, 'next'); }
-      else { bb.waitUntil = nowMs + (holdMs - remaining); bb.currentNode = nodeId; return; }
+      // (`midway`: this one is on now, so the walker puts it up at once. See tickBroadcastGraph.)
+      else { bb.waitUntil = nowMs + (holdMs - remaining); bb.currentNode = nodeId; bb.midway = true; return; }
     } else if (node.type === 'loop') {
       nodeId = _resolveEdge(edges, nodeId, 'next') || graph._start;
     } else if (node.type === 'npc_anchor') {
       // Track speaker so early say nodes have the correct anchor after seeking
-      const npcId = node.data?.npc_id;
-      const npc = world.npcs?.get(npcId);
-      bb.npcAnchor = node.data?.display || npc?.name || _anchorFallbackName(npcId) || null;
-      bb.npcAnchorId = npcId || null;
+      bb.npcAnchor = who = _anchorName(node.data);
+      bb.npcAnchorId = node.data?.npc_id || null;
       nodeId = _resolveEdge(edges, nodeId, 'next');
     } else if (node.type === 'staging') {
       // the moods set on the way here still hold, for the voices and for the faces stageFor sends
@@ -9551,7 +9722,11 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
     // Seek to mid-program position if tuning in partway through
     if (segElapsedSec > 0) {
       _seekGraph(graph, bb, segElapsedSec * 1000, nowMs);
-      return null;
+      // Joined partway through a line or a card: it goes up now, from its top. It used to wait out what
+      // was left of the hold with nothing on the screen and then start the same line over. A game waits,
+      // because its plays land on the clock.
+      if (!bb.midway || graph._game) return null;
+      bb.waitUntil = null;
     }
   }
 
@@ -9678,12 +9853,18 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
     bb.pendingLetterbox = undefined;
     return {
       overlay: { overlayType: 'letterbox', on, text: '', duration: 0 },
-      key: `letterbox:${channelId}:${on}:${nowMs}`, style: 'overlay',
+      key: `letterbox:${channelId}:${on}:${nowMs}`, style: 'overlay', free: true,
     };
   }
 
-  if (bb.waitUntil && nowMs < bb.waitUntil) return null;
+  const due = bb.waitUntil;
+  if (due && nowMs < due - (bb.lineNext ? LINE_LEAD_MS : 0)) return null;
   bb.waitUntil = null;
+  bb.lineNext = false;
+  // The next hold runs from when this beat was DUE, not from the tick that got to it, so what a tick
+  // is late by comes off the next hold instead of adding up to half a second of nothing on every beat.
+  // After a real gap (nobody watching, a stall) it starts from now.
+  let from = due && Math.abs(nowMs - due) < 2 * BROADCAST_TICK_MS ? due : nowMs;
 
   // ── A tangent in progress outranks the script ───────────────────────────────
   // Drained a beat per tick BEFORE the graph is read, so the running order simply
@@ -9714,15 +9895,18 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       const billing = (speaker && (_anchorDisplayFor(graph, speaker.id) || speaker.name)) || null;
       if (text && speaker) {
         bb.airedAny = true;
-        bb.waitUntil = nowMs + tangentHoldMs(text);
+        bb.shotHeld = bb.waited = false;
+        const holdMs = _readMs(text, billing);
+        bb.waitUntil = from + holdMs;
+        bb.lineNext = true;
         if (stageZoneId) {
           _stageLine(stageZoneId, `<span style="color:var(--yellow)">${billing} says, "${text}"</span>`);
         }
         const wrapped = `${billing} says, "${text}"`;
         return {
           text: wrapped, key: `tangent:${channelId}:${t.hostId}:${t.i}:${nowMs}`,
-          style: 'raw', duration: (bb.waitUntil - nowMs) / 1000,
-          speech: true, speechText: wrapped,
+          style: 'raw', duration: holdMs / 1000,
+          speech: true, speechText: wrapped, ...(speaker.sex ? { sex: speaker.sex } : {}),
         };
       }
       // A beat with no one to say it is skipped rather than aired as narration.
@@ -9730,6 +9914,13 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       return null;
     }
   }
+
+  // Whether nobody is reading what nobody says, so the show doesn't stop for it. `bb.shotHeld` is that the set
+  // has been held on with nobody speaking since the last line or card: the 3-D picture has nothing to do with a
+  // line that names nobody on it but hold the shot, and it holds one shot once, however many of them there are.
+  // `bb.waited` is the same for the script's pauses.
+  const in3d = !graph._game && _allIn3d(channelId);
+  const airMs = (node) => { const ms = _airMs(graph, node, bb.npcAnchor); return in3d && node.data?.holdMs == null ? _quietMs(node, ms) : ms; };
 
   const nodes = graph.nodes;
   const edges = graph.edges || [];
@@ -9750,8 +9941,9 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       case 'say': {
         let raw = _subTokens(node.data?.text || '', channelId, state, bb);
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        const holdMs_say = nodeHoldMs(node);
-        bb.waitUntil = nowMs + holdMs_say;
+        const holdFor = (text) => _airMs(graph, text === node.data?.text ? node : { ...node, data: { ...node.data, text } }, bb.npcAnchor);
+        let holdMs_say = holdFor(raw);
+        bb.waitUntil = from + holdMs_say;
         // Room authority: a line belongs to whoever is standing there to say it. If
         // this anchor has walked off set mid-show, the line is not deferred and not
         // covered for — it simply never happens. Dead air, and the show moves on.
@@ -9777,6 +9969,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           // that was actually being said — a digression from nothing is just a
           // monologue.
           _maybeStartTangent(bb, graph, state, imp, nowMs);
+          holdMs_say = holdFor(raw);
         }
         bb.airedAny = true;   // something has now gone out; see the delay card
         // A line that moves its speaker first (the talk show's host to the star for the monologue).
@@ -9807,9 +10000,28 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           : (!isVerbatim && !isNarration && !isAmbient && bb.npcAnchor ? `${bb.npcAnchor} says, "${raw}"` : raw);
         // Verbatim lines (microreel dialogue) leak as speech without needing an anchor.
         const isSpeech = (!isNarration && !isAmbient && style_say !== 'ticker' && !!bb.npcAnchor) || isVerbatim;
+        // a line nobody says is the 3-D picture's to perform, not to wait out
+        // A voice-over (a script's NARRATOR: line, `vo`) is read out in both pictures, so it's talk like any other.
+        const isVo = isNarration && !!node.data?.vo;
+        if (isSpeech || isVo) bb.shotHeld = bb.waited = false;
+        else if (in3d && node.data?.holdMs == null && style_say !== 'ticker') {
+          const cast = _castOf(graph);
+          // (the walk has a limit of nodes a tick, so a very long run still airs one now and then)
+          if (bb.shotHeld && cast.size && steps < 40 && !isCameraLine(raw) && !speakerOf(raw, cast)) {
+            bb.waitUntil = null;
+            nodeId = bb.currentNode; bb.currentNode = null;
+            break;
+          }
+          holdMs_say = Math.min(holdMs_say, STAGED_AIR_MS);
+          bb.shotHeld = true;
+        }
+        bb.waitUntil = from + holdMs_say;
+        bb.lineNext = !!bb.tangent || (node.data?.holdMs == null && _nextIsLine(graph, bb.currentNode));
         const nd_say = node.data || {}, own = nd_say.excite || nd_say.voice || nd_say.lex || nd_say.gameday || nd_say.call;
         const mood_say = nd_say.mood ? { m: nd_say.mood, i: nd_say.moodI } : isSpeech && !isVerbatim && !own ? _lineMood(bb, raw) : null;
-        return { text: text_say, key: key_say, style: isAmbient ? 'ambient' : 'raw', duration: holdMs_say / 1000, ...(isSpeech ? { speech: true, speechText: text_say } : {}), ...(node.data?.scorebug ? { scorebug: node.data.scorebug } : {}), ...(node.data?.graphic ? { graphic: wxGraphicOnAir(node.data.graphic, state) } : blocking ? { graphic: blocking } : {}), ...(node.data?.gameday ? { gameday: gamedayOnAir(node.data.gameday, graph) } : {}), ...(node.data?.excite ? { excite: node.data.excite } : {}), ...(mood_say ? { mood: mood_say.m, ...(mood_say.i != null ? { moodI: mood_say.i } : {}) } : {}), ...(node.data?.crowd ? { crowd: true } : {}), ...(node.data?.lex ? { lex: node.data.lex } : {}), ...(node.data?.voice ? { voice: node.data.voice } : {}), ...(node.data?.speaker ? { speaker: node.data.speaker } : {}), ...(node.data?.play ? { play: node.data.play } : {}), ...(node.data?.call ? { call: true } : {}), ...sayMusic(node) };
+        // whose line it is: the name written on it (a film's, a desk's), or the anchor's
+        const saidBy = /^(.+?) says, "/.exec(text_say)?.[1] || '', sex_say = saidBy ? _sexOnAir(graph, saidBy === bb.npcAnchor ? bb.npcAnchorId : null, saidBy) : '';
+        return { text: text_say, key: key_say, style: isAmbient ? 'ambient' : 'raw', duration: holdMs_say / 1000, ...(isSpeech ? { speech: true, speechText: text_say } : {}), ...(isVo ? { vo: true } : {}), ...(sex_say ? { sex: sex_say } : {}), ...(node.data?.scorebug ? { scorebug: node.data.scorebug } : {}), ...(node.data?.graphic ? { graphic: wxGraphicOnAir(node.data.graphic, state) } : blocking ? { graphic: blocking } : {}), ...(node.data?.gameday ? { gameday: gamedayOnAir(node.data.gameday, graph) } : {}), ...(node.data?.excite ? { excite: node.data.excite } : {}), ...(mood_say ? { mood: mood_say.m, ...(mood_say.i != null ? { moodI: mood_say.i } : {}) } : {}), ...(node.data?.crowd ? { crowd: true } : {}), ...(node.data?.lex ? { lex: node.data.lex } : {}), ...(node.data?.voice ? { voice: node.data.voice } : {}), ...(node.data?.speaker ? { speaker: node.data.speaker } : {}), ...(node.data?.play ? { play: node.data.play } : {}), ...(node.data?.call ? { call: true } : {}), ...sayMusic(node) };
       }
 
       case 'music': {
@@ -9822,7 +10034,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         const sampleDef = songDef ? null : getSampleDefByName(songName);
         const key_music = `music:${channelId}:${nodeId}:${nowMs}`;
         if (songDef || sampleDef) {
-          bb.waitUntil = nowMs + nodeHoldMs(node);
+          bb.waitUntil = from + airMs(node);
           const audioMsg = songDef ? { type: 'audio_music', def: songDef } : { type: 'audio_sample', def: sampleDef };
           if (liveActed && stageZoneId) {
             sendToZone(stageZoneId, audioMsg);
@@ -9830,8 +10042,10 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           return { text, song: songDef || null, sample: sampleDef || null, key: key_music, style: 'music' };
         }
         logBroadcast(channelId, 'info', `Song '${songName}' not found — ${text ? 'showing cue text' : 'skipped'}`, nodeId);
-        if (!text) { nodeId = bb.currentNode; bb.waitUntil = null; break; }
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        // (words for a tune there isn't are a line nobody says)
+        if (!text || (in3d && bb.shotHeld && steps < 40)) { nodeId = bb.currentNode; bb.currentNode = null; bb.waitUntil = null; break; }
+        bb.waitUntil = from + Math.min(airMs(node), in3d ? STAGED_AIR_MS : Infinity);
+        bb.shotHeld = true;
         return { text, key: key_music, style: 'raw' };
       }
 
@@ -9844,7 +10058,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           break;
         }
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + airMs(node);
+        bb.shotHeld = true;
         const key_act = `action:${channelId}:${nodeId}:${nowMs}`;
         const emoteText = bb.npcAnchor ? `${bb.npcAnchor} ${emote}` : emote;
         const felt = bb.npcAnchor ? moodOfLine(emote) : null;
@@ -9859,14 +10074,13 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         if (bb.hostAbsent) { nodeId = _resolveEdge(edges, nodeId, 'next'); break; }
         const text = `>> ${_subTokens(node.data?.text || '', channelId, state, bb)} <<`;
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + airMs(node);
         return { text, key: `ticker:${channelId}:${nodeId}`, style: 'ticker' };
       }
 
       case 'npc_anchor': {
         const npcId = node.data?.npc_id;
-        const npc = world.npcs?.get(npcId);
-        bb.npcAnchor = node.data?.display || npc?.name || _anchorFallbackName(npcId) || null;
+        bb.npcAnchor = _anchorName(node.data);
         bb.npcAnchorId = npcId || null;
         // Presence check — for live channels and any host-required graph (weather).
         // Two different failures, two different outcomes: nobody at all on the studio
@@ -9922,28 +10136,28 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         if (d.screens) {
           const bid = bb.activeBroadcastId || null;
           bb.screens = { bid, screens: { ...(bb.screens?.bid === bid ? bb.screens.screens : {}), ...d.screens } };
-          bb.waitUntil = nowMs;
-          return { style: 'overlay', overlay: { overlayType: 'staging', screens: d.screens }, key: `scr:${channelId}:${nodeId}:${nowMs}` };
+          bb.waitUntil = from; bb.lineNext = from > nowMs;
+          return { style: 'overlay', free: true, overlay: { overlayType: 'staging', screens: d.screens }, key: `scr:${channelId}:${nodeId}:${nowMs}` };
         }
         if (d.scene || d.prop || d.strike) {
           const bid = bb.activeBroadcastId || null;
           bb.dress = { bid, dress: applyDress(bb.dress?.bid === bid ? bb.dress.dress : {}, { scene: d.scene, time: d.time, weather: d.weather, prop: d.prop, strike: d.strike }) };
-          bb.waitUntil = nowMs;
+          bb.waitUntil = from; bb.lineNext = from > nowMs;
           const change = { ...(d.scene ? { scene: d.scene, time: d.time || '', weather: d.weather || '' } : {}), ...(d.prop ? { prop: d.prop } : {}), ...(d.strike ? { strike: d.strike } : {}) };
-          return { style: 'overlay', overlay: { overlayType: 'staging', dress: change }, key: `drs:${channelId}:${nodeId}:${nowMs}` };
+          return { style: 'overlay', free: true, overlay: { overlayType: 'staging', dress: change }, key: `drs:${channelId}:${nodeId}:${nowMs}` };
         }
         // a film's people are its cast, by name, with no NPC behind them (bsm-format.md, Films)
         const name = d.name || world.npcs.get(d.npc_id)?.name || '';
         if (!name || !(d.mark || d.mood || d.anim)) { nodeId = bb.currentNode; bb.currentNode = null; break; }
         if (d.mood) _setMood(bb, d.npc_id || name, d.mood, d.i);
-        bb.waitUntil = nowMs;
+        bb.waitUntil = from; bb.lineNext = from > nowMs;
         // the show's own two places are the talk show's blocking, kept so a late viewer is seated to match
         const to = String(d.mark || '').toLowerCase();
         if (to === 'standup' || to === 'seat') {
-          return { style: 'overlay', overlay: _block(bb, stageZoneId, d.npc_id, to), key: `blk:${channelId}:${nodeId}:${nowMs}` };
+          return { style: 'overlay', free: true, overlay: _block(bb, stageZoneId, d.npc_id, to), key: `blk:${channelId}:${nodeId}:${nowMs}` };
         }
         const overlay = { overlayType: 'staging', name, ...(d.mark ? { mark: d.mark } : {}), ...(d.mood ? { mood: d.mood, ...(d.i != null ? { i: d.i } : {}) } : {}), ...(d.anim ? { anim: d.anim } : {}) };
-        return { style: 'overlay', overlay, key: `stg:${channelId}:${nodeId}:${nowMs}` };
+        return { style: 'overlay', free: true, overlay, key: `stg:${channelId}:${nodeId}:${nowMs}` };
       }
 
       case 'camera_cut': {
@@ -9954,8 +10168,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         // goes to the sets as a direction, and a 3-D stage cuts to it (tv-stage.js). The text picture ignores it.
         if (!zoneId) {
           if (!label) { nodeId = bb.currentNode; bb.currentNode = null; break; }
-          bb.waitUntil = nowMs;
-          return { style: 'overlay', overlay: { overlayType: 'direction', label }, key: `dir:${channelId}:${nodeId}:${nowMs}` };
+          bb.waitUntil = from; bb.lineNext = from > nowMs;
+          return { style: 'overlay', free: true, overlay: { overlayType: 'direction', label }, key: `dir:${channelId}:${nodeId}:${nowMs}` };
         }
         // A camera direction is executed by a physical unit or not at all. Pick a
         // working camera actually registered in the target zone; with none there,
@@ -9975,7 +10189,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         }
         const snap = buildCameraSnapshot(zoneId);
         if (!snap) { nodeId = bb.currentNode; bb.currentNode = null; break; }
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + _airMs(graph, node, bb.npcAnchor);
         // Act the cut out where it physically happens: the crew on the studio floor
         // see the unit take the shot, and anyone standing in a remote zone being cut
         // to sees the lens find them.
@@ -10013,9 +10227,14 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       }
 
       case 'wait': {
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        // one pause to a quiet stretch: the rest were there to space out narration the 3-D picture doesn't read
+        if (!(in3d && bb.waited && node.data?.holdMs == null)) from += airMs(node);
+        bb.waited = true;
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        return null;
+        if (from > nowMs) { bb.waitUntil = from; return null; }
+        // already over, counting from when it was due: on with the show, or the tick reads as dead air
+        nodeId = bb.currentNode; bb.currentNode = null;
+        break;
       }
 
       case 'loop':
@@ -10077,8 +10296,9 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         const gid = node.data?.graphic_id;
         const graphic = gid ? graphicsCache.get(gid) : null;
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + airMs(node);
         if (graphic && (graphic.content || '').trim()) {
+          bb.shotHeld = bb.waited = false;
           const cardContent = _subTokens(graphic.content, channelId, state, bb);
           const caption = node.data?.caption ? `\n${_subTokens(node.data.caption, channelId, state, bb)}` : '';
           // A theme rides the card: the intro song starts the moment the card appears,
@@ -10096,7 +10316,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           // a card that opens an advert puts the 3-D stage on the advert's set
           const adSet = breakSetFor(graphicsCache, gid);
           if (adSet) bb.breakSet = { bid: bb.activeBroadcastId, id: adSet };
-          const swapTo = adSet ? _stageSwap(channelId) : null;
+          const swapTo = adSet ? _stageSwap(channelId, state) : null;
           // a game's open tells the set which sport follows, so its 3-D view compiles its shaders while
           // the theme plays (tv.js, the `warm` overlay); it draws nothing
           const warm = !swapTo && node.data?.warm ? { overlayType: 'warm', sport: node.data.warm } : null;
@@ -10119,7 +10339,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       case 'credits': {
         const creditsText = _subTokens(node.data?.text || '', channelId, state, bb);
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + airMs(node);
+        bb.shotHeld = bb.waited = false;
         return { text: creditsText, key: `credits:${channelId}:${nodeId}:${nowMs}`, style: 'credits', duration: node.data?.duration ?? null };
       }
 
@@ -10139,23 +10360,33 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           ...(node.data?.fade ? { fade: node.data.fade } : {}),
         };
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + (overlay.duration * 1000);
+        let overlayMs = _airMs(graph, node, bb.npcAnchor);
+        if (in3d && overlayType === 'act_card') { overlayMs = Math.min(overlayMs, QUIET_ACT_CARD_MS); overlay.duration = Math.min(overlay.duration, overlayMs / 1000); }
+        if (overlay.clearScreen) bb.shotHeld = bb.waited = false;
         // a film's SLUG is a lower third: when it names another backlot set, the 3-D stage moves there with it
         // A film that dresses its own stage (SCENE lines) stays on the volume stage: its SLUGs are captions only.
         if (overlayType === 'lower_third' && overlay.text && _itemOnAir(state)?.playback_mode === 'film' && !_dressesStage(graph)) {
           const sid = sceneSetFor(graphicsCache, { broadcast: bb.activeBroadcastId, slug: `${overlay.text} | ${overlay.subtext}` });
-          if (sid && !(bb.sceneSet?.bid === bb.activeBroadcastId && bb.sceneSet.id === sid)) {
+          if (sid && !(bb.sceneSet && bb.sceneSet.bid === bb.activeBroadcastId && bb.sceneSet.id === sid)) {
             bb.sceneSet = { bid: bb.activeBroadcastId, id: sid };
-            const swap = _stageSwap(channelId);
+            const swap = _stageSwap(channelId, state);
             if (swap?.set) overlay.stage = swap;
           }
         }
-        return { overlay, key: `overlay:${channelId}:${nodeId}:${nowMs}`, style: 'overlay' };
+        // In 3-D a caption goes up with what follows it. One that moves the show to another set gets a moment there.
+        if (overlay.stage) bb.shotHeld = bb.waited = false;
+        else if (in3d && overlayType === 'lower_third' && node.data?.holdMs == null) overlayMs = 0;
+        bb.waitUntil = from + overlayMs;
+        // a layer that holds no airtime (the matte) goes up with whatever follows it
+        const free = overlayMs <= 0 && !overlay.clearScreen;
+        if (free) bb.lineNext = from > nowMs;
+        return { overlay, key: `overlay:${channelId}:${nodeId}:${nowMs}`, style: 'overlay', ...(free ? { free } : {}) };
       }
 
       case 'clear_overlay': {
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        return { overlay: null, key: `clear_overlay:${channelId}:${nowMs}`, style: 'overlay' };
+        bb.waitUntil = from; bb.lineNext = from > nowMs;
+        return { overlay: null, key: `clear_overlay:${channelId}:${nowMs}`, style: 'overlay', free: true };
       }
 
       case 'event': {
@@ -10177,10 +10408,13 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         let swap = null;
         if (bb.breakSet && evType === 'DISSOLVE') {
           const next = breakStage(graphicsCache, bb.breakSet.id, (id) => world.npcs.get(id))?.dissolve;
-          if (next) { bb.breakSet = { ...bb.breakSet, id: next }; swap = _stageSwap(channelId); }
-        } else if (bb.breakSet && evType === 'RETURN_FROM_BREAK') { bb.breakSet = null; swap = _stageSwap(channelId); }
+          if (next) { bb.breakSet = { ...bb.breakSet, id: next }; swap = _stageSwap(channelId, state); }
+        } else if (bb.breakSet && evType === 'RETURN_FROM_BREAK') { bb.breakSet = null; swap = _stageSwap(channelId, state); }
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        const crowdMs = CROWD_EVENTS.has(evType) ? nowMs : 0;
+        bb.waitUntil = from + (in3d && crowdMs && bb.crowdAt && nowMs - bb.crowdAt < 3500 ? QUIET_CROWD_MS : airMs(node));
+        bb.crowdAt = crowdMs;
+        if (swap) bb.shotHeld = bb.waited = false;
         // Only relay to room for truly-live channels — never live_relay for recordings
         if (state.channelType === 'live' && stageZoneId) {
           _stageLine(stageZoneId, `<span style="color:var(--text-dim);font-style:italic">${evText}</span>`);
@@ -10194,7 +10428,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       case 'tech_difficulties': {
         const graphic = state.offlineGraphicId ? graphicsCache.get(state.offlineGraphicId) : null;
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        bb.waitUntil = nowMs + nodeHoldMs(node);
+        bb.waitUntil = from + airMs(node);
+        bb.shotHeld = bb.waited = false;
         const text = graphic ? graphic.content : '[TECHNICAL DIFFICULTIES] Please stand by.';
         return { text, key: `techdiff-node:${channelId}:${nodeId}:${nowMs}`, style: graphicStyle(graphic) };
       }
@@ -12096,6 +12331,19 @@ function _tvSkinForZone(zoneId) {
   return 'crt';
 }
 
+// Whether a channel has something on this minute, for the dial's list (`onAir`). It's read off the running order, since
+// `wasActive` is only kept by the tick for a channel somebody's tuned to. ⚠ Having a running order isn't having a
+// programme: KSAB7 counted as on the air through its empty hours, so a set coming on, which skips a dark station
+// (room-tv.js), sat on its off-air card with a game on KSAB5.
+function _hasProgrammeNow(state, gameSecs, dayOfWeek) {
+  if (emergencyOverride) return true;
+  const playlist = state.playlist || [];
+  if (state.scheduleMode !== 'daily' || !playlist.length) return !!state.wasActive || playlist.length > 0;
+  const item = _pickDailySlot(playlist, gameSecs, dayOfWeek) || _slateMagazineItem(playlist, gameSecs, dayOfWeek);
+  if (item) return item.slotType !== 'relay' || !!_relayedItem(state, item, gameSecs, dayOfWeek);
+  return !!state.idleBroadcast?.messages?.length;
+}
+
 // `dest` picks the client surface: undefined/'panel' opens the standalone CRT set,
 // 'tablet' feeds the Tablet TV app's viewport. A tablet has no furniture backing it,
 // so dial/skin fall back to sane defaults instead of a zone device lookup.
@@ -12132,12 +12380,11 @@ function buildTvPanel(channelId, player, dialFrequency, dest) {
   const state = channelRuntime.get(channelId);
   if (!state) return null;
   const isTablet = dest === 'tablet';
+  const { minutes, dayOfWeek } = getEnvironmentState();
   const channelList = [...channelRuntime.values()]
     .filter(s => s.number != null)
     .sort((a, b) => a.number - b.number)
-    // ⚠ `wasActive` is only kept by the tick for a channel somebody's tuned to, so on its own it called
-    // every unwatched channel dark and the wall set in the Room Stage found nothing to come on to.
-    .map(s => ({ number: s.number, name: s.name, channelId: s.channelId, onAir: channelTransmitterLive(s) && (!!s.wasActive || (s.playlist || []).length > 0) }));
+    .map(s => ({ number: s.number, name: s.name, channelId: s.channelId, onAir: channelTransmitterLive(s) && _hasProgrammeNow(s, (minutes ?? 0) * 60, dayOfWeek) }));
   // Resolve dialFrequency + chassis skin from the zone's TV device if not passed directly
   const fEntry = isTablet ? null : _furnitureEntryForZoneChannel(player.current_zone, channelId);
   if (dialFrequency === undefined) dialFrequency = fEntry?.dialFrequency ?? 0;
@@ -12763,7 +13010,7 @@ export const _test = {
   // player — the Tablet TV's portable tuner has no zone furniture, so "did a program
   // come out the other end" is only observable this way.
   venueLit, refreshVenueLights, venueRoof, refreshVenueRoofs, roofDecide, _roofState, setVenueRoof,
-  broadcastTick, tickBroadcastGraph, tabletTuners, _reruns, _rerunPass,
+  broadcastTick, tickBroadcastGraph, tabletTuners, _reruns, _rerunPass, sexOnAir: _sexOnAir,
   // Exported so regress can assert what actually rides the wire to the Gameday
   // sub-screen — the half-inning changeover payload has no other observable.
   assembleSportsGraph,
@@ -12811,7 +13058,7 @@ export const _test = {
   buildEmergencyConsole, EB_TICKER_MAX,
   graphCastIds: _graphCastIds, stampOnAirCast: _stampOnAirCast, isOnAirNow: _isOnAirNow, ON_AIR_CAST_HOLD_MS,
   seekGraph: _seekGraph, nodeHoldMs, broadcastDuration, filmBlocksNeeded, filmRunElapsed,
-  graphLapSec: _graphLapSec, actedSeekSec: _actedSeekSec,
+  graphLapSec: _graphLapSec, actedSeekSec: _actedSeekSec, stage3d, tvWatchers, zoneTunings, airTick: _airTick,
   envTimeScale: () => getEnvironmentState()?.timeScale || 1,
   staffCallSlot: _staffCallSlot, staffCallLeadGameSec: _staffCallLeadGameSec, STAFF_CALL_LEAD_REAL_MIN,
   morningPlug: _morningPlug, RUNTIME_TOKENS,
@@ -12841,7 +13088,7 @@ export const _test = {
   holdingAt: _holdingAt, holdNext: _holdNext, slateGameDone: _slateGameDone, SLATE_BUFFER_SODS,
   // the sports desk between games
   magazineFinished, assembleSportsMagazine, assembleHighlightShows, highlightShowAt, magazineNext: _magazineNext, slateMagazineItem: _slateMagazineItem, slateStartOffsetMin, slateStartHour, slateFinalSlot, finalSodOf,
-  scheduleRowItems: _scheduleRowItems, relayedItem: _relayedItem, slateHasGame, sportsHeartbeat, sportsHeartbeatSeen: _sportsHeartbeat, slateScheduleSlots: _slateScheduleSlots,
+  scheduleRowItems: _scheduleRowItems, relayedItem: _relayedItem, hasProgrammeNow: _hasProgrammeNow, slateHasGame, sportsHeartbeat, sportsHeartbeatSeen: _sportsHeartbeat, slateScheduleSlots: _slateScheduleSlots,
   sportsSlotLabel: _sportsSlotLabel, sportsScheduleSlots: _sportsScheduleSlots,
   // The log-rung overlay renderers. Pure over a payload, so the suite can assert
   // them without waiting for a ballgame to be scheduled.

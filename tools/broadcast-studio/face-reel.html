@@ -75,6 +75,7 @@ const speak = (it, trace) => {
   return window.AudioEngine?.speak(it.text, { channel: 'npc', seed: cast()[it.role].name, trace, ...(d ? { delivery: d } : {}) });
 };
 let sheeting = false;
+window.AudioEngine?.applyVolumeSettings({ sibyl: true });   // the voices players hear
 const player = createSequencePlayer($('monitor'), { mode: 'clock', speak, onBeat: (it) => { $('line').textContent = `${it.beat.note ? it.beat.note + ': ' : ''}${it.text}`; }, onEnd: () => { $('play').textContent = 'play'; } });
 function load() {
   LIP_TUNE.beats = $('was').checked ? 0 : +$('beats').value;

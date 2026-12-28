@@ -36,9 +36,9 @@
 // The overlay is therefore handed to `mapWindow` as a CELL PROVIDER — the parameter that already
 // exists for exactly this, and the one the cab has used since the corridor was built — and never
 // installed under the index. See `registerCellOverlay` in plugins/flight/state.js.
-import { VOIDS, currentWindow } from '../voidwalking/index.js';
+import { VOIDS, currentWindow, windowLeft, atWindow } from '../voidwalking/index.js';
 import { surfaceAt } from '../flight/state.js';
-import { buildRoad, destsFor, gatePair, gateGeneration } from './state.js';
+import { buildRoad, destsFor, gatePair, gateGeneration, networkRoute } from './state.js';
 import { corridorAt, corridorLocate, composeRoad, bucketOf, routeBuckets, pairKey, OFFROAD_R, PAVED_R, SHOULDER_W,
   corridorPos, pavedAt, lanesAt, conditionAt, dirtAt, surfaceDirtAt } from './corridor.js';
 import { segmentAt } from '../../client/shared/highways.js';
@@ -74,6 +74,12 @@ let _netGen = -1;        // the gate generation it was built against
 // Whichever direction we reach first builds it, and the other is skipped rather than reconciled,
 // because there is nothing to reconcile — it is the same road.
 function buildNetwork(window) {
+  const steps = networkSteps(window);
+  for (;;) { const s = steps.next(); if (s.done) return s.value; }
+}
+
+// The same build, stopping after each road, so roadsAhead can spread it out.
+function* networkSteps(window) {
   const routes = [];
   const seen = new Set();
   for (const fromKey of Object.keys(VOIDS)) {
@@ -97,6 +103,7 @@ function buildNetwork(window) {
       // stand on the same road and say the same distances; only the tiles they stand on differ.
       const road = buildRoad(fromKey, d.key, d.region, window, d.nodes, dests, false);
       if (road) routes.push(road);
+      yield;
     }
   }
   return { window, routes, index: mergeIndices(routes), paved: mergePaved(routes), ...netBounds(routes) };
@@ -185,7 +192,9 @@ function tarmacCellAt(x, y) {
 export function roadNetwork(window = currentWindow()) {
   const gen = gateGeneration();
   if (_net && _netWindow === window && _netGen === gen) return _net;
-  const built = buildNetwork(window);
+  const ready = _ahead?.net && _ahead.window === window && _ahead.gen === gen ? _ahead.net : null;
+  if (ready) _ahead = null;
+  const built = ready || buildNetwork(window);
   // ⚠ AN EMPTY NETWORK IS NOT MEMOISED. `regionGates` sweeps `getAllZones()`, so asking this before
   // the world is in memory answers "no roads anywhere" — and caching that would leave the highway
   // switched off for the life of the process, on a key nothing would ever invalidate. Every real
@@ -210,7 +219,35 @@ export function roadLength(regionA, regionB) {
   }
   return null;
 }
-export function clearRoadNet() { _net = null; _netWindow = -1; _netGen = -1; }
+export function clearRoadNet() { _net = null; _netWindow = -1; _netGen = -1; _ahead = null; }
+
+// NEXT WEEK'S ROADS, BUILT BEFORE THE WEEK TURNS OVER.
+//
+// The first caller of a new week used to build the lot in the middle of play: 0.5 to 1 s of CPU on a dev PC, and the
+// same build at boot froze the free instance for ~45 s, past its health check (index.js). So for the last hour of the
+// week a minute's tick does one step, a road at a time, and roadNetwork takes the result when the week comes.
+// Each road's line is laid on a step of its own first: the first buildRoad with boards wants the line of every road in
+// the world (joinPointsFor), and finds most of it already worked out (corridor.js `paths`).
+// ⚠ EACH STEP RUNS AT NEXT WEEK'S WINDOW (atWindow), because the room counts are the week's too.
+const AHEAD_MS = 60 * 60_000;
+let _ahead = null;       // { window, gen, steps, net }
+function* aheadSteps(window) {
+  for (const fromKey of Object.keys(VOIDS)) for (const d of destsFor(fromKey, null)) { networkRoute(fromKey, d.region, window, d.nodes); yield; }
+  return yield* networkSteps(window);
+}
+// One step of it. True once next week's roads are ready, null when it isn't time yet.
+export function roadsAhead(left = windowLeft()) {
+  if (left > AHEAD_MS) return null;
+  const window = currentWindow() + 1, gen = gateGeneration();
+  if (_ahead?.window !== window || _ahead.gen !== gen) _ahead = { window, gen, steps: aheadSteps(window), net: null };
+  if (_ahead.net) return true;
+  const s = atWindow(window, () => _ahead.steps.next());
+  if (!s.done) return false;
+  if (!s.value.routes.length) { _ahead = null; return false; }   // no world in memory yet
+  _ahead.net = s.value;
+  _ahead.steps = null;
+  return true;
+}
 
 // ── ASKING IT ────────────────────────────────────────────────────────────────
 

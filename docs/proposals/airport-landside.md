@@ -29,6 +29,7 @@ A copy of Marrow Street Parking (`af_stackeddeck`): the same lobby, lift, four l
 and a roof pad, under ids `zone_apark_*`, `furn_apark_*`, `conn_apark_*`, `map_int_apark` and the
 airfield `af_apark`. The flight plugin keys a parked craft to its field, so the two garages don't share
 slots. It draws Marrow Street's model: `building_models/stackeddeck.json` binds both names.
+Both are four rooms now, and both roofs are walked decks with a display (`scripts/content/carpark-roofs.mjs`).
 
 ## The Wing and the tower (GLASS)
 

@@ -42,8 +42,8 @@
 import { wildGroundAt, groundTierAt, driftAt } from '../../client/shared/wildlands.js';
 import { floraLine } from '../../client/shared/flora.js';
 import { WILDLANDS_FIELD } from '../../client/shared/wildlands-field.js';
-import { getLivePlayer, getAllLivePlayers, getAllZones, getZone, getZoneEnemies, getMinimapData, addPlayerToZone, removePlayerFromZone,
-  registerTransientZone, removeTransientZone, spawnEnemySync, removeEnemyInstance, propsOf } from '../../server/engine/world.js';
+import { getLivePlayer, getAllLivePlayers, getZone, getZoneEnemies, getMinimapData, addPlayerToZone, removePlayerFromZone,
+  world, isPlacedTile, clearTileIndex, registerTransientZone, removeTransientZone, spawnEnemySync, removeEnemyInstance, propsOf } from '../../server/engine/world.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
 import { sendToPlayer, sendToZone, teachVerb } from '../../server/engine/messaging.js';
 import { on, emit } from '../../server/engine/events.js';
@@ -109,6 +109,15 @@ let WINDOW_FORCE = null;
 // business. ⚠ Still honours WINDOW_FORCE, which is what lets a regress suite pin a week and get a
 // fixed road out of both this plugin and that one.
 export function currentWindow() { return WINDOW_FORCE ?? Math.floor(Date.now() / WEEK_MS); }
+// How long until the week turns over, in ms.
+export const windowLeft = () => WEEK_MS - (Date.now() % WEEK_MS);
+// Runs `fn` as if it were week `w`, for building next week's roads before it comes (trucking/roadnet.js
+// roadsAhead): the room counts read currentWindow(). ⚠ `fn` must be sync, or everybody walks next week's waste.
+export function atWindow(w, fn) {
+  const was = WINDOW_FORCE;
+  WINDOW_FORCE = w;
+  try { return fn(); } finally { WINDOW_FORCE = was; }
+}
 
 export function voidGateOf(zone) {
   const key = zone?.flags?.region_id;
@@ -141,24 +150,6 @@ const vdefFrom = (voidKey, zone) => vdefAt(voidKey, zone?.grid_x, zone?.grid_y);
 // wall. Cardinals only; up/down/in/out are never the rim.
 const RIM_DELTA = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
 
-// Coordinate index over placed tiles, so a rim test is a hash lookup instead of a
-// ~5,700-zone scan — describeRim runs on every look, which is a hot path. Transient
-// void rooms are coordless and never enter the index. Short TTL so a dev-panel zone
-// add self-heals without a restart; the shipped world is static between deploys.
-const RIM_INDEX_TTL_MS = 60_000;
-let coordIndex = null, coordIndexAt = 0;
-function placedCoords() {
-  const now = Date.now();
-  if (coordIndex && now - coordIndexAt < RIM_INDEX_TTL_MS) return coordIndex;
-  const set = new Set();
-  for (const z of getAllZones()) {
-    if (!z.map_id || z.grid_x == null || z.grid_y == null) continue;
-    set.add(`${z.map_id}|${z.grid_z ?? 0}|${z.grid_x},${z.grid_y}`);
-  }
-  coordIndex = set; coordIndexAt = now;
-  return set;
-}
-
 function isMapRim(zone, direction) {
   const d = RIM_DELTA[direction];
   if (!d || !zone?.map_id || zone.grid_x == null || zone.grid_y == null) return false;
@@ -171,8 +162,7 @@ function isMapRim(zone, direction) {
   // direction — no line, and no way in. Whatever lies past the far shore is a
   // different system's problem (boats, the leviathan), not the void's.
   if (propsOf(zone.id).liquid) return false;
-  return !placedCoords().has(
-    `${zone.map_id}|${zone.grid_z ?? 0}|${zone.grid_x + d[0]},${zone.grid_y + d[1]}`);
+  return !isPlacedTile(zone.map_id, zone.grid_x + d[0], zone.grid_y + d[1], zone.grid_z ?? 0);   // a lookup: describeRim runs on every look
 }
 
 // Which cardinals off this tile lead clean out of the world.
@@ -1852,7 +1842,7 @@ export const _test = {
   loadFoes, spawnFoe, foesFor, MAX_VOID_FOES, isHardNode, hardFoePool: () => HARD_FOE_POOL, teardownInstance, LOOT, bigScoreSalt, handleDeath: onVoidDeath, frontierView, markSurvived,
   stagings, playerStaging, isMapRim, rimDirs, describeRim, isMarching, march: _march,
   foePool: () => FOE_POOL,
-  invalidateRimIndex: () => { coordIndex = null; },
+  invalidateRimIndex: clearTileIndex,
   setEncounters: (on) => { ENCOUNTERS_ON = on; },
   setSalvage: (v) => { SALVAGE_FORCE = v; },
   setWindow: (w) => { WINDOW_FORCE = w; },

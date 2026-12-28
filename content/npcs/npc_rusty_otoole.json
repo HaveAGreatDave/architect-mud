@@ -802,6 +802,11 @@
       "item_id": "item_rebreather",
       "price": 420,
       "stock": 2
+    },
+    {
+      "item_id": "item_parachute",
+      "price": 240,
+      "stock": 3
     }
   ],
   "vendor_restock_rate": 1,
@@ -850,7 +855,7 @@
     ]
   },
   "vendor_shop_name": "O'Toole's Surplus",
-  "vendor_stock_size": 14,
+  "vendor_stock_size": 15,
   "wander_zones": [],
   "wanders": 0,
   "work_zone_id": "zone_otoole_interior"

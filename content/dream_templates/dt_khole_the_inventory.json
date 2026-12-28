@@ -29,5 +29,8 @@
       "name": "the surface"
     }
   ],
+  "space": {
+    "kind": "inventory"
+  },
   "weather": "Cold, level, and without any direction to it."
 }

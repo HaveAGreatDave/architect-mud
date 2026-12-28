@@ -23,11 +23,13 @@ import { readdir, readFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { initWorld, setLivePlayer, removeLivePlayer, addPlayerToZone, removePlayerFromZone, getAllZones, getLivePlayer, world, setDoorCache, deleteDoorCache, getDoorForExit, frontDoorOf, getApartment, insertFurniture, deleteFurniture, getZone, registerTransientZone, removeTransientZone, isTransientZone, regionForZone, renderOf, specOf, propsOf, getConnection, getConnectionBetween, getDoorForEdge, doorOnLink, getRandomAmbient, getAmbientPool, ZONE_DESCRIPTION, NPC_DIALOGUE } from '../server/engine/world.js';
+import { exitsVersion, isPlacedTile, getMinimapData, getZoneDoors, reloadZone, isEnterableFacade, initWorld, setLivePlayer, removeLivePlayer, addPlayerToZone, removePlayerFromZone, getAllZones, getLivePlayer, world, setDoorCache, deleteDoorCache, getDoorForExit, frontDoorOf, getApartment, insertFurniture, deleteFurniture, getZone, registerTransientZone, removeTransientZone, isTransientZone, regionForZone, renderOf, specOf, propsOf, getConnection, getConnectionBetween, getDoorForEdge, doorOnLink, getRandomAmbient, getAmbientPool, ZONE_DESCRIPTION, NPC_DIALOGUE } from '../server/engine/world.js';
 import { districtFor } from '../server/engine/districts.js';
 import { moveEntity, disturbSleeper, isNpcAsleep, wakeNpc, initBlackboard, tickEntityAI, isVendorClosed } from '../server/engine/ai-behaviour.js';
 import { openShopSession, closeShopSession, getNpcForShopper } from '../server/engine/vendor-session.js';
 import { exitTargets, allExits, neighborZoneIds, addExit, removeExit } from '../server/engine/exits.js';
+import { findPath } from '../server/engine/pathfinding.js';
+import { wanderTiles } from '../server/engine/wander-pool.js';
 import { cmdMove, dragFollowers } from '../server/engine/commands/movement.js';
 import { resolveNamedDestination, _test as describeTest } from '../server/engine/commands/describe.js';
 import { tickOnsets } from '../server/engine/drugs.js';
@@ -3392,6 +3394,49 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
   check('exitTargets: missing → []', exitTargets(single, 'south').length === 0);
   check('allExits: flattens multi-dir', allExits(multi).length === 3);
   check('neighborZoneIds: flat targets', JSON.stringify(neighborZoneIds(multi)) === '["z_a","z_b","z_c"]');
+  // the route search keeps a record a tile (pathfinding.js); a transient room's exits are rewired in place, so
+  // they're read again by every search, and a changed authored zone drops the lot
+  {
+    const [a, b, c] = ['a', 'b', 'c'].map((k) => `__path_${k}__`);
+    for (const id of [a, b, c]) registerTransientZone({ id, name: id, map_id: 'map_path_test', exits: {}, flags: {} });
+    const way = (roads) => (findPath(a, c, { roads, avoid: new Set(['__nowhere__']) }) || []).join('>');   // (`avoid` skips the route cache)
+    const before = [way(true), way(false)];
+    world.zones.get(a).exits.east = b; world.zones.get(b).exits.east = c;
+    const wired = [way(true), way(false)];
+    world.zones.get(a).exits.south = c;
+    const shorter = way(false);
+    for (const id of [a, b, c]) removeTransientZone(id);
+    check('findPath: a transient room rewired in place is seen at once', before.join() === ',' && wired.every((p) => p === [a, b, c].join('>')) && shorter === `${a}>${c}`, JSON.stringify({ before, wired, shorter }));
+    const v = exitsVersion(), some = [...world.zones.values()].find((z) => z.map_id === 'map_world');
+    await reloadZone(some.id);
+    check('exitsVersion: a reloaded zone counts', exitsVersion() > v);
+  }
+  // where a wanderer may head (wander-pool.js): near them, on ground a route can cross, never an enterable facade
+  {
+    const at = [...world.zones.values()].find((z) => z.map_id === 'map_world' && z.flags?.street_life && Number.isFinite(z.grid_x));
+    const all = wanderTiles(null, 12), near = wanderTiles(at, 12), far = wanderTiles(at, 30);
+    const off = (id) => { const z = world.zones.get(id); return Math.max(Math.abs(z.grid_x - at.grid_x), Math.abs(z.grid_y - at.grid_y)); };
+    check('wanderTiles: near ones are within the radius', near.length > 0 && near.length < far.length && far.length < all.length && near.every((id) => off(id) <= 12) && far.every((id) => off(id) <= 30), `${near.length} near, ${far.length} far, ${all.length} in all`);
+    check('wanderTiles: misses none in range', near.length === all.filter((id) => off(id) <= 12).length);
+    check('wanderTiles: no water, no enterable facade', all.every((id) => propsOf(id).routable && !isEnterableFacade(world.zones.get(id))));
+  }
+  // the indexes a step reads (world.js placedIndex, doorsByZone), against the whole scan each one replaced
+  {
+    const at = [...world.zones.values()].find((z) => z.map_id === 'map_world' && z.flags?.street_life && Number.isFinite(z.grid_x));
+    const round = [...world.zones.values()].filter((z) => z.map_id === at.map_id && !world.transientZones.has(z.id) && (z.grid_z ?? 0) === (at.grid_z ?? 0) && z.grid_x != null && Math.abs(z.grid_x - at.grid_x) <= 4 && Math.abs(z.grid_y - at.grid_y) <= 4);
+    const seen = new Set(getMinimapData(at.id, 1).map((n) => n.id));
+    check('minimap: every tile in the window round you, whether or not you can reach it', round.length > 20 && round.every((z) => seen.has(z.id)), `${round.length} tiles, ${seen.size} sent`);
+    check('isPlacedTile: a tile, and off the edge of the world', isPlacedTile(at.map_id, at.grid_x, at.grid_y, at.grid_z ?? 0) && !isPlacedTile(at.map_id, -500, -500) && !isPlacedTile(at.map_id, at.grid_x, at.grid_y, 40));
+    const ids = [...new Set([...world.doors.values()].map((d) => d.zone_id))];
+    const bad = ids.filter((id) => getZoneDoors(id).map((d) => d.id).sort().join() !== [...world.doors.values()].filter((d) => d.zone_id === id).map((d) => d.id).sort().join());
+    check("getZoneDoors: every room's doors", ids.length > 50 && !bad.length, bad.slice(0, 3).join());
+    setDoorCache('__idx_door__', { id: '__idx_door__', zone_id: at.id, exit_dir: 'up' });
+    const put = getDoorForExit(at.id, 'up')?.id;
+    setDoorCache('__idx_door__', { id: '__idx_door__', zone_id: ids[0], exit_dir: 'up' });
+    const gone = getZoneDoors(at.id).some((d) => d.id === '__idx_door__'), moved = getZoneDoors(ids[0]).some((d) => d.id === '__idx_door__');
+    deleteDoorCache('__idx_door__');
+    check('a door put up, moved to another room and taken down', put === '__idx_door__' && !gone && moved && !getZoneDoors(ids[0]).some((d) => d.id === '__idx_door__'));
+  }
   const m = { north: 'z_a' };
   addExit(m, 'north', 'z_b');
   check('addExit: single → array on second', Array.isArray(m.north) && m.north.length === 2);
@@ -6564,7 +6609,7 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
     check('Coliseum: north up the walk is Hughson Way outside the main gate', p.current_zone === 'zone_ballpark_894_915', p.current_zone);
     await step('north');
     check('Coliseum: north through the main gate lands in the rotunda', p.current_zone === 'zone_hughson_rotunda', p.current_zone);
-    for (const [dir, want] of [['north', 'zone_hughson_concourse'], ['north', 'zone_hughson_stands'], ['north', 'zone_hughsonbl_bleachers']]) {
+    for (const [dir, want] of [['north', 'zone_hughson_concourse'], ['north', 'zone_hughson_stands'], ['west', 'zone_hughson_third'], ['north', 'zone_hughsonbl_bleachers']]) {
       await step(dir);
       check(`Coliseum: ${dir} reaches ${want}`, p.current_zone === want, p.current_zone);
     }
@@ -6598,8 +6643,8 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
   // A room a vendor works in is a shop and shuts outside his hours (plugins/commerce/shopdoor.js),
   // so the way through to the stands must never be anybody's counter.
   const counterIn = (id) => [...world.npcs.values()].filter((n) => n.work_zone_id === id && (n.vendor_inventory || []).length).map((n) => n.name);
-  check('Coliseum: nobody keeps a counter on the way to the stands', ['zone_hughson_rotunda', 'zone_hughson_concourse', 'zone_hughson_stands', 'zone_hughsonbl_bleachers'].every((id) => !counterIn(id).length),
-    ['zone_hughson_rotunda', 'zone_hughson_concourse', 'zone_hughson_stands', 'zone_hughsonbl_bleachers'].flatMap(counterIn).join(', '));
+  check('Coliseum: nobody keeps a counter on the way to the stands', ['zone_hughson_rotunda', 'zone_hughson_concourse', 'zone_hughson_stands', 'zone_hughson_third', 'zone_hughsonbl_bleachers'].every((id) => !counterIn(id).length),
+    ['zone_hughson_rotunda', 'zone_hughson_concourse', 'zone_hughson_stands', 'zone_hughson_third', 'zone_hughsonbl_bleachers'].flatMap(counterIn).join(', '));
   check('Coliseum: every tile is under the retractable roof', park.every((z) => z.flags?.venue_roof), park.filter((z) => !z.flags?.venue_roof).map((z) => z.id).join());
   // The trades round it (scripts/content/hughson-parkside.mjs): each door opens off the street its
   // entrance faces into its own counter, where its keeper works.

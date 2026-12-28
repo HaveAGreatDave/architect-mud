@@ -1755,6 +1755,10 @@ export async function describeZone(zone, player, out = {}) {
 				n > 1
 					? `Somebody has been very sick in here, more than once. The smell gets into your throat.`
 					: `There's a splash of sick against the wall and across the floor.`,
+			dirt: (n) =>
+				n > 1
+					? `There are muddy bootprints and grit all over the floor.`
+					: `Somebody has walked mud in across the floor.`,
 		};
 		for (const [type, count] of stainEntries) {
 			const fn = ZONE_STAIN_DESCS[type];

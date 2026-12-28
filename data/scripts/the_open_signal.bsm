@@ -28,23 +28,23 @@
 # nothing here spawns a studio NPC and nothing presence-gates. See docs/bsm-format.md.
 
 ::cast
-DEACON | Deacon Vox | the one card
-DENNY | Denny Faust | the dishwasher, before
-AUGGIE | Auggie Prine | the director
-SABLE | Marguerite Sable | the leading lady, and the mother of the house
-KESTREL | Kestrel | never takes the headset off
-REED | Reed Halloran | the best friend
-BUCK | Buck Ozarow | wants an honest shop
-WILBY | Wilby Crane | the sound man
-VAL | Val Crane | his wife
-SCOTTY | Scotty Kell | the boom
-COLONEL | The Colonel | the money
-TODD | Todd Vane | the problem
-GONDOLLI | Fisk Gondolli | the man from the Coast
-RASHAD | Rashad Ghazi | the house on the hill
-MAURICE | Maurice Tam | the roadhouse, and the man who tried
-JOANIE | Joanie Faust | mother
-CLERK | the licensing clerk | Reclamation Authority
+DEACON | Deacon Vox | the one card | male
+DENNY | Denny Faust | the dishwasher, before | male
+AUGGIE | Auggie Prine | the director | male
+SABLE | Marguerite Sable | the leading lady, and the mother of the house | female
+KESTREL | Kestrel | never takes the headset off | female
+REED | Reed Halloran | the best friend | male
+BUCK | Buck Ozarow | wants an honest shop | male
+WILBY | Wilby Crane | the sound man | male
+VAL | Val Crane | his wife | female
+SCOTTY | Scotty Kell | the boom | male
+COLONEL | The Colonel | the money | male
+TODD | Todd Vane | the problem | male
+GONDOLLI | Fisk Gondolli | the man from the Coast | male
+RASHAD | Rashad Ghazi | the house on the hill | male
+MAURICE | Maurice Tam | the roadhouse, and the man who tried | male
+JOANIE | Joanie Faust | mother | female
+CLERK | the licensing clerk | Reclamation Authority | female
 BOY | the boy with the flares |
 ::endcast
 

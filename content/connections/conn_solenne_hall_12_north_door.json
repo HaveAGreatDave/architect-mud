@@ -1,0 +1,9 @@
+{
+  "a": "zone_solenne_hall_12",
+  "b": "zone_solenne_gym",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_solenne_hall_12_north_door",
+  "lockable": true,
+  "one_way": false
+}

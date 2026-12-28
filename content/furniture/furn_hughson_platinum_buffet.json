@@ -8,11 +8,27 @@
       "table"
     ],
     "container": 60000,
+    "look": {
+      "arche": "surface",
+      "dims": [
+        4.6,
+        0.8,
+        1.7
+      ],
+      "form": "servery"
+    },
     "restock_items": [
       "item_platinum_shrimp",
       "item_platinum_slider",
       "item_platinum_frank"
-    ]
+    ],
+    "spot": {
+      "at": [
+        1.9,
+        0.45
+      ],
+      "turn": 180
+    }
   },
   "hp": null,
   "hp_max": null,

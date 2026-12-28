@@ -634,6 +634,10 @@
       "stock": 25
     },
     {
+      "item_id": "item_screwdriver",
+      "price": 18
+    },
+    {
       "item_id": "item_mop",
       "price": 20
     },

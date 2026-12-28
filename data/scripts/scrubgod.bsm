@@ -6,6 +6,7 @@
 ::actors
 @actor npc_host
 @alias npc_host HOST
+@look npc_host male
 ::endactors
 
 ::scene TITLE

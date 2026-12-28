@@ -1608,6 +1608,9 @@ registerAction({
   type: 'WANTED_RAISE',
   handler: async ({ actor, params }) => {
     await raiseWanted(actor, params?.amount ?? 1, params?.reason || 'a crime');
+    // `head_start`: nobody knows where you are yet, so the units set off that much later. Not if they're after you already.
+    const s = wantedState(actor.id);
+    if (params?.head_start > 0 && !s.hunters.size) s.pursuitStartTs = Date.now() + params.head_start;
     return { type: 'wanted', stars: wantedState(actor.id).stars };
   },
 });
@@ -2932,7 +2935,7 @@ function k9Holds(e, suspect, s) {
   if (Date.now() - (s.k9HeldTs || 0) < K9_HOLD_MS) return;
   s.k9HeldTs = Date.now();
   s.lastSeenTs = Date.now();
-  sendToZone(suspect.current_zone, { type: 'ambient', message: `${e.name} plants itself in front of ${suspect.handle}, hackles up, growling low. Its eye flicks blue: it has called it in.` });
+  sendToZone(suspect.current_zone, { type: 'ambient', message: `${e.name} plants itself in front of ${suspect.handle}, hackles up, growling low. Its eye flicks violet: it has called it in.` });
 }
 
 async function wantedTick() {

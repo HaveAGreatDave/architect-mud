@@ -140,7 +140,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     start();
   }
   // somebody's seat: the next free mark, or none, and then they're heard and not seen
-  function seat(name) {
+  // (`sex`: theirs, off the line they're saying, so a stranger's body goes with their voice)
+  function seat(name, sex = null) {
     name = S.live.billed?.get(String(name).toLowerCase()) || name;
     const L = S.live, have = Object.keys(S.cast).find((r) => S.cast[r].name === name);
     if (have) return have;
@@ -163,7 +164,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     // a look with a `wardrobe` (a list of figures laid over its own) wears a different one each airing: Tug Brennan's suits
     const wr = dressed?.wardrobe?.length ? dressed.wardrobe[(hashStr(`${S.episode || ''}|${lc}`) >>> 0) % dressed.wardrobe.length] : null;
     const fig = dressed ? (wr ? { ...(dressed.figure || {}), ...wr } : dressed.figure || null) : null;
-    S.cast[role] = L.looks.get(name) || { id: `viewer:${name}`, name, ...(dressed ? { sex: dressed.sex || null, figure: fig } : {}) };
+    S.cast[role] = L.looks.get(name) || { id: `viewer:${name}`, name, ...(sex ? { sex } : {}), ...(dressed ? { sex: dressed.sex || sex, figure: fig } : {}) };
     return role;
   }
   // The marks are all taken: somebody else in the room (an NPC on the studio floor while a show's on) stands
@@ -347,7 +348,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
   // (`dl`: how the broadcast says it's said, `mood` at `moodI`, the voice's own; and `excite`, which the booth sells)
   function liveLine(name, text, dl = null) {
     if (!S?.live || !text) return;
-    const L = S.live, role = name ? seat(name) : '', said = L.said.get(role) || 0, fresh = !!L.next && (!L.next.on || L.next.on === name);
+    const L = S.live, role = name ? seat(name, dl?.sex) : '', said = L.said.get(role) || 0, fresh = !!L.next && (!L.next.on || L.next.on === name);
     if (fresh) raiseUp();
     // somebody new gets a shot that's clear of the graphic too; with none to be had, it comes down
     if (L.up && role && !L.up.shots[role]) { raiseUp(L.up); if (!L.up?.shots[role]) L.up = null; }
@@ -732,8 +733,9 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     const trace = [], res = speak ? speak(it, trace) : null;
     lips.set(it.role, { track: trace.length ? mouthTrack(trace) : textTrack(it.text), t0: performance.now() + (res?.delay || 0) * 1000, effort: S.seq.airs && !it.excite ? effortFromLine(it.text) : 0 });
     // a voice runs at its own pace, so the beat waits for it
-    if (mode === 'clock' && res?.duration > it.dur) {
-      const more = res.duration + 0.2 - it.dur;
+    const said = res ? res.duration + (res.lead || 0) : 0;   // (lead: SIBYL's head start)
+    if (mode === 'clock' && said > it.dur) {
+      const more = said + 0.2 - it.dur;
       it.dur += more;
       for (const later of S.tl) if (later.t0 > it.t0) later.t0 += more;
     }

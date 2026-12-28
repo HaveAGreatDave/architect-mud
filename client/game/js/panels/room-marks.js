@@ -11,10 +11,11 @@
 //   font, tint    a face from FONTS, a colour ('#rrggbb'); each kind has its own default for both
 //   arrow         a wayfinding sign's arrow: 'left', 'right', 'up', 'down'
 //   lit           a readout or a lightbox is light, not paint (default true)
-//   img           a poster's photograph, a path under client/game/assets (an advert with somebody on it)
+//   img           a poster's photograph or a mural's picture, a path under client/game/assets
 //
 // kinds: marquee (a name in light on the wall in a deco face, no board), wayfinding, label, placard, tag, readout, stencil, scrawl, poster, stain, logo (a company's mark: an emblem,
-// its name set wide, `sub` a line under a rule, `tint` and `accent` the emblem's two colours), and the sign painter's own
+// its name set wide, `sub` a line under a rule, `tint` and `accent` the emblem's two colours), mural (`img` whole, painted
+// straight on the wall with nothing behind it, so a cut-out picture keeps its own outline), and the sign painter's own
 // (lightbox, gilt, enamel, neon), which take the room's stadium style with this mark's font.
 //
 // ⚠ NOTHING HERE NAMES A PLACE. The words and colours are the room's content; this only paints them.
@@ -41,10 +42,10 @@ export const MARK_FONTS = {
 };
 const DEFAULT_FONT = { marquee: 'Limelight', logo: 'Michroma', wayfinding: 'Michroma', label: 'Geist', placard: 'Overpass', tag: 'Special Elite', readout: 'Doto', stencil: 'Stardos Stencil', scrawl: 'Rock Salt', poster: 'Staatliches' };
 const SUB_FONT = { marquee: 'Poiret One', logo: 'Geist', wayfinding: 'Geist', label: 'Geist', placard: 'Geist Mono', poster: 'Geist', readout: 'Share Tech Mono' };
-const KINDS = new Set(['marquee', 'logo', 'wayfinding', 'label', 'placard', 'tag', 'readout', 'stencil', 'scrawl', 'poster', 'stain', 'lightbox', 'gilt', 'enamel', 'neon']);
+const KINDS = new Set(['marquee', 'logo', 'wayfinding', 'label', 'placard', 'tag', 'readout', 'stencil', 'scrawl', 'poster', 'mural', 'stain', 'lightbox', 'gilt', 'enamel', 'neon']);
 
 const loaded = new Map();
-// a poster's photograph (`img`, a path under client/game/assets), loaded before the marks are painted
+// a poster's photograph or a mural's picture (`img`, a path under client/game/assets), loaded before the marks are painted
 const photos = new Map();
 function loadPhoto(path) {
   if (!path || typeof Image === 'undefined' || !/^[\w/.-]+\.(webp|png|jpg)$/.test(path) || path.includes('..')) return Promise.resolve(false);
@@ -233,6 +234,15 @@ export function paintMark(m, style = null, part = null) {
     const all = [...L, ...S], rh = ch / Math.max(1, all.length);
     all.forEach((t, i) => fit(g, t, F, cw * 0.92, rh * 0.75, 0, -ch / 2 + rh * (i + 0.5), col));
     g.restore();
+  } else if (m.kind === 'mural') {
+    // a picture painted straight on the wall: the whole of it, as large as fits, with no board and no words. The wear
+    // is only on the paint (source-atop), so a cut-out picture's outline stays clean and the wall shows round it
+    const img = photos.get(m.img);
+    if (img) {
+      const s = Math.min(cw / img.width, ch / img.height), iw = img.width * s, ih = img.height * s;
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, (cw - iw) / 2, (ch - ih) / 2, iw, ih);
+      g.save(); g.globalCompositeOperation = 'source-atop'; weather(g, cw, ch, 0.12, R); g.restore();
+    }
   } else if (m.kind === 'poster' && photos.get(m.img)) {
     // an advert with a photograph on it: the picture over the top two thirds, fading into the field of colour, the
     // title set across the fade, the copy and the small print under it
@@ -345,7 +355,8 @@ export function paintMark(m, style = null, part = null) {
       for (let i = 0; i < 14; i++) blot(cw * (0.1 + R() * 0.8), ch * (0.1 + R() * 0.8), s * (0.01 + R() * 0.03), 0.4);
     }
   }
-  cache.set(key, c);
+  // a mural whose picture didn't load is blank: don't keep it, so the next visit can try again
+  if (m.kind !== 'mural' || photos.get(m.img)) cache.set(key, c);
   return c;
 }
 
@@ -354,7 +365,7 @@ export async function roomMarks(L) {
   const list = (L?.spec?.decor?.marks || []).filter((m) => m && KINDS.has(m.kind) && (m.floor || ['front', 'back', 'left', 'right'].includes(m.wall)));
   if (!list.length) return [];
   await Promise.all([...new Set(list.flatMap((m) => [fontOf(m), subOf(m), 'Rock Salt', ...(MARK_FONTS[m.num_font] ? [m.num_font] : [])]))].map(loadFont));
-  await Promise.all(list.filter((m) => m.kind === 'poster' && m.img).map((m) => loadPhoto(m.img)));
+  await Promise.all(list.filter((m) => (m.kind === 'poster' || m.kind === 'mural') && m.img).map((m) => loadPhoto(m.img)));
   const W = L.spec.w, D = L.spec.d, st = L.spec.stadium || null, out = [];
   list.forEach((m0, i) => {
     const w = Math.max(0.05, +m0.w || 0.6), h = Math.max(0.05, +m0.h || 0.3);

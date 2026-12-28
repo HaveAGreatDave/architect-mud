@@ -273,6 +273,8 @@ export const GRIPS = {
   forkDown: overhand('fork'), knife: overhand('knife'),
   // A banknote folded long, pinched up between the thumb and the side of the index, and a fan of them counted.
   note: pinched([{ box: [0.034, 0.0006, 0.0175], at: [0.02, 0, 0] }], 0.0006, posed([0.55, 0.7, 0.35, 0], [0.8, 1.0, 0.55, 0], [0.95, 1.15, 0.7, 0], [1.05, 1.2, 0.7, 0], [0.05, 0.75, 0.25, 0.15])),
+  // A page, pinched the same way by the middle of its near edge (the charge sheet: plugins/jail/arrival.js).
+  sheet: pinched([{ box: [0.034, 0.0006, 0.0175], at: [0.02, 0, 0] }], 0.0006, posed([0.55, 0.7, 0.35, 0], [0.8, 1.0, 0.55, 0], [0.95, 1.15, 0.7, 0], [1.05, 1.2, 0.7, 0], [0.05, 0.75, 0.25, 0.15])),
   // A deck held to deal from: face down in the palm, the fingers round its far side, the thumb along the near one.
   deck: flatIn([0.044, 0.0075, 0.032], 0.064, { thumb: 'close' }),
   // A notepad flat on the palm to write on, the fingers under it, the thumb on its edge.

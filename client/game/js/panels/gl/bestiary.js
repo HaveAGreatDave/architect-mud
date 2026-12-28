@@ -14,6 +14,7 @@ import {
 } from './beast-kit.js';
 import { houndLook } from './beast-looks.js';
 import { buildK9, K9_RIG } from './k9-rig.js';
+import { PD } from '../../../../shared/pd-colours.js';
 import { FIGURE_BONES, FIGURE_BONE } from '../figure.js';
 import { wireSparkK } from '../actor3d.js';
 
@@ -48,8 +49,8 @@ export const FAMILY = {
   burn: { shade: '#120d14', rim: '#ff6a1a', accent: '#ff890e', stage: { key: [1.0, 0.6, 0.35], back: [1.0, 0.35, 0.1], keyK: 0.6, backK: 1.5 } },
   // Halcyon: porcelain and navy, high-key cool shadows, a white rim, one teal accent (the pin)
   halcyon: { shade: '#8a96b4', rim: '#ffffff', accent: '#4fd1c5', stage: { key: [1.0, 0.97, 0.94], back: [0.8, 0.85, 1.0], keyK: 1.2, backK: 0.8 } },
-  // SPECTER-PD: fleet white and gunmetal, blue-grey shadows, an ice-blue rim, a red and blue light bar
-  police: { shade: '#3a4870', rim: '#9fd4ff', accent: '#2e7bff', stage: { key: [0.85, 0.9, 1.0], back: [1.0, 0.18, 0.25], keyK: 1.0, backK: 1.2 } },
+  // SPECTER-PD: black and purple (client/shared/pd-colours.js), violet shadows, a lilac rim, a red and blue light bar
+  police: { shade: '#2a1c40', rim: '#cdb0ff', accent: '#9a5cff', stage: { key: [0.85, 0.9, 1.0], back: [1.0, 0.18, 0.25], keyK: 1.0, backK: 1.2 } },
   // the Architect's own: one dark value, violet-black shadow, a cold white rim, light only in its slit or seams
   angel: { shade: '#0a0a18', rim: '#e8eeff', accent: '#f4f8ff', stage: { key: [0.6, 0.62, 0.75], back: [0.85, 0.92, 1.0], keyK: 0.6, backK: 1.7 } },
   // the city's tired machines: safety yellow with a warm shadow (not brown-grey), an amber rim
@@ -829,14 +830,14 @@ export const BESTIARY = {
   enemy_wanted_patrol_officer: fig({
     // the sidearm is drawn in the hand and fired (`arms`: windshield.js drawStreetFoes, the pistol's clips)
     group: 'law', mood: 'annoyed', hat: 'cap', arms: 'guardPistol',
-    figure: { cut: 'uniform', top: rgb('#1e2a44'), legs: rgb('#1a2236'), shoes: rgb('#0e0e10'), skin: rgb('#a07a60'), hair: rgb('#201a14'), hair_style: 0, weight: 0.4, muscle: 0.6, mass: 0.5 },
+    figure: { cut: 'uniform', top: rgb(PD.purple), legs: rgb(PD.black), shoes: rgb('#0e0e10'), skin: rgb('#a07a60'), hair: rgb('#201a14'), hair_style: 0, weight: 0.4, muscle: 0.6, mass: 0.5 },
     gear: (M) => {
-      plate(M, 'chest', [0, 1.29, 0.115], [0.155, 0.13, 0.03], '#2a3448', { n: [0, 0.1, 1] });
-      plate(M, 'chest', [0, 1.29, -0.105], [0.15, 0.13, 0.03], '#2a3448', { n: [0, 0, -1] });
-      for (const sd of [1, -1]) { plate(M, 'uarm' + LR(sd), [sd * 0.215, 1.38, -0.01], [0.06, 0.025, 0.06], '#2a3448', { n: [sd, 1, 0], up: [0, 0, 1] }); plate(M, 'shin' + LR(sd), [sd * 0.095, 0.5, 0.055], [0.05, 0.045, 0.03], '#20242c', { n: [0, 0.2, 1], e1: 0.7 }); }
+      plate(M, 'chest', [0, 1.29, 0.115], [0.155, 0.13, 0.03], PD.plate, { n: [0, 0.1, 1] });
+      plate(M, 'chest', [0, 1.29, -0.105], [0.15, 0.13, 0.03], PD.plate, { n: [0, 0, -1] });
+      for (const sd of [1, -1]) { plate(M, 'uarm' + LR(sd), [sd * 0.215, 1.38, -0.01], [0.06, 0.025, 0.06], PD.purple, { n: [sd, 1, 0], up: [0, 0, 1] }); plate(M, 'shin' + LR(sd), [sd * 0.095, 0.5, 0.055], [0.05, 0.045, 0.03], PD.frame, { n: [0, 0.2, 1], e1: 0.7 }); }
       plate(M, 'chest', [0.11, 1.4, 0.105], [0.02, 0.035, 0.015], '#101214', { n: [0, 0, 1] });
       blob(M, [0.11, 1.44, 0.105], [0.004, 0.02, 0.004], { col: '#101214', nu: 6, nv: 4 });
-      on(M, 'chest'); glow(M, [-0.09, 1.36, 0.15], [0.03, 0.01, 0.004], '#e8f4ff', { halo: 0.3, light: 0.2 });
+      on(M, 'chest'); glow(M, [-0.09, 1.36, 0.15], [0.03, 0.01, 0.004], PD.glow, { halo: 0.3, light: 0.2 });
       for (const [x, c] of [[-0.2, '#ff2e3a'], [0.2, '#2e7bff']]) { on(M, x > 0 ? 'uarmL' : 'uarmR'); glow(M, [x * 1.08, 1.42, 0.0], 0.012, c, { pulse: true, halo: 0.6, light: 0.3 }); }
     },
     note: 'Riot-lite armour over the uniform, a radio on the chest and the sidearm out.',
@@ -844,29 +845,30 @@ export const BESTIARY = {
   enemy_wanted_enforcement_trooper: fig({
     // the carbine is in the hands, drawn and fired (`arms`), not slung
     group: 'law', mood: 'neutral', height: 1.86, arms: 'guardRifle',
-    figure: { cut: 'coverall', top: rgb('#1e2430'), legs: rgb('#1e2430'), shoes: rgb('#0c0c0e'), skin: rgb('#a07a60'), weight: 0.5 },
+    figure: { cut: 'coverall', top: rgb(PD.black), legs: rgb(PD.black), shoes: rgb('#0c0c0e'), hair_style: 0, skin: rgb('#a07a60'), weight: 0.5 },
     gear: (M) => {
-      const A = '#2c3442';
-      helmet(M, A, '#0a1830', { visorMat: GLOSS });
+      const A = PD.plate;
+      helmet(M, A, '#1c0c2e', { visorMat: GLOSS });
       cuirass(M, A, { k: 1.05 });
-      limbGuards(M, A, { knee: '#1a1e26' });
+      limbGuards(M, A, { knee: PD.purple });
+      for (const sd of [1, -1]) plate(M, 'uarm' + LR(sd), [sd * 0.235, 1.39, -0.01], [0.07, 0.03, 0.075], PD.purple, { n: [sd, 1, 0], up: [0, 0, 1] });
       on(M, 'chest');
-      on(M, 'chest'); glow(M, [0, 1.38, 0.17], [0.04, 0.008, 0.004], '#5a9aff', { halo: 0.4, light: 0.2 });
-      on(M, 'head'); glow(M, [0, EYE_Y + 0.005, 0.135], [0.07, 0.004, 0.004], '#6fd8ff', { halo: 0.35, haloR: 2, light: 0 });
+      on(M, 'chest'); glow(M, [0, 1.38, 0.17], [0.04, 0.008, 0.004], PD.glow, { halo: 0.4, light: 0.2 });
+      on(M, 'head'); glow(M, [0, EYE_Y + 0.005, 0.135], [0.07, 0.004, 0.004], PD.glow, { halo: 0.35, haloR: 2, light: 0 });
     },
     note: 'Full plate, the visor down, a carbine up.',
   }),
   enemy_wanted_heavy_enforcer: fig({
     group: 'law', mood: 'neutral', height: 2.05,
-    figure: { cut: 'coverall', top: rgb('#1e2430'), legs: rgb('#1e2430'), shoes: rgb('#0c0c0e'), skin: rgb('#a07a60'), build: 'dadbod', weight: 1 },
+    figure: { cut: 'coverall', top: rgb(PD.black), legs: rgb(PD.black), shoes: rgb('#0c0c0e'), hair_style: 0, skin: rgb('#a07a60'), build: 'dadbod', weight: 1 },
     gear: (M) => {
-      const A = '#323a46';
-      helmet(M, A, '#0a1830', { k: 1.08 });
+      const A = PD.plate;
+      helmet(M, A, '#1c0c2e', { k: 1.08 });
       cuirass(M, A, { k: 1.3 });
       limbGuards(M, A);
-      plate(M, 'chest', [0, 1.35, -0.2], [0.17, 0.2, 0.08], '#262c36', { n: [0, 0, -1] });
-      seams(M, 'chest', [0, 0, -0.27], 1.22, 1.46, 0.04, 4, '#5a9aff', 8);
-      for (const sd of [1, -1]) plate(M, 'uarm' + LR(sd), [sd * 0.25, 1.4, -0.01], [0.1, 0.05, 0.1], A, { n: [sd, 1, 0], up: [0, 0, 1] });
+      plate(M, 'chest', [0, 1.35, -0.2], [0.17, 0.2, 0.08], PD.purple, { n: [0, 0, -1] });
+      seams(M, 'chest', [0, 0, -0.27], 1.22, 1.46, 0.04, 4, PD.glow, 8);
+      for (const sd of [1, -1]) plate(M, 'uarm' + LR(sd), [sd * 0.25, 1.4, -0.01], [0.1, 0.05, 0.1], PD.purple, { n: [sd, 1, 0], up: [0, 0, 1] });
       // the chaingun where the right forearm was
       on(M, 'farmR');
       const x = -0.197;
@@ -1903,7 +1905,7 @@ export const BESTIARY = {
   },
   enemy_specter_scout: {
     group: 'machine', fam: 'police', hover: true,
-    note: "The Architect's scout drone in SPECTER-PD's colours: a white hexagon over a gunmetal belly, a red and blue strobe round its rim and a searchlight under it, at rooftop height.",
+    note: "The Architect's scout drone in SPECTER-PD's colours: a black hexagon with purple panels, a red and blue strobe round its rim and a searchlight under it, at rooftop height.",
     build: (M) => {
       // built at its patrol height, so the street draws it up there; bigger than the Architect's own, to be seen from the ground
       const y = 7.5, R = 0.34;
@@ -1911,8 +1913,8 @@ export const BESTIARY = {
         const a0 = (i / 6) * Math.PI * 2 + Math.PI / 6, a1 = ((i + 1) / 6) * Math.PI * 2 + Math.PI / 6, gap = 0.014;
         const mid = (a0 + a1) / 2, off = [Math.cos(mid) * gap, 0, Math.sin(mid) * gap];
         const P = (u, v) => { const a = a0 + (a1 - a0) * u, r = R * v; return add([Math.cos(a) * r, y + 0.04 - 0.025 * v, Math.sin(a) * r], off); };
-        sheet(M, P, 4, 3, { col: '#d9dee6', mat: MAT.SATIN, thick: 0.03 });
-        sheet(M, (u, v) => add(P(u, v), [0, -0.06, 0]), 4, 3, { col: '#1e2733', mat: MAT.METAL, thick: 0.02 });
+        sheet(M, P, 4, 3, { col: i % 2 ? PD.purple : PD.plate, mat: MAT.SATIN, thick: 0.03 });
+        sheet(M, (u, v) => add(P(u, v), [0, -0.06, 0]), 4, 3, { col: i % 2 ? PD.purple : PD.frame, mat: MAT.METAL, thick: 0.02 });   // (the side people see it from)
       }
       // the light bar round the rim, red one side and blue the other
       for (let i = 0; i < 6; i++) {
@@ -1981,7 +1983,7 @@ export const BESTIARY = {
   // walks, though its id says drone. `topSpeed` (m/s) is as fast as the street lets it run to keep up with the server.
   enemy_wanted_patrol_drone: {
     group: 'machine', fam: 'police', ground: true, top: 1.3, rig: K9_RIG, topSpeed: 9,
-    note: "A robot dog a big shepherd's size in fleet white over gunmetal, posed on bones: it scans in servo snaps on patrol, drops low with its hackle plates up and its shock jaw buzzing when it sees you, gallops you down, and springs.",
+    note: "A robot dog a big shepherd's size in black plate with purple shoulders, posed on bones: it scans in servo snaps on patrol, drops low with its hackle plates up and its shock jaw buzzing when it sees you, gallops you down, and springs.",
     build: (M, t, o) => buildK9(M, t, o),
   },
 };

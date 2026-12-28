@@ -17,6 +17,7 @@ import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
 import { claimSeatKeyboard, endSeatKeyboard } from './seat-keys.js';
 import { bindTouchGestures } from './touch-gestures.js';
 import { loadCss } from '../../../shared/dom.js';
+import { keyText, pressed } from '../../../shared/keybinds.js';
 
 // helm-mode.css ships beside this file and is fetched when the module loads, so ensureHelmStyles
 // still applies it synchronously on first open. See loadCss in client/shared/dom.js.
@@ -92,7 +93,7 @@ export function openHelm(opts = {}) {
         <button class="helm-icon" data-seat title="the bridge, stand at the wheel and ride her">⌖</button>
         <button class="helm-icon" data-fs title="fullscreen, hide the command bar too">⛶</button>
         <button class="helm-icon" data-big title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>
-        <button class="helm-icon exit" data-exit title="leave the helm">✕</button>
+        <button class="helm-icon exit" data-exit title="leave the helm (${keyText('foot.ride')} or ESC)">✕</button>
       </div>
       <div class="helm-fp-hint">A D steer · W ahead · S all stop · ⎈ back to the chase</div>
       <div class="helm-dash">
@@ -567,8 +568,11 @@ export function openHelm(opts = {}) {
   // Keyboard: Esc exits. (Course is the wheel; the throttle is the telegraph — both are grab-and-drag.)
   const keyH = (e) => {
     if (e.key === 'Escape') { closeHelm(); onExit(); return; }
-    if (!root.classList.contains('helm-bridge') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    // H leaves the helm, as it leaves any seat (keybinds.js foot.ride)
+    if (pressed(e, 'foot.ride')) { e.preventDefault(); closeHelm(); onExit(); return; }
+    if (!root.classList.contains('helm-bridge')) return;
     const k = e.key.toLowerCase();
     if ((k === 'a' || k === 'arrowleft' || k === 'd' || k === 'arrowright') && !engaged) {
       if (plannedTarget) clearCourse();

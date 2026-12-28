@@ -23,9 +23,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBvh, poseBvh, mul3, tr3, app3, ry3, rz3 } from './bvh.mjs';
+import { massOf, PUSH } from './balance.mjs';
 import { bakeGait, mirrored, evenOut, withArms, UPPER, HARMONICS, N_STANCE, N_SWING } from './gait.mjs';
 import { FIGURE_BONES, figureSole } from '../../client/game/js/panels/figure.js';
-import { footPivot } from '../../client/game/js/panels/actor-plant.js';
+import { footPivot, MID } from '../../client/game/js/panels/actor-plant.js';
 import { HARM, N_ST, N_SW, N_COEF, N_FOOT, gaitAnkle, swingToe } from '../../client/game/js/panels/actor-gait-mocap.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -43,25 +44,29 @@ const CREDIT = '100STYLE, Ian Mason, CC BY 4.0 (https://www.ianxmason.com/100sty
 // file's cycles to take, 0 the slowest to 1 the fastest (0.5, its ordinary pace, when it doesn't say), `keep` how
 // many of them are averaged (6). `toes`: walked up on the toes, so a foot that never lies flat isn't a sensor off its zero.
 // `even` is how much of the difference between the two sides goes (0.85; a limp keeps its own).
-// `lean` and `look`: how far the chest may lean and the head look down (gait.mjs posture; 13 and 6 degrees). `arms`: another
+// `lean`, `look` and `tilt`: how far the chest may lean, the head look down and the pelvis tip (gait.mjs posture; 5, 6 and 5
+// degrees: people walk within a few degrees of upright, and a runner leans under 10). `arms`: another
 // gait's arms on this one's legs, { of, swing, share } (gait.mjs withArms). The Rushed performer throws his arms open and
 // shut (their elbows go from 27 to 105 degrees), which is a style and not how people run, so a run has the plain runner's.
 const NEUTRAL_WAYS = (name, m) => [
   { name: name + 'Back', file: `Neutral_B${m}.bvh`, way: Math.PI }, { name: name + 'Left', file: `Neutral_S${m}.bvh`, way: Math.PI / 2, pair: name + 'Right' }, { name: name + 'Right', file: `Neutral_S${m}.bvh`, way: -Math.PI / 2, pair: name + 'Left' },
 ];
+// `over` (1) and `late` (1): how much of the way the weight is brought back over the feet, and how much later the heel comes up
+// for it (gait.mjs). All the way, a runner's back leg hardly gets behind them; at 0.8 the weight is 3 cm ahead, which is a run.
 // `tall`: metres the hips are carried higher. The performers ran in a small room, low, their knees never straighter than 36
 // degrees; somebody running down a street pushes off a leg that's nearly straight.
 // (somebody low watches the ground, somebody sneaking is bent over, and a drunk can't hold their head up)
 const HELD = {
-  walkDepressedMocap: { lean: 20, look: 34 }, walkDrunkMocap: { look: 18 }, walkCrouchedMocap: { lean: 40, look: 10 }, walkRunAngryMocap: { lean: 18, tall: 0.03 }, walkRunElatedMocap: { tall: 0.02 }, walkJogMocap: { tall: 0.025 }, walkAngryMocap: { lean: 16, look: 12 },
+  walkDepressedMocap: { lean: 13, look: 26 }, walkDrunkMocap: { lean: 8, look: 16 }, walkCrouchedMocap: { lean: 34, look: 10, tilt: 16 }, walkRunAngryMocap: { lean: 11, tilt: 8, tall: 0.03 }, walkRunElatedMocap: { lean: 7, tilt: 7, tall: 0.02 },
+  walkJogMocap: { lean: 7, tilt: 7, tall: 0.025 }, walkAngryMocap: { lean: 9, look: 10, tilt: 6 }, walkHeavysetMocap: { lean: 6 }, walkLimpMocap: { lean: 7, tilt: 7 },
   walkRushedMocap: { arms: { of: 'walkMocap', swing: 2.6, share: 0.6 } },
   // (and somebody happy swings theirs, but not up to the shoulder)
   walkElatedMocap: { arms: { of: 'walkMocap', swing: 2.4, share: 0.5 } },
 };
 const CLIPS = [
-  { name: 'walkMocap', file: 'Neutral_FW.bvh', kind: 'gait', src: CREDIT },
+  { name: 'walkMocap', file: 'Neutral_FW.bvh', kind: 'gait', late: 0.5, src: CREDIT },
   ...NEUTRAL_WAYS('walkMocap', 'W').map((c) => ({ ...c, kind: 'gait', part: true, src: CREDIT })),
-  { name: 'walkRunMocap', file: 'Rushed_FR.bvh', kind: 'gait', fast: 0.9, tall: 0.045, arms: { of: 'walkJogMocap', swing: 3.6 }, src: CREDIT },
+  { name: 'walkRunMocap', file: 'Rushed_FR.bvh', kind: 'gait', fast: 0.9, lean: 6, tall: 0.055, over: 0.8, late: 1.2, arms: { of: 'walkJogMocap', swing: 3.6 }, src: CREDIT },
   ...NEUTRAL_WAYS('walkRunMocap', 'R').map((c) => ({ ...c, kind: 'gait', part: true, src: CREDIT })),
   ...[['walkJogMocap', 'Neutral_FR', 0.8], ['walkRunAngryMocap', 'Angry_FR', 0.9], ['walkRunElatedMocap', 'Elated_FR', 0.9],
     ['walkRushedMocap', 'Rushed_FW', 0.6], ['walkAngryMocap', 'Angry_FW'], ['walkElatedMocap', 'Elated_FW'], ['walkDepressedMocap', 'Depressed_FW'], ['walkDrunkMocap', 'Drunk_FW', 0.5, 0.4],
@@ -92,20 +97,21 @@ const MAP = {
 const A_ARM = { L: rz3(Math.PI / 2), R: rz3(-Math.PI / 2) };
 const ARM_OF = { uarmL: 'L', farmL: 'L', handL: 'L', uarmR: 'R', farmR: 'R', handR: 'R' };
 // CALIBRATION. The capture's zero for the pelvis and the head isn't the figure's: standing at ease in Neutral_ID the
-// captured head looks about 20° down and the pelvis is tipped about 7° back of the figure's own idle, and the walk
-// carries the same. So each is turned about its own x by one fixed angle, measured on the neutral idle, that brings
-// its average there to the figure's (TO, degrees down: actor3d.js idle stands with the pelvis 1° forward and the head
-// 2° down). The motion on top is kept as captured. The neck takes NECK_SHARE of the head's, so a level head doesn't
-// sit on a neck bent forward. Set by calibrate() below, before any clip.
+// captured head looks about 20° down, the neck and the chest are pitched forward and the pelvis is tipped about 7° back
+// of the figure's own idle, and the walk carries the same. So each is turned about its own x by one fixed angle, measured
+// on the neutral idle, that brings its average there to the figure's (TO, degrees down: actor3d.js idle stands with the
+// pelvis 1° forward and the head 2° down). The motion on top is kept as captured. (The neck used to take 40% of the
+// head's turn, which left it 16° forward of upright in every clip, the chin stuck out ahead of the chest.) Set by
+// calibrate() below, before any clip.
 const CAL_FROM = { file: 'Neutral_ID.bvh', at: 7.5, to: 27 };
-const TO = { pelvis: 1, head: 2 }, NECK_SHARE = 0.4;
+const TO = { pelvis: 1, chest: 1.5, neck: 4, head: 2 };
 let CAL = {};
 const down = (R) => Math.asin(Math.max(-1, Math.min(1, -R[5])));   // how far a turn's +z points below level (row-major: R[5] is y of z)
 function calibrate(bvh) {
-  const fps = Math.round(1 / bvh.dt), f0 = Math.round(CAL_FROM.at * fps), f1 = Math.round(CAL_FROM.to * fps), mean = { pelvis: 0, head: 0 };
+  const fps = Math.round(1 / bvh.dt), f0 = Math.round(CAL_FROM.at * fps), f1 = Math.round(CAL_FROM.to * fps), mean = Object.fromEntries(Object.keys(TO).map((b) => [b, 0]));
   for (let f = f0; f < f1; f++) { const S = poseBvh(bvh, f); for (const b of Object.keys(mean)) mean[b] += down(S.R[bvh.byName[MAP[b]]]) / (f1 - f0); }
   const phi = Object.fromEntries(Object.keys(mean).map((b) => [b, (TO[b] * Math.PI) / 180 - mean[b]]));
-  CAL = { pelvis: rx3(phi.pelvis), head: rx3(phi.head), neck: rx3(NECK_SHARE * phi.head) };
+  CAL = Object.fromEntries(Object.entries(phi).map(([b, a]) => [b, rx3(a)]));
   return Object.fromEntries(Object.entries(mean).map(([b, m]) => [b, { measured: +((m * 180) / Math.PI).toFixed(1), turned: +((phi[b] * 180) / Math.PI).toFixed(1) }]));
 }
 
@@ -135,7 +141,8 @@ function retarget(bvh, f, yaw, at, k) {
     r[i * 3] = e[0]; r[i * 3 + 1] = e[1]; r[i * 3 + 2] = e[2];
   }
   const h = S.p[bvh.byName.Hips], d = app3(Y, [h[0] - at[0], h[1] - at[1], h[2] - at[2]]);
-  return { r, root: [d[0] * k, d[1] * k - REST[B.pelvis][1], d[2] * k] };
+  const G = Object.fromEntries(Object.keys(MAP).map((b) => [b, W[B[b]]]));
+  return { r, G, root: [d[0] * k, d[1] * k - REST[B.pelvis][1], d[2] * k] };
 }
 // keep each angle within half a turn of the frame before, so frames mix and interpolate the short way
 function unwrap(frames) {
@@ -209,10 +216,16 @@ function bakeIdle(c, bvh) {
     for (let j = 0; j < q.r.length; j++) q.r[j] += (t.r[j] - q.r[j]) * sm;
     for (let j = 0; j < 3; j++) q.root[j] += (t.root[j] - q.root[j]) * sm;
   }
+  // THE WEIGHT OVER THE FEET (balance.mjs): straightened by the calibration, the body stood with its weight on the balls of
+  // its feet, so the hips go back until it's where somebody at ease keeps it, a little in front of the shins
+  const ahead = loop.reduce((s, q) => s + massOf(q.G, q.root)[2], 0) / L - (feet.L.z + feet.R.z) / 2 - PUSH.stand;
+  for (const q of loop) q.root[2] -= ahead;
   // kept at c.fps; the hips' height is a sink under the highest they get, and the weight is where the hips are between
   // the feet (shift 1, the rest as dx/dz)
   const step = fps / c.fps, nOut = Math.round(L / step), top = Math.max(...loop.map((q) => q.root[1]));
-  const mL = [feet.L.x, feet.L.z], mR = [feet.R.x, feet.R.z], ax = mL[0] - mR[0], az = mL[1] - mR[1], aa = ax * ax + az * az;
+  // (from the point on each foot that plant() stands the hips over, MID in front of the ankle)
+  const over = (f, sg) => { const h = (sg * f.turn * Math.PI) / 180; return [f.x + Math.sin(h) * MID, f.z + Math.cos(h) * MID]; };
+  const mL = over(feet.L, 1), mR = over(feet.R, -1), ax = mL[0] - mR[0], az = mL[1] - mR[1], aa = ax * ax + az * az;
   const out = [];
   for (let i = 0; i < nOut; i++) {
     const x = i * step, i0 = Math.floor(x), u = x - i0, A = loop[i0], Bq = loop[(i0 + 1) % L];
@@ -221,7 +234,7 @@ function bakeIdle(c, bvh) {
     const px = mR[0] + ax * w, pz = mR[1] + az * w;
     out.push({ r: UPPER.flatMap((b) => [r[B[b] * 3], r[B[b] * 3 + 1], r[B[b] * 3 + 2]]), plant: [w, root[0] - px, root[2] - pz, top - root[1]] });
   }
-  const info = { from: c.at, to: c.at + c.dur, seconds: +(L / fps).toFixed(2), feet, weight: [Math.min(...out.map((q) => q.plant[0])).toFixed(2), Math.max(...out.map((q) => q.plant[0])).toFixed(2)], sinkMm: (Math.max(...out.map((q) => q.plant[3])) * 1000).toFixed(1) };
+  const info = { ahead: +ahead.toFixed(3), from: c.at, to: c.at + c.dur, seconds: +(L / fps).toFixed(2), feet, weight: [Math.min(...out.map((q) => q.plant[0])).toFixed(2), Math.max(...out.map((q) => q.plant[0])).toFixed(2)], sinkMm: (Math.max(...out.map((q) => q.plant[3])) * 1000).toFixed(1) };
   return { name: c.name, kind: 'idle', dur: L / fps, bones: UPPER, feet: { L: { x: feet.L.x, z: feet.L.z, turn: feet.L.turn }, R: { x: feet.R.x, z: feet.R.z, turn: feet.R.turn } }, frames: out, info };
 }
 

@@ -164,6 +164,7 @@ uniform vec3 uInkCol;
 uniform vec2 uViewport;
 out vec4 outColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float smoothGrain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 // gl/toon.js's toonBands: n even steps, each edge about a pixel wide. Only behind the uToon branch.
 ${TOON_GLSL}
 const float TOON_SHADE = 0.7;
@@ -176,12 +177,27 @@ void main() {
   vec3 base = vMat > 0.5 ? vColB : vColA;
   bool f0 = vFace < 0.5;
   if (f0 && vPatch.z > vPatch.x && uv.x > vPatch.x && uv.x < vPatch.z && uv.y > vPatch.y && uv.y < vPatch.w) base = vColB;
-  // Weathering, clothTex's recipe: grain, a bleached head, dirt rising from the foot to a ragged line.
+  // Weathering: a bleached head, dirt rising from the foot to a ragged line, and the sheet itself, worn in patches,
+  // creased where it was folded, stitched together out of widths, with a tide mark or two. ⚠ Smooth noise, never a hash a
+  // cell: that was a mosaic of hand-sized squares from the tent's own porch.
+  float upx = max(length(dFdx(uv)), length(dFdy(uv)));   // here, in uniform flow: what's finer than a pixel is left out
   if (vWeather > 0.0) {
-    float m = 1.0 + (hash(floor(uv * vec2(28.0, 20.0)) + vSeed) - 0.5) * 0.16;
+    vec2 sd = vec2(vSeed * 1.37, vSeed * 0.71 + vFace * 5.3);
+    float wear = smoothGrain(uv * vec2(4.0, 3.0) + sd), mott = smoothGrain(uv * vec2(17.0, 13.0) + sd), fine = 1.0 - smoothstep(0.004, 0.012, upx);
+    float m = 1.0 + (wear - 0.5) * 0.24 + (mott - 0.5) * 0.12;
+    float r1 = 1.0 - abs(2.0 * smoothGrain(uv * vec2(5.0, 3.6) + sd * 1.9) - 1.0), r2 = 1.0 - abs(2.0 * smoothGrain(uv * vec2(9.0, 4.0) - sd) - 1.0);
+    m *= 1.0 - 0.10 * smoothstep(0.93, 1.0, r1) + 0.05 * smoothstep(0.80, 0.90, r1) * (1.0 - smoothstep(0.90, 0.94, r1));   // a crease, and the light on its near side
+    m *= 1.0 - 0.07 * smoothstep(0.92, 1.0, r2);
+    float su = abs(fract(uv.x * 4.0 + 0.5) - 0.5) / 4.0, sw = max(0.0035, upx);   // the seams between widths, and their stitches
+    m *= 1.0 - 0.24 * (1.0 - smoothstep(sw * 0.6, sw * 1.6, su));
+    m *= 1.0 - 0.30 * fine * step(0.5, fract(uv.y * 60.0)) * (1.0 - smoothstep(0.0015, 0.0030, abs(su - 0.0075)));
+    m *= 1.0 + 0.09 * fine * (hash(floor(uv * vec2(420.0, 300.0))) - 0.5) + 0.05 * fine * sin(uv.x * 900.0) * sin(uv.y * 700.0);
+    float tide = smoothGrain(uv * vec2(3.1, 2.3) - sd * 2.3);
+    m *= 1.0 - 0.13 * smoothstep(0.66, 0.69, tide) - 0.10 * smoothstep(0.62, 0.665, tide) * (1.0 - smoothstep(0.665, 0.70, tide));
     m *= 1.0 + 0.07 * (1.0 - uv.y);
-    float edge = 0.56 + 0.13 * sin(uv.x * 8.2 + vSeed) + 0.07 * sin(uv.x * 19.1 + vSeed * 1.7);
+    float edge = 0.56 + 0.13 * sin(uv.x * 8.2 + vSeed) + 0.07 * sin(uv.x * 19.1 + vSeed * 1.7) + (mott - 0.5) * 0.22;
     float dirt = clamp((uv.y - edge) / (1.0 - edge), 0.0, 1.0);
+    dirt = clamp(dirt * (0.7 + 0.6 * wear), 0.0, 1.0);
     m *= 1.0 - 0.46 * dirt;
     base = mix(base, base * m * vec3(1.0 + 0.04 * dirt, 1.0, 1.0 - 0.12 * dirt), vWeather);
   }
@@ -201,7 +217,7 @@ void main() {
       vec4 t = textureGrad(uTagT, (cxy + q) / uTagGrid, qx, qy);
       vec3 ink = t.rgb / max(t.a, 1e-3);
       // Paint soaks into cloth: it takes the weave's grain and never reads brighter than a dye.
-      base = mix(base, ink * (0.82 + 0.18 * hash(floor(uv * 40.0))), t.a * 0.92);
+      base = mix(base, ink * (0.82 + 0.18 * smoothGrain(uv * 40.0)), t.a * 0.92);
     }
   }
   // The walls' light: the key's lit side, the sky on top, the shadow pooling toward the foot.

@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -143,7 +143,8 @@
         "next": "bsm_21",
         "style": "narration",
         "text": "Twenty-one seconds. There's a stopwatch on the print and the Directorate was proud of it.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_21": {
         "_vine": {
@@ -528,7 +529,8 @@
         "next": "bsm_54",
         "style": "narration",
         "text": "The meter clause was struck.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_54": {
         "_vine": {
@@ -538,7 +540,8 @@
         "next": "bsm_55",
         "style": "narration",
         "text": "The meters stayed.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_55": {
         "_vine": {
@@ -591,7 +594,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "The Directorate produced eleven of these. Nine are lost. This isn't one of the good ones.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_8": {
         "_vine": {
@@ -614,6 +618,42 @@
         "style": "narration",
         "text": "CAPTAIN QUORUM enters to applause that starts a half-second before he appears.",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Captain Quorum",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Amender",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "The Clerk",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

@@ -38,10 +38,15 @@ export const BANDS = [
   { turn: -5, shift: [0, 0.15], tone: 'white' },
 ];
 export const bandOf = (n) => BANDS[Math.max(0, Math.min(BANDS.length - 1, Math.floor((n - FIRST_PLATE) / 4)))];
-// the slab under floor n (the roof of floor n - 1): its middle [x, n] and turn in radians
+// ⚠ FLOOR 30'S SLAB STOPS AT THE NORTH GLASS. It has no deck there, and its lip hung over 29's balcony as a strip in
+// the air (2026-12-24). It keeps its turn, so the three street sides don't change.
+const OPEN_NORTH = [30];
+// the slab under floor n (the roof of floor n - 1): its middle [x, n], its turn in radians, and `cutN`, how many
+// metres are off its north edge so none of that edge is past the glass
 export function slabOf(n) {
-  const b = bandOf(Math.min(n, LAST_PLATE));
-  return { x: BOX_MID[0] + b.shift[0], n: BOX_MID[1] + b.shift[1], yaw: b.turn * Math.PI / 180, tone: b.tone };
+  const b = bandOf(Math.min(n, LAST_PLATE)), s = { x: BOX_MID[0] + b.shift[0], n: BOX_MID[1] + b.shift[1], yaw: b.turn * Math.PI / 180, tone: b.tone, cutN: 0 };
+  if (OPEN_NORTH.includes(n)) s.cutN = Math.max(0, SLAB.half - (BOX.n1 - 0.05 - s.n - SLAB.half * Math.abs(Math.sin(s.yaw))) / Math.cos(s.yaw));
+  return s;
 }
 
 // A slab must hold the glass box with a lip all round and stay inside the tile on the street sides (east, west and
@@ -70,18 +75,19 @@ export function plateProblems() {
 }
 
 // THE BALCONIES of the premium floors, as decks on lift floor `floor`. A room over one may say `balcony: true` and
-// walk out on it (Residence 24, its upstairs and the Penthouse's four floors do); the rest keep `balcony: false`. 2.4 m deep, past the glass box and its 0.14 m wall. A flat's lounge
+// walk out on it (Residence 24, its upstairs and three of the Penthouse's four floors do); the rest keep `balcony: false`. 2.4 m deep, past the glass box and its 0.14 m wall. A flat's lounge
 // (Residence 16 to 26 and the Penthouse) gets one south over Marrow Street; a duplex's room upstairs and the
-// Penthouse's top three floors get one north over the gardens.
+// Penthouse's 29 and 31 get one north over the gardens. ⚠ NONE ON 30: its deck was a low grey roof over 29's
+// (2026-12-24), so 29's balcony is open to the sky.
 const DECK_D = 2.4, WALL = 0.14;
 // the floors whose room walks out on its deck (`balcony` on the room): the room draws that deck's rail, so the model
 // leaves its own off, or the two stood a hand apart as a doubled, gapped pane (2026-12-07)
-const WALKED = [24, 25, 28, 29, 30, 31];
+const WALKED = [24, 25, 28, 29, 31];
 const SOUTH = { x0: -6.4, x1: -1.58, n0: BOX.n0 - WALL - DECK_D, n1: BOX.n0 - WALL };
 const NORTH = { x0: -6.4, x1: 6.4, n0: BOX.n1 + WALL, n1: BOX.n1 + WALL + DECK_D };
 export const BALCONIES = [
   ...[16, 18, 20, 22, 24, 26, 28].map((floor) => ({ floor, ...SOUTH })),
-  ...[21, 23, 25, 27, 29, 30, 31].map((floor) => ({ floor, ...NORTH })),
+  ...[21, 23, 25, 27, 29, 31].map((floor) => ({ floor, ...NORTH })),
 ].map((b) => (WALKED.includes(b.floor) ? { ...b, walked: true } : b));
 
 // THE CYAN CORNER, as One Richmond Row has its red one near the top: two fins framing the glass box's south-west corner

@@ -268,7 +268,7 @@ export function drawHotelDecor(K, L, dc, ctx) {
 }
 
 // ── furniture ─────────────────────────────────────────────────────────────────────────────────────
-const LEATHERS = { oxblood: '#5e1d17', green: '#1f3a2c', tan: '#8a5a32', black: '#1c1816' };
+const LEATHERS = { oxblood: '#5e1d17', green: '#1f3a2c', tan: '#8a5a32', black: '#1c1816', white: '#dcd7cc' };
 const VELVETS = { emerald: '#1f4d3c', rose: '#8a3a4a', gold: '#a8823a', navy: '#1f2e4a', claret: '#5a1a26' };
 
 // The forms an old hotel's rows take. True when it drew the piece. `F` is the piece's own frame (room-kit.js):

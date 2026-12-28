@@ -9,11 +9,12 @@ import { appendMsg, appendHtml, appendPre, updateVitals, parseZoneInfo, showDevP
 import { sendCmd, sendCmdSilent, sendRaw, closeConnection, attemptAutoReauth, showVerifyScreen, rememberDisplayRung, setRoomOpener } from './net.js';
 import { preVeil, dropPreVeil, holdPreVeil, veilReady } from './panels/glass-veil.js';
 import { setVerbs } from './complete.js';
-import { renderMinimap, setAerialPeers, aerialRewatch, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors } from './panels/minimap.js';
+import { renderMinimap, setAerialPeers, aerialRewatch, setRoadWindow, setGpsRoute, setRunState, startAutoWalk, resumeAutoWalkIfArmed, setAutoWalkPersist, isAutoWalking, isManualAutoWalkInProgress, cancelAutoWalk, autoWalkBlocked, resolveAutoWalkPicker, armAutoWalkPrompt, notifyElevatorDoors, notifyElevatorWait, notifyElevatorRide } from './panels/minimap.js';
 import { updateEnvironmentHUD, updateZoneTempHUD, refreshZoneVisibility, signalPowerOut, isFxIndoors, setEnvUnreal } from './panels/environment.js';
 import { setWeatherEventFx, setFireworksGlow, launchFirework, isWeatherFxSuppressed } from './panels/weather-fx.js';
 import { noteStrike, thunderClaimed } from '../../shared/strike-feed.js';
 import { thunderFor } from './thunder.js';
+import { bedStart, bedLevel, bedStop } from './outside-beds.js';
 import { receiveClubs } from './panels/club-crest.js';
 import { receiveVenue } from './panels/venue.js';
 import { setDreamFx } from './panels/environment.js';
@@ -50,6 +51,7 @@ import { openListDialog, closeListDialog, initListDialog } from './panels/listdi
 import { openTabletPanel, closeTabletPanel, tabletQuestUpdate, noteQuestLog, openTabletToSpecter, openTabletToReel, openTabletSpecterInstall, refreshTabletGearIfOpen, openTabletToMap, refreshTabletMapIfOpen, openTabletTvPanel } from './panels/lazy-views.js';
 import { openVoidwalkStaging, appendVoidwalkChat } from './panels/voidwalk-staging.js';
 import { mountChess3D, mountPoker3D } from './panels/lazy-views.js';
+import { openTripSpace, endTripSpace, dropTripSpace, freelookGone, freelookRise } from './panels/lazy-views.js';
 import {
   openAlarmPanel, openTextAlarm, isTextAlarmActive, openTextSynth, isTextSynthActive, openConcealKeypad,
   openEmergencyConsole, closeEmergencyConsole, openTextCockpit, updateTextCockpit, closeTextCockpit, isTextCockpitActive,
@@ -62,18 +64,20 @@ import { pullConfig, receiveConfig } from './configsync.js';
 import { setTabletAccess, showTabletOffer } from './panels/smartbar.js';
 import { offerInterfaceTour, startInterfaceTour, startTabletTour, consumeTourHandoff } from './panels/tour.js';
 import { playIntroCinematic, abortIntroCinematic } from './panels/lazy-views.js';
-import { updateCockpit, closeCockpit, holdForDoors, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
+import { updateCockpit, closeCockpit, holdForDoors, leaveSeat, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
 import { openHelm, closeHelm, isHelmActive, helmSetSky, helmSetWorld, helmSetContacts, helmSetFar, helmEndTransit, helmBeginTransit } from './panels/lazy-views.js';
 import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/lazy-views.js';
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
+import { openSkydive, skydiveMsg, isSkydiveActive, skydiveHandOver, closeSkydive, leaveSeatFalling } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
-import { freelookNear, freelookPlumbing, freelookHere, freelookTickets, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookTape, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookVat, freelookVatPending, freelookPiece, freelookInteriors, freelookBoard, freelookSlotSpin, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
+import { freelookJumped, freelookNear, freelookLift, freelookLiftWait, freelookRejoin, freelookHop, freelookRideOff, freelookPlumbing, freelookHere, freelookTickets, freelookRink, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookTape, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookHangarBay, freelookSaid, freelookVat, freelookVatPending, freelookPiece, freelookInteriors, freelookBoard, freelookSlotSpin, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
 import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
 import { setDrugFx, clearDrugFx } from './panels/flight-drugfx.js';
 import { applyDrugFx } from './panels/drug-screen-fx.js';
+import { PALETTES as TRIP_PALETTES } from '../../shared/drug-fx.js';   // palette -> base hue, the one list
 import { openSprayCan, updateSprayShelf } from './panels/lazy-views.js';
 import { openSpliceSelect, openSpliceStages, applySplicePreview } from './panels/lazy-views.js';
 import { showSpliceReport } from './panels/spliceReport.js';
@@ -152,7 +156,7 @@ const WELCOME_OMINOUS = [
 const WELCOME_STATE = [
   { when: p => p.died_offline,        line: (n) => `You died in your sleep, ${n}. We watched.` },
   { when: p => p.covered_in_blood,    line: (n) => `You came back still wearing someone else's blood, ${n}.` },
-  { when: p => p.current_zone === 'zone_mq_precinct_holding', line: (n) => `Precinct 9 kept your cell warm, ${n}.` },
+  { when: p => /^zone_mq_precinct_(block|holding)$/.test(p.current_zone || ''), line: (n) => `Precinct 9 kept your cell warm, ${n}.` },
   { when: p => p.radiation >= 60,     line: (n) => `You still glow, ${n}. We can see you in the dark.` },
   { when: p => p.visibly_mutated,     line: (n) => `You're less human than last time, ${n}. Correct that.` },
   { when: p => (p.player_kills || 0) > 0, line: (n) => `We still count the ones you left behind, ${n}.` },
@@ -273,7 +277,14 @@ function playWelcomeVoice(handle, player) {
     // An auto-login connects with no click behind it, so the context is still
     // gesture-blocked here. Waiting means the greeting plays on first input
     // instead of being dropped (and no autoplay warning on the way out).
-    window.AudioEngine?.onUnlock?.(() => window.AudioEngine.speak(text, { seed: 'architect' }));
+    // It waits for the realistic voice too, longer than a TV would: it's the first thing said, so on a first visit
+    // the voice is still coming down, and nobody minds a greeting that's a few seconds late. Queued, since by then
+    // something else may be talking.
+    const greet = () => window.AudioEngine.speak(text, { seed: 'architect', queue: true });
+    window.AudioEngine?.onUnlock?.(() => {
+      const loading = window.AudioEngine.whenVoiceReady?.('welcome', 20000);
+      if (loading) loading.then(greet); else greet();
+    });
   } catch { /* audio unavailable — no greeting */ }
 }
 
@@ -416,7 +427,7 @@ function setSleepBar(sleeping, dreaming) {
 // would otherwise wipe the whole application mid-purchase.
 function paneFreeForRoom() {
   return !isFlightSimActive() && !isCockpitHudActive() && !isHangarBayActive() && !isHelmActive()
-    && !isCabActive() && !isBoatActive() && !isPodracerActive() && !isPodracerDepotActive() && !isTruckDepotActive() && !isMarinaActive() && !isFreelookActive()
+    && !isSkydiveActive() && !isCabActive() && !isBoatActive() && !isPodracerActive() && !isPodracerDepotActive() && !isTruckDepotActive() && !isMarinaActive() && !isFreelookActive()
     && !isTextCockpitActive() && !isTextBreachActive() && !isTextHololockActive()
     && !isTextVaultActive() && !isTextSignalActive() && !isTextFishingActive()
     && !isTextCalibrationActive() && !isTextNullActive() && !isTextReadActive()
@@ -443,7 +454,7 @@ let claimRetry = null;
 
 // Whether a seat that draws the world in 3D owns the pane: the cockpit, the cab, a boat, the helm or
 // the free camera. Each draws a fireworks shell as a real burst, so the flat on-foot flash is not for them.
-const inGlassView = () => isFlightSimActive() || isCabActive() || isBoatActive() || isPodracerActive() || isHelmActive() || isFreelookActive();
+const inGlassView = () => isFlightSimActive() || isSkydiveActive() || isCabActive() || isBoatActive() || isPodracerActive() || isHelmActive() || isFreelookActive();
 
 // The boat reel (panels/boatfish.js), fetched on its first message. Every message chains on the one
 // promise, so they arrive in the order they were sent. boat-view.js imports the same module, so the
@@ -485,6 +496,7 @@ function bootVeil() {
   };
   setTimeout(watch, 120);
 }
+let bayWaits = null;   // { d, t }: a hangar_bay_open waiting for its room to be up in 3-D
 const worldAsked = new Set();   // { zone, car } of the last room_view (room_view, freelook-view.js freelookTakeRoom)
 let pokerPending = null, pokerOpening = false;
 // how long after logging in the room's people start compiling, clear of the login's own loading
@@ -605,6 +617,8 @@ function loginVeil() {
   };
   setTimeout(watch, 100);
 }
+// A seat's close, with a 3-D view of where you're put down coming after it (`view`: 'street' or 'room') or not
+const seatShut = (msg, close) => (msg?.view ? leaveSeat(close, { room: msg.view === 'room' }) : close());
 const handlers = {
   // The build this page was loaded against is the first one a socket reports. A later
   // `connected` from a different build means a deploy landed while the tab stayed open:
@@ -626,6 +640,7 @@ const handlers = {
     // character back in the intro gets fresh copies under the same ids (engine/instances.js) with every door shut
     // again (prologue resetIntroDoors), so the arrival, the attendant's waking and the sealed doors must all start over
     if (state.player) resetSelfLooks();
+    dropTripSpace();   // the server ended a trip it lost the player from: they're back in the body, wherever it is
     clearTimeout(state.authTimeout);
     state.authPending = false;
     state.player = msg.player;
@@ -672,7 +687,9 @@ const handlers = {
     initChannels(msg.channels || []);
     if (DEV_ROLES.includes(state.player.role)) showDevPanelButton();
     if (wasReconnect) appendMsg('Reconnected.', 'system');
+    window.AudioEngine?.warmVoice?.();   // the realistic voice, fetched now so nobody's first line is in the old one
     // walking a room in GLASS: a reconnect lost the server's note that you're watching it, so ask for it again
+    if (wasReconnect) freelookRejoin();   // and out in the street, the same
     if (wasReconnect && freelookInside()) sendCmdSilent('room');
     else playWelcomeVoice(state.player.handle, state.player);   // spoken login greeting (fresh logins only)    // The people in a room are drawn by a shader that takes over a minute to compile the first time
     // (gl/figure-hd.js warmFigure). Start it in the background now, so the first room or TV has it.
@@ -930,8 +947,10 @@ const handlers = {
         const crowd = msg.crowd && !msg.catchUp;
         // `cue`: stage direction (a crowd beat, a fade), never read out
         const cue = msg.cue || msg.crowd;
-        const dl = (msg.excite || msg.mood || msg.lex || msg.voice || msg.speaker || crowd || cue)
-          ? { ...(crowd ? { crowd: true } : {}), ...(cue ? { cue: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.mood ? { mood: msg.mood, ...(msg.moodI != null ? { moodI: msg.moodI } : {}) } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}) }
+        // `sex`: a man or a woman, so the voice is theirs and not a coin flip on the name
+        // `vo`: a voice-over, which the 3-D picture reads out and captions though nobody on the set says it
+        const dl = (msg.excite || msg.mood || msg.lex || msg.voice || msg.speaker || msg.sex || msg.vo || crowd || cue)
+          ? { ...(crowd ? { crowd: true } : {}), ...(cue ? { cue: true } : {}), ...(msg.vo ? { vo: true } : {}), ...(msg.excite ? { excite: msg.excite } : {}), ...(msg.mood ? { mood: msg.mood, ...(msg.moodI != null ? { moodI: msg.moodI } : {}) } : {}), ...(msg.lex ? { lex: msg.lex } : {}), ...(msg.voice ? { voice: msg.voice } : {}), ...(msg.speaker ? { speaker: msg.speaker } : {}), ...(msg.sex ? { sex: msg.sex } : {}) }
           : undefined;
         v.appendMessage(msg.message, msg.style, msg.duration, msg.hasGameday, msg.catchUp, dl);
         if (!msg.catchUp) v.speak(msg.message, msg.style, msg.duration, dl);
@@ -1071,6 +1090,7 @@ const handlers = {
   accolade_unlocked: (msg) => { showAccoladeUnlock(msg); },
   emote: (msg) => {
     const el = appendHtml(msg.message, 'emote');
+    freelookSaid(msg.message);
     // `butcherMs` also closes the loot panel (you're carving the corpse it was
     // showing); `progressMs` is the generic countdown any timed activity can
     // ask for — crafting uses it, and combat already sends it on its own type.
@@ -1081,7 +1101,7 @@ const handlers = {
     appendMsg(msg.message, 'say');
     // another player's line gets a voice and a bubble (or a subtitle), as an NPC's does; your own echo is skipped
     const t = String(msg.message || '');
-    if (!/^You /.test(t)) heard(`<span class="speech-line">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`);
+    if (!/^You /.test(t)) heard(`<span class="speech-line"${/^[a-z]+$/.test(msg.sex || '') ? ` data-sex="${msg.sex}"` : ''}>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`);
     // your own: over your head in third person, a subtitle in first (npc-bubbles.js selfSaid)
     else {
       const mine = /^You (\w+)(?: to [^,"]+)?, "([\s\S]*)"$/.exec(t.trim());
@@ -1326,6 +1346,7 @@ const handlers = {
 
   use: (msg) => {
     appendHtml(msg.message, 'loot');
+    freelookSaid(msg.message);   // (a hopper poured at a hangar's display answers with one of these)
     if (msg.player_update) updateVitals(msg.player_update);
     // Eating, drinking, mixing, filling, reloading, unpacking — every one of these
     // comes back as `use` and every one of them consumes or transforms a row. The
@@ -1404,6 +1425,7 @@ const handlers = {
     const markup = typeof msg.message === 'string'
       && /<\/?(?:span|b|i|em|strong|br|div|code)\b[^>]*>|&(?:lt|gt|amp|quot|#\d+);/.test(msg.message);
     if (msg.html || markup) appendHtml(msg.message, 'error'); else appendMsg(msg.message, 'error');
+    freelookSaid(msg.message);   // a job turned down at a hangar's display says why on it
     // A blocked auto-walk step (locked door, encumbrance, water — anything the
     // move gates veto) comes back as an error. Route AROUND the blocked tile and
     // resume rather than hammer the wall; only dead-stop when there's no way past.
@@ -1510,7 +1532,7 @@ const handlers = {
     // The Kitchen Stage shows what the server says in its own caption, not the log.
     if (isKitchenStageActive() && kitchenSays(msg.message)) return;
     appendHtml(msg.message, 'help');
-    heard(msg.message);
+    heard(msg.message); freelookSaid(msg.message);
     // your own yell comes back as output, not `say`: voiced and bubbled as your say is
     const yelled = /^<span class="speech-line">You (yell), "([\s\S]*)"<\/span>$/.exec(String(msg.message || '').trim());
     if (yelled) (bubbleMod ??= import('./panels/npc-bubbles.js').catch((e) => { bubbleMod = null; throw e; })).then((m) => m.selfSaid(new DOMParser().parseFromString(yelled[2], 'text/html').body.textContent, state.player?.displayRung, state.player?.name, yelled[1], state.player?.biological_sex)).catch(() => {});
@@ -1522,7 +1544,12 @@ const handlers = {
   // auto-walk riding the car knows the moment to step out.
   elevator_doors: (msg) => { notifyElevatorDoors(msg); },
   // a lift you're in has started to move: the car you're walking in GLASS seals its doors for it (freelook-view.js freelookRide)
-  elevator_ride: (msg) => { freelookRide(msg); },
+  elevator_ride: (msg) => { freelookRide(msg); notifyElevatorRide(msg); },
+  // where a lift of this building is and whether its doors stand open (plugins/elevator car.js): the doors, the figure
+  // over them and the car itself are drawn from it
+  lift_state: (msg) => { freelookLift(msg); },
+  // the lift you stepped at isn't there: its button's pressed, and you're stepped in when it comes
+  elevator_wait: (msg) => { freelookLiftWait(msg); notifyElevatorWait(msg); },
 
   gps_route: (msg) => {
     // A background quest re-plot (routeToObjective/routeToTurnIn: continueOnArrival,
@@ -1645,7 +1672,20 @@ const handlers = {
   // pane the street view is in, so the view closed and you landed in the text room. `hangar` typed still opens it.
   // ⚠ The view is closed first: torn out by the counter mounting, it said `freelook close`, and the `look` that answers
   // put the room's text over the counter, so it took typing `hangar` twice.
+  // ⚠ Where the field has its own screen (`display`: a hangar's, a terminal's, a showroom's) that screen is where all of
+  // it is done, and the pane never opens: in its room you're leant in at it (freelook-view.js freelookHangarBay), and
+  // from outside you're told where it is. The pane is for a field with none, a browser with no 3-D, and the bench docked
+  // on a cockpit.
   hangar_bay_open: (msg) => {
+    const d = msg.data;
+    if (freelookHangarBay(d)) return;
+    if (d?.display && !d.service && typeof WebGL2RenderingContext !== 'undefined' && !isHangarBayActive()) {
+      if (d.refreshOnly || d.arrived) return;
+      // its room, with the 3-D view shut: the view goes up, and you're at the screen once it's there (room_view)
+      if (d.display.here) { bayWaits = { d, t: performance.now() }; sendCmdSilent('room world'); }
+      else if (d.asked) appendMsg(`Service, sales and hire are at the screen in the ${d.display.name}.`, 'system');
+      return;
+    }
     if (msg.data?.arrived && isFreelookActive()) return;
     if (!msg.data?.refreshOnly && !msg.data?.service && freelookInside()) closeFreelook();
     openHangarBay(msg.data);
@@ -1733,7 +1773,7 @@ const handlers = {
   stands_open: (msg) => { loadStands().then((m) => m.openStands(msg)).catch((e) => console.error('[stands]', e)); },
   // a box's or a seat's hands, or the Room Stage's when it came out of a machine in a flat
   stands_hand: (msg) => { standsMod?.then((m) => m.standsHand(msg)).catch(() => {}); },
-  stands_sky: (msg) => { standsMod?.then((m) => m.setStandsSky(msg.field)).catch(() => {}); },
+  stands_sky: (msg) => { standsMod?.then((m) => m.setStandsSky(msg.field)).catch(() => {}); freelookRink({ field: msg.field }); },
   stands_close: () => { standsMod?.then((m) => m.closeStands()).catch(() => {}); },
   // a box's menu, or a machine's in a flat (plugins/vending), which opens the same card over the Room Stage
   stands_menu: (msg) => { standsMod?.then((m) => m.openStandsMenu(msg)).catch(() => {}); },
@@ -1757,7 +1797,7 @@ const handlers = {
   // time for up to eight (a minute once the street view exists and is only still loading, as on a slow first load
   // into the In Between, where the Stage has no wireframe and no arrival shot), for it to be up with the room's
   // building in it, then goes on as walking in does
-  room_view: (msg) => { setClubHouse(!!msg.club?.house); if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= (freelookComing() ? 600 : 80)) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else dropPreVeil('room-stage', true); worldAsked.delete(msg.zone); if (pokerPending) { freelookPokerPane(pokerPending); pokerPending = null; } return; } // ⚠ NOT THE STAGE FIRST (gl-core.md phase 6). A room the street view couldn't take (not on foot yet, the room outside
+  room_view: (msg) => { setClubHouse(!!msg.club?.house); if (msg.world && !freelookCanTake(msg.zone) && (msg._wait = (msg._wait || 0) + 1) <= (freelookComing() ? 600 : 80)) { setTimeout(() => handlers.room_view(msg), 100); return; } loginRoomVeil = false; const prev = lastRoomView; lastRoomView = { zone: msg.zone, car: !!msg.lift }; if (freelookTakeRoom(msg, prev)) { setRoomButton({ open: true }); if (msg.world) roomVeilOff(); else if (freelookJumped()) { roomOpening(); roomVeilOff(); } else dropPreVeil('room-stage', true); worldAsked.delete(msg.zone); if (pokerPending) { freelookPokerPane(pokerPending); pokerPending = null; } if (bayWaits) { if (performance.now() - bayWaits.t < 60000) freelookHangarBay(bayWaits.d, true); bayWaits = null; } return; } // ⚠ NOT THE STAGE FIRST (gl-core.md phase 6). A room the street view couldn't take (not on foot yet, the room outside
     // its window: a teleport, a login indoors, a long move) is asked for again as `room world`, which stands the view up
     // at the building's door and sends the room again to be taken. Once per zone: a room that still isn't taken, or one
     // the server can't put in the world (no street, no building), stays as text: the Room Stage is no longer opened
@@ -1765,7 +1805,8 @@ const handlers = {
     if (!msg.world && !worldAsked.has(msg.zone) && typeof WebGL2RenderingContext !== 'undefined' && state.player?.displayRung !== 'textgames' && state.player?.displayRung !== 'log') { worldAsked.add(msg.zone); sendCmdSilent('room world'); return; }
     worldAsked.delete(msg.zone);
     dropPreVeil('room-stage', true); roomVeilOff(); setRoomButton({ open: false }); sendCmdSilent('room close');
-    console.warn('[room] GLASS could not take', msg.zone, '- staying in the text view'); },
+    console.warn('[room] GLASS could not take', msg.zone, '- staying in the text view');
+    if (bayWaits) { const { d } = bayWaits; bayWaits = null; openHangarBay(d); } },
   room_ahead: () => {},   // the Room Stage's alone; it's no longer opened in the game
   // a tall building's next floors, for a lift ride in GLASS (freelook-view.js freelookInteriors)
   freelook_interiors: (msg) => { freelookInteriors(msg); },
@@ -1796,6 +1837,7 @@ const handlers = {
   // a tag sprayed on a room's wall or cleaned off it (plugins/roomstage, plugins/graffiti)
   room_tags: (msg) => { if (freelookWalls(msg, 'tags')) return; },
   room_sheets: (msg) => { if (freelookWalls(msg, 'sheets')) return; },
+  room_mess: (msg) => { if (freelookWalls(msg, 'mess')) return; },
   // the In Between's attendant has said his first words: the arrival's shot lets go (plugins/prologue attendantGreet)
   inbetween_greeted: () => { freelookGreeted(); },
   // the attendant's eyes as he makes a remark (plugins/prologue REMARKS): look, pop, droop, roll, snub
@@ -1806,6 +1848,8 @@ const handlers = {
   holo_set: (msg) => { const go = () => import('./panels/room-holosign.js').then((m) => m.setHoloState(msg.id, { ...(msg.rows ? { rows: msg.rows } : {}), press: !!msg.press, done: !!msg.done })).catch(() => {}); msg.delay > 0 ? setTimeout(go, msg.delay) : go(); },
   room_vehicles: (msg) => { if (freelookVehicles(msg)) return; },
   room_tickets: (msg) => { freelookTickets(msg); },
+  // a game started, or is over, at the rink or the field your room looks onto (plugins/stands)
+  room_rink: (msg) => { freelookRink(msg); },
   room_set: (msg) => { if (freelookSet(msg)) return; },
   // a cutscene in the room you've just walked into (plugins/scenes, panels/room-scene.js): GLASS plays it if you're
   // walking that room on foot, else the Stage; with neither, the server tells it as prose
@@ -2081,7 +2125,13 @@ const handlers = {
   drake_champagne: (msg) => { drakeChampagne(msg.n); },
   // The birds our aircraft hit, so the canopy stops drawing them until their flock lands (bird-strikes.js).
   bird_strike: (msg) => { noteBirdStrikes(msg.flocks); },
-  cockpit_close: () => { const done = () => { closeCockpit(); closeTextCockpit(); sendCmdSilent('look'); }; if (!holdForDoors(done)) done(); },   // hand the area pane back to the room view; a landed Merlin opens its doors first
+  // (`view`: a 3-D view of where you're put down is coming, a 'street' or a 'room', so there's no text between the two and no
+  // loading screen: lazy-views.js leaveSeat. Every seat's close carries it. Off a hover craft on to a street the doors
+  // are seen from outside, by the shot freelook_open plays of you getting off, so the seat doesn't wait to swing its own)
+  cockpit_close: (msg) => {
+    const out = () => seatShut(msg, () => { closeCockpit(); closeTextCockpit(); sendCmdSilent('look'); });
+    if (msg?.view === 'street' || !holdForDoors(out)) out();
+  },   // hand the area pane back to the room view; a landed Merlin opens its doors first
   // Text cockpit — the same top pane, drawn in characters for a text-mode pilot.
   // No canvas in this path at all; `cockpit_close` above hands the pane back.
   text_cockpit_open: (msg) => { openTextCockpit(msg); },
@@ -2089,6 +2139,20 @@ const handlers = {
   cabin_audio: (msg) => { cabinAudio(msg.audio); },   // walkable-cabin occupants HEAR the engines without the HUD taking over the room
   // Continuous cockpit (client-sim + server-reconcile) — the Mayfly slice.
   flight_sim: (msg) => { openFlightSim(msg); },
+  // Out of the door (plugins/flight/skydive.js): the fall takes the pane off whatever you left, and the street takes it
+  // back when you're down (freelook_open).
+  skydive_open: (msg) => {
+    leaveSeatFalling(() => {
+      closeCockpit(); closeTextCockpit(); closeTruckDepot(); closeCab(); clearCbContext();
+      closeMarinaService(); closeBoat(); closePodracerBay(); closePodracer(); closeFreelook();
+    });
+    openSkydive(msg, { send: sendCmdSilent });
+  },
+  skydive_ctx: (msg) => { skydiveMsg(msg); },
+  skydive_set: (msg) => { skydiveMsg(msg); },
+  skydive_pull: (msg) => { skydiveMsg(msg); },
+  skydive_land: (msg) => { skydiveMsg(msg); },
+  skydive_close: () => { closeSkydive(); sendCmdSilent('look'); },
   // Echelon helm console — takes over the client like the flight sim. Engaging the telegraph fires
   // the real `sail`; the ✕/Esc exit closes it and re-looks so the room description comes back cleanly.
   // `sky` seeds the real sim weather field; `transitMs` restores the lock if opened mid-passage.
@@ -2140,6 +2204,8 @@ const handlers = {
       sendCmdSilent('freelook close');
       return;
     }
+    // down from a jump: the fall's last frame stays over the street till the street's painted
+    if (isSkydiveActive()) skydiveHandOver(() => isFreelookActive() && !freelookVeiled());
     closeTruckDepot();
     const open = () => openFreelook({ gx: msg.gx, gy: msg.gy, map: msg.map, skyline: msg.skyline, sky: msg.sky, actors: msg.actors, here: msg.here, stand: msg.stand || null, recentre: !!msg.recentre, roomNext: !!msg.worldin,
       onMove: (dir) => sendCmdSilent(dir),
@@ -2163,6 +2229,7 @@ const handlers = {
     // stop being in the payload — see RECENTER_R in freelook-view.js. It fires the same verb a
     // person types, which is what keeps the re-centre one path on both sides of the wire.
     open();
+    if (msg.ride) freelookRideOff(msg.ride);   // off a hover car or bike: you getting off it, once the street's drawn
   },
   // The Under: its own small renderer (panels/under-view.js), since GLASS draws nothing below the street.
   freelook_under: (msg) => {
@@ -2181,6 +2248,7 @@ const handlers = {
   freelook_close: (msg) => { _footCombat?.then((m) => m.footCombatHide()).catch(() => {}); if (msg?.indoors && freelookInside()) return; if (msg?.indoors) parkFreelook(); else closeFreelook({ byPlayer: true }); closeUnderLook(); sendCmdSilent('look'); },
   freelook_step: (msg) => { freelookStep(msg); },
   freelook_doors: (msg) => { freelookDoors(msg); },
+  foot_jump: (msg) => { if (isFreelookActive()) freelookHop(msg); },   // another player's jump (panels/jump-seen.js)
   street_foes: (msg) => { if (isFreelookActive()) freelookSetFoes(msg.foes, msg.fighters, msg.now, msg.you, msg.hold ?? null); footCombatFoes(msg.foes); },
   freelook_sky: (msg) => { if (isFreelookActive()) { freelookSetSky(msg.sky); if (msg.actors !== undefined) freelookSetActors(msg.actors); freelookSetHere(msg.here); } },
   freelook_contacts: (msg) => { if (isFreelookActive()) { freelookSetContacts(msg.contacts); freelookSetWalkers(msg.walkers); } },   // what is moving in front of the camera
@@ -2217,11 +2285,11 @@ const handlers = {
   // keys a message carries, which is exactly what a one-number push wants. A private setter here
   // would be a second place the gauge can be written and a second place it can be forgotten.
   boat_fuel: (msg) => boatSetWorld(msg),
-  boat_sim_close: () => { closeMarinaService(); closeBoat(); },
+  boat_sim_close: (msg) => seatShut(msg, () => { closeMarinaService(); closeBoat(); }),
   // The podracer seat (plugins/podracer, podracer-view.js): the boat's three routes.
   podracer_sim: (msg) => { closeTruckDepot(); closePodracerDepot(); openPodracer({ ...msg, onSend: (c) => sendCmdSilent(c) }); },
   podracer_ctx: (msg) => podracerSetWorld(msg),
-  podracer_sim_close: () => { closePodracerBay(); closePodracer(); },
+  podracer_sim_close: (msg) => seatShut(msg, () => { closePodracerBay(); closePodracer(); }),
   // The racer bay's counter (podracer-depot.js). A payload with `service` is the bay overlay and only
   // ever goes onto the seat; the counter is never drawn over a seat.
   podracer_depot: (msg) => {
@@ -2261,7 +2329,7 @@ const handlers = {
   // not because anybody pressed anything on it.
   // …and the service bay with it, which lives inside the cab's own wrapper and would otherwise
   // hold its state for a cab that no longer exists.
-  truck_sim_close: () => { closeTruckDepot(); closeCab(); clearCbContext(); },
+  truck_sim_close: (msg) => seatShut(msg, () => { closeTruckDepot(); closeCab(); clearCbContext(); }),
   // The truck rolled out of the shed: the bay folds away and the camera goes back to the driver.
   truck_service_close: () => { closeBayService(); },
   // The depot: fleet, dealer, freight board and exchange on one screen. Opens when you walk into
@@ -2306,7 +2374,7 @@ const handlers = {
   // Who's batting, the outs and the runners at a venue, for the park drawn from the air.
   venue_play: (msg) => { noteVenuePlay(msg); },
   // A venue's roof has started to open or close (the Hughson Coliseum's, on the weather).
-  venue_roof: (msg) => { noteVenueRoof(msg); standsMod?.then((m) => m.setStandsRoof(msg)).catch(() => {}); },
+  venue_roof: (msg) => { noteVenueRoof(msg); standsMod?.then((m) => m.setStandsRoof(msg)).catch(() => {}); freelookRink({ move: msg }); },
   pad_lift: (msg) => { notePadLift(msg); },
   aa_fire: (msg) => { noteAAFire(msg); },
   // A shell climbing before it bursts: one tile away (or on the launch tile) on-foot players see
@@ -2558,19 +2626,15 @@ const handlers = {
   },
   // Which room the listener is in — the reverb send. Sent on every zone change;
   // the engine crossfades and ignores a repeat of the space it is already in.
-  audio_space: (msg) => { window.AudioEngine?.setSpace?.(msg.space); },
+  // and `outside`, how much of the street gets in to it (0 to 1): a 3-D view's own word wins over it while it's up
+  audio_space: (msg) => { window.AudioEngine?.setSpace?.(msg.space); if (msg.outside != null) window.AudioEngine?.setOutside?.(msg.outside, { tau: 0.25 }); },
   audio_sample: (msg) => { console.log('[audio] sample received', msg.def?.id, msg.def?.name); window.AudioEngine?.playSample(msg.def); },
-  // a loop with a sample layer waits for the sample, or it starts silent
-  audio_ambience: (msg) => {
-    const AE = window.AudioEngine, ids = (msg.def?.config?.layers || []).map((l) => l.sample).filter(Boolean);
-    if (!AE) return;
-    if (!ids.length || !AE.preloadSamples) { AE.loopSound(msg.def); return; }
-    AE.preloadSamples(ids).then(() => AE.loopSound(msg.def)).catch(() => {});
-  },
+  // a loop with a sample layer waits for the sample, and its level waits for the loop (outside-beds.js)
+  audio_ambience: (msg) => { bedStart(msg.def); },
   audio_preload: (msg) => { window.AudioEngine?.preloadSamples?.(msg.ids || []); },
-  audio_loop_gain: (msg) => { window.AudioEngine?.setLoopGain(msg.id, msg.gain, msg.ramp ?? 0.4); },
+  audio_loop_gain: (msg) => { bedLevel(msg.id, msg.gain, msg.full, msg.ramp ?? 0.4); },
   audio_duck: (msg) => { window.AudioEngine?.duckLoop?.(msg.id, msg.fraction, msg.hold); },
-  audio_stop: (msg) => { window.AudioEngine?.stop(msg.scope, msg.id); },
+  audio_stop: (msg) => { if (msg.ids) for (const id of msg.ids) bedStop('ambience', id); else bedStop(msg.scope, msg.id); },
   audio_echo: (msg) => { window.AudioEngine?.setEcho?.(!!msg.on, msg); },
 
   sound_picker: (msg) => { openSoundPicker(msg.sfx || []); },
@@ -2598,6 +2662,13 @@ const handlers = {
   // corridor is the point. Weather: rain|snow|ash|fog|wind|none. Drug symptoms:
   // static|tunnel|tracers|bloom|crawl|swim — see weather-fx.js for what each one is.
   dream_fx:   (msg) => { setDreamFx(msg); },
+  // The 3-D place a dissociative puts you, over whatever view you were in (panels/trip-space.js). Yours alone, and only at
+  // the `visual` rung: anywhere else the same rooms are the words they always were.
+  trip_space: (msg) => {
+    if (!msg.on) { endTripSpace(msg); return; }
+    if (state.player?.displayRung === 'textgames' || state.player?.displayRung === 'log') return;
+    openTripSpace(msg, { send: (cmd) => (cmd === 'wake' ? sendCmd : sendCmdSilent)(cmd), say: (text) => appendMsg(text), gone: (then) => freelookGone(then), rise: (seen) => freelookRise(seen) });
+  },
 
   // "This room has no weather and no clock" (plugins/prologue, off flags.prologue).
   // Strips the weather readout from the HUD and scrambles the time — Coldwater's
@@ -2662,8 +2733,7 @@ function endBlackoutFx() {
 // ── Drug "trip" visual FX ────────────────────────────────────────────────────
 // A persistent full-screen overlay (hue drift + pulse) plus a `tripping` body
 // class that drives CSS blur/shake/glitch. Intensity + palette are live-tunable
-// so the server can push peak/comedown changes. Palette → base hue.
-const TRIP_PALETTES = { green: 120, purple: 280, red: 0, gold: 45, cyan: 190, magenta: 320, blue: 220 };
+// so the server can push peak/comedown changes.
 
 function updateTripFx(msg) {
   const hue = TRIP_PALETTES[msg.palette] ?? TRIP_PALETTES.green;

@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -4270,7 +4270,8 @@
         "next": "bsm_463",
         "style": "narration",
         "text": "The Sump never became famous. It never got optimized. The beam never got fixed. They named it, instead, and bought it a drink on anniversaries.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_463": {
         "_vine": {
@@ -4280,7 +4281,8 @@
         "next": "bsm_464",
         "style": "narration",
         "text": "But every year, on the night of the Open, a wrecked old coach and a bar full of terrible, stubborn people crowd around a neon pit, and remember the year the last ones standing were the ones the whole city told to sit down.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_464": {
         "_vine": {
@@ -4290,7 +4292,8 @@
         "next": "bsm_465",
         "style": "narration",
         "text": "That’s Slagball. You throw. You get hit. You catch what you can. And if you’re very lucky, and very stubborn, you get to come back.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_465": {
         "_vine": {
@@ -4466,7 +4469,8 @@
         "next": "bsm_6",
         "style": "narration",
         "text": "This is Slagball. The rules are simple. You throw a slag. You hit the other side. They sit down.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_50": {
         "_vine": {
@@ -4576,7 +4580,8 @@
         "next": "bsm_7",
         "style": "narration",
         "text": "If they catch it, YOU sit down, and you think about the choices that brought you here.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_60": {
         "_vine": {
@@ -4688,7 +4693,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "It was invented by bored dock hands who ran out of things to resent. It's the second-most popular sport in the basin.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -4798,7 +4804,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "The most popular sport in the basin is watching people who are worse off than you. Slagball is often both at once.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_80": {
         "_vine": {
@@ -5010,6 +5017,150 @@
         "style": "narration",
         "text": "The whole bar turns and looks at the flyer as if it had personally arrived to save them, which, narratively, it has.",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Dutch",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Lottie",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_10": {
+        "_vine": {
+          "x": 2280,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Cass",
+        "next": "bsm_look_11",
+        "type": "staging"
+      },
+      "bsm_look_11": {
+        "_vine": {
+          "x": 2500,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Ref",
+        "next": "bsm_pre_0",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Vess",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Maxim Vigo",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Giles",
+        "next": "bsm_look_5",
+        "type": "staging"
+      },
+      "bsm_look_5": {
+        "_vine": {
+          "x": 1180,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Pip",
+        "next": "bsm_look_6",
+        "type": "staging"
+      },
+      "bsm_look_6": {
+        "_vine": {
+          "x": 1400,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Merv",
+        "next": "bsm_look_7",
+        "type": "staging"
+      },
+      "bsm_look_7": {
+        "_vine": {
+          "x": 1620,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Barnacle Bash",
+        "next": "bsm_look_8",
+        "type": "staging"
+      },
+      "bsm_look_8": {
+        "_vine": {
+          "x": 1840,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Coach Rusk",
+        "next": "bsm_look_9",
+        "type": "staging"
+      },
+      "bsm_look_9": {
+        "_vine": {
+          "x": 2060,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Blurt",
+        "next": "bsm_look_10",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

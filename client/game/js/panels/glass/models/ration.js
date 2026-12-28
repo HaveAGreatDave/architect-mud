@@ -9,7 +9,7 @@
 // and the fascia's word is the tile's own trade word. Any grocer could be bound to it with its own mark.
 import {
   DETAIL_LIFT, SHAPE_SINK, SIGN_WORD, _place, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum,
-  emitSurfaceText, emitWire, faceYaw, glowPool, groundPaint, nearOrMesh, reserveSignBand, tradeOf,
+  emitSurfaceTextAt, emitWire, faceYaw, glowPool, groundPaint, nearOrMesh, reserveSignBand, tradeOf,
 } from '../../windshield.js';
 import { drawEntrance } from '../entrance.js';
 import { drumSkin, flat } from './greenside.js';
@@ -64,8 +64,8 @@ function letter(ctx, cam, F, cx, y, zc, hw, hz, tex, alpha, th = 0) {
   if (!tex) return;
   const c = Math.cos(th), s = Math.sin(th);
   const q = [[-hw, hz], [hw, hz], [hw, -hz], [-hw, -hz]]
-    .map(([u, v]) => { const [wx, wy] = F(cx + u * c - v * s, y); return cam.proj(wx, wy, zc + u * s + v * c); });
-  if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.4);
+    .map(([u, v]) => { const [wx, wy] = F(cx + u * c - v * s, y); return [wx, wy, zc + u * s + v * c]; });
+  emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.4);
 }
 
 export const RATION_ARMS = {

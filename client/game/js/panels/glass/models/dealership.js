@@ -30,7 +30,7 @@
 // ⚠ NOTHING MOVES. The fans and the crane stand still: building-styles §4.5 keeps movement rare.
 import {
   DETAIL_LIFT, FACE_EPS, SHAPE_SINK, SIGN_WORD, bakeSignText, clamp, draw3DBoxAt,
-  emitFlat, emitSurfaceText, emitWire, faceYaw, flatsDropped, glowPool, helideck,
+  emitFlat, emitSurfaceTextAt, emitWire, faceYaw, flatsDropped, glowPool, helideck,
   markDoorway, massDropped, nearOrMesh, reserveSignBand, rgb,
 } from '../../windshield.js';
 import { aircraftFaces, faceBaseRgb, liveryPalette, standFaces } from '../../aircraft3d.js';
@@ -129,7 +129,7 @@ export function displayCar(ctx, cam, W3, car, cx, cy, z, nose, pitch, alpha, dn,
     });
     if (own && !own(q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length)) continue;
     const n = normalOf(q), k = clamp(0.62 + 0.30 * Math.abs(n[2]) + 0.10 * (n[1] * 0.8 - n[0] * 0.4), 0.42, 1.08), day = fc.c.map((v) => v * k);
-    emitFlat(ctx, cam, q.map((p) => W3(p[0], p[1], p[2])), rgb(cl(dn ? mix(day, litPaint(day, car.lamp || 1), dn) : day)), alpha, { lift: DETAIL_LIFT });
+    emitFlat(ctx, cam, q.map((p) => W3(p[0], p[1], p[2])), rgb(cl(dn ? mix(day, litPaint(day, car.lamp || 1), dn) : day)), alpha, { lift: DETAIL_LIFT, trim: 0 });
   }
 }
 
@@ -164,8 +164,8 @@ export const DEALERSHIP_ARMS = {
       if (!tex) return;
       // read left to right from outside: from the front the viewer's right is +x, from the -x side it's +y
       const P = side === 'f' ? (u, z) => [...F(u, d), z] : (u, z) => [...F(d, u), z];
-      const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => { const [wx, wy, wz] = P(u, z); return cam.proj(wx, wy, wz); });
-      if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => P(u, z));
+      emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     };
     const { XW, XE, XI, YF, YB, YC, FLOOR, CEIL, ROOF, G0, G1, EDGE } = D;
     const paint = dealerPaints(), style = dealerStyle(), WALL = [84, 88, 96], WALL_LIT = [128, 134, 144];

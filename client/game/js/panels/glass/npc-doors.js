@@ -12,7 +12,7 @@
 //
 // ⚠ ONE DOOR, ONE LOOK. It's drawn by the street door's own renderer, in the kind the building's type has
 // (client/shared/street-door.js doorForType): a revolving door on a tower, an automatic pair on a clinic, a glazed
-// shop door, a painted leaf on a flat, a grille on a works. A building somebody on foot has a Stage door for is
+// shop door, the steel hololock on a flat, a grille on a works. A building somebody on foot has a Stage door for is
 // drawn once, by that door, and the person going through just opens it (npcDoorsOnto).
 //
 // ⚠ DECALS, NOT MASS, for the reason glass/street-doors.js gives. A door nobody is using isn't drawn here at all;
@@ -61,8 +61,7 @@ function probe(map, R, wcx, wcy, gx, gy, E) {
   // the tile's frame about the doorway's own middle: x along the front, y out of it
   const at = (lx, ly) => [gx + (lx + g.cx) * E[1] + ly * E[0], gy - (lx + g.cx) * E[0] + ly * E[1]];
   const plane = Math.min(0.498, g.front + 0.01);
-  const tone = ((gx * 73856093) ^ (gy * 19349663)) >>> 0;
-  const { kind, look } = doorForType(c.bt, tone);
+  const { kind, look } = doorForType(c.bt);
   return { gx, gy, E, at, cx: g.cx, plane, back: plane - 0.006, half: g.half, sill: g.sill, top: g.top, kind, look, fit: bay ? 'model' : 'mass', ev: [] };
 }
 

@@ -15,7 +15,7 @@
 import { capMap } from '../../../../shared/cap-map.js';
 import { npcDay, momentAt, momentSpeed } from '../../../../shared/npc-day.js';
 import { momentClip, MOMENT_STAND_ONLY, MOMENT_GAZE } from '../actor-moments.js';
-import { actorBake, actorOutfit, actorSmears, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorStrideFor, actorFootLock, actorTurnFeet, actorSeatMove, actorSitAttitude, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
+import { actorBake, actorOutfit, actorSmears, actorSkinAt, actorSkinMix, actorSkinBlend, actorClipFace, actorStrideM, actorStrideFor, actorFootLock, actorTurnFeet, actorSeatMove, actorSitAttitude, actorStand, ACTOR_CLIPS, ACTOR_IDLES, ACTOR_IDLE_SLOT, ACTOR_ON_BEAT, DANCE_BEAT, ACTOR_ACTS, ACTOR_MAT, ACTOR_ROOM_CLIPS, ACTOR_PAIR_ACTS } from '../actor3d.js';
 import { softHead, SOFT_HEADS, HARD_HEADS } from '../actor-head.js';
 import { physiqueRoll } from '../../../../shared/physique.js';
 import { faceRoll, ageRoll, greyAt, marksRoll } from '../../../../shared/face-roll.js';
@@ -67,6 +67,7 @@ import { INERTIA, Inertializer } from '../../../../shared/inertia.js';
 import { FOOT_LOCK, lockState } from '../actor-footlock.js';
 import { LAYERS, layerState, stepLayers, applyLayers } from '../actor-layers.js';
 import { TURN, turnState, turnNow } from '../actor-turn.js';
+import { STAND, STAND_CLIPS, STAND_KINDS, STEADY, standAttitude } from '../actor-stand.js';
 import { SEAT, seatCurves, seatLift, sitAttitude, attitudeArms, NO_ATTITUDE } from '../actor-seat.js';
 import { touchOf, touchWeight, TOUCH_LEAN } from './room-touch.js';
 import { SecondOrder } from '../../../../shared/second-order.js';
@@ -385,6 +386,16 @@ function hullOf(key) {
   for (let v = 0; v < F.nv; v += step) out.push({ p: [F.P[v * 3], F.P[v * 3 + 1], F.P[v * 3 + 2]], b: [...F.B.subarray(v * 4, v * 4 + 4)], w: [...F.W.subarray(v * 4, v * 4 + 4)] });
   hulls.set(s, out);
   return out;
+}
+// How low the skin of a body laid on the floor by its clip comes, once posed (actor3d.js laidDown).
+function lowestDown(key, S) {
+  let lo = Infinity;
+  for (const v of hullOf(key)) {
+    let y = 0;
+    for (let k = 0; k < 4; k++) { if (!v.w[k]) continue; const m = S[v.b[k]]; if (!m) continue; y += v.w[k] * (m[1] * v.p[0] + m[5] * v.p[1] + m[9] * v.p[2] + m[13]); }
+    if (y < lo) lo = y;
+  }
+  return lo;
 }
 // How far a laid body's lowest skin is below its front-to-back zero once posed (placeOf: the bed's top is
 // LIE_BACK under it), scaled about `piv` by `hk`.
@@ -1124,7 +1135,7 @@ const IDLE_SLOT = 10, IDLE_BLEND = 1.2;
 // their slots go to the cold or the heat, a third of them just past the edge and most of them at its worst.
 // A dancer at her pole keeps dancing, and nobody asleep notices.
 const TEMP_IDLES = { '-2': 'cold', '-1': 'cool', 1: 'warm', 2: 'hot' }, TEMP_SIT = { '-2': 'sitCold', '-1': 'sitCool', 1: 'sitWarm', 2: 'sitHot' };
-const NO_TEMP = new Set(['lie', 'lieHome', 'sleep', 'out', 'sitSleep', 'sitOut', 'pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter', 'machine', 'wall']);
+const NO_TEMP = new Set(['lie', 'lieHome', 'sleep', 'out', 'sitSleep', 'sitOut', 'away', 'sitAway', 'pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter', 'machine', 'wall']);
 const TEMP_SHARE = [0.3, 0.85];
 // `pair` (pairsOf) puts somebody on a shared clock with whoever's sat beside them: both slots start together, and
 // a slot the pair spends together is theirs (pairClip), the rest each their own.
@@ -1252,6 +1263,7 @@ function handsInBind(touch, w, S, key, seated, cf, hk, O, AX, AY, AZ) {
   }
   if (!Number.isFinite(drop)) drop = 0;
   if (cf?.air) drop -= cf.air;
+  if (cf?.hang) drop *= 1 - cf.hang;
   const piv = seated ? seatPivot(S) : [0, drop, 0], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const out = {};
   for (const [L, sd] of [['L', 1], ['R', -1]]) {
@@ -1404,7 +1416,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // with nothing to do, what they're doing comes off their id and the clock: from what suits how they are, asleep
     // or out cold, or at the work they're at (`manner`, plugins/roomstage)
     const home = homeSeat(body);
-    const kind0 = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : atTable(L, body) ? 'sitTable' : 'sit') : body.manner || body.figure?.manner || 'stand';
+    const kind0 = lying ? body.rest || (home ? 'lieHome' : 'lie') : body.pose === 'sit' ? (body.rest === 'sleep' ? 'sitSleep' : body.rest === 'out' ? 'sitOut' : body.rest === 'away' ? 'sitAway' : body.manner === 'punter' ? 'sitPunter' : home ? 'sitHome' : atTable(L, body) ? 'sitTable' : 'sit') : body.manner || body.figure?.manner || 'stand';
     const idle = !body.clip && body.phase === undefined && (body.pose === 'sit' || body.pose === 'stand' || lying);
     // CONTACT WITH THE FURNITURE (gl/room-touch.js): idling at a bar, a table, an armrest or with their back to a wall,
     // the hands go on it (finishArms `touch`, below) and a wall is leant on (its own idle list, and stood off it as far
@@ -1426,7 +1438,10 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
       return { ...plan00, a: plan00.b, pa: plan00.pb, b: mc, pb, k: x * x * (3 - 2 * x), gaze: g ? [g[0] * (/\.R/.test(body.moment.m) ? -1 : 1) * gk, g[1] * gk] : plan00.gaze };
     })() : plan00;
     // a man sits with his knees wide: each clip's 'Wide' twin where it has one (actor3d.js wideKnees)
-    const plan = plan0 && body.sex === 'male' ? { ...plan0, a: widen(plan0.a), b: widen(plan0.b) } : plan0;
+    // (`stands`: stood about in their own way, actor-stand.js; a clip that only moved the weight about is played as a quiet one)
+    const stands = STAND.on && !!body.attitude && body.pose === 'stand' && STAND_KINDS.has(kind0) && !touch && !body.onAir && !body.rest && !body.impact && !body.strike && !body.blend && !body.mix && !body.arms && !body.aim && !body.holds && !(body.reach?.k > 0) && body.id != null && !Array.isArray(body.skin) && !Array.isArray(body.posed);
+    const plan = plan0 && body.sex === 'male' ? { ...plan0, a: widen(plan0.a), b: widen(plan0.b) } : plan0 && stands ? { ...plan0 } : plan0;
+    if (plan && stands) for (const [c, q] of [['a', 'pa'], ['b', 'pb']]) { const s = STEADY[plan[c]]; if (s) { plan[q] *= CLIP_DUR[plan[c]] / CLIP_DUR[s]; plan[c] = s; } }
     // (`seated` says so for a clip whose name doesn't: the stands' fans, gl/crowd-hd.js)
     const seated = lying || (body.seated ?? (plan ? plan.b : clip).startsWith('sit'));
     // the face: what they're saying, or what the clip does to it, and a blink every few seconds
@@ -1449,6 +1464,10 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     const sitAs = SEAT.attitudes && body.attitude && body.pose === 'sit' && seated && !lying && !body.onAir && !body.blend && !body.rest && body.id != null && !Array.isArray(body.skin) && !Array.isArray(body.posed)
       && (plan ? [plan.a, plan.b] : mx ? [mx.a, mx.b] : [clip]).every((c) => c.startsWith('sit') && !NO_ATTITUDE.test(c))
       ? (typeof body.attitude === 'object' ? body.attitude : sitsAs?.get(body.id) || sitAttitude(body.id, now != null ? now / 1000 : t, { table: kind0 === 'sitTable', home, male: body.sex === 'male' })) : null;
+    // HOW THEY'RE STOOD (actor-stand.js STANCES): the same, on their feet
+    const standAs = stands && !seated && (plan ? [plan.a, plan.b] : [clip]).every((c) => STAND_CLIPS.test(c))
+      ? standAttitude(body.id, now != null ? now / 1000 : t, { male: body.sex === 'male' }) : null;
+    if (standAs && typeof body.attitude === 'object') Object.assign(standAs, { was: null, u: 1, ...body.attitude });
     // (a walk with no distance, as the Figure Lab plays a gait, walks on the spot at its own pace)
     // `dir` (radians, positive to their left) is the way a walk goes off the way they face: backwards, sideways, on a
     // diagonal (actor-gait.js gaitDir). `twist` (the same way round) turns the upper body off the legs, on any clip.
@@ -1497,7 +1516,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // host's mix or blend, or none) counts as a change too. `snap` starts over where it is.
     const inert = INERTIA.on && !body.snap ? inertOf(fid, t) : null;
     if (inert) {
-      const attKey = sitAs ? sitAs.name + sitAs.side : '', src = (Array.isArray(body.posed) ? 'posed' : mx ? 'mix' : body.blend ? 'blend' : cur?.c || clip) + (sitAs ? '|' + attKey : '');
+      const attKey = sitAs ? sitAs.name + sitAs.side : '', src = (Array.isArray(body.posed) ? 'posed' : mx ? 'mix' : body.blend ? 'blend' : cur?.c || clip) + (sitAs ? '|' + attKey : standAs ? '|stood' : '');
       // (a shift of how they're sat is a slow one: a couple of seconds to settle into it)
       if (inert.att && attKey && inert.att !== attKey) inert.slow = t + 2.6;
       inert.att = attKey;
@@ -1510,7 +1529,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // (how far a seat's back brings them forward, held through the move: settleFwd; and the pose as last drawn said
     // again in the seat's frame when the move starts, or in the floor's when it ends: reframe)
     const setFwd = sm && body.back != null ? settleFwd(inert, clip, ph, o.key, body.back) : 0;
-    if (inert) { if (!sm) inert.setFwd = null; reframe(inert, placeOf(L, body), sm ? 'settle' : lying ? 'lie' : seated ? 'sit' : 'stand', setFwd, t); }
+    if (inert) { if (!sm) inert.setFwd = null; reframe(inert, placeOf(L, body), sm ? 'settle' : lying ? 'lie' : seated ? 'sit' : AT_MACHINE.test(clip) ? 'ride' : 'stand', setFwd, t, body.travel); }
     const seatPost = sm ? (P) => actorSeatMove(P, sm.p, { up: sm.up, lift: body0.lift || 0, fwd: setFwd, feet: inert?.seatFeet || null, z: sm.z }) : null;
     const fk = inert ? 1 : xf?.from ? Math.max(0, Math.min(1, (t - xf.t0) / (fadeOf(xf.from.c, xf.c) * (dead ? MOTION_STYLE.deadShare : 1)))) : 1, fe = fk * fk * (3 - 2 * fk);
     const fromP = xf?.from ? (dead ? deadPhase(xf.from.p, xf.from.v, t - xf.t0) : xf.from.p) : 0;
@@ -1518,7 +1537,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // THE LAYER STACK (actor-layers.js, animation-blending.md step 2): lean, breath and drift on the upper body, from
     // how they've been moving (their walked distance, and their turn as last placed). Not on air, lying or knocked flying.
     const lay = LAYERS.on && !lying && !Array.isArray(body.skin) && !body.onAir ? layerOf(fid, body, t) : null;
-    const still = body.rest === 'sleep' || body.rest === 'out';
+    const still = body.rest === 'sleep' || body.rest === 'out' || body.rest === 'away';
     // (whoever's walking a gait, or stood at an idle they've come to a stop in)
     const standing = (!!plan || /^idle/.test(clip)) && !seated && !lying && !atPoleNow, holds = FOOT_LOCK.on && inert && !mx && !body.blend && !body.posed && (standing || !!strided);
     const post0 = inert ? (P) => {
@@ -1542,7 +1561,7 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
     // a turn's feet, after the lock (both solve the legs; the turn's is over whatever the lock left), and the chest's
     // share of it on the spine, chest and neck
     const turnPost = tn && (tn.spin || Math.abs(tn.tw) > 1e-4) ? (P) => { if (tn.spin) actorTurnFeet(P, tn); for (const [b, k] of TURN_TWIST) P.r[BN[b] * 3 + 1] += tn.tw * k; } : null;
-    const attPost = sitAs ? (P) => actorSitAttitude(P, sitAs.name, sitAs.side, { male: body.sex === 'male', arms: !sm && !(touch?.hands) && attitudeArms(plan ? (plan.k > 0.5 ? plan.b : plan.a) : clip) }) : null;
+    const attPost = standAs ? (P) => actorStand(P, standAs, plan ? (plan.k > 0.5 ? plan.b : plan.a) : clip) : sitAs ? (P) => actorSitAttitude(P, sitAs.name, sitAs.side, { male: body.sex === 'male', arms: !sm && !(touch?.hands) && attitudeArms(plan ? (plan.k > 0.5 ? plan.b : plan.a) : clip) }) : null;
     const post = post0 || lay || turnPost || seatPost || attPost ? (P) => { attPost?.(P); seatPost?.(P); post0?.(P); turnPost?.(P); if (lay) applyLayers(P, lay.st, t, { seated, still, follow: !atPoleNow && !body.arms && !(body.reach?.k > 0), hit: hitL, lean: touchLean }); } : null;
     const withToon = (o) => { const w = withToon0(o); return post ? { ...(w || {}), post } : w; };
     // `skin`: a body that brings its own bones (street-ragdoll.js, somebody knocked flying), in the frame placeOf
@@ -1632,9 +1651,13 @@ export function figurePeople(L, bodies, t = 0, { level: asked = 'hd', eye = null
       for (let k = 0; k < 4; k++) { if (!v.w[k]) continue; const m = S[v.b[k]]; y += v.w[k] * (m[1] * v.p[0] + m[5] * v.p[1] + m[9] * v.p[2] + m[13]); }
       if (y < drop) drop = y;
     }
+    // (a body on the floor, laid there by its clip: the lowest of its skin, not its soles. actor3d.js laidDown)
+    if (cf?.laid && !lying && !ragged) drop = lowestDown(o.key, S);
     if (!Number.isFinite(drop)) drop = 0;
     // a clip that leaves the floor (actor3d.js jump) says how high, so she isn't stood back down on it
     if (cf?.air) drop -= cf.air;
+    // and one that hangs in the air (actor-jump.js) keeps its hips where they'd be standing, the legs coming up under them
+    if (cf?.hang) drop *= 1 - cf.hang;
     // their height (a player's own, flags.figure.height, or the Lab's pick), metres to the crown: the posed body scaled
     // about the floor under it; sat down, about where the hips rest on the seat, so a tall man still sits on the chair;
     // lying, about the head, so it stays on the pillow and the feet reach as far as they reach.
@@ -1776,7 +1799,7 @@ const faces = new Map(), moodEnds = new WeakMap();
 // cold, and not over a mood strong enough to be the whole face already.
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 function faceLife(X, body, t, R0) {
-  if (!X || body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out) return X;
+  if (!X || body.rest === 'sleep' || body.rest === 'out' || body.rest === 'away' || body.asleep || body.out) return X;
   const span = 3.4 + 3.2 * R0(151), u = (t + R0(150) * 9) / span, beat = Math.floor(u), ph = u - beat, on = 0.22 * (1.4 - 0.6 * R0(152));
   if (ph > on) return X;
   const a = (0.24 + 0.2 * R0(153 + (beat % 5))) * Math.sin(Math.PI * ph / on) ** 2, kind = Math.floor(R0(158 + (beat % 9)) * 6), Y = { ...X };
@@ -1823,7 +1846,7 @@ function moodFace(body, t) {
     if (performance.now() > moodEnds.get(m)) m = null;
   }
   // asleep or out cold, the face lets go whatever the mood
-  if (body.rest === 'sleep' || body.rest === 'out' || body.asleep || body.out) m = null;
+  if (body.rest === 'sleep' || body.rest === 'out' || body.rest === 'away' || body.asleep || body.out) m = null;
   const to = expressionOf(m?.m || 'neutral', m ? m.i ?? 0.8 : 0);
   let f = faces.get(body.id);
   if (!f) { f = { ...to, t }; faces.set(body.id, f); return f; }
@@ -1899,8 +1922,16 @@ const fades = new Map(), steps = new Map(), CLIP_FADE = 0.4;
 // off from standing (STEP_OFF) starts with the right leg under them and the left coming through, not on whatever step the
 // distance says, which had them set off in the splits. Somebody who jumps (a placing more than 2 m off) starts over from
 // distance over stride.
+// (exported for your own footsteps, foot-gait.js, which keeps a stride of its own under another id: the same distance and
+// time in gives the same phase out, so a step sounds as the drawn foot lands)
 const strides = new Map(), STEP_OFF = 0.28;
-function strideOf(id, clip, walked, dir, t) {
+// The walk clip a body goes in, as figurePeople picks it: `told` 'walk', or a gait by name ('walkRun', 'walkSneak').
+export function walkClipOf(body, told = 'walk') {
+  if (told !== 'walk') return GAIT_ALIAS[told] || told;
+  const o = lookOf(body.id, 'hd', body.dress || '', true, body.sex || '', body.figure || null, body.wear || null);
+  return gaitFor({ ...body, age: o.age, weight: o.key.weight }, rand(body.id)(88));
+}
+export function strideOf(id, clip, walked, dir, t) {
   let e = strides.get(id);
   const dt = e ? t - e.t : NaN, dw = e ? walked - e.walked : NaN;
   if (e && e.clip !== clip && dt >= 0 && dt < 0.25 && Math.abs(dw) < 2) { e.clip = clip; e.spring.reset(actorStrideFor(clip, dt > 0 ? Math.max(0, dw) / dt : e.v || 0)); }
@@ -1985,11 +2016,15 @@ function attitudesOf(L, bodies, T) {
 // in the new frame. So when a body goes between standing and a sit-down or stand-up (`kind`), the inertializer's last
 // pose is said again in the new frame, and the change is eased from there like any other. `e` is the person's inertOf
 // entry, `pl` their placeOf now and `fwd` how far a seat's back has brought the frame forward.
-function reframe(e, pl, kind, fwd = 0, t = 0) {
+// Getting on to a bike or into a car is the same change (`ride`: actor-rides.js lays those out at the saddle, not at your
+// feet). `travel` is where they stand off the world rather than off the eye, whose own move would be counted as theirs.
+const AT_MACHINE = /^(bikeOn|carIn)/;
+function reframe(e, pl, kind, fwd = 0, t = 0, travel = null) {
   const O = fwd ? pl.O.map((v, r) => v + pl.AZ[r] * fwd) : pl.O.slice(), was = e.pl, I = e.I;
-  e.pl = { O, AX: pl.AX, AZ: pl.AZ, kind };
-  if (!was || !I.prev || !((was.kind === 'stand' && kind === 'settle') || (was.kind === 'settle' && kind === 'stand'))) return;
-  const d = [was.O[0] - O[0], was.O[1] - O[1], was.O[2] - O[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  e.pl = { O, AX: pl.AX, AZ: pl.AZ, kind, T: travel };
+  const ride = kind === 'ride' || was?.kind === 'ride';
+  if (!was || !I.prev || !((was.kind === 'stand' && (kind === 'settle' || kind === 'ride')) || ((was.kind === 'settle' || was.kind === 'ride') && kind === 'stand'))) return;
+  const d = ride && travel && was.T ? [was.T[0] - travel[0], was.T[2] - travel[2], was.T[1] - travel[1]] : [was.O[0] - O[0], was.O[1] - O[1], was.O[2] - O[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   if (Math.hypot(d[0], d[2]) > 1.5) return;   // (somewhere else altogether: nothing to carry)
   // (about to sit, where their feet are as they stand: the move starts from them, actor-seat.js `o.feet`)
   if (kind === 'settle') { const m = I.prev.length - 3; e.seatFeet = actorSeatMove.feetOf({ r: I.prev.subarray(0, m), root: [I.prev[m], I.prev[m + 1], I.prev[m + 2]] }); }
@@ -2031,7 +2066,7 @@ function inertOf(id, t) {
   return e;
 }
 // a dancer's moves flow into each other over most of a beat or two, not snap
-const SLOW_FADE = /^(pole|floor|bodyRoll|dropLow|backArch|hairWhip|stepTouch|crowdWave|clapAlong|strip|undress|redress|dance|un[A-Z])/, fadeOf = (a, b) => SLOW_FADE.test(a) || SLOW_FADE.test(b) ? 0.95 : CLIP_FADE;
+const SLOW_FADE = /^(pole|floor|bodyRoll|dropLow|backArch|hairWhip|stepTouch|crowdWave|clapAlong|strip|undress|redress|dance|un[A-Z])/, QUICK_FADE = /^leap/, fadeOf = (a, b) => SLOW_FADE.test(a) || SLOW_FADE.test(b) ? 0.95 : QUICK_FADE.test(a) || QUICK_FADE.test(b) ? 0.2 : CLIP_FADE;   // (a whole jump is 0.6 s)
 // Each person's cloth lag (figurePeople): the hips' eased position and the clock it was eased at.
 // The bust's is about 2.5 Hz and settles in two or three swings; it moves up and down far more than side to
 // side or in and out (`axis`, in the body's own frame), and `max` keeps a jolt to a couple of centimetres of
@@ -2169,7 +2204,7 @@ export const NOTICE = { near: 3.2, arc: 1.7, yaw: 0.85, pitch: 0.35, rate: 3.5 }
 // seconds in each nine or so, and their eyes come to rest on the viewer's. Asleep or out cold, nobody looks.
 // `nod` is the head's own beat on a stressed word, on top of all of it: the look's spring is too slow for one.
 function lookAround(S, body, kind, O, AX, AY, AZ, eye, gaze, t, att = null, nod = 0) {
-  const R = rand(body.id), awake = !/sleep|Out|out/.test(kind) && body.rest !== 'sleep' && body.rest !== 'out';
+  const R = rand(body.id), awake = !/sleep|Out|out/.test(kind) && body.rest !== 'sleep' && body.rest !== 'out' && body.rest !== 'away';
   let ty = gaze[0] * 0.6, tp = gaze[1] * 0.5, on = false;
   // `look` [yaw, pitch] is where the head is pointed and no wander: yours in a mirror, where the camera points
   if (Array.isArray(body.look)) { ty = Math.max(-NOTICE.yaw, Math.min(NOTICE.yaw, body.look[0])); tp = Math.max(-0.6, Math.min(0.6, body.look[1])); }

@@ -29,5 +29,8 @@
       "name": "the flat place"
     }
   ],
+  "space": {
+    "kind": "shelf"
+  },
   "weather": "Not cold. Not warm. The temperature of being carried."
 }

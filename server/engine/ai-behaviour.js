@@ -1,11 +1,12 @@
 import { world, getLivePlayer, doorOnLink, setDoorCache, getZone, getZonePlayers, getPlayerMembership, isEnterableFacade, frontDoorOf, getMapByParentZone, resolveLanding, updateNpc, getZoneFurniture } from './world.js';
 import { isSanctuary, isDwellingZone } from './zone-tags.js';
+import { isHomeOf } from './home-rooms.js';
 import { lockTypePassesWhileLocked } from './locks.js';
-import { zoneDanger, DANGER_RANK } from './danger.js';
 import { allExits, neighborZoneIds, exitTargets } from './exits.js';
 import { findPath as findPathRaw, getZonesInRadius } from './pathfinding.js';
+import { wanderTiles } from './wander-pool.js';
 import { enemyAttackPlayer, enemyAttackNpc, enemyAttackEnemy, pressingAttacker, mobFleeRoll, zoneAggroAllowed } from './combat.js';
-import { getEnvironmentState } from './environment.js';
+import { getGameClock } from './environment.js';
 // Block arithmetic shared with the dev panel; a block may cross midnight (see the header there).
 import { DAY_KEYS as WS_DAY_KEYS, hourInBlock, workingAt } from '../../client/shared/work-schedule.js';
 import { setWorkWear, wornLayers } from '../../client/shared/work-wear.js';
@@ -22,7 +23,9 @@ import { npcWashAtHome } from './hygiene.js';
 import { on, emit } from './events.js';
 import { npcFlatOf } from './apartments.js';
 import { setNpcMood } from './npc-mood.js';
+import { isAway, isIn } from './away.js';
 import { npcSay } from './npc-speech.js';
+import { runStepGates } from './movement-gates.js';
 
 // Flee is a check: skill (flags.flee_skill, else dodge, else 1) plus a 2d8-2d8 swing must clear this bar.
 // Weak enemies usually botch it and stay cornered.
@@ -207,7 +210,7 @@ function commuteLeadMinutes(entity, toRaw) {
   if (!to || here === to) return 0;
   const path = findPath(here, to, entity);
   if (!path || path.length < 2) return 0;
-  const walk = ((path.length - 1) / COMMUTE_TILES_PER_REAL_MIN) * (getEnvironmentState().timeScale || 1);
+  const walk = ((path.length - 1) / COMMUTE_TILES_PER_REAL_MIN) * (getGameClock().timeScale || 1);
   return Math.ceil(walk + Math.max(5, walk * 0.5));
 }
 // Is a shift `gapMin` game minutes off close enough to set off now? Once set off, stays set off
@@ -277,7 +280,7 @@ export function isVendorOffHours(npc) {
   if (npc?.flags?.covert) return false;
   const schedule = npc?.vendor_schedule;
   if (!schedule || !Object.keys(schedule).length) return false;
-  return !isVendorWorkTime(npc, getEnvironmentState()).working;
+  return !isVendorWorkTime(npc, getGameClock()).working;
 }
 
 // Does this NPC sell anything? Not vendor_schedule (every employed NPC has one): stock or a shop name.
@@ -297,7 +300,7 @@ export function isVendorAbsent(npc) {
 export function hoursUntilOpen(npc) {
   const schedule = npc?.vendor_schedule;
   if (!schedule || !Object.keys(schedule).length) return null;
-  const env = getEnvironmentState();
+  const env = getGameClock();
   if (isVendorWorkTime(npc, env).working) return 0;
   const nowMinutes = env.minutes;
   const todayIdx = env.dayOfWeek % 7; // ISO 1=Mon…7=Sun → DAY_KEYS 0=Sun…6=Sat
@@ -329,7 +332,7 @@ export function vendorClosedLine(npc) {
   // Absent rather than off-shift: nobody is behind the counter to say a line, and
   // quoting the next scheduled block would be a lie if they're merely running late.
   if (isVendorAbsent(npc)) {
-    const working = !npc.vendor_schedule || isVendorWorkTime(npc, getEnvironmentState()).working;
+    const working = !npc.vendor_schedule || isVendorWorkTime(npc, getGameClock()).working;
     return working
       ? `The counter is empty. ${name} hasn't opened up yet.`
       : `The shutter is down. ${name} isn't in.`;
@@ -429,7 +432,7 @@ const WOKEN_ACTIVITIES = {
 // is game-minutes converted via the game-speed knob.
 function getNextShiftWakeMs(entity) {
   const schedule = entity.vendor_schedule;
-  const env = getEnvironmentState();
+  const env = getGameClock();
   const nowMinutes = env.minutes;             // game minute-of-day, 0..1439
   const todayIdx = env.dayOfWeek % 7;         // ISO 1=Mon…7=Sun → 0=Sun…6=Sat (DAY_KEYS)
   const WAKE_LEAD_MIN = 120;                   // wake two game-hours before the shift: time to walk in at a stroll
@@ -591,7 +594,7 @@ export function formatChitchat(name, line, opts = {}) {
 
 // Standing in their own home, and that home is a real dwelling: the same test as the passive home ticker.
 function isInOwnDwelling(entity, hereId) {
-  return !!entity.home_zone && hereId === entity.home_zone && isDwellingZone(getZone(hereId));
+  return isHomeOf(entity, hereId) && isDwellingZone(getZone(hereId));
 }
 
 // At a workplace zone. GO_TO_WORK walks to resolveLanding, so a facade work zone puts them in its entry room.
@@ -608,7 +611,7 @@ export function isNpcAtWork(entity) {
   if (entity.npc_type === 'vendor' || entity.work_zone_id) {
     if (entity.work_zone_id) { if (!isAtPost(hereId, entity.work_zone_id)) return false; }
     else if (isInOwnDwelling(entity, hereId)) return false;
-    return !!isVendorWorkTime(entity, getEnvironmentState()).working;
+    return !!isVendorWorkTime(entity, getGameClock()).working;
   }
   return false;
 }
@@ -622,7 +625,7 @@ export function isNpcDressedForWork(entity, change = 'home') {
   if (!entity || isEnemy(entity) || isNpcAsleep(entity)) return false;
   if (entity.studio_zone_id || getNpcStudioZone(entity.id) || change === 'work') return isNpcAtWork(entity);
   if (!npcHasShift(entity)) return false;
-  const env = getEnvironmentState(), hour = env.hour ?? 0;
+  const env = getGameClock(), hour = env.hour ?? 0;
   const due = isVendorWorkTime(entity, env).working
     || (hour + DRESS_LEAD_H < 24 && workingAt(entity.vendor_schedule, env.dayOfWeek % 7, hour + DRESS_LEAD_H));
   if (due) { entity._inUniform = true; return true; }
@@ -638,7 +641,7 @@ function pickChitchatLine(entity, mode) {
   const m = mode || (isNpcAtWork(entity) ? 'work' : 'life');
   // somebody with no job, off the clock in the slums, talks about the slums (slum-talk.js)
   if (m === 'life' && !isEnemy(entity) && loafs(entity)) {
-    const h = getEnvironmentState().hour ?? 12;
+    const h = getGameClock().hour ?? 12;
     const slum = slumLines(entity, world.zones.get(entity.zone_id), h < 6 || h >= 20);
     if (slum) return pickFresh(entity, slum, 'slum');
   }
@@ -772,7 +775,9 @@ function pickUnobservedZoneNear(studioZone, entity) {
   return nearest[Math.floor(Math.random() * nearest.length)][0];
 }
 
-// True if moved, false if blocked. `opts.deliberateFlee` (FLEE only) announces a failed break-away.
+// True if moved (or a step gate has taken the step on, movement-gates.js), false if blocked.
+// `opts.deliberateFlee` (FLEE only) announces a failed break-away. `opts.then` is the zone they mean to step to after
+// this one, for a walker that isn't on `ai.patrolPath`.
 export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
   const oldZoneId = entityZone(entity);
   if (oldZoneId === newZoneId) return true;
@@ -854,6 +859,12 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
   }
 
   const departDir = exitDirection(oldZoneId, newZoneId);
+
+  // The step gates: a plugin may refuse the step, or take it on and finish it later (a lift that isn't here yet).
+  if (!opts.teleport) {
+    const verdict = runStepGates({ entity, enemy: isEnemy(entity), from: oldZoneId, to: newZoneId, opts });
+    if (verdict) return !!verdict.hold;
+  }
 
   let doorWasClosed = false;
   // Set once the home or shop lock steps take the door, so the generic close step leaves it alone.
@@ -992,6 +1003,7 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
           broadcast(oldZoneId, { type: 'zone_event', message: `${entity.name} unlocks the shop.` });
           doorHandled = true;   // leave it open for business — don't close behind them
         } else if (leavingWork && shopDoor.lock_state !== 'locked'
+                   && !getZone(oldZoneId)?.flags?.open_all_hours   // a place that never shuts isn't locked by whoever goes home last
                    && !anotherVendorOnDuty(oldZoneId, entity.id)) {
           shopDoor.is_open = 0;
           shopDoor.lock_state = 'locked';
@@ -1050,7 +1062,7 @@ export function moveEntity(entity, newZoneId, broadcast, query, opts = {}) {
   // import to keep moveEntity synchronous and avoid a circular import.
   if (departDir) {
     import('./commands/movement.js')
-      .then(({ dragFollowers }) => dragFollowers(entity.id, oldZoneId, departDir, broadcast))
+      .then(({ dragFollowers }) => dragFollowers(entity.id, oldZoneId, departDir, broadcast, newZoneId))
       .catch(() => {});
   }
 
@@ -1072,7 +1084,9 @@ function resolveEdge(edges, fromNode, fromPort) {
 // (edges array + node.data). Called once per entity and cached on the object.
 // DB format from toAiGraph: { _start, nodes: { id: { type, condition_type, next, ... } } }
 // Runtime format:           { _start, nodes: { id: { type, data: {...} } }, edges: [...] }
-function normalizeGraph(graph) {
+// The DB format has a short way to write two ports, and content uses it: `yes`/`no` on a condition for
+// ifTrue/ifFalse, and `options` on a random node (below). A port nobody reads strands the NPC at that step.
+export function normalizeGraph(graph) {
   if (!graph || !graph.nodes) return graph;
   if (graph._normalized) return graph;
 
@@ -1080,7 +1094,7 @@ function normalizeGraph(graph) {
   const nodes = {};
 
   for (const [id, node] of Object.entries(graph.nodes)) {
-    const { type, next, ifTrue, ifFalse, goToWork, haveLife, endShift, offWork, _vine, ...fields } = node;
+    const { type, next, yes, no, ifTrue = yes, ifFalse = no, goToWork, haveLife, endShift, offWork, _vine, ...fields } = node;
 
     if (next)      edges.push({ fromNode: id, fromPort: 'next',      toNode: next });
     if (ifTrue)    edges.push({ fromNode: id, fromPort: 'ifTrue',    toNode: ifTrue });
@@ -1095,6 +1109,12 @@ function normalizeGraph(graph) {
         edges.push({ fromNode: id, fromPort: k, toNode: fields[k] });
         delete fields[k];
       }
+    }
+    // `options: [node, …]` on a random node is the short way to write it: an even roll between them.
+    if (type === 'random' && Array.isArray(fields.options) && !fields.branches) {
+      fields.options.forEach((to, i) => edges.push({ fromNode: id, fromPort: `branch_${i}`, toNode: to }));
+      fields.branches = fields.options.map(() => ({ weight: 1 }));
+      delete fields.options;
     }
 
     nodes[id] = { type: type || 'action', data: fields };
@@ -1210,7 +1230,7 @@ function evalCondition(node, entity) {
       return Math.random() < (params.chance ?? 0.5);
 
     case 'IS_DAYTIME': {
-      const { timePhase } = getEnvironmentState();
+      const { timePhase } = getGameClock();
       return timePhase === 'day' || timePhase === 'dawn' || timePhase === 'dusk';
     }
 
@@ -1218,19 +1238,19 @@ function evalCondition(node, entity) {
     // registered by the broadcast plugin via registerAICondition.
 
     case 'HOUR_RANGE': {
-      const { hour } = getEnvironmentState();
+      const { hour } = getGameClock();
       if (hour == null) return false;
       const from = params.from ?? 0, to = params.to ?? 23;
       return from <= to ? (hour >= from && hour <= to) : (hour >= from || hour <= to);
     }
 
     case 'IS_VENDOR_WORK_TIME': {
-      const env = getEnvironmentState();
+      const env = getGameClock();
       return isVendorWorkTime(entity, env).working;
     }
 
     case 'AT_HOME':
-      return !!(entity.home_zone && zoneId === entity.home_zone);
+      return isHomeOf(entity, zoneId);
 
     // Venue at (x, y) lit for its show, via the sync `venue.lit` hook so the engine never names who answers.
     case 'VENUE_LIT': {
@@ -1304,12 +1324,12 @@ async function execAction(node, entity, ctx) {
         break;
       }
       const target = getLivePlayer(entity.targetId);
-      if (!target || (target.current_zone !== zoneId && forgetsAbsentTarget(entity))) {
+      if (!target || (!isIn(target, zoneId) && forgetsAbsentTarget(entity))) {
         entity.targetId = null;
         if (ai) ai.patrolPath = [];
         break;
       }
-      if (target.current_zone !== zoneId) break; // held for CHASE
+      if (!isIn(target, zoneId)) break; // held for CHASE
       const firstStrikeDelay = entity.flags?.first_strike_delay_ms || 0;
       if (firstStrikeDelay > 0 && entity.lastAttack === 0) {
         const elapsed = Date.now() - (entity.aggroedAt || Date.now());
@@ -1326,7 +1346,7 @@ async function execAction(node, entity, ctx) {
             const { handlePlayerDeath } = await import('./gameLoop.js');
             await handlePlayerDeath(target, entity);
           } else {
-            if (!target.combatTargetId && !((target.disengagedUntil || 0) > Date.now())) target.combatTargetId = entity.instanceId;
+            if (!isAway(target) && !target.combatTargetId && !((target.disengagedUntil || 0) > Date.now())) target.combatTargetId = entity.instanceId;
           }
         } else {
           broadcast(null, { type: 'combat_miss', message: result.message }, null, entity.targetId);
@@ -1646,7 +1666,7 @@ async function execAction(node, entity, ctx) {
       if (zone_id && arrive_by != null) {
         const path = findPath(zoneId, workZone, entity);
         if (!path || path.length < 2) return 'RUNNING'; // unreachable — hold and retry
-        const env = getEnvironmentState();
+        const env = getGameClock();
         const { minutes, timeScale } = env;
         // Walk time in the GAME-minutes the schedule is written in.
         const tiles = path.length - 1;
@@ -1720,7 +1740,7 @@ async function execAction(node, entity, ctx) {
     case 'GO_HOME': {
       if (!ai) break;
       const home = resolveLanding(entity.home_zone); // facade → interior entry (no-op otherwise)
-      if (!home || zoneId === home) break; // already home
+      if (!home || zoneId === home || isHomeOf(entity, zoneId)) break; // already home, in whichever room
 
       if (!ai.patrolPath.length || ai.patrolTarget !== home) {
         const path = findPath(zoneId, home, entity);
@@ -1828,21 +1848,22 @@ async function execAction(node, entity, ctx) {
       // A plugin can keep somebody where they are for now (`npc.lingering`, sync: a patron on a stool with
       // a drink in front of them, plugins/patrons). Nothing is rolled while it says so.
       if (!homeward && gatherHookSync('npc.lingering', { npc: entity, zoneId }).length) break;
-      // Roll a random activity if none is set or we've arrived at the destination
+      // Roll a random activity if none is set or we've arrived at the destination. A plugin that names somewhere
+      // to go (`npc.outing`, sync: plugins/freetime, from the plan it made of their day) settles the roll.
+      let outing = null;
       if (!ai._lifeActivity || (!ai.patrolPath.length && zoneId === ai.patrolTarget)) {
-        ai._lifeActivity = homeward || Math.random() < 0.5 ? 'home' : 'patrol';
+        if (!homeward) outing = gatherHookSync('npc.outing', { npc: entity, zoneId, anchorOf: worldAnchorOf })[0] || null;
+        ai._lifeActivity = homeward || (!outing?.zone && Math.random() < 0.5) ? 'home' : 'patrol';
         ai.patrolPath = [];
         ai.patrolTarget = null;
       }
       let hlife_dest = null;
       if (ai._lifeActivity === 'home') {
-        hlife_dest = resolveLanding(entity.home_zone) || null; // facade → interior entry
+        // in already, whichever room of it they're in; else the way in (facade → interior entry)
+        hlife_dest = isHomeOf(entity, zoneId) ? zoneId : resolveLanding(entity.home_zone) || null;
       } else {
         // patrol: pick a destination zone.
         // Unemployed NPCs with a haunt_zone (or haunt_zones array) prefer their hang-out spot 70% of the time.
-        // A night out (`npc.outing`, sync): a plugin may name a venue, a bar or a lounge, to go and sit in.
-        const outing = !ai.patrolTarget && !homeward
-          ? gatherHookSync('npc.outing', { npc: entity, zoneId, anchorOf: worldAnchorOf })[0] : null;
         if (outing?.zone && outing.zone !== zoneId) ai.patrolTarget = outing.zone;
         if (!ai.patrolTarget) {
           const hauntZone = entity.npc_type === 'unemployed'
@@ -1859,27 +1880,9 @@ async function execAction(node, entity, ctx) {
             // grid_x/y are its own floor plan's, so "near" came up empty and the NPC drew
             // from the whole world, usually a tile in another region it can't reach.
             const anchor = worldAnchorOf(getZone(zoneId) || getZone(entity.home_zone));
-            const ax = anchor?.grid_x, ay = anchor?.grid_y;
             // Mostly around the block; occasionally across town.
             const radius = Math.random() < WANDER_FAR_CHANCE ? WANDER_FAR_R : WANDER_NEAR_R;
-            const near = [];
-            const anywhere = [];   // eligible ignoring distance, the fallback
-            const safeOnly = entity.flags?.safe_zones_only;
-            for (const [sid, sz] of world.zones) {
-              if (sz.map_id !== 'map_world') continue;
-              if (sz.flags?.is_interior || sz.flags?.is_apartment) continue;
-              // Never TARGET an enterable facade: forwarding would strand the
-              // wanderer in the lobby with zoneId === patrolTarget never true
-              // (walking through one mid-path is fine and self-heals).
-              if (isEnterableFacade(sz)) continue;
-              // Inferred danger.
-              if (safeOnly ? !isSanctuary(sz) : DANGER_RANK[zoneDanger(sz)] >= DANGER_RANK.high) continue;
-              anywhere.push(sid);
-              if (Number.isFinite(ax) && Number.isFinite(ay)
-                  && Math.max(Math.abs(sz.grid_x - ax), Math.abs(sz.grid_y - ay)) <= radius) near.push(sid);
-            }
-            // Unrestricted fallback, or an NPC with nothing in range stops wandering for good.
-            const pool = near.length ? near : anywhere;
+            const pool = wanderTiles(anchor, radius, !!entity.flags?.safe_zones_only);
             ai.patrolTarget = pool.length ? pool[Math.floor(Math.random() * pool.length)] : entity.home_zone;
           }
         }
@@ -1919,7 +1922,7 @@ async function execAction(node, entity, ctx) {
     // (vendors and other employed NPCs alike — driven by entity.vendor_schedule).
     // Ports: goToWork | haveLife | endShift | offWork
     case 'CHECK_VENDOR_WORK': {
-      const env = getEnvironmentState();
+      const env = getGameClock();
       const { working, dayHasSchedule, referenceRange } = isVendorWorkTime(entity, env);
       const hour = env.hour ?? 0;
 
@@ -2406,8 +2409,8 @@ export async function tickEntityAI(entity, ctx) {
 
   // Passive home life, skipped while homeSleeping. atHomeZone governs washing and the evening clock;
   // atHome (a real dwelling) governs domestic activities. See docs/ai-behaviour.md#home-life-needs-a-home
-  const atHomeZone = !isEnemy(entity) && entity.home_zone && entityZone(entity) === entity.home_zone;
-  const atHome = atHomeZone && isDwellingZone(getZone(entity.home_zone));
+  const atHomeZone = !isEnemy(entity) && isHomeOf(entity, entityZone(entity));
+  const atHome = atHomeZone && isDwellingZone(getZone(entityZone(entity)));
   // Edge-detect arriving home, so AT_HOME_LIFE's evening clock measures this visit.
   if (atHomeZone && !ai._wasHome) { ai._wasHome = true; ai.homeAwakeSince = Date.now(); }
   else if (!atHomeZone && !ai.homeSleeping) { ai._wasHome = false; ai.homeAwakeSince = 0; }
@@ -2441,7 +2444,7 @@ export async function tickEntityAI(entity, ctx) {
   if (_espShelterActive && !isEnemy(entity) && entity.home_zone) {
     const zoneId = entityZone(entity);
     const homeTarget = resolveLanding(entity.home_zone); // facade → interior entry (no-op otherwise)
-    if (zoneId !== homeTarget) {
+    if (zoneId !== homeTarget && !isHomeOf(entity, zoneId)) {
       if (!ai.patrolPath.length || ai.patrolTarget !== homeTarget) {
         const path = findPath(zoneId, homeTarget, entity);
         if (path && path.length >= 2) { ai.patrolPath = path.slice(1); ai.patrolTarget = homeTarget; }

@@ -54,7 +54,7 @@ for as long as you're paying for it), not as a shared constant.
 
 ### `cleanZone(zoneId, marks)`
 
-Removes `marks` stain-marks, **smallest pile first**, so partial effort reads as
+Removes `marks` stain-marks and emits `zone.stainsChanged`, **smallest pile first**, so partial effort reads as
 progress rather than as nothing having happened. An emptied type is deleted, not
 left at zero. Cleaning an unknown zone is a safe no-op — the verb is reachable
 from transient/void rooms with no `world.zones` entry.
@@ -91,6 +91,16 @@ Leaf plugin: no table, no tick, no skill. This is a chore, not a career.
   cleans; it is *required* on a wall because if defacing a shopfront cost the
   owner nothing to undo, a tag wouldn't mean anything. See
   [plugins/graffiti/README.md](../plugins/graffiti/README.md).
+
+- **Another plugin can have something to say about a clean floor.** After a clean that shifted something it gathers the
+  `zone.cleaned` hook (`{ player, zoneId, marks }`) and prints whatever lines come back. The jail takes time off a sentence
+  there ([systems-jail.md](systems-jail.md)).
+
+## What you see on the floor
+
+A room walked in GLASS draws its filth. `plugins/roomstage` sends `mess: [{ t, n }]` with the room, and `room_mess` whenever
+`zone.stainsChanged` fires, and `client/game/js/panels/room-mess.js` paints a patch for each on open floor. Where a patch lands comes
+from the room, the kind and its number, so everybody sees the same floor. The opt-in layer's own stains are never sent.
 
 ## Tags
 

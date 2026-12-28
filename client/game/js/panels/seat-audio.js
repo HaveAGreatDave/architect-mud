@@ -16,6 +16,11 @@
 //
 // The map's y runs south, so the frame is left-handed: the pose passes `right` itself.
 //
+// FROM INDOORS. Everything here is `outside` (AudioEngine.setOutside): the walker's view says how much of the street
+// gets to them (`open`, foot-sound.js), a seat is in the open, and the engine takes the rest off all of it at once.
+// `air` dulls a voice with its distance, and `blocked` (the walker's view again) is how much of a building stands
+// between you and it.
+//
 // BUDGET. The nearest CONTACT_MAX contacts in CONTACT_RANGE get a voice, each one loop on the
 // ambient bus at priority 1, so a cue that matters steals it first. The pose and positions are
 // sent at most every UPDATE_MS. When the seat stops painting (closed, or a hidden tab that froze
@@ -113,7 +118,7 @@ export function seatAudioStop() {
   try { trafficStop(AE()); } catch { /* no audio */ }
   if (S.dog) { clearInterval(S.dog); S.dog = null; }
   S.live = false; S.owner = null;
-  try { AE()?.setListenerPose?.(null); } catch { /* no audio */ }
+  try { AE()?.setListenerPose?.(null); AE()?.setOutside?.(null, { view: true }); } catch { /* no audio */ }
 }
 
 function watchdog() {
@@ -126,7 +131,8 @@ function watchdog() {
 // One paint of a seat's view. `id` is the windshield's view id; `vw` the view it is drawing (with
 // its look direction already in `heading`). A mirror (`bare`) never drives the listener, nor a view
 // that's heard elsewhere (`footAudio`: the street on foot, heard from freelook-view.js on the page,
-// with `ear` where your head is in the frame and `muffled` indoors).
+// with `ear` where your head is in the frame, `open` how much of the street gets to you there (1 out in it) and
+// `blocked(from, to)` how much of a building is between two points of the frame).
 export function seatAudioFrame(id, vw, now = performance.now()) {
   const ae = AE();
   if (!ae?.setListenerPose || !vw || vw.bare || vw.footAudio) return;
@@ -139,14 +145,15 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
   const h = (+vw.heading || 0) * Math.PI / 180, sh = Math.sin(h), ch = Math.cos(h);
   try {
     ae.setListenerPose({ pos: S.ear.slice(), fwd: [sh, -ch, 0], up: [0, 0, 1], right: [ch, sh, 0], vel: [0, 0, 0], metresPerUnit: M_PER_TILE });
+    ae.setOutside?.(vw.open ?? 1, { view: true });
   } catch { return; }
   S.live = true;
   watchdog();
 
   // The nearest few contacts with an id, in range.
   const want = new Map();
-  const list = Array.isArray(vw.contacts) ? vw.contacts : [];
-  const muffled = !!vw.muffled;
+  const list = (Array.isArray(vw.contacts) ? vw.contacts : []).filter((c) => c?.cls !== 'diver' && !c?.parked);   // (somebody falling has no engine, and a parked one's is off)
+  const blocked = typeof vw.blocked === 'function' ? (pos) => vw.blocked(S.ear, pos) : null;
   try { trafficFrame(ae, list, contactPos, fromEar, vw, now); } catch { /* audio is never load-bearing */ }
   const near = [], road = new Map();
   for (const c of list) {
@@ -154,7 +161,7 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
     // an aircraft is heard as far as its class is loud, and its height counts: a heavy straight
     // overhead is nearer than a prop a kilometre off along the ground. A hover car on the road is heard
     // only down its street (traffic-audio.js voiceFor).
-    const rv = voiceFor(c, muffled);
+    const rv = voiceFor(c);
     if (rv) road.set(c.id, rv);
     const ac = flybyClass(c.cls), p = fromEar(c);
     const r = ac || rv ? Math.hypot(p[0], p[1], p[2]) : Number.isFinite(c.rng) ? c.rng : Math.hypot(p[0], p[1]);
@@ -168,8 +175,8 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
   for (const [lid, c] of want) {
     const pos = contactPos(c), fe = fromEar(c), rv = road.get(c.id);
     // a far aircraft has lost its highs to the air: a different kind, so crossing the line swaps the loop
-    // (and so does a wall: indoors everything's heard muffled)
-    const ac = flybyClass(c.cls), far = ac && (muffled || Math.hypot(fe[0], fe[1], fe[2]) > FLYBY_LOUD[ac].ref * FLYBY_FAR_REFS);
+    const ac = flybyClass(c.cls), far = ac && Math.hypot(fe[0], fe[1], fe[2]) > FLYBY_LOUD[ac].ref * FLYBY_FAR_REFS;
+    const occlusion = blocked ? blocked(pos) : 0;
     const kind = rv ? rv.kind : ac ? 'ac:' + ac + (far ? ':far' : '') : voiceOf(c);
     const had = S.voices.get(lid);
     // a different kind, or a loop the pool stole: start it again
@@ -180,12 +187,12 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
         // a hover car on the road is its road voice, heard from nearer
         const L = rv || (ac ? FLYBY_LOUD[ac] : null);
         ae.loopSound({ id: lid, category: 'ambient', priority: 1, config: { gain: 1, layers: rv ? rv.layers : ac ? flybyCue(ac, { muffled: far }) : VOICES[kind] } },
-          { position: pos, ref: L ? L.ref : 1.5, rolloff: 1, maxDistance: L ? L.hear * 2 : CONTACT_RANGE * 2 });
-        // a full pool drops it; it's asked for again next frame
+          { position: pos, ref: L ? L.ref : 1.5, rolloff: 1, maxDistance: L ? L.hear * 2 : CONTACT_RANGE * 2, outside: true, air: 1, occlusion });
+        // (with no room for it the engine keeps it asleep, and wakes it when there is)
         if (ae.loopState?.(lid)) S.voices.set(lid, kind);
       } catch { /* no audio */ }
     } else {
-      try { ae.moveLoop(lid, pos); } catch { /* no audio */ }
+      try { ae.moveLoop(lid, pos, undefined, occlusion); } catch { /* no audio */ }
     }
   }
 }

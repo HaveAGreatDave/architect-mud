@@ -1,0 +1,37 @@
+{
+  "description": "A long brass rail of coat hooks, numbered to forty. One child's glove hangs on number nine.",
+  "flags": {
+    "aliases": [
+      "hooks",
+      "hook",
+      "coat hooks",
+      "glove"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2.4,
+        0.16,
+        1.3
+      ],
+      "form": "towelrail"
+    },
+    "spot": {
+      "at": [
+        1.6,
+        5.88
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_gatec_hooks",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the coat hooks",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughsongc_hall"
+}

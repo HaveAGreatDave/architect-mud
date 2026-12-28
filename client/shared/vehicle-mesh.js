@@ -221,7 +221,7 @@ const COMMON_FIELDS = {
   when: { t: 'str', hint: 'drawn only while this channel is above zero: a room seen through a door' },
   whenNot: { t: 'str', hint: 'drawn UNLESS this channel is above zero: a part that can break off' },
   piece: { t: 'str', hint: 'a body the renderer poses on its own: a podracer turbine (L, R). Untagged faces ride the model' },
-  anim: { t: 'obj', hint: 'a moving part: { ch, pivot: [f,g,h], axis: [f,g,h], ang: [at 0, at 1] degrees, slide: [f,g,h] at 1, span: [a, b] of the channel, back: [c, d] where it returns, def }; ch "gear" is the landing gear' },
+  anim: { t: 'obj', hint: 'a moving part: { ch, pivot: [f,g,h], axis: [f,g,h], ang: [at 0, at 1] degrees, slide: [f,g,h] at 1, span: [a, b] of the channel, back: [c, d] where it returns, def, or: the channel it follows while its own isn\'t given }; ch "gear" is the landing gear' },
 };
 export const PART_KINDS = {
   loft: { label: 'Loft', blurb: 'A hull skinned through cross-section stations, nose to tail.', fields: {
@@ -298,6 +298,14 @@ export const PART_KINDS = {
     z: { t: 'vec2', req: true, hint: '[bottom, top]' }, g: { t: 'num', g: true, hint: 'lateral centre (0 if left out)' },
     role: { t: 'role' }, tint: { t: 'vec3', hint: 'colour [r, g, b]' },
     pk: { t: 'enum', of: ['bright', 'glow'], hint: 'the livery colour that repaints it' },
+  } },
+  skin: { label: 'Skin', blurb: 'A smooth sheet through a grid of points, wound outward: a panel, a bonnet, a tank.', fields: {
+    rows: { t: 'rows', req: true, g: true, hint: 'each row is one flat list, [f, g, h, f, g, h, ...], and every row has the same length' },
+    closed: { t: 'int', hint: '1 joins the last column to the first' }, caps: { t: 'int', hint: '1 closes the first and last rows of a closed skin' },
+    flip: { t: 'int', hint: '1 winds it the other way: the outside is on the other side' },
+    role: { t: 'role' }, sh: { t: 'vec2', hint: '[base, amp]: how light it is, and how much more a face pointing up has' },
+    tint: { t: 'vec3', hint: 'colour [r, g, b]' }, pk: { t: 'enum', of: ['bright', 'glow'], hint: 'the livery colour that repaints it' },
+    art: { t: 'str', hint: 'the canopy art spread over the whole skin' },
   } },
   poly: { label: 'Faces', blurb: 'Literal faces, for the shapes no primitive expresses.', fields: {
     faces: { t: 'faces', req: true, g: true },
@@ -515,6 +523,42 @@ function emitBox(p, faces) {
   quad([A[0], A[1], A[2], A[3]], 0.55);   // back face
 }
 
+// A sheet of quads through a grid of points. A corner is one array shared by the faces that meet at it,
+// so what moves a mesh moves it once (finishTruck goes through a Set). Every face carries its own
+// `cen`, a point just inside it, because a skin says which side is out by its winding, and measured
+// from the model's middle a tank's or a fender's inboard faces would be lit from behind.
+const SKIN_IN = 0.03;
+function emitSkin(p, faces) {
+  const role = p.role || 'body', S = p.sh || [0.8, 0.16];
+  const R = p.rows.map((r) => { const o = []; for (let i = 0; i + 2 < r.length; i += 3) o.push(V(r[i], r[i + 1], r[i + 2])); return o; });
+  const nr = R.length, nc = R[0].length, cols = p.closed ? nc : nc - 1;
+  const put = (pts, uv) => {
+    const q = [], u = [];
+    pts.forEach((v, i) => { const w = q[q.length - 1]; if (w && Math.abs(w[0] - v[0]) + Math.abs(w[1] - v[1]) + Math.abs(w[2] - v[2]) < 1e-7) return; q.push(v); if (uv) u.push(uv[i]); });
+    if (q.length > 1 && q[0] !== q[q.length - 1] && Math.abs(q[0][0] - q[q.length - 1][0]) + Math.abs(q[0][1] - q[q.length - 1][1]) + Math.abs(q[0][2] - q[q.length - 1][2]) < 1e-7) { q.pop(); u.pop(); }
+    if (q.length < 3) return;
+    if (p.flip) { q.reverse(); u.reverse(); }
+    let nx = 0, ny = 0, nz = 0, cf = 0, cg = 0, ch = 0;
+    for (let i = 0; i < q.length; i++) {
+      const a = q[i], b = q[(i + 1) % q.length];
+      nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+      cf += a[0]; cg += a[1]; ch += a[2];
+    }
+    const l = Math.hypot(nx, ny, nz);
+    if (!(l > 1e-12)) return;
+    const n = q.length, f = { role, sh: S[0] + S[1] * nz / l, p: q, cen: [cf / n - nx / l * SKIN_IN, cg / n - ny / l * SKIN_IN, ch / n - nz / l * SKIN_IN] };
+    if (p.tint) { f.tint = p.tint.slice(); if (p.pk) f.pk = p.pk; }
+    if (p.art) { f.art = p.art; f.uv = u; }
+    faces.push(f);
+  };
+  const uvAt = (i, k) => [k / cols, 1 - i / (nr - 1)];
+  for (let i = 0; i + 1 < nr; i++) for (let k = 0; k < cols; k++) {
+    const j = (k + 1) % nc;
+    put([R[i][k], R[i][j], R[i + 1][j], R[i + 1][k]], p.art ? [uvAt(i, k), uvAt(i, k + 1), uvAt(i + 1, k + 1), uvAt(i + 1, k)] : null);
+  }
+  if (p.closed && p.caps) { put(R[0].slice().reverse(), null); put(R[nr - 1].slice(), null); }
+}
+
 const cpV = (v) => [v[0], v[1], v[2]];
 function emitPoly(p, faces) {
   for (const f of p.faces) {
@@ -565,6 +609,8 @@ function mirrorSpec(p) {
     case 'drum': case 'ngon': if (p.g != null) q.g = ng(p.g); break;
     case 'cone': if (p.g != null) q.g = ng(p.g); q.apex = mv(p.apex); break;
     case 'poly': q.faces = p.faces.map((f) => ({ ...f, p: f.p.map(mv), ...(f.hinge ? { hinge: f.hinge.map(mv) } : {}) })); break;
+    // A reflection turns a skin inside out, so its winding goes the other way.
+    case 'skin': q.rows = p.rows.map((r) => r.map((x, i) => (i % 3 === 1 ? ng(x) : x))); if (p.flip) delete q.flip; else q.flip = 1; break;
     case 'group': q.parts = p.parts.map(mirrorSpec); if (p.xf) q.xf = mirrorXf(p.xf); break;
     case 'box': if (p.g != null) q.g = ng(p.g); break;
     default: break;   // loft, wing, blade and ngon on the centreline are their own mirror image
@@ -668,6 +714,7 @@ function emitPart(p, faces, cx, path, srcs) {
     case 'blade': emitBlade(p, faces); break;
     case 'wing': emitWing(p, faces, cx.detail); break;
     case 'poly': emitPoly(p, faces); break;
+    case 'skin': emitSkin(p, faces); break;
     case 'box': emitBox(p, faces); break;
     case 'group': {
       p.parts.forEach((c, i) => emitPart(c, faces, cx, path + '.parts[' + i + ']', srcs));
@@ -832,7 +879,7 @@ function chainAnim(inner, outer) {
 export function animFacePoints(face, anim) {
   const a = face.anim;
   if (a.then) return animFacePoints({ p: animFacePoints({ p: face.p, anim: { ...a, then: undefined } }, anim), anim: a.then }, anim);
-  const raw = Math.max(0, Math.min(1, anim?.[a.ch] ?? a.def ?? 0));
+  const raw = Math.max(0, Math.min(1, anim?.[a.ch] ?? (a.or ? anim?.[a.or] : null) ?? a.def ?? 0));
   const ramp = (s) => Math.max(0, Math.min(1, (raw - s[0]) / ((s[1] - s[0]) || 1)));
   const t = (a.span ? ramp(a.span) : raw) * (a.back ? 1 - ramp(a.back) : 1);
   const sl = a.slide && t ? a.slide : null;
@@ -860,7 +907,7 @@ export function ridesGear(a) {
 export function meshChannels(params) {
   const out = {};
   // `gear` is the renderer's own channel (the landing gear), so it never gets a slider of its own.
-  const walk = (parts) => { for (const p of parts || []) { if (p.anim && p.anim.ch !== 'gear') out[p.anim.ch] ??= p.anim.def ?? 0; walk(p.parts); if (p.left?.ch && p.anim) out[p.left.ch] ??= p.anim.def ?? 0; } };
+  const walk = (parts) => { for (const p of parts || []) { if (p.anim && p.anim.ch !== 'gear') out[p.anim.or ?? p.anim.ch] ??= p.anim.def ?? 0; walk(p.parts); if (p.left?.ch && p.anim) out[p.left.ch] ??= p.anim.def ?? 0; } };
   walk(params?.parts);
   for (const r of params?.rotors || []) {
     if (r.fold) out[r.fold.ch] ??= 0;
@@ -926,6 +973,7 @@ function checkPart(p, path, errors, warnings, inMirror) {
     if (d.t === 'int' && !(Number.isInteger(v))) errors.push(path + '.' + k + ' must be a whole number');
     if (d.t === 'vec3' && !isVec(v, 3)) errors.push(path + '.' + k + ' must be [f, g, h]');
     if (d.t === 'vec2' && !isVec(v, 2)) errors.push(path + '.' + k + ' must be a pair of numbers');
+    if (d.t === 'rows' && !(Array.isArray(v) && v.length >= 2 && v.every((r) => Array.isArray(r) && r.length >= 6 && r.length % 3 === 0 && r.length === v[0].length && r.every(isNum)))) errors.push(path + '.' + k + ' must be two or more equal flat lists of f, g, h');
     if (d.t === 'pts' && !(Array.isArray(v) && v.length >= 2 && v.every((x) => isVec(x, 3)))) errors.push(path + '.' + k + ' must be two or more [f, g, h] points');
     if (d.t === 'vec2list' && !(Array.isArray(v) && v.every((x) => isVec(x, 2)))) errors.push(path + '.' + k + ' must be a list of [a, b] pairs');
     if (d.t === 'enum' && !d.of.includes(v)) errors.push(path + '.' + k + ' must be one of ' + d.of.join(', '));
@@ -997,6 +1045,7 @@ export function validateMesh(params, file = '<mesh>') {
       for (const k of ['w', 'hi', 'sleeper', 'deck', 'lamps', 'boxHalf']) if (!isNum(t[k])) errors.push(at('truck.' + k + ' must be a number'));
       if (!isVec(t.pin, 2)) errors.push(at('truck.pin must be [aft, fore]: the fifth wheel\'s plate'));
       if (t.beacon != null && !isVec(t.beacon, 2)) errors.push(at('truck.beacon must be [f, h]: where the Amber Beacon fitting\'s lamp is'));
+      if (t.door != null && !(isPlain(t.door) && ['f0', 'f1', 'z0', 'z1', 'g'].every((k) => isNum(t.door[k])))) errors.push(at('truck.door must be { f0, f1, z0, z1, g }: the flat panel door art goes on, where it isn\'t the stock cab\'s'));
       if (t.stacks != null && !(Array.isArray(t.stacks) && t.stacks.every(isNum))) errors.push(at('truck.stacks must be a list of g: where the exhaust stacks stand, for the stack fittings'));
       if (!isPlain(t.geom) || !Object.values(t.geom).every(isNum)) errors.push(at('truck.geom must be an object of numbers (the lamp stations)'));
       if (!Array.isArray(t.pods) || !t.pods.every((q) => Array.isArray(q) && q.length === 5 && isNum(q[0]) && isNum(q[1]) && isNum(q[2]) && typeof q[3] === 'boolean' && isNum(q[4])))
@@ -1094,7 +1143,7 @@ export function meshStats(faces) {
 const KEY_ORDER = {
   doc: ['id', 'kind', 'params'],
   params: ['name', 'note', 'portedFrom', 'armedMesh', 'variants', 'scale', 'classFacts', 'groundPitch', 'navLamps', 'lamps', 'hull', 'cabin', 'rotors', 'finish', 'paints', 'schemes', 'partIds', 'truck', 'trailer', 'parts'],
-  truck: ['w', 'hi', 'sleeper', 'deck', 'lamps', 'stacks', 'boxHalf', 'pin', 'beacon', 'geom', 'pods'],
+  truck: ['w', 'hi', 'sleeper', 'deck', 'lamps', 'stacks', 'boxHalf', 'pin', 'beacon', 'door', 'geom', 'pods'],
   trailer: ['len', 'w', 'hi', 'boxHalf', 'tail', 'pods'],
   cabin: ['note', 'mPerUnit', 'head', 'eye', 'pilotEye', 'floor', 'back', 'wall'],
   station: ['f', 'rg', 'rv', 'rvT', 'rvB', 'cz', 'keel', 'boxy', 'upper', 'u', 'minDetail', 'note'],

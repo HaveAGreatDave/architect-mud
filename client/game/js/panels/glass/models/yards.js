@@ -8,7 +8,7 @@
 // An arm that ends early uses `return` where the case used `break`. How a tile becomes a building
 // is in docs/reference/world-rendering.md.
 import { faceAway,
-  DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, SHAPE_SINK, arcStrike, bakeSignText, emitSurfaceText, rgb, blinkLight, clamp, draw3DBoxAt, drawBarrelRoof,
+  DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, SHAPE_SINK, arcStrike, bakeSignText, emitSurfaceTextAt, rgb, blinkLight, clamp, draw3DBoxAt, drawBarrelRoof,
   drawBrandBand, drawFacetDrum, drawPriceBoard, drawRing, drawSmoke, emitDecoFill, emitFlat,
   emitWire, faceY, faceYaw, frac, glowPool, markDoorway, groundPaint, hoistLine, latticeBoom, marqueeBand,
   armLivePart, facePt, motionOn, motionPhase, moveSeg, movingBox, nearOrMesh, roofHatch, drawArmPart,
@@ -460,14 +460,14 @@ export const YARDS_ARMS = {
     for (const u of [-0.30, 0.30]) B((gate1 + X) * 0.5 - fh * 0.10 + fh * u, gy, fh * 0.006, fh * 0.006, S * 0.04, S * 0.46, POST, true, 82);
     flatOut(ctx, cam, W3, [[bx0, by0, bz1], [bx1, by0, bz1], [bx1, by0, bz0], [bx0, by0, bz0]], [0, 1, 0], 'rgb(226,214,176)', alpha);
     if (frontVis) {
-      const P = (u, z) => { const [wx, wy] = F(u, by0 + 0.002 + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, by0 + 0.002 + FACE_EPS); return [wx, wy, z]; };
       const zs = bz0 + (bz1 - bz0) * 0.42, pad = fh * 0.03;
       const t1 = bakeSignText(sign || 'SALVAGE RITES', '#9c2a1c', 0, false, true, true, { font: 'stencil', fit: (bx1 - bx0 - pad * 2) / ((bz1 - zs) * 0.9), sub: false });
       const q1 = [P(bx0 + pad, bz1 - S * 0.02), P(bx1 - pad, bz1 - S * 0.02), P(bx1 - pad, zs), P(bx0 + pad, zs)];
-      if (t1 && q1.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q1, t1, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t1) emitSurfaceTextAt(ctx, cam, q1, t1, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       const t2 = bakeSignText('WE BUY ANYTHING', '#2a2622', 0, false, true, true, { font: 'stencil', fit: (bx1 - bx0 - pad * 2) / ((zs - bz0) * 0.8), sub: false });
       const q2 = [P(bx0 + pad, zs - S * 0.01), P(bx1 - pad, zs - S * 0.01), P(bx1 - pad, bz0 + S * 0.02), P(bx0 + pad, bz0 + S * 0.02)];
-      if (t2 && q2.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q2, t2, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t2) emitSurfaceTextAt(ctx, cam, q2, t2, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     // 6) THE GRABBER over the middle of the bales.
     { const [gx, gy2] = F(fh * 0.22, -fh * 0.30); grabberCrane(ctx, cam, gx, gy2, fh, h * 0.62, seed, night, alpha, now, E, F); }
@@ -542,11 +542,11 @@ export const YARDS_ARMS = {
     const fz0 = S * 0.99, fz1 = S * 1.19, yS = YF + fh * 0.03;
     B(0, YF + fh * 0.015, SX + fh * 0.02, fh * 0.015, fz0, fz1, FRAME, true, 46);
     if (frontVis) {
-      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return [wx, wy, z]; };
       const n0 = -SX * 0.70, n1 = SX * 0.70;
       const t = bakeSignText(sign || 'THE WASH', m.neon || '#7fe3ff', dn, false, false, true, { font: 'block', fit: (n1 - n0) / ((fz1 - fz0) * 0.78), sub: false });
       const q = [P(n0, fz1 - S * 0.02), P(n1, fz1 - S * 0.02), P(n1, fz0 + S * 0.02), P(n0, fz0 + S * 0.02)];
-      if (t && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, t, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t) emitSurfaceTextAt(ctx, cam, q, t, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     // 4) THE FLAT: three sash windows across the front, curtains half drawn and a lamp in one, and
     //    a window box on the middle sill.
@@ -634,15 +634,15 @@ export const YARDS_ARMS = {
     B(0, YF + fh * 0.02, fx, fh * 0.015, fz0, fz1, NAVY, true, 30);
     B(0, YF + fh * 0.03, fx + fh * 0.02, fh * 0.03, fz1, fz1 + S * 0.03, CREAM, true, 31);
     if (frontVis) {
-      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, yS + 0.002 + FACE_EPS); return [wx, wy, z]; };
       const n0 = -fx + fh * 0.06, n1 = fx - fh * 0.06, split = fz0 + (fz1 - fz0) * 0.36;
       const t1 = bakeSignText(sign || 'ALTER EGO', '#ece2c4', 0, false, true, true, { font: 'couture', fit: (n1 - n0) / ((fz1 - split) * 0.88), sub: false });
       const q1 = [P(n0, fz1 - S * 0.015), P(n1, fz1 - S * 0.015), P(n1, split), P(n0, split)];
-      if (t1 && q1.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q1, t1, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t1) emitSurfaceTextAt(ctx, cam, q1, t1, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       const w2 = (n1 - n0) * 0.34, c2 = (n0 + n1) / 2;
       const t2 = bakeSignText(m.trade === 'tailor' || !m.trade ? 'TAILOR' : String(m.trade).toUpperCase(), '#c9b98a', 0, false, true, true, { font: 'couture', fit: w2 / ((split - fz0) * 0.8), sub: false });
       const q2 = [P(c2 - w2 / 2, split - S * 0.005), P(c2 + w2 / 2, split - S * 0.005), P(c2 + w2 / 2, fz0 + S * 0.015), P(c2 - w2 / 2, fz0 + S * 0.015)];
-      if (t2 && q2.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q2, t2, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (t2) emitSurfaceTextAt(ctx, cam, q2, t2, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     if (dn > 0) for (const u of [-0.40, 0.40]) {   // two swan-neck lamps over the fascia
       if (near) emitWire(ctx, cam, W3(fx * u, YF + fh * 0.02, fz1 + S * 0.06), W3(fx * u, yS + fh * 0.08, fz1 + S * 0.08), 1.4, 'rgba(40,42,46,0.95)', alpha, { pull: 0.02 });
@@ -1164,8 +1164,8 @@ export const YARDS_ARMS = {
     if (frontVis) {
       const tex = bakeSignText((name || 'TUNSTALL BUILDINGS').toUpperCase(), '#3a3026', 0, false, true, true, { font: 'condensed' });
       const q = [[-TW * 0.92, TZ1 - M(0.06)], [TW * 0.92, TZ1 - M(0.06)], [TW * 0.92, TZ0 + M(0.06)], [-TW * 0.92, TZ0 + M(0.06)]]
-        .map(([u, z]) => { const [wx, wy] = F(u, TY + FACE_EPS); return cam.proj(wx, wy, z); });
-      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        .map(([u, z]) => { const [wx, wy] = F(u, TY + FACE_EPS); return [wx, wy, z]; });
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     // the lamp under the hood: a caged bulkhead, the only light on the front
     { const [lx, ly] = F(0, FY + M(0.06));
@@ -1324,8 +1324,8 @@ export const YARDS_ARMS = {
     if (frontVis) {
       const tex = bakeSignText((name || 'RING FENCED').toUpperCase(), '#b5302a', 0, false, true, true, { font: 'showcard' });
       const q = [[-BX * 0.94, BZ1 - h * 0.006], [BX * 0.94, BZ1 - h * 0.006], [BX * 0.94, BZ0 + h * 0.006], [-BX * 0.94, BZ0 + h * 0.006]]
-        .map(([u, z]) => { const [wx, wy] = F(u, BY + FACE_EPS); return cam.proj(wx, wy, z); });
-      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        .map(([u, z]) => { const [wx, wy] = F(u, BY + FACE_EPS); return [wx, wy, z]; });
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     for (const s of [-1, 1]) {
       const lx = s * BX * 0.62, root = HEAD + h * 0.05, tipY = IF + fh * 0.075, tipZ = HEAD + h * 0.02;
@@ -1361,8 +1361,8 @@ export const YARDS_ARMS = {
       if (frontVis) {
       const tex = bakeSignText('FIGHT NIGHT', '#1c1a1a', 0, false, true, true, { font: 'block', sub: 'FRIDAY' });
       const q = [[px0 + fh * 0.02, pz1 - h * 0.03], [px1 - fh * 0.02, pz1 - h * 0.03], [px1 - fh * 0.02, pz0 + h * 0.03], [px0 + fh * 0.02, pz0 + h * 0.03]]
-        .map(([u, z]) => { const [wx, wy] = F(u, py + FACE_EPS * 2); return cam.proj(wx, wy, z); });
-      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        .map(([u, z]) => { const [wx, wy] = F(u, py + FACE_EPS * 2); return [wx, wy, z]; });
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     } }
 
     // 7) THE FLANKS: four tall steel-framed windows a side, the lower third painted white from the

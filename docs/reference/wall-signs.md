@@ -56,6 +56,19 @@ Only `wall`, `along`, `y` and `text` are needed. Everything else has a default.
 | `neon` | bent glass tube, pale when off | Tilt Neon |
 | `badge` | a maker's badge: a chrome-rimmed shaped plate with its emblem | Black Ops One |
 
+### A picture on the wall
+
+A sign is lettering. A finished picture, such as a shop's own logo, is a `mural` row in `decor.marks`
+(room-marks.js) instead:
+
+```json
+{ "kind": "mural", "wall": "back", "at": 0, "y": 2.22, "w": 2.46, "h": 2.1, "img": "logos/batter-days.webp" }
+```
+
+`img` is a file under `client/game/assets/`. The whole picture is fitted inside `w` by `h` and painted
+straight on the wall with a little wear, with no board behind it, so give it a transparent ground. The
+first one is in Batter Days' dining room.
+
 ### The old rows
 
 A row with no `style` gets one from the old fields, so the 62 rooms that had signs keep their meaning:

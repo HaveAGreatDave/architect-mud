@@ -1,0 +1,36 @@
+{
+  "description": "Tall green steel lockers with the numbers stencilled on and off again as the clubs came through. A pair of cleats hangs off one handle by the laces.",
+  "flags": {
+    "aliases": [
+      "locker",
+      "lockers",
+      "cleats"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.9,
+        0.55,
+        2
+      ],
+      "form": "locker"
+    },
+    "spot": {
+      "at": [
+        1.2,
+        0.3
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_lockers_four",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a run of lockers",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_clubhouse"
+}

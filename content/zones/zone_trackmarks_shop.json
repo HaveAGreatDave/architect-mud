@@ -21,6 +21,16 @@
       "balcony": false,
       "d": 5,
       "decor": {
+        "bags": [
+          {
+            "at": [
+              2.3,
+              4.3
+            ],
+            "n": 4,
+            "seed": 63
+          }
+        ],
         "damp": [
           {
             "at": [
@@ -80,28 +90,18 @@
         ],
         "torn": [
           {
-            "wall": "right",
             "along": 3.2,
-            "y": 1.5,
             "n": 8,
-            "seed": 61
+            "seed": 61,
+            "wall": "right",
+            "y": 1.5
           },
           {
-            "wall": "back",
             "along": -1.2,
-            "y": 2.2,
             "n": 4,
-            "seed": 62
-          }
-        ],
-        "bags": [
-          {
-            "at": [
-              2.3,
-              4.3
-            ],
-            "n": 4,
-            "seed": 63
+            "seed": 62,
+            "wall": "back",
+            "y": 2.2
           }
         ]
       },
@@ -119,6 +119,17 @@
         "climb": "back",
         "w": 0.9
       },
+      "stairwell": {
+        "at": -1.5,
+        "finish": "paint",
+        "sign": "side",
+        "wall": "back"
+      },
+      "street_door": {
+        "kind": "single",
+        "trim": "#3c3c3c",
+        "w": 1.2
+      },
       "studio": false,
       "tone": {
         "accent": "#6a5a3a",
@@ -126,12 +137,7 @@
         "trim": "#3a3026",
         "wall": "#a89a78"
       },
-      "w": 5.6,
-      "street_door": {
-        "kind": "single",
-        "w": 1.2,
-        "trim": "#3c3c3c"
-      }
+      "w": 5.6
     },
     "sanctuary": true,
     "window": {

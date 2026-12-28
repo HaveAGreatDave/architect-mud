@@ -23,6 +23,7 @@ import { podracerLook, podracerLivery } from './podracer-model.js';
 import { vtx, lin, MAT } from './gl/ballpark-mesh.js';
 import { bayOf } from '../../../shared/room-layout.js';
 import { createHangarKiosk } from './room-hangar-kiosk.js';
+import { keyText } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./room-hoist.css', import.meta.url));
 function ensureStyles() {
@@ -498,11 +499,14 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     const cmd = lf ? boardCmd(lf) : '';
     if (by && board.dataset.cmd !== cmd) {
       board.dataset.cmd = cmd;
-      board.innerHTML = `${esc(wordsOf(kindOf()).board)} ${esc(lf.name)}`;
+      board.innerHTML = `<kbd>${esc(keyText('foot.ride'))}</kbd>${esc(wordsOf(kindOf()).board)} ${esc(lf.name)}`;
     }
   }
 
-  return { load, into, frame, kiosk, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
+  // H beside it presses that button (freelook-view.js footRide). True when there was one to press.
+  const ride = () => { if (board.hidden || !board.dataset.cmd) return false; send(board.dataset.cmd); return true; };
+
+  return { load, into, frame, kiosk, ride, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
     dispose() { kiosk?.dispose(); panel.remove(); board.remove(); setSolid('body', null); setSolid('water', null); } };
 }
 

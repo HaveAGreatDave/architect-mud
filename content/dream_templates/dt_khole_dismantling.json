@@ -29,5 +29,8 @@
       "name": "the thing doing it"
     }
   ],
+  "space": {
+    "kind": "piles"
+  },
   "weather": "The air is still, and the stillness is procedural."
 }

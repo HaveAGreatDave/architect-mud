@@ -983,6 +983,28 @@
         "5843"
       ],
       "port": 5843
+    },
+    {
+      "name": "sibyl-listen-excite",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/voice-fit/ddsp/listen.mjs",
+        "C:/Users/david/datasets/vctk/neural/excite-test",
+        "--port",
+        "5657"
+      ],
+      "port": 5657
+    },
+    {
+      "name": "sibyl-listen-excite7",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/voice-fit/ddsp/listen.mjs",
+        "C:/Users/david/datasets/vctk/neural/excite-test7",
+        "--port",
+        "5658"
+      ],
+      "port": 5658
     }
   ]
 }

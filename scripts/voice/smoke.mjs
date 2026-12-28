@@ -19,7 +19,7 @@
 //     bug there repeats forever and is invisible in ordinary words
 //   • the allophonic rules, each of which was wrong once
 //   • stress, reduction and weak forms — the double-count family
-//   • pacing against broadcast's nodeHoldMs, which is FITTED to estimateDuration
+//   • the speech rate (read-time-smoke.mjs holds the broadcast's line lengths to the voice)
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -305,25 +305,18 @@ has('"used to" is an S',                         'I used to', 'Y * UW S');
 has('an injury wound is "woond"',                'a nasty wound', 'W * UW N D');
 has('"wound up" is "wownd"',                     'he wound up', 'W * AW N D');
 
-// ── pacing: broadcast's nodeHoldMs is FITTED to estimateDuration ─────────────
-// If these drift apart, captions land on top of the voice — which has happened
-// twice, both times because a duration rule was added to one and not the other.
-const HOLD = (n) => Math.ceil(Math.max(2200, Math.min(n * 75, 30000) + 900) / 1000) * 1000;
+// ── pacing ──────────────────────────────────────────────────────────────────
+// How long the broadcast holds a line is client/shared/read-time.js, and its own gate
+// (read-time-smoke.mjs) holds that to what speak() schedules.
 const LINES = [
   'Good evening, and welcome to the Coldwater evening report.',
   'Acid rain is expected after midnight; stay indoors and cover exposed skin.',
   'CraniumTrust announces a new line of cyberware for the discerning citizen.',
   'Stay tuned.', 'Yes.',
 ];
-// 1.24 is the floor of the per-voice speed range: the SLOWEST narrator is what has
-// to fit, not the average one.
+// 1.24 is the floor of the per-voice speed range: the slowest narrator.
 const SLOWEST = 1.24 * 0.85;
-for (const line of LINES) {
-  const ms = A._estimateDuration(A._phonemesFor(line), SLOWEST) * 1000;
-  check(`pacing: "${line.slice(0, 40)}…" fits its broadcast hold`,
-    ms < HOLD(line.length), `speech ${Math.round(ms)}ms vs hold ${HOLD(line.length)}ms`);
-}
-// And the rate itself stays in the range of ordinary human speech. Wide bounds — this
+// The rate stays in the range of ordinary human speech. Wide bounds — this
 // is a tripwire for a tuning change that went badly wrong, not a tuning assertion.
 const rate = LINES.reduce((n, l) => n + A._estimateDuration(A._phonemesFor(l), SLOWEST) * 1000, 0)
            / LINES.reduce((n, l) => n + l.length, 0);

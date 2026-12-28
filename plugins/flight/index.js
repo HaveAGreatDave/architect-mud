@@ -20,7 +20,7 @@ import { grantSkillIp } from '../../server/engine/ip.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { registerStandKind, standKindDef, standTaken, standVehicles, standAt, raiseStand } from '../../server/engine/vehicle-stand.js';
 import { registerZoneReloadHook } from '../../server/engine/world.js';
-import { invalidateCoordIndex, crewedAircraft, standTileFor, clearHangarTiles, hangarHeading, gearRetracts } from './state.js';
+import { invalidateCoordIndex, parkedCraftNear, crewedAircraft, standTileFor, clearHangarTiles, hangarHeading, gearRetracts } from './state.js';
 
 // A DEV-PANEL TILE EDIT MOVES THE WORLD, and `surfaceAt` is an index OVER positions rather than
 // a read THROUGH them — so without this it answers with the world as it stood at boot, for the
@@ -57,24 +57,27 @@ import { isHoverCraft, isHoverBike } from '../../client/shared/hover-bikes.js';
 import { packOf } from '../roomstage/pack.js';
 import { districtBiome } from './biomes.js';
 import { rollHazards, commands as hazardCommands } from './hazards.js';
+import { commands as skydiveCommands, diversNear, lookDown, steer, bailOut, coast } from './skydive.js';
+import { runOnsNear } from '../../server/engine/vehicle-runon.js';
 import { commands as drakeStoreCommands } from './drake-stores.js';
-import { commands as acquisitionCommands, refuelAt, refuelParked, fieldStocks } from './acquisition.js';
+import { commands as acquisitionCommands, refuelAt, refuelParked, fieldStocks, lastBought, forgetBought } from './acquisition.js';
 import { commands as combatCommands, tickCombat, relayContacts } from './combat.js';
 import { commands as contractCommands, checkContractDelivery, checkCargoDropDelivery, waitingDropAt, ensureFreightDrops, isFreightLicensed } from './contracts.js';
-import { commands as hangarCommands, pushHangarBay, setHangarBoarder } from './hangars.js';
+import { commands as hangarCommands, pushHangarBay, hasDisplay, garageRow, setHangarBoarder } from './hangars.js';
 import { commands as scuttleCommands } from './scuttle.js';
 import { commands as charterCommands, charterDebug, charterParkedAt, embarkCharter, activeCharters, chaseCont, stepToward, CRUISE_TILES } from './charter.js';
 import { isPilotLicensed, beginCheckride, evaluateCheckride, checkrideEvent, getCheckrideState, hasActiveCheckride } from './checkride.js';
 import './onboard.js';   // the once-ever "this is an airfield, and the licence is free" briefing
 import { prefersTextTravel, boardingLine, textTravelTick } from './textmode.js';
-import { prefersTextMinigamesOrDefault, loggedPanelsSync } from '../../server/engine/presentation.js';
+import { prefersTextMinigamesOrDefault, textMinigamesSync } from '../../server/engine/presentation.js';
 import {
   startTextPilot, stopTextPilot, wireTextPilot, statusLines as textPilotStatus,
   cmdTextThrottle, cmdTextClimb, cmdTextLevel, cmdTextTurn, cmdTextFlaps, cmdTextGear,
   cmdTextStatus, cmdTextTakeoff, cmdTextLand,
 } from './textpilot.js';
 import { registerTabletApp } from '../tablet/registry.js';
-import { boardCheck, noteTaken, registerVehicleLock } from '../../server/engine/vehicle-access.js';
+import { boardCheck, noteTaken, registerVehicleLock, registerVehicleExit, vehicleExitOf, inReach, standOn, parkedIn, leaveSeat, opensStreet } from '../../server/engine/vehicle-access.js';
+import { KT_MS, PACE } from '../../client/shared/world-scale.js';
 import { isPrivateCraft, indexAircraft, unindexAircraft } from './access.js';
 
 // Verb-collision routers (see plugin.json `after`): flight wins `board`/`refuel`
@@ -168,6 +171,10 @@ async function enterCockpit(player, live) {
   return false;
 }
 
+// `embark <id>` for a craft beside you on foot boards her though she's parked on the next tile over (vehicle-access.js
+// inReach). Her zone, or null.
+const reachZone = (player, id) => (id ? inReach(player, 'aircraft', id)?.zoneId || null : null);
+
 async function cmdBoard(args, raw, player, broadcast) {
   if (player.aircraftId) return { type: 'emote', message: "You're already aboard." };
 
@@ -197,7 +204,9 @@ async function cmdBoard(args, raw, player, broadcast) {
     return embarkCharter(player, parkedCharter);
   }
 
-  const { found, ambiguous, none } = await resolveBoard(parkZoneId, args.join(' ').trim().toLowerCase());
+  const nameArg = args.join(' ').trim().toLowerCase(), reach = reachZone(player, nameArg);
+  if (reach) parkZoneId = reach;
+  const { found, ambiguous, none } = await resolveBoard(parkZoneId, nameArg);
   if (ambiguous) {
     createSelectionState(player.id, ambiguous, { dispatchType: 'flight.board', dispatchParam: 'target' });
     return { type: 'output', message: formatSelectionPage({ allCandidates: ambiguous, visibleIndex: 0, pageSize: 5 }) };
@@ -218,7 +227,12 @@ async function cmdBoard(args, raw, player, broadcast) {
     if (verb === 'board') return gametableCommands.board(args, raw, player, broadcast);
     return { type: 'emote', message: "There's no aircraft here to embark." };
   }
-  return boardFound(found, player, broadcast);
+  const res = await boardFound(found, player, broadcast);
+  // aboard one on the next tile over: you're on her tile now, as if you'd stepped across
+  if (reach && reach !== player.current_zone && player.aircraftId === found.id) {
+    standOn(player, reach);
+  }
+  return res;
 }
 
 // May `player` climb into this parked craft (a parkedPool row)? Sync, no query. { ok, stranger, why }.
@@ -256,6 +270,7 @@ async function boardFound(found, player, broadcast, opts = {}) {
 
   const live = await loadAircraft(found.id);
   if (!live) return { type: 'error', message: 'That aircraft is in no state to fly.' };
+  const stood = parkedIn(live.row.parked_zone_id).find((v) => v.kind === 'aircraft' && v.id === found.id)?.at;
   // Keep a parked craft glued to its ramp: re-snap its tile to the parking zone's CURRENT coords at
   // board time. For the Echelon this means an aircraft on her helipad always launches from wherever
   // she is NOW — even if she sailed, or the server restarted, since it parked. Her exterior tile and
@@ -266,6 +281,8 @@ async function boardFound(found, player, broadcast, opts = {}) {
     live.row.grid_x = park.grid_x; live.row.grid_y = park.grid_y; live.fx = park.grid_x; live.fy = park.grid_y;
     await persist(live).catch(() => {});
   }
+  // left in the street, she's where she was left, to the metre: the seat opens where you saw her, not on the tile's middle
+  else if (stood && !opts.at && Math.max(Math.abs(stood.x - live.row.grid_x), Math.abs(stood.y - live.row.grid_y)) <= 0.5) { live.fx = stood.x; live.fy = stood.y; }
   // ON THE HANGAR FLOOR (hangaract service|launch): she stands on the field's hangar tile, nose to
   // the door, instead of on the ramp. Only her position moves; parked_zone_id stays the field, so
   // every service (paint, fuel, repair) still resolves against it, and the next ordinary board
@@ -415,17 +432,18 @@ registerStandKind('aircraft', {
         livery: normalizeLivery({}, aircraftLiveryModel(t.class, t.hardpoints)) } }));
   },
   busy: (player) => (player.aircraftId ? "You're aboard already." : null),
-  list: async (player) => {
+  list: async (player, zone) => {
     const field = fieldFor(player);
     if (!field) return [];
     const { rows } = await query(
-      `SELECT a.id, a.name, a.custom_data, t.name tname, t.class tclass, t.hardpoints
+      `SELECT a.id, a.name, a.custom_data, a.hangar_id, t.name tname, t.class tclass, t.hardpoints
        FROM aircraft a JOIN aircraft_types t ON t.id = a.type_id
-       WHERE a.parked_zone_id = $1 AND a.owner_id = $2 AND a.is_wreck = 0 ORDER BY a.id`, [field.id, player.id]);
+       WHERE a.parked_zone_id = $1 AND a.owner_id = $2 AND a.is_wreck = 0 ORDER BY a.created_at, a.id`, [field.id, player.id]);
     return rows.filter((r) => r.custom_data?.charter !== true).map((r) => ({
       id: r.id, name: r.name || r.tname,
       look: { cls: r.tclass, armed: r.tclass === 'heli' && (r.hardpoints || 0) > 0,
         livery: normalizeLivery(r.custom_data, aircraftLiveryModel(r.tclass, r.hardpoints)) },
+      ...garageRow(zone?.id, r),
     }));
   },
   words: {
@@ -445,28 +463,33 @@ registerStandKind('aircraft', {
 // and sells what the hangar does; `callup` here sends you to the hangar, since nothing is raised in a terminal.
 {
   const hangar = standKindDef('aircraft');
+  // the room's own exit into a lift, or null
+  const liftOut = (zone) => Object.entries(zone?.exits || {}).find(([, z]) => getZone(Array.isArray(z) ? z[0] : z)?.flags?.elevator)?.[0] || null;
   registerStandKind('aircraft_desk', {
     // a terminal's hall, or a showroom: a field's room with a display (`flags.room.kiosk`) and no stand to raise one on
     isBay: (zone) => !!(zone?.flags?.room?.kiosk && !zone.flags.room.stand && zone.flags.hangar_ramp),
     desk: true, label: 'DESK', shop: hangar.shop, board: hangar.board,
     // a dealer that delivers to another field's roof (`flags.delivers_to`) lists the cars waiting there too, each
     // with where it is and the way to it (the screen's TO THE LIFT key sends `lift`, the room's own exit to it)
+    // Each of the rest says how to get to it from here (`how`, and `go` where that's a lift), for the page a sale ends on.
+    // A pad's own display (`fly`) is stood beside them already.
     list: async (player, zone) => {
-      const mine = await hangar.list(player, zone);
+      const lift = liftOut(zone), fly = !!zone?.flags?.room?.kiosk?.fly;
+      const way = fly ? {} : lift ? { how: 'Take the lift up to the roof and walk up to it.', go: lift } : { how: 'Walk through to the hangar and bring it up on the floor lift there.' };
+      const mine = (await hangar.list(player, zone)).map((r) => ({ ...r, ...way }));
       const field = fieldFor(player), to = getZone(field?.flags?.delivers_to);
       if (!to) return mine;
       const { rows } = await query(
         `SELECT a.id, a.name, a.custom_data, t.name tname, t.class tclass, t.hardpoints
          FROM aircraft a JOIN aircraft_types t ON t.id = a.type_id
          WHERE a.parked_zone_id = $1 AND a.owner_id = $2 AND a.is_wreck = 0 ORDER BY a.id DESC`, [to.id, player.id]);
-      const lift = Object.entries(zone?.exits || {}).find(([, z]) => getZone(Array.isArray(z) ? z[0] : z)?.flags?.elevator)?.[0] || null;
       return [...rows.map((r) => ({ id: r.id, name: r.name || r.tname, away: `Waiting on the roof of ${fieldName(to)}. Proceed to the lift.`,
         ...(lift ? { go: lift } : {}),
         look: { cls: r.tclass, armed: false, livery: normalizeLivery(r.custom_data, aircraftLiveryModel(r.tclass, r.hardpoints)) } })), ...mine];
     },
     // a showroom with a lift up to its own pad says the way to the pad; a terminal sends you to the hangar
     call: (player, words, zone) => {
-      const lift = Object.entries(zone?.exits || {}).find(([, z]) => getZone(Array.isArray(z) ? z[0] : z)?.flags?.elevator)?.[0];
+      const lift = liftOut(zone);
       return { type: 'emote', message: zone?.flags?.hangar_interior || lift
         ? `Nothing is brought down onto this floor. Yours wait up on the pad${lift ? `: take the lift, <b>${lift}</b>` : "; go out to them to fly"}.`
         : "Your aircraft are kept in the hangar. Walk through to it and bring her up on the floor lift there." };
@@ -528,6 +551,9 @@ async function cmdDisembark(args, raw, player, broadcast) {
     if (vessel) return vessel;
     const boat = await tryVesselAction('BOAT_DISEMBARK', player, broadcast);
     if (boat) return boat;
+    // a truck or a racer, which have their own words for it
+    const e = vehicleExitOf(player);
+    if (e) return e.moving ? { type: 'emote', message: "It's still moving. Stop first, or <b>bail</b> to jump." } : e.step(broadcast);
     return { type: 'emote', message: "You're not aboard anything." };
   }
   // A continuous heli sets down off-field without sending a `land` event — the client
@@ -539,7 +565,7 @@ async function cmdDisembark(args, raw, player, broadcast) {
     const spot = surfaceAt(live.row.grid_x, live.row.grid_y);
     if (spot && districtBiome(spot) !== 'water') await parkAt(live, spot.id);
   }
-  if (live.row.airborne) return { type: 'emote', message: "You can't step out: you're in the air." };
+  if (live.row.airborne) return { type: 'emote', message: "You can't step out: you're in the air. <b>bail</b> jumps." };
   const name = live.type.name;
   const wasWalkable = isWalkableCabin(live);
   // A hover bike parked empty shows nobody on its saddle.
@@ -551,30 +577,37 @@ async function cmdDisembark(args, raw, player, broadcast) {
     live.row.custom_data = { ...(live.row.custom_data || {}), locked: true };
     await persist(live).catch(() => {});
     // where she stands, to the metre the client flew her to, so the street on foot draws her there (parkedCraftNear)
-    indexAircraft(live.row, live.type.name, { x: live.fx ?? live.row.grid_x ?? 0, y: live.fy ?? live.row.grid_y ?? 0, hdg: live.row.heading, cls: live.type.class, cd: live.row.custom_data || null });
+    indexAircraft(live.row, live.type.name, { x: live.fx ?? live.row.grid_x ?? 0, y: live.fy ?? live.row.grid_y ?? 0, hdg: live.row.heading, cls: live.type.class, cd: live.row.custom_data || null, left: true });
   }
-  detach(player);   // for a walkable cabin, this also steps the player out onto the parked ramp
+  // Out of any aircraft on the street you're on foot in GLASS beside her, with no text or loading screen between
+  // (vehicle-access.js leaveSeat): the seat goes at once, its last frame held till the street's drawn. Off a hover craft
+  // with nobody left in her, the view on foot plays you getting off her (panels/ride-shot.js), and puts you beside her.
+  // In a room (a showroom, a hangar) it's the room, for a hover craft; plugins/roomstage answers `roomstage.open`.
+  const hover = isHoverCraft(live.type?.class), pid = player.id, zone0 = getZone(player.current_zone);
+  const street = !wasWalkable && !zone0?.flags?.hangar_interior && opensStreet(player, player.current_zone);
+  // A hangar with its own screen is walked too, off anything that flies: the bay used to open over it.
+  const room = !street && !textMinigamesSync(player) && (hasDisplay(zone0) || (hover && !zone0?.flags?.hangar_interior && zone0?.map_id !== 'map_world'));
+  if (street) {
+    const at = { x: live.fx ?? live.row.grid_x, y: live.fy ?? live.row.grid_y, hdg: toDeg(live.row.heading) };   // (the row's is text, a compass word on one that's never flown)
+    leaveSeat(player, 'cockpit_close', player.current_zone, { at, side: hover ? 1.6 : 3, ride: hover && player.seat === 'pilot' && live.occupants?.size === 1 && (() => {
+      const c = parkedCraftNear(at.x, at.y, 2, pid).find((q) => q.id === live.row.id);
+      return c ? { id: c.id, cls: c.cls, x: c.x, y: c.y, hdg: c.hdg } : null;
+    }) });
+  } else if (room) sendToPlayer(pid, { type: 'cockpit_close', view: 'room' });
+  detach(player, { restore: !street && !room });   // for a walkable cabin, this also steps the player out onto the parked ramp
   // A remaining pilot's cabin readout updates as riders leave.
   if (liveAircraft.has(live.row.id) && isContinuous(live)) pushContext(live);
   broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} climbs down out of the ${name}.` }, player.id);
   // Climbed out inside a walk-in hangar (a charter set you down here, or you taxied
   // your own craft in) → drop straight onto the hangar floor, same as walking in.
   const inHangarBay = getZone(player.current_zone)?.flags?.hangar_interior;
-  if (inHangarBay) await pushHangarBay(player);
-  // Off a hover car or bike you're on foot in GLASS where you stopped, as you were before you got on: on the street
-  // (plugins/freelook answers `roomstage.onfoot`, `open` so a street view still open from before you got on is sent
-  // again, not shut), or in the room you're in, the showroom or a hangar (plugins/roomstage answers `roomstage.open`).
-  // Sent once the client has shown the doors swing and shut the cockpit (cockpit.js holdForDoors, 950 ms), or the
-  // cockpit's close lands on top of the view.
-  if (isHoverCraft(live.type?.class) && !inHangarBay && !loggedPanelsSync(player)) {
-    const pid = player.id, zone = player.current_zone, street = getZone(zone)?.map_id === 'map_world';
-    setTimeout(() => {
-      const p = getLivePlayer(pid);
-      if (!p || p.current_zone !== zone || p.aircraftId) return;
-      if (street) emit('roomstage.onfoot', { player: p, zone, open: true });
-      else emit('roomstage.open', { player: p, world: true });
-    }, 1200);
-  }
+  if (inHangarBay && !room) await pushHangarBay(player);
+  // The room, once the client has shown the doors swing and shut the cockpit (cockpit.js holdForDoors, 950 ms), or the
+  // cockpit's close lands on top of the view. A bike has no doors to wait for.
+  if (room) setTimeout(() => {
+    const p = getLivePlayer(pid);
+    if (p && p.current_zone === zone0.id && !p.aircraftId) emit('roomstage.open', { player: p, world: true });
+  }, hover && !isHoverBike(live.type?.class) ? 1200 : 60);
   // Walkable cabin: detach relocated us onto the ramp — render that room so the client
   // leaves the cabin cleanly (there was no cockpit HUD whose close would trigger it).
   if (wasWalkable && !inHangarBay) {
@@ -583,6 +616,33 @@ async function cmdDisembark(args, raw, player, broadcast) {
   }
   return { type: 'emote', message: `You climb down out of the ${name}.` };
 }
+
+// Out of an aircraft at any time (`bail`, H: skydive.js getOut). Off the ground it's the fall; rolling along it, off the
+// door sill, and with nobody left in her she rolls to a stop by herself.
+const ROLLING_KT = 3;
+registerVehicleExit('aircraft', (player) => {
+  const live = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
+  if (!live) return null;
+  if (live.row.airborne && !live.cont?.onGround) return { kind: 'aircraft', name: live.type.name, fly: (broadcast) => bailOut(player, live, broadcast) };
+  const near = (f, g) => (Number.isFinite(f) && Math.abs(f - g) <= 1 ? f : g), v = Math.abs(live.cont?.airspeed || 0) * KT_MS;
+  const x = near(live.fx, live.row.grid_x), y = near(live.fy, live.row.grid_y);
+  return {
+    kind: 'aircraft', name: live.type.name, moving: v > ROLLING_KT * KT_MS && !!live.row.engine_on, x, y, hdg: toDeg(live.row.heading), v, z: 1, side: 1.4, pace: PACE.air.ground * 8, close: 'cockpit_close',
+    step: (broadcast) => cmdDisembark([], 'disembark', player, broadcast),
+    go: async () => {
+      const pilot = player.seat === 'pilot';
+      if (pilot) live._rider = null;
+      detach(player, { restore: false });
+      if (!pilot) return;
+      if (!live.occupants.size) return coast(live, { x, y, v });
+      // somebody's still in it: it rolls to a stop with them
+      live.row.engine_on = 0; live.row.throttle = 0;
+      live.cont = { ...(live.cont || {}), airspeed: 0 };
+      toOccupants(live, `<span class="text-amber">${player.handle} jumps out of the pilot's seat. The engine cuts out and the ${live.type.name} rolls to a stop.</span>`);
+      await persist(live);
+    },
+  };
+});
 
 // ── Cabin window — look out at the moving world from a walkable cabin ──────────
 // Opens the through-hull passenger view (the same windshield a charter passenger
@@ -1823,6 +1883,7 @@ async function flightTick() {
   try {
     for (const live of [...liveAircraft.values()]) {
       if (live.charter) continue;   // NPC-flown charters are driven by charter.js, not the physics tick
+      if (live.ghost) continue;     // the pilot jumped: skydive.js flies her into the ground
       // Recover an airborne craft left UNATTENDED: if the pilot's cockpit hasn't synced (tab
       // closed / disconnected / abandoned) for AUTO_RETURN_MS, a hangar crew flies her home — so
       // ghost aircraft don't linger aloft forever. Parked craft (airborne 0) are exempt.
@@ -2024,6 +2085,7 @@ registerMoveGate(({ player, from, to }) => {
 // ── Cardinal-while-airborne → set heading (else fall through to the ground mover)
 registerInputMatcher(/^(n|s|e|w|ne|nw|se|sw|north|south|east|west|northeast|northwest|southeast|southwest)$/i,
   async (args, raw, player) => {
+    if (player.skydive) return steer(player, toDeg(DIR_ALIASES[raw.toLowerCase()] || raw.toLowerCase())) || undefined;   // under a parachute
     const live = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
     if (!live || !live.row.airborne || player.seat !== 'pilot') return undefined;
     const d = DIR_ALIASES[raw.toLowerCase()] || raw.toLowerCase();
@@ -2168,10 +2230,16 @@ on('zone.entered', async ({ actor, zone: zoneId, from }) => {
   if (z?.flags?.hangar_interior) { await pushHangarBay(actor, null, { arrived: true }); return; }
   // AN OPEN PAD WITH A STAND (the dealer's Sky Pad): your car parked at this field is already standing on it when you
   // walk out, not kept below to be called up. One query, on entering that room only; the floor is one car's, so a
-  // stand already taken is left alone.
-  if (z?.flags?.room?.stand?.kind === 'aircraft' && z.flags.hangar_ramp && actor && !actor.aircraftId && !standAt(zoneId)) {
-    const mine = await standKindDef('aircraft').list(actor).catch(() => []);
-    if (mine?.length && !standAt(zoneId)) raiseStand(zoneId, actor.id, { kind: 'aircraft', ...mine[mine.length - 1] }, { settled: true });
+  // stand already taken is left alone. One you've just bought is the exception: the sale's page sent you up here to
+  // walk up to it, so it takes the place of another of yours.
+  if (z?.flags?.room?.stand?.kind === 'aircraft' && z.flags.hangar_ramp && actor && !actor.aircraftId) {
+    const fresh = lastBought(actor.id), free = () => { const S = standAt(zoneId); return !S || (fresh && S.ownerId === actor.id); };
+    if (free()) {
+      const mine = await standKindDef('aircraft').list(actor).catch(() => []), it = mine.find((v) => v.id === fresh);
+      if (it) forgetBought(actor.id);
+      const pick = it || (standAt(zoneId) ? null : mine[mine.length - 1]);
+      if (pick && free()) raiseStand(zoneId, actor.id, { kind: 'aircraft', ...pick }, { settled: true });
+    }
   }
   if (from && getZone(from)?.flags?.hangar_interior) sendToPlayer(actor.id, { type: 'hangar_close' });
 });
@@ -2510,6 +2578,7 @@ async function cmdExamineCraft(args, raw, player, broadcast) {
   return interactionsCommands.examine(args, raw, player, broadcast);   // prior owner → engine
 }
 async function cmdLookCraft(args, raw, player, broadcast) {
+  if (player.skydive) { const down = lookDown(player); if (down) return down; }
   const m = await matchCraftHere(args, player);
   if (m) return { type: 'examine', message: describeExterior(m.custom_data?.livery, m.tname, m.name, aircraftLiveryModel(m.class, m.hardpoints)) + craftActionMenu(m, player) };
   return gametableCommands.look(args, raw, player, broadcast);         // prior owner → engine
@@ -2711,7 +2780,7 @@ export const commands = {
   checkride: cmdCheckride,
   quack: cmdQuack,   // the Drake's loudspeaker
   champagne: cmdChampagne,   // the ice bucket (champagne.js)
-  ...hazardCommands, ...drakeStoreCommands, ...acquisitionCommands, ...combatCommands, ...contractCommands, ...hangarCommands, ...scuttleCommands, ...charterCommands,
+  ...hazardCommands, ...skydiveCommands, ...drakeStoreCommands, ...acquisitionCommands, ...combatCommands, ...contractCommands, ...hangarCommands, ...scuttleCommands, ...charterCommands,
 };
 
 // A dealership's sales desk (`flags.dealer_desk`) offers Showroom, on examine and on the Room
@@ -2730,6 +2799,9 @@ export const hooks = {
   // it — and the entry carries its own `knockOut`, so the weather plugin never
   // learns what an aircraft is. See state.js: crewedAircraft.
   'vehicle.crewed': () => crewedAircraft(),
+  // Anybody falling, or under a parachute (skydive.js), for every view that draws what's moving.
+  // And anything rolling on with nobody in it (vehicle-runon.js).
+  'vehicle.contacts': (x, y, range) => [...diversNear(x, y, range), ...runOnsNear(x, y, range)],
   // Where a pilot or passenger is between tiles, for the aerial minimap (plugins/aerialmap). Sync, RAM.
   'map.position': (player) => {
     const live = player?.aircraftId ? liveAircraft.get(player.aircraftId) : null;

@@ -110,7 +110,7 @@ Anything the words don't say is rolled for them, so a short description is fine.
 | Line | What it does |
 |---|---|
 | `LABEL:` and, on the next line, what they say | That person says it. The label sits alone on its line |
-| `NARRATOR:` / `ANNOUNCER:` and a line | An unseen voice. Nobody appears on stage |
+| `NARRATOR:` / `ANNOUNCER:` and a line | An unseen voice, read out and captioned. Nobody appears on stage. Words the audience has to hear go here: a `SHOT` is acted, and the 3-D picture never reads it out |
 | `SHOT` … `SHOT_END` | Narration describing the picture |
 | A plain line of prose | In a film: narration, read by the viewer. In a show: a stage direction for whoever spoke last |
 | `ACTION npc_id does something` | A stage direction for that person, one line (shows only). `ACTION` … `END_ACTION` is the block form |

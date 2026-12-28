@@ -1,0 +1,39 @@
+{
+  "description": "A tall glass cabinet of things from the park's first years: a ball gone brown, a split bat, a brass gate key and a scorecard filled in with a very neat hand.",
+  "flags": {
+    "aliases": [
+      "cabinet",
+      "display",
+      "ball",
+      "bat",
+      "key",
+      "scorecard"
+    ],
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        2,
+        0.4,
+        2
+      ],
+      "form": "vitrine"
+    },
+    "spot": {
+      "at": [
+        0,
+        7.7
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_hall_case",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the display case",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_hall"
+}

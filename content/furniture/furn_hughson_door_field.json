@@ -1,0 +1,48 @@
+{
+  "description": "A concrete opening onto a short flight of steps, lit at the top where the park is. A sign over it says FIELD LEVEL. An usher checks stubs at the bottom step, and sells you one if you haven't got one.",
+  "flags": {
+    "aliases": [
+      "field level door",
+      "field level",
+      "field door",
+      "diamond club door"
+    ],
+    "interactions": [
+      "buyticket"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2,
+        1.4,
+        2.8
+      ],
+      "form": "seatdoor",
+      "label": "Field Level"
+    },
+    "seat_door": {
+      "sections": [
+        "diamond",
+        "plate"
+      ],
+      "stands": "zone_hughson_stands"
+    },
+    "spot": {
+      "at": [
+        -8.4,
+        0.72
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_door_field",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the field level door",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_concourse"
+}

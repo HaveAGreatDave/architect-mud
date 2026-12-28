@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "west",
   "id": "conn_trackmarks_shop_west_hk01",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

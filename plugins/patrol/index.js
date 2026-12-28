@@ -24,7 +24,6 @@ import { moveEntity } from '../../server/engine/ai-behaviour.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { adjustRelation } from '../../server/engine/relations.js';
 import { getGameHour } from '../../server/engine/environment.js';
-import { gameMsToReal } from '../../server/engine/gametime.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
 import { foeSpot } from '../../client/shared/foe-spot.js';
 import { WARDEN_SITES } from '../../client/shared/warden-sites.js';
@@ -37,7 +36,6 @@ export const PATROL_TUNE = {
   DWELL_P: 0.3, DWELL_S: [4, 16],   // the chance of stopping on a tile, and for how long
   SHAKEDOWN_S: 20,                  // how long a shakedown takes, while somebody can step in
   SHAKE_P: 0.35,                    // the chance an officer starts one on a tile with somebody to pick on
-  HOLD_GAME_MS: 24 * 3600_000,      // a haul-in sits in Holding a game day
   ROUGH_HP: 0.35,                   // what a rough-up takes off an NPC's hp
   // the blows of a rough-up (and the one before a haul), seconds before the end: each is the officer's swing, which
   // GLASS lands on the NPC (windshield.js drawStreetFoes `sk`); the last, at the end, puts them down
@@ -48,7 +46,6 @@ export const PATROL_TUNE = {
   ALARM_LINE_MS: 8000,              // one alarm line per pole per this long
 };
 const T = PATROL_TUNE;
-const HOLDING = 'zone_mq_precinct_holding';
 const NIGHT = (h) => h >= 20 || h < 6;
 const tileKey = (x, y) => `${x},${y}`;
 
@@ -195,7 +192,7 @@ function stepUnit(e, beat, now) {
 // the room hears a patrol come and go, once in a while: not every step of every unit
 const _passSaid = new Map();
 const PASS_LINES = {
-  enemy_wanted_patrol_drone: ['A SPECTER K9 trots through, its blue eye sweeping the doorways.', 'A SPECTER K9 pads past, sniffing at the kerb.'],
+  enemy_wanted_patrol_drone: ['A SPECTER K9 trots through, its violet eye sweeping the doorways.', 'A SPECTER K9 pads past, sniffing at the kerb.'],
   enemy_specter_scout: ['A SPECTER scout drone drifts over at rooftop height, its searchlight sliding across the street.', 'A scout drone hums overhead, strobing red and blue.'],
   default: ['A pair of SPECTER-PD officers walk their beat through here, looking at everyone.', 'A SPECTER-PD officer strolls past, baton swinging, eyes on the doorways.'],
 };
@@ -210,7 +207,6 @@ function passBy(e, from, to) {
 
 // ── shakedowns ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const shakedowns = new Map();   // zoneId -> { unit, npc, kind, ends, zone }
-const held = new Map();         // npcId -> { until, home }
 const SHAKE_TEXT = {
   start: {
     search: (o, n) => `${o} stops ${n} and starts going through their pockets. "Hands on the wall."`,
@@ -277,23 +273,13 @@ function finish(sd, kind = sd.kind) {
     npc.hp = Math.max(1, Math.round((npc.hp ?? max) - max * T.ROUGH_HP));
     setNpcMood(npc, 'crying', { i: 0.9, secs: 1800, force: true });
   }
-  if (kind === 'haul') haulIn(npc);
+  if (kind === 'haul') haulIn(npc).catch((e) => console.error('[patrol] haul-in:', e.message));
 }
-function haulIn(npc) {
-  if (!world.zones.get(HOLDING)) return;
-  held.set(npc.id, { until: Date.now() + gameMsToReal(T.HOLD_GAME_MS), home: npc.home_zone || npc.zone_id });
-  npc._heldBy = 'patrol';
-  moveEntity(npc, HOLDING, getBroadcast(), query, { teleport: true });
-}
-function releaseDue(now) {
-  for (const [id, h] of held) {
-    if (now < h.until) continue;
-    held.delete(id);
-    const npc = world.npcs.get(id);
-    if (!npc) continue;
-    npc._heldBy = null;
-    if (h.home) moveEntity(npc, h.home, getBroadcast(), query, { teleport: true });
-  }
+// Into the cells, which are the jail's (plugins/jail lockup.js): it holds them and lets them out. With no room there,
+// they're booked and sent home.
+async function haulIn(npc) {
+  const r = await dispatchAction({ type: 'LOCK_UP_NPC', params: { npcId: npc.id } });
+  if (!r?.ok && npc.home_zone && npc.zone_id !== npc.home_zone) moveEntity(npc, npc.home_zone, getBroadcast(), query, { teleport: true });
 }
 function shakedownsDue(now) {
   for (const sd of [...shakedowns.values()]) {
@@ -415,7 +401,6 @@ export async function patrolTick(now = Date.now()) {
       if (b) stepUnit(e, b, now);
     }
     shakedownsDue(now);
-    releaseDue(now);
     await wardenSweep(now);
   } catch (err) { console.error('[patrol] tick:', err.message); }
   finally { _busy = false; }
@@ -428,6 +413,6 @@ on('crime.witnessed', onWitnessed);
 export const commands = { assist: cmdAssist, intervene: cmdIntervene };
 export const hooks = { 'npc.streetPose': (npc) => shakePose(npc) };
 
-export const _test = { beats, units, shakedowns, held, downed, shakePose, shakedownsDue, spawnUnit, stepUnit, finish, nextTile, template, WARDEN_AT, alarm, onEntered, releaseDue, T };
+export const _test = { beats, units, shakedowns, downed, shakePose, shakedownsDue, spawnUnit, stepUnit, finish, nextTile, template, WARDEN_AT, alarm, onEntered, T };
 
 console.log('[patrol] Plugin loaded.');

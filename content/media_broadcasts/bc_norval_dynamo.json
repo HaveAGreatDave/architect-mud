@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -251,7 +251,8 @@
         "next": "bsm_120",
         "style": "narration",
         "text": "He made ninety-one posters over four nights. Nobody asked him to.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_12": {
         "_vine": {
@@ -534,7 +535,8 @@
         "next": "bsm_144",
         "style": "narration",
         "text": "Forty-one seconds. One take. The reel was never cut because there was nothing to cut it with.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_144": {
         "_vine": {
@@ -922,7 +924,8 @@
         "next": "bsm_178",
         "style": "narration",
         "text": "Norval Dynamo lived in the Ashway his whole life and never left it, and when they asked him for this picture he said he'd rather not, and then he did it anyway, because they asked.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_178": {
         "_vine": {
@@ -1182,7 +1185,8 @@
         "next": "bsm_5",
         "style": "narration",
         "text": "The Ashway is eleven blocks of prefab and tailings, forty minutes from anything, and it has produced in its entire history one thing of note. This is a picture about him, and he would like that sentence removed.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_40": {
         "_vine": {
@@ -1269,7 +1273,8 @@
         "next": "bsm_48",
         "style": "narration",
         "text": "Gran Dynamo broke her hip on the tailings on a Tuesday, which meant somebody had to come and mind the boys.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_48": {
         "_vine": {
@@ -1866,6 +1871,126 @@
         "style": "verbatim",
         "text": "Kipp Dynamo says, \"What's it do.\"",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Norval Dynamo",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Kipp Dynamo",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Uncle Dutch",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Gran Dynamo",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Teo Sandoval",
+        "next": "bsm_look_5",
+        "type": "staging"
+      },
+      "bsm_look_5": {
+        "_vine": {
+          "x": 1180,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Debra Wick",
+        "next": "bsm_look_6",
+        "type": "staging"
+      },
+      "bsm_look_6": {
+        "_vine": {
+          "x": 1400,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Claw Vance",
+        "next": "bsm_look_7",
+        "type": "staging"
+      },
+      "bsm_look_7": {
+        "_vine": {
+          "x": 1620,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Summer Ostrand",
+        "next": "bsm_look_8",
+        "type": "staging"
+      },
+      "bsm_look_8": {
+        "_vine": {
+          "x": 1840,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Don Grebe",
+        "next": "bsm_look_9",
+        "type": "staging"
+      },
+      "bsm_look_9": {
+        "_vine": {
+          "x": 2060,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Warden Peale",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

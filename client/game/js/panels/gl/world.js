@@ -2,6 +2,7 @@ import { drawSky } from './sky.js';
 import { stepCloudBank } from './cloudbank.js';
 import { drawUnder } from './under.js';
 import { drawGrade } from './grade.js';
+import { drawAltered } from './altered.js';
 import { RETAIN_TUNE } from './retain.js';
 import { skyStripFromCanvas } from './sky-strip.js';
 // GLASS 2: the city's solid geometry in WebGL2, into a buffer the 2-D frame blits; lights, signage
@@ -30,6 +31,7 @@ import { SHADOW_BIAS_TILES, SHADOW_SIZE } from './shadow.js';
 import { venueState, venueEpoch, serviceNear } from '../world-feed.js';
 import { roofsABerth } from '../glass/model-registry.js';
 import { cpuMark, timerFor } from './core/timer.js';
+import { trimIsLight } from './trim-face.js';   // lit trim (glass/trim.js)
 // a pass on a context the view's own names don't cover, timed under `name` (glass-120.md "Naming the GPU passes")
 const TIMERS = new WeakMap();
 const timedOn = (gl, name, fn) => { let t = TIMERS.get(gl); if (!t) TIMERS.set(gl, t = timerFor(gl)); return t(name, fn); };
@@ -61,6 +63,18 @@ export function glDisposeScene(id) {
   if (!g) return false;
   scenes.delete(id);
   releaseScene(g);
+  return true;
+}
+
+// A scene under another view's id, for a view that takes over from the last (windshield.js keepWindshield): the city it
+// has built, its atlas and its programs go with it. False when there's no live one to move.
+export function glRenameScene(from, to) {
+  const g = scenes.get(from);
+  if (!g || !g.view || (g.view.lost && g.view.lost())) return false;
+  glDisposeScene(to);
+  scenes.delete(from);
+  scenes.set(to, g);
+  g.usedAt = Date.now();
   return true;
 }
 
@@ -109,6 +123,9 @@ export const LIGHT_TUNE = {
   // Lamps lift the night dim near a light, never past the daytime tone (context.js 'lamp'). 0 is off.
   // ⚠ liftR 0.8 gave a lantern a 2.7-tile lift and lit whole blocks; 0.4 keeps it near the light.
   lift: 1.6, liftR: 0.4,
+  // How strong a street lamp is for that lift, whatever its halo looks like from here: the halo fades with distance so a row
+  // of them doesn't pile up, and a wall under a lamp at the far end of the street went dark with it. 0 is the halo's own.
+  street: 0.62,
   // A sign's light on its own wall (context.js grid loop); needs glCluster 1. 0 is off.
   // ⚠ signR at most liftR, or the grid cuts the reach at a cell edge (scripts/shapes/glcluster.mjs).
   sign: 0, signR: 0.35,
@@ -160,7 +177,7 @@ const fadeSlots = (slots) => Math.max(1, Math.round(slots * FADE_SHARE));
 // washes and anything 'keep' names. The rest are '{ key, score }' stubs.
 const WHITE_RGB = [255, 255, 255];
 // The light candidates, packed (glass-120.md phase 5 step 5): what in a sprite list can light, whatever the camera,
-// as LC numbers each: x, y, z, alpha, the colour it lights with (0..255), and wash. A build packs them once and a
+// as LC numbers each: x, y, z, alpha, the colour it lights with (0..255), and what it is (1 a wash, 2 a street lamp). A build packs them once and a
 // frame that only redraws ranks the build's pack against its own camera, as the render thread will, never reading a
 // sprite. Float64 on purpose: the slot key is the position quantised, and a float32 can cross a step.
 const LC = 8;
@@ -182,7 +199,7 @@ export function lightCands(sprites, prev = null) {
     }
     const o = n * LC;
     d[o] = s.x; d[o + 1] = s.y; d[o + 2] = s.z; d[o + 3] = s.a;
-    d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = s.wash ? 1 : 0;
+    d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = s.wash ? 1 : s.tag === 'streetlamp' ? 2 : 0;
     n++;
   }
   return { d, n };
@@ -238,6 +255,8 @@ export function pickLights(cam, src, night, held, slots = MAX_LIGHTS, keep = nul
     const o = PL.ci[i] * LC, r = PL.r[i], isWash = D[o + 7] === 1, sa = D[o + 3];
     const c0 = D[o + 4], c1 = D[o + 5], c2 = D[o + 6];
     const k = sa * nightGain * (isWash ? LIGHT_TUNE.washK : 1);
+    // over three times the halo's own only as it fades out for good, past 17 tiles
+    const la = (D[o + 7] === 2 && LIGHT_TUNE.street > 0 ? Math.min(LIGHT_TUNE.street, sa * 3) : sa) * nightK;
     return {
       p: [D[o] + ox, D[o + 1] + oy, D[o + 2]],
       rgb: [c0 / 255 * k, c1 / 255 * k, c2 / 255 * k],
@@ -247,7 +266,7 @@ export function pickLights(cam, src, night, held, slots = MAX_LIGHTS, keep = nul
       rl: r * LIGHT_TUNE.liftR,
       // The sign's own reach on its wall; none for an area wash.
       sr: isWash ? 0 : r * Math.min(LIGHT_TUNE.signR, LIGHT_TUNE.liftR),
-      lamp: [c0 / 255 * sa * nightK, c1 / 255 * sa * nightK, c2 / 255 * sa * nightK],
+      lamp: [c0 / 255 * la, c1 / 255 * la, c2 / 255 * la],
       key: PL.key[i],
       wash: isWash,
       score: sc[i],
@@ -518,8 +537,10 @@ function windowKey(cells, world = false) {
   return k.key;
 }
 // One tile's part of the key, which with `world` is also its group's key in the kept buffer.
-const tileKeyOf = (it, world) => (world ? it.wx + ',' + it.wy : it.gx + ',' + it.gy) + ':' + (it.c.bt || '') + ':' + (it.c.bn || '') + ':' + meshParams(it)
-  + ':' + (it.c.pw == null ? '' : it.c.pw) + (it.c.em ? 'e' : '') + (it.c.og ? 'o' : '') + (LITE_R && LITE_FRAME && liteTile(it) ? 'L' : '') + (lodTile(it) ? 'D' : '') + (farTile(it) ? 'F' : '');
+// `tileSameOf` is it without the detail rings: two keys alike in this are one building at two levels of detail (massStep).
+const tileKeyOf = (it, world) => tileSameOf(it, world) + (LITE_R && LITE_FRAME && liteTile(it) ? 'L' : '') + (lodTile(it) ? 'D' : '') + (farTile(it) ? 'F' : '');
+const tileSameOf = (it, world) => (world ? it.wx + ',' + it.wy : it.gx + ',' + it.gy) + ':' + (it.c.bt || '') + ':' + (it.c.bn || '') + ':' + meshParams(it)
+  + ':' + (it.c.pw == null ? '' : it.c.pw) + (it.c.em ? 'e' : '') + (it.c.og ? 'o' : '');
 function windowKeyOf(cells, world = false) {
   // bt/bn say which model; meshParams says what it was built as. Both are needed.
   // ⚠ The grid state (pw) is in here so a blackout reaches the vertex buffer now, not at the next corner.
@@ -758,13 +779,9 @@ export function bakeFaceAO(faces, solid) {
     }
     return near.length > 0;
   };
-  for (const f of faces) {
-    // ⚠ A CURVED SKIN OVER A STEPPED ENVELOPE IS INSIDE ITS OWN SOLID. The Coliseum's dome is laid
-    // over boxes that top out at the highest point under them, so most of it sat inside and baked
-    // dark in a grid of the boxes' edges. Its faces say so (`noAO`) and stay open.
-    if (f.ownAO) { f.ao = f.ownAO; continue; }               // a statue brings its own, baked with its mesh
-    if (f.noAO || !anyNear(f)) { f.ao = null; continue; }   // fills `near` with the segments in range
-    const n = f.n && (f.n[0] || f.n[1] || f.n[2]) ? f.n : [0, 0, 1];
+  // One face's occlusion off the side `n` looks to, and its mean.
+  let mean = 1;
+  const aoOff = (f, n) => {
     // ⚠ The seed axis must not be parallel to n, or every sample collapses to a uniform grey.
     const ax = Math.abs(n[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
     let tx = [n[1] * ax[2] - n[2] * ax[1], n[2] * ax[0] - n[0] * ax[2], n[0] * ax[1] - n[1] * ax[0]];
@@ -772,6 +789,7 @@ export function bakeFaceAO(faces, solid) {
     tx = [tx[0] / tl, tx[1] / tl, tx[2] / tl];
     const ty = [n[1] * tx[2] - n[2] * tx[1], n[2] * tx[0] - n[0] * tx[2], n[0] * tx[1] - n[1] * tx[0]];
     const ao = fewFloats(f.p.length);
+    let sum = 0;
     for (let v = 0; v < f.p.length; v++) {
       const q = f.p[v];
       let hits = 0, taken = 0;
@@ -787,8 +805,25 @@ export function bakeFaceAO(faces, solid) {
         }
       }
       ao[v] = taken ? 1 - hits / taken : 1;
+      sum += ao[v];
     }
-    f.ao = ao;
+    mean = sum / f.p.length;
+    return ao;
+  };
+  for (const f of faces) {
+    // ⚠ A CURVED SKIN OVER A STEPPED ENVELOPE IS INSIDE ITS OWN SOLID. The Coliseum's dome is laid
+    // over boxes that top out at the highest point under them, so most of it sat inside and baked
+    // dark in a grid of the boxes' edges. Its faces say so (`noAO`) and stay open.
+    if (f.ownAO) { f.ao = f.ownAO; continue; }               // a statue brings its own, baked with its mesh
+    if (f.noAO || !anyNear(f)) { f.ao = null; continue; }   // fills `near` with the segments in range
+    const n = f.n && (f.n[0] || f.n[1] || f.n[2]) ? f.n : [0, 0, 1];
+    f.ao = aoOff(f, n);
+    // ⚠ TRIM'S CORNERS RUN EITHER WAY ROUND (a flat fill never cared), so a third of it looked into its own wall and
+    // baked dark. The open side is the outside: look both ways, keep the lighter, and turn the normal to match.
+    if (f.trim > 0 && mean < 0.999) {
+      const m0 = mean, back = [-n[0], -n[1], -n[2]], ao = aoOff(f, back);
+      if (mean > m0 + 1e-6) { f.ao = ao; f.n = back; if (f.edge) f.edge = faceEdges(f); }
+    }
   }
 }
 
@@ -906,7 +941,17 @@ function skylineFaces(deps, cells) {
     while (SKY_FACES.size >= SKY_KEEP) SKY_FACES.delete(SKY_FACES.keys().next().value);
     m = new Map(); SKY_FACES.set(cells, m);
   }
-  return (it) => { let f = m.get(it); if (f === undefined) m.set(it, f = tileMesh(deps, it)); return f; };
+  // ⚠ A frame that captures a few ms at a time (glBakeBudget) reads only what's captured already: asking for the rest here
+  // captured every one of them in this frame. `left` has the strip built again next frame, when more of them are in.
+  const of = (it) => {
+    let f = m.get(it);
+    if (f !== undefined) return f;
+    if (BAKE_BUDGET_MS > 0 && !meshReady(deps, it)) { of.left = true; return null; }
+    m.set(it, f = tileMesh(deps, it));
+    return f;
+  };
+  of.left = false;
+  return of;
 }
 // Whether this frame is GLASS Lite's, set by glWorldPass before any tileMesh call it makes.
 let LITE_FRAME = false;
@@ -958,6 +1003,11 @@ function tileMesh(deps, it) {
   const faces = tileMeshAll(deps, it);
   return farTile(it) ? farFaces(faces) : faces;
 }
+// Whether tileMesh has this tile's faces to hand, from the bake or an earlier capture.
+function meshReady(deps, it) {
+  const k = meshParams(it);
+  return !!meshCache.get(it.m)?.has(k) || !!(LITE_FRAME && deps.bakedFaces && liteTile(it) && deps.bakedFaces(it, k, lodTile(it)));
+}
 function tileMeshAll(deps, it) {
   // GLASS Lite: the bake's faces for this tile, already in the shape this function returns, when the
   // bake holds the tile built exactly this way (its meshParams). Anything else is captured as usual.
@@ -991,6 +1041,8 @@ function tileMeshAll(deps, it) {
         uv: faceUVs(f),
         // Edge distances for the shading bevel, paid once per model.
         edge: f.vn ? null : faceEdges(f),   // a sculpture's triangles aren't its edges
+        // A lit fill stays a flat one, whatever its part is made of (glass/trim.js).
+        trim: f.trim > 0 && !trimIsLight(day, nrgb) ? f.trim : 0,
         // A wall the kit glazed for real samples its palette's bare bake (`markBareWalls`).
         texKey: f.pal ? (f.kind === 'roof' ? 'r:' : 'w:') + f.pal + (f.bare && f.kind !== 'roof' ? TEX_BARE : '') : null,
         // Material family, resolved per model like `texKey`.
@@ -1082,6 +1134,19 @@ export function glOverPass(id, over, grade = null) {
   if (over && over.n > 0) timedOn(g.view.gl, 'over', () => drawUnder(g.view.gl, g.canvas, over, true));
   const graded = grade ? timedOn(g.view.gl, 'grade', () => drawGrade(g.view.gl, g.canvas, grade)) : 0;
   return { canvas: g.canvas, blit: blitOf(g), held: true, graded };
+}
+
+// The drug effects over the finished frame (gl/altered.js, docs/proposals/altered-states.md). `src` is the view's 2-D
+// canvas, everything on it so far; `flat` is a view whose depth isn't the picture's (a seat's cabin, a banked frame).
+// Null when it drew nothing, and the picture stands as it was.
+export function glAlteredPass(id, src, state, flat = false) {
+  const g = scenes.get(id);
+  if (!g || !g.view || !g.canvas || !g.view.gl) return null;
+  if (g.view.lost && g.view.lost()) return null;
+  fitScene(g);
+  const depth = !flat && g.alt && g.view.keptDepth ? g.view.keptDepth() : null;
+  const drew = timedOn(g.view.gl, 'altered', () => drawAltered(g.view.gl, g.canvas, src, state, depth ? { ...g.alt, depth } : null, id));
+  return drew ? { canvas: g.canvas, blit: blitOf(g) } : null;
 }
 
 export function glCloudVolPass(id, cam, vol, opts = {}) {
@@ -1323,8 +1388,9 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // ⚠ No waterline shading with the eye underwater: it painted the hull one teal silhouette. The band
   // fog does the distance; she gets the water tint and caustics (uUnder).
   const SOLID_WATER = SUB ? { under: Math.min(1, SUB / 0.14), underD: SUB * 7 } : { water: opts.ownWater };
-  // A view may bring the plane in further (cam.nearMax, makeCam): a walker's eye meets people at arm's length.
-  if (cam) { cam.near = nearFor(cam, cssH, opts.nearFit == null ? 1 : opts.nearFit); if (cam.nearMax > 0) cam.near = Math.min(cam.near, cam.nearMax); }
+  // A view may bring the plane in further (cam.nearMax, makeCam): a walker's eye meets people at arm's length. Or hold it
+  // out (cam.nearMin): a telescope sees nothing nearer than it can focus.
+  if (cam) { cam.near = nearFor(cam, cssH, opts.nearFit == null ? 1 : opts.nearFit); if (cam.nearMax > 0) cam.near = Math.min(cam.near, cam.nearMax); if (cam.nearMin > 0) cam.near = Math.max(cam.near, cam.nearMin); }
   setJitter(0, 0);
   if (!W || !H) return null;
   // `skyHeld` (windshield.js RENDER_TUNE.skyHold): the sky is waiting in the canvas, and the world composites over it. Where
@@ -1489,7 +1555,8 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
       const win = pwr ? pwr.win : null;
       for (const tk of texKeysOf(faces)) need.add(texVariant(tk, win));
       groups.push({ ox: keepM ? it.wx - ax : it.gx, oy: keepM ? it.wy - ay : it.gy, key: keepM ? tileKeyOf(it, true) + (it.jit < -1 ? '~' + it.jit : '') : undefined,   // a reach kept past FAR rides the vertex data, so it's in the key
-        jit: it.jit || 0, faces, win, nb: pwr ? pwr.nb : null });
+        same: keepM && opts.massStep > 0 ? tileSameOf(it, true) + (it.jit < -1 ? '~' + it.jit : '') : undefined,
+        jit: it.jit || 0, faces, win, nb: pwr ? pwr.nb : null, wx: it.wx, wy: it.wy });
       nFaces += faces.length;
     }
     meshSweep();   // every tile of this window is stamped now: what no build has used lately goes
@@ -1626,13 +1693,13 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     const pageOf = arrOn ? g.layers : g.atlas;
     const rectOf = (f, grp) => (pageOf && f.texKey ? pageOf.rect.get(texVariant(f.texKey, grp && grp.win)) : null);
     const nbPack = duskGPU ? null : (opts.nb || 0);
-    cpuMark('w:massUpload', () => { if (keepM) g.view.uploadKept(groups, rectOf, nbPack, full); else g.view.uploadGroups(groups, rectOf, nbPack); });
+    cpuMark('w:massUpload', () => { if (keepM) g.view.uploadKept(groups, rectOf, nbPack, full, opts.massStep || 0, opts.massClose || 0); else g.view.uploadGroups(groups, rectOf, nbPack); });
     g.bakeMemo = null;
     builds++;
     g.key = key;
     g.epoch = epoch;
     g.faces = nFaces;
-  }
+  } else if (g.view.massStep && opts.splitFrame !== 'redraw') cpuMark('w:massStep', () => g.view.massStep(opts.massStep || 0, opts.massClose || 0));   // the changes of detail the last build left waiting
   // Every frame, built or not: the window moves under a kept buffer without changing its key.
   if (g.view.setMassShift && !cityHeld) g.view.setMassShift(g.anchor ? g.anchor.x - wcx : 0, g.anchor ? g.anchor.y - wcy : 0);
 
@@ -1645,7 +1712,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // over the ground. The own ship's lights are left alone: groundLift already raised her, and every
   // one of them is within a few metres of her. 0 in every region, so the city is untouched.
   // A frame that only redraws has the build's own lists, already lifted (`_gz`), so it walks only what's
-  // new to it: the vehicles' lamps and shadows (RENDER_TUNE.splitCars).
+  // new to it: the vehicles' lamps, fans and shadows (RENDER_TUNE.splitCars).
   const redrawn = opts.splitFrame === 'redraw', fresh = redrawn ? opts.live : null;
   const liftLamps = redrawn ? fresh && fresh.lamps : opts.sprites, liftDecals = redrawn ? fresh && fresh.shadows : opts.decals;
   if (GZ && (!redrawn || fresh)) {
@@ -1673,6 +1740,10 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
       if (d.rp) { const same = d.rc === d.rp; d.rp = up(d.rp); if (same) d.rc = d.rp; else if (d.rc) d.rc = up(d.rc); }
       d._gz = 1;
     }
+    // the fans' points are this frame's own arrays, so they're lifted in place: the film's in the window's frame, the
+    // rings' in the camera's
+    if (fresh && fresh.film) for (const q of fresh.film) for (const v of q.p) v[2] += H(v[0] + wx, v[1] + wy);
+    if (fresh && fresh.strokes) for (const s of fresh.strokes) for (const v of [s.a, s.b]) v[2] += H(v[0] + ox, v[1] + oy);
   }
   // The sub-tile offset the mesh doesn't carry, folded into fx/fy so camera.js (held by gl:parity) is unchanged.
   const camAt = (cam.ox || cam.oy)
@@ -1757,6 +1828,8 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     grime: opts.glGrime > 0 ? opts.glGrime : 0, detailHex: opts.glDetailHex > 0 ? 1 : 0,
     matPage: matOn ? 1 : 0,
     // Curtain glass drawn per pixel (gl/core/glsl/curtain.js); off unless asked, like the bevel.
+    pane: opts.glPane > 0 ? 1 : 0,   // ordinary windows, the same way (gl/core/glsl/pane.js)
+    trim: opts.glTrim > 0 ? 1 : 0,   // frames, cornices, sills, pipes: lit by the sun with their own material (glass/trim.js)
     curtain: opts.glCurtain > 0 ? opts.glCurtain : 0, curtainNight: Math.min(1, Math.max(0, opts.night || 0)),
     envCube: opts.glEnvCube > 0 ? 1 : 0, envSky: opts.envSky || null, ggx: opts.glGGX > 0 ? 1 : 0, skySH: opts.glSkySH || 0, envPrefilter: opts.glEnvPrefilter > 0 ? 1 : 0,
     surfPage: surfOn ? 1 : 0, heightGain: opts.glHeightGain > 0 ? opts.glHeightGain : 0.33, surfBevel: opts.glSurfBevel > 0 ? opts.glSurfBevel : 0,
@@ -1804,7 +1877,9 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // A frame that only redraws has the build's own list, so it takes the build's split of it.
   const shipId = (ship && ship.__raw) || ship;
   const SS = opts.splitFrame === 'redraw' && g.shipSplit && (g.handed || g.shipSplit.ship === shipId) ? g.shipSplit : null;
-  const room = SS ? SS.room : [];
+  // The cockpit's room as windshield.js kept it (cabRoomPush): one run of this list, and already an array of its own.
+  const RM = !SS && ship && ship.room && ship.room.n && !opts.splitFrame ? ship.room : null;
+  let room = SS ? SS.room : [];
   let own = SS ? SS.own : null, rest = SS ? SS.rest : ship;
   if (!SS && ship && ship.length) {
     const rig = [], mp = [], flat = [];
@@ -1818,9 +1893,12 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
         const g = G[gi++];
         if (g.at === i) { gR.push({ ...g, at: rig.length }); gF.push({ ...g, at: flat.length }); }
       }
+      if (RM && i === RM.at) { i += RM.n - 1; continue; }
       if (f.interior) room.push(f);
       else { rig.push(f); (f.mp ? mp : flat).push(f); }
     }
+    // (anything else marked as the room goes with it, in the list's order)
+    if (RM) room = room.length ? ship.filter((f) => f.interior) : RM.recs;
     if (G) { rig.groups = gR; flat.groups = gF; }
     own = shipModel ? mp : null;
     rest = own && own.length ? flat : room.length ? rig : ship;
@@ -1829,7 +1907,11 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   if (g.view.uploadShip) g.view.uploadShip(own || [], shipModel || null, (opts.ship && opts.ship.shipState) || null);
   // A redraw (RENDER_TUNE.splitFrame) hands the build's own lists, so the view keeps what that build sent.
   if (g.view.splitFrame) g.view.splitFrame(opts.splitFrame);
+  // The night on the ground and the street lamps in it (gl/lamp-ground.js), for the street kit; the floor and the blades
+  // have it on the floor's own state, and the road below. ⚠ Rides FLOOR_STATE ('lampGround'), not an opts key.
+  if (g.view.setLampGround) g.view.setLampGround(opts.floor ? opts.floor.lampGround : null);
   if (opts.live && opts.live.people && g.view.liveActors) cpuMark('w:live', () => g.view.liveActors(opts.live.people));
+  if (opts.live && opts.live.people && g.view.liveMovers) cpuMark('w:movers', () => g.view.liveMovers(opts.live.people));
   if (g.view.liveCars) cpuMark('w:cars', () => g.view.liveCars(opts.live || null, cam.ox || 0, cam.oy || 0));
   if (g.view.uploadSolids) cpuMark('w:uploadSolids', () => g.view.uploadSolids([rest, opts.bay, opts.fauna]));
   if (g.view.uploadInterior) g.view.uploadInterior(room, (opts.ship && opts.ship.interiorModel) || null, (opts.ship && opts.ship.interiorLight) || null, (opts.ship && opts.ship.interiorAtt) || null);
@@ -1838,6 +1920,11 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // BLIND (windshield.js apertureBlind): inside under a roof with no pane or street door in view, the same passes go,
   // but nothing else of a place's: no void field, and the city's buffers are kept for the next frame that sees out.
   const PLACE = !!(opts.interiors && (opts.interiors.place || opts.interiors.blind));
+  // ⚠ BLIND, THE STREET'S OWN THINGS GO TOO: the kit, the vehicles, the trees, the birds, and the city's depth in the
+  // occlusion pass. A build that's blind records none of them, but a redraw plays a hand built with the whole street in it
+  // (windshield.js redrawBlind), and drew it all behind the walls: 2 to 6 ms of the GPU's frame.
+  const BLIND = !!(opts.interiors && opts.interiors.blind);
+  if (BLIND) drawOpts.blind = true;
   // ⚠ INSIDE, NO STREET REFLECTION unless glMirrorInside says so. It's a second draw of the city, 2 to 4 ms a frame
   // on the GPU inside a room (foot-occlusion.md), for puddles seen only through the glass, where nobody can tell
   const inRoom = !!(opts.interiors && opts.interiors.inside);
@@ -1949,7 +2036,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // rig and the depot shed. They take the city's lights and night.
   // The street probe's gain for your own vehicle's coat (gl/car-probe.js); 0 is off and the coat reflects the sky.
   const probeGain = opts.glCarProbe > 0 ? (opts.glCarProbeGain > 0 ? opts.glCarProbeGain : 4) : 0;
-  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, ...SOLID_WATER, gz: GZ, massCull: drawOpts.massCull, cullBox: drawOpts.cullBox, carProbe: probeGain,
+  const solids = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, blind: BLIND, ...SOLID_WATER, gz: GZ, massCull: drawOpts.massCull, cullBox: drawOpts.cullBox, carProbe: probeGain,
     lights: lightList, lightWrap: LIGHT_TUNE.wrap, lightFocus: LIGHT_TUNE.focus,
     // The cel look for the cloth, and the vehicles (gl/cloth.js, solids.js).
     toon: opts.glToon || 0, toonBands: opts.glToonBands,
@@ -2028,7 +2115,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     // a deluge. The shader skips reflections when `uNWet` is 0.
     wet: opts.glWet > 0 ? opts.glWet : 0,
     // Lamp pools on the road (see 'uPool' in ground.js). ⚠ Not gated on lights, as `wet`.
-    pool: opts.glPool > 0 ? opts.glPool : 0, night: opts.night || 0,
+    pool: opts.glPool > 0 ? opts.glPool : 0, night: opts.night || 0, lampGround: opts.floor ? opts.floor.lampGround || null : null,
     nightDim: 1 - (opts.night || 0) * (opts.glNightDark || 0),
     fogH: opts.glFogH || 0, fogHScale: FOG_H_SCALE, scatter: scatterNow,
     // Standing water (the puddle level), as opposed to surface wetness. See POND_RISE_S in windshield.js.
@@ -2087,7 +2174,7 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
     nightDim: 1 - (opts.night || 0) * (opts.glNightDark || 0) }) : 0;
   // The translucent half of the solids (rotor blades, blur disc; `film` in solids.js): no depth
   // write, so after floor, sea and road. The mirror draws the solid range only.
-  const film = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, film: true, carProbe: probeGain, ...SOLID_WATER }) : 0;
+  const film = g.view.drawSolids ? g.view.drawSolids(camAt, cssH, { fog: opts.fogBand, blind: BLIND, film: true, carProbe: probeGain, ...SOLID_WATER }) : 0;
   // The rooms inside the buildings near the eye (gl/interiors.js), on this depth buffer, so the city and they hide
   // each other as they stand. After the film, before the lights.
   // the city past the glass from the worker's faces (gl/pano.js), at the far plane under the rooms: fills what nothing
@@ -2153,6 +2240,11 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // the redraw's keeping ends with the city's own layers, the scatter included (it re-sent every redraw when this
   // came before it)
   if (g.view.splitFrame) g.view.splitFrame(undefined);
+  // The smoke and steam (gl/smoke.js), over the signs and the wires, which write no depth. On the smoke's own clock, so a
+  // redraw on the worker and a build on the page put every puff in one place.
+  if (g.view.drawSmoke && !SUB && !PLACE) {
+    g.view.drawSmoke(cam, cssH, { now: (performance.timeOrigin || 0) + performance.now(), night: opts.night || 0, sun: opts.sun && opts.sun.dir, fog: opts.fogBand });
+  }
   // The rain (gl/rain.js), after everything it can fall in front of and before the cabin, which clears the depth. In the
   // map window's frame, where the lights are. Its colour is shared/precip-look.js's, and after dark the
   // lamps and signs light it. None under a roof, over the cloud or off the rain cell (windshield.js rainAirNow).
@@ -2208,6 +2300,8 @@ function worldPassIn(id, host, cells, cam, deps, opts = {}) {
   // goes over. Only on the float path without the TAA split; otherwise `under` comes back 0 and the windshield paints them.
   const underOn = !!(opts.under && opts.under.n > 0 && g.view.hdrLive() && !(opts.glTaa > 0) && g.view.gl);
   if (underOn && !underDone) drawUnder(g.view.gl, g.canvas, opts.under, keepSky);
+  // On something (altered-state.js): the depth and the camera it was drawn with, kept for the pass over the finished frame
+  g.alt = opts.altered && g.view.keepDepth && g.view.keepDepth() ? { cam: { ...camAt }, cssH, wc: opts.wc ? { x: opts.wc.x, y: opts.wc.y } : null } : null;
   // ⚠ Composite last, after every layer, so bloom gathers from all of them. A no-op without the float path.
   const graded = g.view.composite({
     over: underOn || keepSky,
@@ -2282,14 +2376,17 @@ export function interiorCut(list, cam, cssH, W, H) {
   // whose doorways couldn't be worked out (a stair, or none on the list) counts everything, as before.
   const ex = cam.ex || 0, ey = cam.ey || 0, ez = cam.EH || 0;
   const cur = RENDER_TUNE_CUT.portal ? list.find((r) => r.box && ex >= r.box[0] && ex <= r.box[2] && ey >= r.box[1] && ey <= r.box[3] && ez >= r.box[4] && ez <= r.box[5]) : null;
+  // and of those, only the rooms your doorways lead to (glass/interiors-near.js roomsReached, put on the list by
+  // windshield.js apertureFrame): the bar next door isn't seen from a hall with no door to it
+  const reach = cur && list.reachOf === cur ? list.reach : null;
   let box;
   if (cur && Array.isArray(cur.doorQuads)) {
     let other = null;
-    for (const r of list) if (r !== cur && r.outWalls) other = join(other, boxOf(r.outWalls));
+    for (const r of list) if (r !== cur && r.outWalls && (!reach || reach.has(r))) other = join(other, boxOf(r.outWalls));
     box = join(cur.outWalls ? boxOf(cur.outWalls) : null, meet(other, cur.doorQuads.length ? boxOf(cur.doorQuads) : null));
   } else {
     const all = [];
-    for (const r of list) for (const q of r.outWalls || []) all.push(q);
+    for (const r of list) if (!reach || reach.has(r)) for (const q of r.outWalls || []) all.push(q);
     box = boxOf(all);
   }
   // ⚠ NO GLASS IN VIEW ABOVE THE GROUND FLOOR IS NO CITY, not the whole of it: null drew every building behind a solid

@@ -14,6 +14,7 @@
     "room.pieceState",
     "room.vehicles",
     "room.npcStage",
+    "room.ticketDoor",
     "room.viewer"
   ],
   "ticks": [
@@ -27,7 +28,8 @@
       "room.peopleChanged",
       "room.vehiclesChanged",
       "furniture.changed",
-      "npc.moved"
+      "npc.moved",
+      "room.ticketed"
     ],
     "consumes": [
       "zone.entered",

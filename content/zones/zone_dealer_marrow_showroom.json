@@ -20,6 +20,7 @@
     "hangar_ramp": "zone_district_912_919",
     "is_building": true,
     "is_interior": true,
+    "open_all_hours": true,
     "room": {
       "balcony": false,
       "d": 10.08,
@@ -187,6 +188,10 @@
           "y1": 6.36
         }
       ],
+      "stairwell": {
+        "at": 6.59,
+        "wall": "back"
+      },
       "street_door": {
         "glass": "#9fc4d4",
         "kind": "sliding",

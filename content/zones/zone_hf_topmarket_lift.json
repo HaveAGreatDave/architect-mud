@@ -12,23 +12,9 @@
     "floor": "stone",
     "is_building": true,
     "is_interior": true,
-    "window": {
-      "description": "The glass of the street doors, and through it the junction: Kerbstone Row going west, Kettle Lane going north, and the tower you are standing in going up out of the frame.",
-      "light": 0.5,
-      "name": "the door glazing",
-      "visibility": 0.6
-    },
-    "world_exit_zone": "zone_district_898_915",
     "room": {
-      "w": 4,
-      "d": 6.3,
-      "h": 2.8,
-      "face": 180,
-      "finish": "fine",
-      "ground": "stone",
-      "studio": false,
       "balcony": false,
-      "windowless": true,
+      "d": 6.3,
       "doors": {
         "south": 0,
         "up": [
@@ -36,11 +22,29 @@
           6.1
         ]
       },
+      "face": 180,
+      "finish": "fine",
+      "ground": "stone",
+      "h": 2.8,
+      "stairwell": {
+        "at": 0,
+        "wall": "back"
+      },
       "street_door": {
         "kind": "swing",
         "w": 1.4
-      }
-    }
+      },
+      "studio": false,
+      "w": 4,
+      "windowless": true
+    },
+    "window": {
+      "description": "The glass of the street doors, and through it the junction: Kerbstone Row going west, Kettle Lane going north, and the tower you are standing in going up out of the frame.",
+      "light": 0.5,
+      "name": "the door glazing",
+      "visibility": 0.6
+    },
+    "world_exit_zone": "zone_district_898_915"
   },
   "grid_x": 0,
   "grid_y": 0,

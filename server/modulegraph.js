@@ -76,6 +76,25 @@ export function staticModuleGraph(entryFile, webRoot) {
 }
 
 /**
+ * The 3-D renderer's files, for the page to ask for all at once (client/game/js/login-city.js askFor).
+ * They're lazy, so they aren't in the hints above, and with no list the browser found some 520 of them
+ * seven imports deep, a round trip a level: on a first visit to the live site they took from 3.7 s to 11,
+ * and no shader can start till they're in (2026-12-27).
+ *   now:  what GLASS needs before it can compile or draw
+ *   next: what standing in the world needs on top, asked for once `now` is in
+ * Neither repeats a file of the boot graph.
+ */
+export function glassGraph(webRoot) {
+  const of = (entry) => staticModuleGraph(join(webRoot, entry), webRoot);
+  const seen = new Set(of('js/main.js'));
+  const take = (entries) => entries.flatMap(of).filter((p) => !seen.has(p) && seen.add(p)).map((p) => (p.startsWith('/') ? p : `/${p}`));
+  return {
+    now: take(['js/panels/gl/install.js']),
+    next: take(['js/panels/freelook-view.js', 'js/panels/room-interiors.js', 'js/panels/gl/figure-hd.js']),
+  };
+}
+
+/**
  * The <link> block to inject. The entry module itself is skipped — it already
  * has its own <script type="module">, and preloading it would be a duplicate
  * hint for a fetch the browser has already started.

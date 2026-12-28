@@ -162,6 +162,17 @@ ck('…on a new canvas id', [...canvases.keys()].filter((k) => k.startsWith('fre
   `${[...canvases.keys()].filter((k) => k.startsWith('freelook-')).length} id(s) minted`);
 fl.closeFreelook();
 
+// ⚠ A SEAT THAT TOOK THE PANE KEEPS IT. Climbing into a truck off the street writes the cab over this view, and the close
+// that follows used to empty the pane, whoever's it was by then: a driver with nothing on the screen (2026-12-27).
+for (const [who, seat, left] of [['a seat that took the pane keeps it', true, 'THE CAB'], ['…and an empty pane is still cleared', false, '']]) {
+  const pane = fakeEl();
+  pane.contains = () => true;
+  fl.openFreelook({ mount: pane, gx: 900, gy: 900, map, sky, onExit: () => {} });
+  pane.innerHTML = 'THE CAB'; pane.contains = () => false; pane.querySelector = () => (seat ? fakeEl() : null);
+  fl.closeFreelook();
+  ck(who, pane.innerHTML === left && !fl.isFreelookActive(), JSON.stringify(pane.innerHTML));
+}
+
 // ── PART 1b: THE KEYBOARD, AND THE KEY THAT GETS STUCK DOWN ────────────────
 //
 // ⚠ THE FAILURE IS A CAMERA THAT TURNS ON ITS OWN, and neither half of the cause is in this panel's
@@ -415,6 +426,42 @@ console.log("— a vantage —");
   const err2 = step(16);
   ck("a vantage over the wrong tile still paints", err2 === null, err2 || "");
   fl.closeFreelook();
+}
+
+// ── PART 4: AT THE EYEPIECE ─────────────────────────────────────────────────
+//
+// Through a telescope you see what it sees. What this holds: a scoped vantage opens on its long lens and paints
+// through its glass, and scopeNear leaves out what the telescope can't focus on (on an open deck, everything to
+// the deck's edge the way you look) without ever leaving out a wall.
+console.log("");
+console.log("— at the eyepiece —");
+{
+  const stand = { eye: 2, leash: 0.05, label: "TELESCOPE", scope: true, stars: true };
+  fl.openFreelook({ mount, gx: 900, gy: 900, map, sky, stand, onExit: () => {} });
+  const s = window.__freeLook();
+  ck("a telescope opens on its long lens", s?.freeCam.tube && s.freeCam.view().fov === fl._scopeTest.SCOPE.open);
+  const errs = [step(16), step(400), step(900)].filter((e) => e !== null);
+  ck("…and paints through its glass", errs.length === 0 && s.scopeEye?.near >= fl._scopeTest.SCOPE.nearM, errs[0] || "");
+  ck("…with the magnification beside it", /^\d+×$/.test(s.scopeCap?.num.textContent || ""), s.scopeCap?.num.textContent);
+  fl.closeFreelook();
+
+  // a deck 5 m across and 15 m deep, your eye 2 m right of its middle and 2 m in; a tile here is a metre, u east, v south
+  const { SCOPE, scopeNear, scopeFirstLook } = fl._scopeTest;
+  const local = (p) => [p[0], p[2], p[1]];
+  const M = [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+  const at = (open, yaw, pitch, fov = 6) => scopeNear(
+    { gx: 0, gy: 0, inside: { sat: { scope: {} }, room: { gx: 0, gy: 0, M, L: { spec: { open }, w: 5, d: 15, floor: 0, local } } } },
+    { x: 2, y: 2, yaw, pitch, fov });
+  const west = at(true, 270, 0), south = at(true, 180, 0), down = at(true, 270, -0.9), wall = at(false, 270, 0);
+  ck("on a deck, the far rail is left out", west.m > 4.5 && west.m < 7 && !west.deck, JSON.stringify(west));
+  ck("…further, the longer the deck is that way", south.m > 13 && south.m < 16, JSON.stringify(south));
+  ck("…but pointed at the deck you see the deck", down.deck && down.m < 1.6 / Math.sin(0.9), JSON.stringify(down));
+  ck("and under a roof only the telescope itself goes", wall.m === SCOPE.tubeM, JSON.stringify(wall));
+
+  const town = map.map((row) => row.slice());
+  town[R][0] = { bt: "chrome_tower", flr: 50 }; town[0][R] = { bt: "shop", flr: 1 };
+  ck("one nobody has touched points at the skyline", scopeFirstLook({ map: town }) === 270, String(scopeFirstLook({ map: town })));
+  ck("…and an empty map points it nowhere", scopeFirstLook({ map }) === null);
 }
 console.log(fails
   ? `\n  ✗ freelook smoke — ${fails} FAILED`

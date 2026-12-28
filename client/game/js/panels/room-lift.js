@@ -9,11 +9,12 @@
 // buttons laid out by the browser's own grid. What you see is its photograph, drawn in the car with the car's depth
 // (room-holo.js, `decals` below); the page is unseen and takes the clicks.
 
-import { liftButtons, liftPanelAt } from '../../../shared/room-layout.js';
+import { liftButtons, liftPanelAt, liftCallAt } from '../../../shared/room-layout.js';
 import { quadMatrix, ensureStyles, lockSheet } from './room-lock.js';
 import { createHolo, holoQuad, holoWorks, trackHot } from './room-holo.js';
 import { comicOn } from './gl/house-style.js';
-import { carIndicators } from './gl/room-mesh.js';
+import { carIndicators, landingIndicators } from './gl/room-mesh.js';
+import { CALL_BUTTON } from './gl/room-decor.js';
 import { loadCss } from '../../../shared/dom.js';
 
 // Its own sheet and faces, in before the module is: the panel is never drawn in a fallback face that swaps a
@@ -43,6 +44,77 @@ const PAGE_W = 400, M_PER_PX = 0.0015;
 const HOLO_OFF = 0.17;
 
 let LIFTS = 0;   // a panel's picture is its own (gl/interiors.js decalTexture keys by name)
+// The figure over a lift's doors, in the car and on a landing: the floor, and an arrow either side of it while the car
+// moves, a fine line when it doesn't. Sized off the glass's own height, `gap` px from the middle to each arrow.
+function paintFloor(canvas, tag, going, ink, gap) {
+  const g = canvas.getContext('2d', { willReadFrequently: true }), W = canvas.width, H = canvas.height, u = H / 60;
+  g.fillStyle = '#050506'; g.fillRect(0, 0, W, H);
+  g.font = Math.round(46 * u) + "px 'RLH Digit14', monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = 8;
+  g.fillText(tag, W / 2, H / 2 + 2 * u);
+  g.shadowBlur = 0;
+  for (const s of [-1, 1]) {
+    const x = W / 2 + s * gap;
+    if (!going) { const w = Math.min(55, W / 2 - gap - 12); g.globalAlpha = 0.55; g.fillRect(x - w, H / 2 - 1.5, 2 * w, 3); g.globalAlpha = 1; continue; }
+    g.beginPath(); g.moveTo(x - 17 * u, H / 2 + 12 * u * going); g.lineTo(x + 17 * u, H / 2 + 12 * u * going); g.lineTo(x, H / 2 - 14 * u * going); g.closePath(); g.fill();
+  }
+}
+// The light of a call button (gl/room-decor.js callPlate has its metal): a ring round it and an arrow up and one down on
+// its face. Faint and white till it's pressed; then the ring burns in the dial's own amber and the glass glows with it,
+// till the doors open. `u` is px a metre.
+function paintCall(canvas, lit, ink, u) {
+  const g = canvas.getContext('2d', { willReadFrequently: true }), W = canvas.width, c = W / 2, r = (CALL_BUTTON.r + 0.0075) * u;
+  g.clearRect(0, 0, W, W);
+  if (lit) {
+    const G = g.createRadialGradient(c, c, r * 0.5, c, c, CALL_BUTTON.glass / 2 * u);   // gone by the glass's edge
+    G.addColorStop(0, ink + '66'); G.addColorStop(0.7, ink + '4d'); G.addColorStop(1, ink + '00');
+    g.fillStyle = G; g.fillRect(0, 0, W, W);
+  }
+  g.strokeStyle = g.fillStyle = lit ? ink : '#d8dee4';
+  g.globalAlpha = lit ? 1 : 0.62;
+  if (lit) { g.shadowColor = ink; g.shadowBlur = 0.012 * u; }
+  g.lineWidth = (lit ? 0.0085 : 0.005) * u;
+  g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
+  if (lit) { g.shadowBlur = 0; g.strokeStyle = '#fff3dc'; g.lineWidth = 0.0028 * u; g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke(); }
+  // (the button's face is bright steel, so its arrows are dark on it till it's lit)
+  g.globalAlpha = lit ? 1 : 0.85; g.fillStyle = lit ? '#fff0d2' : '#20262b';
+  for (const k of [-1, 1]) {
+    const y = c + k * 0.0045 * u, w = 0.0105 * u, h = 0.0115 * u;
+    g.beginPath(); g.moveTo(c - w, y); g.lineTo(c + w, y); g.lineTo(c, y + k * h); g.closePath(); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+/**
+ * What's lit at one landing's lifts, in the room you're in: the figure over each pair of doors, where its car is now and
+ * which way it's going, and the ring round its call button. `read(car)` says it, as { tag, going, ink, lit }.
+ */
+export function createLandingDials(L) {
+  const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  // a decal on o's wall, its middle at (m, y) and its face d off the wall
+  const lay = (key, wall, src, m, y, hw, hh, d) => {
+    const at = (a, h, e = d) => (wall === 'front' ? L.world(a, e, h) : wall === 'back' ? L.world(a, L.d - e, h) : L.world((wall === 'left' ? -1 : 1) * (L.w / 2 - e), a, h));
+    const s = wall === 'front' || wall === 'right' ? 1 : -1, q0 = at(m, y), q1 = at(m, y, d + 1);
+    return { key: key + ++LIFTS, src, oneSided: true, holo: 1, n: [q1[0] - q0[0], 0, q1[2] - q0[2]], quad: [at(m - s * hw, y + hh), at(m + s * hw, y + hh), at(m + s * hw, y - hh), at(m - s * hw, y - hh)] };
+  };
+  const all = [];
+  for (const { o, m, y0, y1, d, hw } of landingIndicators(L)) {
+    const dial = canvasOf(512, Math.max(40, Math.round(512 * (y1 - y0) / (2 * hw))));
+    all.push({ car: o.to, said: null, decal: lay('liftdial:', o.wall, dial, m, (y0 + y1) / 2, hw, (y1 - y0) / 2, d), say: (q) => q.tag + ':' + q.going + ':' + q.ink, paint: (q) => paintFloor(dial, q.tag, q.going, q.ink || '#ffb45c', 165) });
+    const c = liftCallAt(L, o), ring = canvasOf(256, 256), w = c.hw * 0.98;
+    all.push({ car: o.to, said: null, decal: lay('liftcall:', o.wall, ring, c.a, c.y + CALL_BUTTON.up, w, w, c.d + CALL_BUTTON.out + 0.004), say: (q) => (q.lit ? 'lit:' + q.ink : 'idle'), paint: (q) => paintCall(ring, !!q.lit, q.ink || '#ffb45c', 128 / w) });
+  }
+  return {
+    decals(read) {
+      for (const D of all) {
+        const q = read(D.car), said = D.say(q);
+        if (said === D.said) continue;
+        D.said = said; D.decal.fresh = true;
+        D.paint(q);
+      }
+      return all.map((D) => D.decal);
+    },
+  };
+}
 /**
  * The panel of one open Stage. `project(p, w, h)` is the renderer's; `press(n)` asks for floor n.
  */
@@ -64,18 +136,7 @@ export function createRoomLift({ host, project, press }) {
   over.width = 512; over.height = 60;
   let overs = [], overKey = null;
   function paintOver(floor, going) {
-    const g = over.getContext('2d', { willReadFrequently: true }), W = over.width, H = over.height, ink = el.style.getPropertyValue('--ink') || '#ffb45c';
-    g.fillStyle = '#050506'; g.fillRect(0, 0, W, H);
-    g.font = "46px 'RLH Digit14', monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = 8;
-    g.fillText(tagOf(floor), W / 2, H / 2 + 2);
-    g.shadowBlur = 0;
-    // an arrow either side while it moves, a fine line when it doesn't
-    for (const s of [-1, 1]) {
-      const x = W / 2 + s * 130;
-      if (!going) { g.globalAlpha = 0.55; g.fillRect(x - 55, H / 2 - 1.5, 110, 3); g.globalAlpha = 1; continue; }
-      g.beginPath(); g.moveTo(x - 17, H / 2 + 12 * going); g.lineTo(x + 17, H / 2 + 12 * going); g.lineTo(x, H / 2 - 14 * going); g.closePath(); g.fill();
-    }
+    paintFloor(over, tagOf(floor), going, el.style.getPropertyValue('--ink') || '#ffb45c', 130);
     for (const d of overs) d.fresh = true;
   }
   let bs = [], brand = '', skin = '', quad = null, size = [PAGE_W, 400], at = 1, comic = null, shown = null, hidden = true, card = null;

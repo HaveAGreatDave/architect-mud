@@ -126,7 +126,7 @@ export const isTrimHex = (v) => hx(v) !== null;
 
 // What an edition's cab leaves the factory in, until the bench says otherwise. Keyed `<type>~e<edition>`.
 const EDITION_TRIM = {
-  'hauler~e2076': { mat: 'vinyl', col: CUSTOM_COL, cust: { panel: '#d6cbb6', needle: '#c9a23a', glow: '#39d0c4' } },
+  'hauler~e2076': { mat: 'vinyl', col: CUSTOM_COL, cust: { panel: '#dfc8a2', needle: '#c9a23a', glow: '#39d0c4' } },
   // Gunmetal and hazard orange, after the Bulwark HX.
   'continental~e2076': { mat: 'vinyl', col: CUSTOM_COL, cust: { panel: '#3c4048', needle: '#ff7a1a', glow: '#ff8c2a' } },
   // Navy and teal, after the Strand.

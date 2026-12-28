@@ -6,13 +6,14 @@
 //     spot it came down on until the gait picks it up, whatever the change is still doing to the legs above it. In the
 //     air what's left goes away fast, where nobody can see it as a slide;
 //   - coming to a stop, the feet are brought in one after the other: the one that was in the air first, then the one
-//     that was carrying them, each picked up and put down, as anybody stops.
+//     that was carrying them, each picked up and put down, as anybody stops. (A runner can stop with both in the air: the
+//     one that waits its turn comes down first, over `land` seconds, and waits on the floor.)
 //
 // The body gives a little: the hips come down for a leg that can't reach, but by no more than `drop` and no faster than
 // `sink` metres a second. Past that the foot is picked up early, up to `clear`, so it leaves the floor and isn't dragged
 // along it. Two-bone IK, by actor-plant.js replant. docs/proposals/mocap-clips.md.
 
-export const FOOT_LOCK = { on: true, drop: 0.06, sink: 0.6, half: 0.05, step: 0.3, after: 0.22, lift: 0.055, clear: 0.06, most: 0.45 };
+export const FOOT_LOCK = { on: true, drop: 0.06, sink: 0.6, half: 0.05, land: 0.12, step: 0.3, after: 0.22, lift: 0.055, clear: 0.06, most: 0.45 };
 if (typeof globalThis !== 'undefined') globalThis.__footLock = FOOT_LOCK;
 
 const SIDES = ['L', 'R'], smooth = (x) => { const u = x < 0 ? 0 : x > 1 ? 1 : x; return u * u * (3 - 2 * u); };
@@ -66,9 +67,9 @@ export function footLock(K) {
         const q = st.seq;
         q.t += dt;
         for (const s of SIDES) {
-          const o = q.o[s], u = (q.t - (s === q.first ? 0 : FOOT_LOCK.after)) / FOOT_LOCK.step, w = 1 - smooth(u), d = Math.hypot(o[0], o[2]);
+          const o = q.o[s], u = (q.t - (s === q.first ? 0 : FOOT_LOCK.after)) / FOOT_LOCK.step, w = 1 - smooth(u), wy = s === q.first ? w : Math.min(w, 1 - smooth(q.t / FOOT_LOCK.land)), d = Math.hypot(o[0], o[2]);
           const up = u > 0 && u < 1 ? Math.min(FOOT_LOCK.lift, d * 0.3) * Math.sin(Math.PI * u) : 0;
-          for (let k = 0; k < 3; k++) st[s].e[k] = A0[s][k] + o[k] * w + (k === 1 ? up : 0) - A1[s][k];
+          for (let k = 0; k < 3; k++) st[s].e[k] = A0[s][k] + o[k] * (k === 1 ? wy : w) + (k === 1 ? up : 0) - A1[s][k];
           st[s].down = false;
         }
         if (q.t > FOOT_LOCK.after + FOOT_LOCK.step) st.seq = null;

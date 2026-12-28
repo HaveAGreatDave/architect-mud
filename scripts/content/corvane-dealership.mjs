@@ -130,7 +130,7 @@ const ids = await authorBuilding(store, spec);
 // `embark` works up there. No `hangar_interior`: that opens the full-screen hangar on the way in.
 const sz = store.get('zones', SHOWROOM);
 store.patch('zones', SHOWROOM, { name: `${NAME} Showroom`, bg_color: BG, color: INK, ambient_events: AMBIENCE.showroom, exits: { ...sz.exits, in: LIFT },
-  flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, room } });
+  flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, open_all_hours: true, room } });   // (its hololock stands unlocked: fit-shop-locks.mjs)
 store.patch('zones', PLANT, { name: `${NAME} Plant Room` });
 const inside = { map_id: ids.mapId, parent_zone: FACADE, bg_color: BG, color: INK };
 store.patch('zones', LIFT, { id: LIFT, ...inside, name: `${NAME} Lift`, ambient_theme: 'indoors', grid_x: 1, grid_y: 0, grid_z: 0,

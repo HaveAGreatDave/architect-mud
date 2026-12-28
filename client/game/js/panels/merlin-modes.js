@@ -7,6 +7,7 @@
 //   HOVER  in the air, low and slow: a four-second descent to ride height, levelling and slowing, and
 //          then the road row takes over. On the road: back up to hover height and the heli row again.
 //          Refused over water, on a roof, too high or too fast, and the toast says which.
+//          You don't need it to come down: see THE SETTLE below.
 //   LOCK   over a pad, slow: the pad takes it, easing it onto the pad's centre and heading, the feet
 //          clamp and it's down. The landing is the ordinary landing, so the server parks it where it
 //          is, as it parks any VTOL. Pads are the car parks' painted pads (CAR_PARK_PADS, the same
@@ -15,6 +16,12 @@
 //   BOOST  held (Space) or tapped (the key: a 1.5 s burst): more thrust, in the air and on the road.
 //          It heats the fans; past the top of the gauge it cuts out for four seconds.
 //   PIT    a speed limiter for the road: holds it to PIT_KT. It does nothing in the air.
+//
+// THE SETTLE. Let the lever down anywhere and it lands itself: the fans brake the sink near the ground
+// (flight-model.js `settleSink`) and at ride height it goes over to the road row, still rolling if it
+// was moving, as if HOVER had been pressed. On a roof or a hill, where HOVER won't go, it comes down as
+// gently onto its feet. Over water it slows but won't hover, and going in still drowns it. Past
+// SETTLE_VNE of its top speed, or with the engine off, there's no settle and it arrives as hard as it falls.
 //
 // ⚠ The server never hears about the modes. Road mode is flight at a couple of feet, so the server's
 // reconcile, odometer and landing rules all apply to it unchanged; nothing here can move the
@@ -46,6 +53,9 @@ export const MR = {
   OVER_S: 4,               // how long an overheat cuts the boost
   TAP_S: 1.5,              // a click on BOOST is this long a burst
   PIT_KT: 16,              // the pit limiter, about 30 km/h
+  SETTLE_VNE: 0.75,        // of the air row's vne: faster than this and it won't settle itself
+  SETTLE_ARM_FT: 8,        // it has to have been this high first, or lifting off would drop it onto the road row
+  SETTLE_WARN_S: 3,        // too fast to settle: say so this long before it hits
 };
 
 // The car park's three pads in the arm's tile units (models/greenside.js `car_park`, PADS), and the
@@ -83,15 +93,45 @@ export function nearestPad(F, cellAt) {
   return best;
 }
 
+const overWater = (F) => !!(F.waterBelow ?? F.biomeBelow === 'water');
+// Why the road row can't take it here, whatever its height and speed, or null if it can.
+function noRoadHere(F, s) {
+  if ((s.groundFt || 0) > 0.5) return 'HOVER: not on a roof, there\'s no road up here';
+  if (overWater(F)) return 'HOVER: not over water, it would drown the fans';
+  return null;
+}
 // Why HOVER can't come down here, or null if it can.
 export function hoverDownRefusal(F, s) {
   const agl = s.altitude - (s.groundFt || 0);
   if (!F.engineOn) return 'HOVER: start the fans first';
   if (agl > MR.HOVER_MAX_AGL_FT) return 'HOVER: come down below 100 ft first';
   if (Math.abs(s.airspeed) > MR.HOVER_MAX_KT) return 'HOVER: slow below 32 kt first';
-  if ((s.groundFt || 0) > 0.5) return 'HOVER: not on a roof, there\'s no road up here';
-  if (F.waterBelow ?? F.biomeBelow === 'water') return 'HOVER: not over water, it would drown the fans';
-  return null;
+  return noRoadHere(F, s);
+}
+
+// The settle (see the top of the file): the fastest it works at, in knots; and that again while it's on, or 0.
+export const settleMaxKt = (F) => airRow(F).vne * MR.SETTLE_VNE;
+export const merlinSettle = (F) => (F.mr && F.mr.mode === 'air' && !F.mr.lock && F.engineOn && !F.deadStick && F.s
+  && Math.abs(F.s.airspeed) <= settleMaxKt(F) ? settleMaxKt(F) : 0);
+
+// Down onto the cushion: the road row from here. The lever is the accelerator now, so whatever the
+// collective was at is let go of, or it would drive itself off.
+function ontoRoad(F, fx) {
+  const M = F.mr;
+  M.mode = 'road'; M.t = 0; M.high = false; M.brakeOnly = true;
+  F.P = roadRow(F); F.heli = false; F.input.throttle = 0;
+  fx.toast('ROAD: on the cushion · hold R to go, F or S to brake, A/D steer, K to lift off');
+  fx.settle?.();
+}
+
+// The road's brake, 0 or 1, from whether F or S is held. Held from a standstill it backs up, but not
+// while it's the same press that brought it down out of the air: that one only stops it.
+export function merlinBrake(F, held) {
+  const M = F.mr;
+  if (!M) return 0;
+  if (!held) { M.brakeOnly = false; return 0; }
+  if (!merlinRoad(F)) return 0;
+  return M.brakeOnly && F.s.airspeed <= 0.5 ? 0 : 1;
 }
 
 // The HOVER button: down from the air, up from the road, or turned round mid-transition.
@@ -124,6 +164,28 @@ export function merlinLock(F, toast, cellAt) {
 const ease = (t) => t * t * (3 - 2 * t);
 const wrap = (d) => ((d % 360) + 540) % 360 - 180;
 
+// The settle's last foot, and its two warnings. The slowing itself is the flight model's.
+function stepSettle(F, s, fx) {
+  const M = F.mr;
+  if (s.onGround) { M.high = false; M.said = null; return; }
+  const agl = s.altitude - (s.groundFt || 0);
+  if (agl > MR.SETTLE_ARM_FT) M.high = true;
+  if (!M.high || !F.engineOn || F.deadStick || s.vs > 0) { M.said = null; return; }
+  if (!merlinSettle(F)) {
+    // Only when it would be a crash: over 800 ft/min (cockpit.js), and close.
+    if (s.vs < -800 && agl < -s.vs / 60 * MR.SETTLE_WARN_S && M.said !== 'fast') {
+      M.said = 'fast'; fx.toast('⚠ TOO FAST TO SETTLE: slow below ' + Math.round(settleMaxKt(F)) + ' kt or pull up');
+    }
+    return;
+  }
+  if (overWater(F)) {
+    if (agl < 40 && M.said !== 'water') { M.said = 'water'; fx.toast('⚠ WATER: it can\'t settle here, hold R to climb'); }
+    return;
+  }
+  // Holding R is asking to climb, so that never puts it on the road.
+  if (agl <= roadRow(F).rideFt + 0.5 && !(F.throttleKey > 0) && !noRoadHere(F, s)) ontoRoad(F, fx);
+}
+
 // Once a frame after the physics. `fx` carries the sounds and the toast.
 export function stepMerlin(F, s, dt, fx, cellAt) {
   const M = F.mr; if (!M) return;
@@ -155,17 +217,13 @@ export function stepMerlin(F, s, dt, fx, cellAt) {
     s.altitude += (tgt - s.altitude) * k; s.vs = 0;
     if (s.airspeed > 20) s.airspeed -= Math.min(s.airspeed - 20, 12 * dt);
     s.pitch += (0 - s.pitch) * Math.min(1, dt * 3); s.bank += (0 - s.bank) * Math.min(1, dt * 3);
-    if (M.t >= MR.DOWN_S && Math.abs(s.altitude - tgt) < 0.8) {
-      M.mode = 'road'; M.t = 0; F.P = roadRow(F); F.heli = false;
-      fx.toast('ROAD: on the cushion · hold R to go, F or S to brake, A/D steer');
-      fx.settle?.();
-    }
+    if (M.t >= MR.DOWN_S && Math.abs(s.altitude - tgt) < 0.8) ontoRoad(F, fx);
   } else if (M.mode === 'up') {
     M.t += dt;
     const tgt = (s.groundFt || 0) + MR.UP_FT;
     if (s.altitude < tgt) { s.altitude += (tgt - s.altitude) * Math.min(1, dt * 1.6); s.vs = Math.max(s.vs, 300); }
     if (M.t >= MR.UP_S) { M.mode = 'air'; M.t = 0; }
-  }
+  } else if (M.mode === 'air' && !M.lock) stepSettle(F, s, fx);
 
   // Whether LOCK would take it now: the wheel's LOCK key lights on it.
   const pad = nearestPad(F, cellAt);

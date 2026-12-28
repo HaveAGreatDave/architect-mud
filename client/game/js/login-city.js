@@ -15,6 +15,8 @@
 // A CCTV feed ran slow, so the city is drawn at about 15 frames a second, which also costs less.
 // It cycles through a few cameras, cutting between them through a burst of noise and a roll.
 
+import { gpuFacts } from './panels/gl/gpu-facts.js';
+
 const ID = 'loginCity';
 // The renderer draws these; the weather plugin has a few more, each folded onto its nearest.
 const DRAWN = { thunderstorm: 'storm', sleet: 'rain', blizzard: 'snow' };
@@ -108,7 +110,7 @@ export function loginCityStats() { return { ...stats }; }
 // paints (2026-12-02, cause not found), so the camera paints here on the page.
 let loads = null;
 export function preloadLoginCity() {
-  if (!loads && !document.createElement('canvas').getContext('webgl2')) return false;
+  if (!loads && !gpuFacts().webgl2) return false;   // the first to ask, before pageLoads queues a shader
   pageLoads();
   return true;
 }
@@ -127,9 +129,29 @@ function lastTile() {
 // the rung this device last logged in on, net.js rememberDisplayRung).
 const drawsPeople = () => { try { return !/^(textgames|log)$/.test(localStorage.getItem('architect_display_rung_pref') || ''); } catch { return true; } };
 
+// Ask for a list of the 3-D renderer's files all at once, rather than let the browser find them an import at a time, seven
+// deep (server/modulegraph.js glassGraph writes the lists into the page: `now`, then `next`). A hint only: a page
+// without the lists, or a browser that ignores them, loads the same files the slower way.
+function askFor(part, priority) {
+  let list = null;
+  try { list = JSON.parse(document.getElementById('glass-graph')?.textContent || '{}')[part]; } catch { return; }
+  for (const href of list || []) {
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    link.href = href;
+    if (priority) link.fetchPriority = priority;
+    link.onload = link.onerror = () => link.remove();
+    document.head.append(link);
+  }
+}
+
 function pageLoads() {
   if (loads) return loads;
+  askFor('now');
   const lite = import('./panels/gl/lite.js');
+  const glass = Promise.all([import('./panels/windshield.js'), import('./panels/gl/install.js')]);
+  // what standing in the world needs on top, while the player signs in
+  glass.then(() => askFor('next', 'low')).catch(() => {});
   const home = lastTile();
   loads = Promise.all([
     import('./panels/windshield.js'),
@@ -139,7 +161,10 @@ function pageLoads() {
     lite.then((m) => m.liteReady([[AT.x, AT.y]])),
     // GLASS's shaders, compiled on the driver's threads in a throwaway context so the first paint finds them in
     // the browser's cache. Without it the first paint compiled them one by one: 25 s frozen on a cold cache.
-    import('./panels/windshield.js').then(() => import('./panels/gl/programs.js')).then((p) => {
+    // ⚠ ONLY ONCE gl/install.js IS IN. The layers list their programs as they load, windshield.js brings 15 of the 61, and a
+    // warm is once a page by its name: started on windshield.js alone it compiled those, and everybody who waited on
+    // 'glass' afterwards was told it was ready.
+    glass.then(() => import('./panels/gl/programs.js')).then((p) => {
       const w = p.warmScenes(['glass']);
       return new Promise((r) => { const poll = () => (w.ready() ? r() : setTimeout(poll, 100)); poll(); });
     }),

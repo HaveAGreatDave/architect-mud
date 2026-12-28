@@ -61,7 +61,7 @@ Three corrections:
 
 - **The arms.** 100STYLE's rest pose is a T-pose and the figure's is arms down, so an arm bone takes the source's turn times a quarter turn about z (`A_ARM`). Every other bone points the same way at rest in both skeletons and takes the source's turn as it is.
 - **Lengths** are scaled by the hip-to-ankle chain: 0.87 m on the figure against 86.8 cm in 100STYLE, which is close to 1:1. The two legs' proportions are within a few per cent, so copying the angles puts the feet where the capture had them.
-- **Calibration.** Standing at ease, the captured head looked 20.3° down and the pelvis was tipped 7° back of the figure's own idle, and every clip carried the same offset. That's where the capture puts zero, not how this person stood. So the pelvis and the head are each turned about their own x by one fixed angle, measured on the neutral idle, which brings their average there to the figure's: the pelvis 1° forward and the head 2° down. The neck takes 40% of the head's, so a level head doesn't sit on a neck bent forward. The motion on top is kept as captured. Without it, everybody looked at the floor.
+- **Calibration.** Standing at ease, the captured head looked 20.3° down, the neck was pitched 22.7° forward and the chest 4.5°, and the pelvis was tipped 7° back of the figure's own idle, and every clip carried the same offset. That's where the capture puts zero, not how this person stood. So each is turned about its own x by one fixed angle, measured on the neutral idle, which brings its average there to `TO` in bake.mjs: the pelvis 1° forward, the chest 1.5°, the neck 4° and the head 2° down. (Until 2026-12-24 the neck took only 40% of the head's turn and stayed 16° forward in every clip, the chin stuck out ahead of the chest.) The motion on top is kept as captured. Without it, everybody looked at the floor.
 
 ### A walk or a run
 
@@ -71,14 +71,18 @@ What's baked is where the feet go, not what the legs do.
 2. **Even it out.** 85% of the difference between the left side and the right goes (`even`), since most of it is one performer's habit. A limp keeps its own.
 3. **Read the footholds.** For each foot: when it lands, how long it's down, where it stands, its heading, and how far it's pitched through the stance. In the air, it's the captured path.
 4. **Keep the hips and everything above** as ten harmonics of the cycle.
-5. **Hold the posture.** The performers leaned and looked down further than people do in the game: a runner's head was 27° down. `posture` caps the average lean and look (`HELD` in bake.mjs), and leaves the motion on top.
+5. **Hold the posture.** The performers leaned and looked down further than people do in the game: a runner's head was 27° down. `posture` caps the average lean of the chest, tip of the pelvis and look of the head (`HELD` in bake.mjs; 5°, 5° and 6° for a walk that doesn't say), and leaves the motion on top.
 6. **Borrow arms where they're wrong.** The Rushed and Elated performers fling theirs as a style, so those take part of the plain walker's (`withArms`), and a run takes the jogger's with a bigger swing. `tall` lifts a runner's hips, since they ran low in a small room.
+
+7. **Put the weight over the feet.** Over a cycle of steady walking the average centre of mass is over the average point the floor pushes at, or the person is falling ([balance.mjs](../../scripts/mocap/balance.mjs)). The performers sped up and pulled up in a small room, so their hips ran on ahead of their feet. The bake moves the feet ahead until the two agree. A run goes 0.8 of the way (`over`), since all the way its back leg hardly trails. The heel then comes up later (`late`), because it rises by how far back the foot is, not by the clock.
+
+Before step 7 was added (2026-12-24), the player's ordinary walk carried its weight 15 cm ahead of its feet and the run 13 cm. They're now 1.1 and 2.8 cm. The captured idles are balanced the same way.
 
 At runtime, `gaitPoser` works out both feet, brings the hips down softly until both legs reach, and solves each leg with two-bone IK:
 
 - **A planted foot is planted**, and rolls about the joint the toes bend at once its heel is up.
 - **Any direction** is a mix of the captured ones, mixed as footholds and paths, so nothing slides in the mix.
-- **Any speed.** A walk's stride goes with the square root of its speed and a run's with its speed. Each walk has a longest stride (`WALK_MOST`), because past it the hips drop 9 cm or more at each step. The plain walk was captured at 0.86 m/s, so sped up it goes over to the Rushed one (`FASTER`): at the player's 1.68 m/s the hips bob 59 mm, where stretching the slow walk alone made it 123 mm.
+- **Any speed.** A walk's stride goes with the square root of its speed and a run's with its speed. Each walk has a longest stride (`WALK_MOST`), because past it the hips drop 9 cm or more at each step. The plain walk was captured at 0.86 m/s, so sped up it goes over to the Rushed one (`FASTER`): at the player's 1.68 m/s the hips bob 66 mm, where stretching the slow walk alone made it 123 mm.
 
 ### Held feet
 
@@ -120,16 +124,17 @@ Planted feet over a change of clip, the worst of eight points in the step (`node
 
 | Change | Slide held | Slide without |
 |---|---|---|
-| Walk to run | 8 mm | 139 mm |
-| Run to walk | 7 mm | 132 mm |
-| Walk to a rushed walk | 4 mm | 56 mm |
-| Standing to walk | 7 mm | 111 mm |
-| Standing to run | 2 mm | 138 mm |
+| Walk to run | 2 mm | 141 mm |
+| Run to walk | 8 mm | 161 mm |
+| Walk to a rushed walk | 4 mm | 66 mm |
+| Standing to walk | 9 mm | 86 mm |
+| Standing to run | 1 mm | 87 mm |
 
-The gate holds each under 30 mm and under 15% of the slide without. At 3.7 m/s the run takes 181 steps a minute and its hips bob 76 mm. A captured gait costs 40 to 60 µs a pose in Node, against about 27 for a hand-written one.
+The gate holds each under 30 mm and under 15% of the slide without. At 3.7 m/s the run takes 181 steps a minute and its hips bob 39 mm. A captured gait costs 40 to 60 µs a pose in Node, against about 27 for a hand-written one.
 
 ## The gates
 
+- **balance.mjs** holds every captured walk and run, at each way and stride, the idles and the player's crouch to a weight within 3.5 cm of over the feet, and an idle's neck within 10° of upright. `--report` prints them all.
 - **actor-feet.mjs** holds the idles like every standing clip.
 - **gaits.mjs** walks every captured gait ahead, every other way, and at its shortest and longest stride: planted feet within 8 mm of the floor and still, no foot through it, no knee turning faster than a person's, a walk's hips bobbing under 95 mm, and a run leaving the ground.
 - **actor-feet.mjs**, **pole-fit.mjs** and **pole-arms.mjs** hold the dances: planted feet still, the body out of the pole, a hand on it, and no elbow popping. A clip there needs an id of its own, or its arm starts from where the last clip's ended.

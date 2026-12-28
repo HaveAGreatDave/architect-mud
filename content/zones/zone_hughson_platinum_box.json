@@ -1,6 +1,6 @@
 {
   "ambient_theme": "indoors",
-  "description": "Two rows of white leather armchairs on a carpeted step behind a sheet of glass, level with first base. Each chair has a cup holder in its arm and a brass number on its back. The field is right there, and you can hear the crowd through the glass. The lounge is south.",
+  "description": "Two rows of cream armchairs on a thick carpet behind one sheet of glass, up the first-base line. Each chair has a cup holder in its arm and a brass number on its back. First base is right below, and you can hear the crowd through the glass. The lounge is south.",
   "exits": {
     "south": "zone_hughson_platinum"
   },
@@ -13,20 +13,60 @@
     "open_all_hours": true,
     "room": {
       "balcony": false,
-      "d": 3.5,
+      "d": 4,
+      "decor": {
+        "downlights": true,
+        "frieze": {
+          "h": 0.14,
+          "hex": "#c8ccd4",
+          "line": "#ffffff",
+          "y": 2.6
+        },
+        "rug": false,
+        "walls": {
+          "hex": "#cdb592",
+          "kind": "walnut",
+          "rail": 1,
+          "y1": 1
+        }
+      },
       "doors": {
-        "south": 0
+        "south": -3.2
       },
       "face": 0,
+      "finish": "fine",
       "ground": "carpet",
-      "h": 3.4,
+      "h": 3,
+      "rink": {
+        "at": [
+          138.59,
+          16.97
+        ],
+        "ice": 11.73,
+        "look": 315,
+        "open": [
+          {
+            "a": -4.43,
+            "b": 4.43,
+            "glass": true,
+            "wall": "front",
+            "y0": 0.02,
+            "y1": 2.92
+          }
+        ],
+        "sport": "baseball"
+      },
+      "rug": false,
       "studio": false,
       "tone": {
+        "accent": "#c8ccd4",
         "ceiling": "#c4beb0",
-        "trim": "#5a5248",
-        "wall": "#b8b4a6"
+        "floor": "#74747f",
+        "trim": "#a8acb2",
+        "wall": "#d8d4ca"
       },
-      "w": 5
+      "w": 9.1,
+      "windowless": false
     },
     "stands": {
       "sections": [
@@ -63,12 +103,6 @@
       "sport": "baseball"
     },
     "ticketed": "zone_hughson_platinum_box",
-    "window": {
-      "description": "One sheet of glass from the floor to the ceiling, over first base. The infield is close enough to read the bags.",
-      "light": 0.7,
-      "name": "the box glass",
-      "visibility": 1
-    },
     "world_exit_zone": "zone_ballpark_896_920"
   },
   "grid_x": 0,

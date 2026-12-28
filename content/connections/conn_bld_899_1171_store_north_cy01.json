@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_bld_899_1171_store_north_cy01",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

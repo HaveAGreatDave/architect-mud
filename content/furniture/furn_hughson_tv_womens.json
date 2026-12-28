@@ -1,0 +1,44 @@
+{
+  "description": "A small television on a bracket where the queue can see it. Somebody has put a Blue Birds sticker over the maker's name.",
+  "flags": {
+    "aliases": [
+      "tv",
+      "television",
+      "set",
+      "screen",
+      "mirror set"
+    ],
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "channel_default": 7,
+    "interactions": [
+      "watch"
+    ],
+    "look": {
+      "arche": "screen",
+      "form": "flat"
+    },
+    "spot": {
+      "at": [
+        2.93,
+        3.4
+      ],
+      "turn": -90,
+      "y": 2
+    },
+    "tuned_channel": 7,
+    "tv": true,
+    "tv_dial_freq": 7,
+    "tv_public": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_tv_womens",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the set by the mirror",
+  "object_type": "tv",
+  "power_draw_kw": 0.1,
+  "price": 0,
+  "zone_id": "zone_hughson_womens"
+}

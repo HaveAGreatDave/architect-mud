@@ -9,7 +9,7 @@
 // is in docs/reference/world-rendering.md.
 import {
   DECO_PULL, TR, bakeSignText, blinkLight, clamp, draw3DBoxAt, drawFacetDrum, emitLightRunner,
-  emitSurfaceText, emitWire, faceYaw, frac, glowPool, helixRunner, hfChrome, hfGlass, hoistLine,
+  emitSurfaceTextAt, emitWire, faceYaw, frac, glowPool, helixRunner, hfChrome, hfGlass, hoistLine,
   latticeBoom, markDoorway, mast, motionPhase, moveSeg, movingBox, neonBlade, roofClutter,
 } from '../../windshield.js';
 import { drawEntrance } from '../entrance.js';
@@ -209,12 +209,12 @@ export const HALCYON_ARMS = {
     { const [sx1, sy1] = F(fh * 0.52, fh * 0.62);
       draw3DBoxAt(ctx, cam, sx1, sy1, fh * 0.18, 0, deckTop, 'ty_hf_chrome_dk', seed + 3, night, alpha, true, faceYaw(E), fh * 0.22); }
     if (frontVis) {
-      const P = (lx1, ly1, z) => { const [wx, wy] = F(lx1, ly1); return cam.proj(wx, wy, z); };
+      const P = (lx1, ly1, z) => { const [wx, wy] = F(lx1, ly1); return [wx, wy, z]; };
       const z0 = canopy + h * 0.008, z1 = canopy + h * 0.045, bhw = fh * 0.62, by = fh * 0.47;
       const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || 'HALCYON FIELDS', '#bfe8ff', night ? 1 : 0, false, true, true, { sub: 'SERVICE COMMENCING' });   // powered: it lights after dark
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {
@@ -1802,12 +1802,12 @@ export const HALCYON_ARMS = {
     //    read is that the signs say different things, and in a quarter of identical developer
     //    product one named building is a landmark while forty-two are a catalogue.
     if (frontVis) {
-      const P = (lx1, ly1, z) => { const [wx, wy] = F(lx1, ly1); return cam.proj(wx, wy, z); };
+      const P = (lx1, ly1, z) => { const [wx, wy] = F(lx1, ly1); return [wx, wy, z]; };
       const z0 = plateZ1 + h * 0.008, z1 = cope - h * 0.008, bhw = fh * 0.72, by = fh * 0.88;
       const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || 'HALCYON POINT', '#bfe8ff', night ? 1 : 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {

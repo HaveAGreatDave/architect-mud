@@ -1,6 +1,25 @@
 {
   "description": "A clone vat bolted into the corner of the cell, none of the civic finish: scarred acrylic in a steel cradle, nutrient lines taped rather than plumbed, PRECINCT 9 · CUSTODIAL DECANT stencilled across it. Die with an open file and you finish printing in here. Not punishment. Routing.",
-  "flags": {},
+  "flags": {
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.2,
+        1.2,
+        2.6
+      ],
+      "form": "vat",
+      "state": "release",
+      "tag": "P9"
+    },
+    "spot": {
+      "at": [
+        1.45,
+        13.3
+      ],
+      "turn": 0
+    }
+  },
   "hp": null,
   "hp_max": null,
   "id": "furn_precinct_clone_vat",
@@ -10,5 +29,5 @@
   "object_type": "decoration",
   "power_draw_kw": null,
   "price": 0,
-  "zone_id": "zone_mq_precinct_holding"
+  "zone_id": "zone_mq_precinct_block"
 }

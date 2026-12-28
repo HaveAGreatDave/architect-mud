@@ -354,7 +354,9 @@ function planNow() {
     const hp = [r2(lx1 + 0.28), r2(DECK), r2(-5.4), r2(BOX.n1 + 0.6)];
     setRoom(S('helipad'), { face: 0, rect: hp, doors: { west: (ln0 + ln1) / 2 }, extra: { open: true } });
     // the helipad keeps its compass bearing: face 90 in its file, so turn the rect
-    edit(S('helipad'), (z) => { const r = z.flags.room, w = r.w; r.face = 90; r.w = r.d; r.d = w; r.doors = { west: r2(((ln0 + ln1) / 2) - (hp[2] + hp[3]) / 2) }; });
+    edit(S('helipad'), (z) => { const r = z.flags.room, w = r.w; r.face = 90; r.w = r.d; r.d = w; r.doors = { west: r2(((ln0 + ln1) / 2) - (hp[2] + hp[3]) / 2) };
+      // the pad's screen (room-hangar-kiosk.js), against the back wall and clear of the circle
+      r.kiosk = { at: [3.4, 4.2], face: 'front', fly: true, kept: 'On the pad', label: 'HELIPAD' }; });
     mark(S('hall_40'), 33); mark(S('skydeck'), 33); mark(S('helipad'), 33);
     // the infinity pool runs down the deck's length, which is shorter than the old deck's width
     { const p = clone(FU.get('furn_solenne_pool')); p.flags.look.dims = [9, 1.8, 0.5]; p.flags.spot = { at: [-1.4, 7.3], turn: 90 }; FU.set(p.id, p); put('furniture', p);

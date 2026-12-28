@@ -105,7 +105,8 @@ export function architectHead(msg) {
         let lr = null;
         if (last && laughMs) { cackle(voice, freeAt, laughMs); return; }
         const ltext = 'Heh heh.';
-        try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', voice: { ...voice, lilt: 0.3, speed: 1.15 }, queue: true, gapMs: 150, vary: 1, excite: 0.1, delivery: { gain: 0.6, whisper: 0.35, fshift: 1, mul: {}, add: {} }, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
+        // (`sibyl: false`: the head's voice is ORACLE's own, and its seed is the login greeting's woman)
+        try { lr = window.AudioEngine?.speak?.(ltext, { channel: 'scene', seed: 'architect', sibyl: false, voice: { ...voice, lilt: 0.3, speed: 1.15 }, queue: true, gapMs: 150, vary: 1, excite: 0.1, delivery: { gain: 0.6, whisper: 0.35, fshift: 1, mul: {}, add: {} }, reverb: 0.6, space: 'stone' }); } catch { /* no audio */ }
         const la = lr ? performance.now() + (+lr.delay || 0) * 1000 : freeAt + 150, ld = lr ? (+lr.duration || 0) * 1000 : 900;
         laughs.push({ a: la, b: la + ld, s: 0.55, jaw: false });
         freeAt = la + ld;

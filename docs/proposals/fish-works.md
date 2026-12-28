@@ -36,6 +36,7 @@ through the roller door, or through the swing door at the back of the chip shop'
 | `zone_util_zone_codfather_slab` | The Plant Room, the icemaker and the junction box | slab down |
 | `zone_batter_shop` | The Shop (entry) | the front door |
 | `zone_batter_prep` | The Prep Room, with the city's only public smoker and charcoal grill | shop north |
+| `zone_batter_dining` | The Dining Room, on the floor above ([batter-days.md](batter-days.md#6-the-dining-room)) | shop up |
 | `zone_batter_tables` | The Tables, the picnic tables under the awnings | shop east |
 | `zone_util_zone_batter_shop` | The Cellar | shop down |
 | `zone_sf_ironside5_shop` | Unit 5's empty shop, a storefront unit | the front shutter |
@@ -93,7 +94,8 @@ rooms with it.
 - **Batter Days** is harbour-blue render (`ty_bd_blue`) with a navy plinth and fascia, the name in
   orange on the fascia, orange awnings on the front and down the Filament Yard side with a cream
   valance, four picnic tables, the orange tin fish on a bracket, an A-board and a bin. Over the shop
-  are two floors of flats: cream sash windows with sills and hoods on all three open faces, a
+  are two more floors, the lower one the shop's dining room since 2026-12-27 and the upper one
+  flats: cream sash windows with sills and hoods on all three open faces, a
   two-storey bay over the door, cream pilasters up the front corners, a sill course, and a cornice
   and parapet under a low slate hip with two chimney stacks.
 - ⚠ **The frosted strips are darker than the tin by day.** At the tin's own value they read as an

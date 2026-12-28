@@ -60,6 +60,11 @@
           "y1": 2.3
         }
       ],
+      "stairwell": {
+        "at": 0.65,
+        "finish": "paint",
+        "wall": "right"
+      },
       "studio": false,
       "tone": {
         "accent": "#5a4a3a",

@@ -523,6 +523,12 @@ export function lintContentTree(baseDir, { tree: preRead = null } = {}) {
     const mapFiles = entries.find(e => e.entry.table === 'maps')?.files || [];
     const zoneIds = new Set(zoneFiles.map(f => f.data.id));
     const mapByParent = new Map(mapFiles.filter(f => f.data.parent_zone_id).map(f => [f.data.parent_zone_id, f.data]));
+    // A hangar you walk in 3D has its own screen (room-hangar-kiosk.js): that's where service is done, and without one
+    // the old maintenance bench opens over the room (docs/reference/depot-shell.md).
+    for (const f of zoneFiles) {
+      const z = f.data, r = z.flags?.room;
+      if (r && z.flags.hangar_interior && !r.kiosk && !r.stand?.kiosk) errors.push(`zones/${f.name}: a hangar you walk with no display (give its room.stand, or the room, a \`kiosk\`)`);
+    }
     for (const f of zoneFiles) {
       if (!f.data.flags?.facade) continue;
       const label = `zones/${f.name}`;

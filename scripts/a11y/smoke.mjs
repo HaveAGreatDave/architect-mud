@@ -124,7 +124,7 @@ else bad('server/index.js no longer stamps toLog — the client will never be to
 // pane — the zone_event refresh when somebody ELSE leaves the room, the combat
 // refresh, take, every panel close. All arrive as `type: 'look'`, which means
 // FULL. Left unmarked, a bystander walking east reads the whole room aloud.
-if (/stampToLog\(player, result, !!msg\.silent\)/.test(server)) {
+if (/stampToLog\(player, (?:result|markSpeaker\(result\)), !!msg\.silent\)/.test(server)) {
   ok('a silent look is distinguished from an explicit one before it reaches the log');
 } else bad('stampToLog no longer receives msg.silent — every pane refresh will read the full room aloud');
 if (/silent && message\.type === 'look'/.test(readFileSync('server/engine/room-brief.js', 'utf8'))) {

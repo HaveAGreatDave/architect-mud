@@ -38,7 +38,9 @@ import { FT_M } from '../../../../shared/world-scale.js';
 // first: 32 fills the front rows of that cutaway (2026-11-15: 12 left most of a long lens to the bake), at 0.15 to
 // 0.3 ms each to pose in the browser (40 were 6 to 14 ms a frame). `hdShare` is where he goes from figure.js's `lite` level to its `hd` one. A seated fan is about 0.8 of
 // his stood height.
-export const CROWD_HD = { on: 1, share: 0.12, minPx: 60, off: 0.8, max: 32, hdShare: 0.5 };
+// `hold`: seconds a pose is used for before he's posed again, taken in turns, so half of them are worked out on each
+// frame at 60 Hz (from the Gardens' back row 32 of them were 5.6 ms a frame). A slower picture poses everybody every frame.
+export const CROWD_HD = { on: 1, share: 0.12, minPx: 60, off: 0.8, max: 32, hdShare: 0.5, hold: 0.022 };
 // The line in device px for a picture `h` tall
 export const crowdHdLine = (h) => Math.max(CROWD_HD.minPx, CROWD_HD.share * (h || 800));
 export const crowdHdStats = { cand: 0, chosen: 0, waiting: 0, poseMs: 0, version: 0 };
@@ -197,7 +199,7 @@ export function createCrowdHD(hostName, layer) {
     if (!F || F.sig !== sig) {
       const figure = figureOf(T, shirt, skin, kit, rgb);
       const body = { id, sex: softHead(figure.head) ? 'female' : 'male', figure, sculpt: true, at: [0, 0], yaw: 0, seated: false };
-      F = { id, T, figure, body, sig, ready: false, keys: figureLooks(body), away, level: 'lite' };
+      F = { id, T, figure, body, sig, ready: false, keys: figureLooks(body), away, level: 'lite', rec: null, recLevel: '', posedAt: 0 };
       fans.set(id, F);
     }
     F.away = away;
@@ -261,8 +263,15 @@ export function createCrowdHD(hostName, layer) {
   function records(ctx) {
     if (!chosen.length) return [];
     const t0 = performance.now(), t = ctx.t, out = [];
+    const due = chosen.filter((c, i) => {
+      const F = c.fan, age = t - F.posedAt;
+      if (F.rec && F.recLevel === F.level && age >= 0 && age < CROWD_HD.hold) { out.push(F.rec); return false; }
+      // (somebody new is posed now, and every other one of them comes round again half a turn early, so they take turns)
+      F.posedAt = F.rec && age >= 0 && age < 0.1 ? t : t - (i & 1 ? CROWD_HD.hold / 2 : 0);
+      return true;
+    });
     for (const level of ['hd', 'lite']) {
-      const group = chosen.filter((c) => c.fan.level === level);
+      const group = due.filter((c) => c.fan.level === level);
       if (!group.length) continue;
       const bodies = group.map((c) => {
         const F = c.fan, T = F.T, A = c.src, o = c.o;
@@ -272,7 +281,7 @@ export function createCrowdHD(hostName, layer) {
         return { ...F.body, blend: D.blend, clip: D.clip, phase: 0, look: [ctx.look(c, F), 0], mouth: { open: D.open }, height: FIGURE_CROWN * scale };
       });
       const recs = figurePeople(FRAME, bodies, t, { level });
-      for (let i = 0; i < recs.length; i++) out.push(carry(recs[i], group[i]));
+      for (let i = 0; i < recs.length; i++) { const F = group[i].fan; F.rec = carry(recs[i], group[i]); F.recLevel = level; out.push(F.rec); }
     }
     crowdHdStats.poseMs = performance.now() - t0;
     return out;

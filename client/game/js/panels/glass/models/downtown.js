@@ -9,7 +9,7 @@ import {
   TILE_REACH, TR, TUNE, WALL_COL, _bladeBasis, awning, bakeNeonArt, bakeSignText, blinkLight, clamp,
   clipToAperture, decoHidden, dish, doorReveal, draw3DBoxAt, drawArmPart, drawBarrelRoof, drawFacetDrum,
   drawGargoyle, drawRing, drawSmoke, dutyPhase, emitDecoFill, emitFace, emitFlat, emitLightRunner, faceAway, markDoorway,
-  emitRecessBay, emitSurfaceText, emitWire, facePals, facePt, faceYaw, flatsDropped, frac, glowPool, helideck,
+  emitRecessBay, emitSurfaceTextAt, signReads, emitWire, facePals, facePt, faceYaw, flatsDropped, frac, glowPool, helideck,
   hoistLine, keptOnCanvas, latticeTower, litStyle, markHidden, marqueeBand, mast, motionOn, motionPhase,
   armLivePart, moveSeg, movingBox, mullions, nearOrMesh, neonBlade, reserveSignBand, rgb, roofClutter, roofCross, shadeOf,
   SIGN_PICTO, SKY_DECK_Z, liftPadHere, slideToPlane, wallBadge, wallDisc, wallRose,
@@ -180,8 +180,8 @@ function wingDoorway(F, along, at) { markDoorway(F, along, at + 0.034, 0.03, 0, 
 // Lettering on a quad given as four (u, v, z) corners: reader's top-left, top-right, bottom-right, bottom-left.
 function wingLetters(ctx, cam, F, corners, text, night, alpha) {
   const tex = bakeSignText(text, night ? '#ffe4a8' : '#f4f6f8', night ? 1 : 0, false);
-  const q = corners.map(([u, v, z]) => { const [x, y] = F(u, v); return cam.proj(x, y, z); });
-  if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha);
+  const q = corners.map(([u, v, z]) => { const [x, y] = F(u, v); return [x, y, z]; });
+  if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha);
 }
 
 // A stowed jet bridge. `x0` is where it leaves the hall along u, `s` which way it runs. It stays
@@ -214,8 +214,8 @@ function embossText(ctx, cam, quad, text, face, shadow, night, alpha, opts) {
   const sh = bakeSignText(text, shadow, 0, false, true, undefined, opts);
   const fc = bakeSignText(text, face, night ? 1 : 0, false, true, undefined, opts);
   const S = quad(1, -1), Fq = quad(0, 0);
-  if (sh && S.every((p) => p.f > 0.065)) emitSurfaceText(ctx, cam, S, sh, false, alpha * 0.85);
-  if (fc && Fq.every((p) => p.f > 0.065)) emitSurfaceText(ctx, cam, Fq, fc, false, alpha);
+  if (sh) emitSurfaceTextAt(ctx, cam, S, sh, alpha * 0.85);
+  if (fc) emitSurfaceTextAt(ctx, cam, Fq, fc, alpha);
 }
 
 // The clone facility's half of a slug's trip down the main (see gutPhase), as a live part (armLivePart).
@@ -280,8 +280,8 @@ function cloneLive(ctx, cam, dx, dy, E, G, seed, night, alpha, now, frontVis) {
       if (tex) {
         // Off the front it narrows and thins.
         const fr = vatR + FACE_EPS * 2, hw = vatR * 0.62 * (0.7 + 0.3 * front), z0 = vb + h * 0.03 + bob, z1 = vt - h * 0.035 + bob;
-        const q = [[-hw, z1], [hw, z1], [hw, z0], [-hw, z0]].map(([u, z]) => { const [wx, wy] = G(sway + u, fr); return cam.proj(wx, wy, z); });
-        if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha * fa * (night ? 0.95 : 0.8) * (0.6 + 0.4 * front), DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        const q = [[-hw, z1], [hw, z1], [hw, z0], [-hw, z0]].map(([u, z]) => { const [wx, wy] = G(sway + u, fr); return [wx, wy, z]; });
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha * fa * (night ? 0.95 : 0.8) * (0.6 + 0.4 * front), DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       if (motionOn()) for (let k = 0; k < 2; k++) {
         const t = ((now || 0) * 0.00011 + k * 0.5 + frac(seed + i * 3.1)) % 1;
@@ -676,20 +676,17 @@ function palaisFoyer(ctx, cam, F, W3, E, m, seed, night, alpha, now, frontVis, o
     glowPool(ctx, cam, wx, wy, 0.32, '255,214,160', 18, alpha * 0.34 * dn);
   }
 }
-// The blade's lettering on face `s` = ±1. Only the face toward the eye, corners ordered by screen x
-// so neither reads mirrored.
+// The blade's lettering on face `s` = ±1. Only the face toward the eye, corners ordered for a reader on
+// its own side (signReads) so neither reads mirrored.
 function palaisBladeText(ctx, cam, k, s, label, dn, alpha) {
   const X = s * (PAL.bladeT + 0.002), y0 = PAL.fFront + 0.012, y1 = PAL.fFront + PAL.bladeOut - 0.012;
   const z0 = PAL.bladeZ0 + 0.04, z1 = PAL.bladeZ1 - 0.04;
   const [cx, cy] = k.at(X, (y0 + y1) / 2), [nx, ny] = k.at(X + s, (y0 + y1) / 2);
   const ox = nx - cx, oy = ny - cy;
   if (faceAway(cam, cx, cy, ox, oy)) return;
-  const pj = (y, z) => { const [wx, wy] = k.at(X, y); return cam.proj(wx, wy, z); };
-  const a = pj(y0, z1), b = pj(y1, z1), c = pj(y1, z0), d = pj(y0, z0);
-  if (![a, b, c, d].every((p) => p.f > 0.12)) return;
-  const sw = a.sx > b.sx;
+  const at = (y, z) => { const [wx, wy] = k.at(X, y); return [wx, wy, z]; };
   const tex = bakeSignText(label, dn > 0.3 ? '#ff7ab8' : '#e8c878', dn > 0.3 ? 1 : 0, true, true, true, { font: 'deco' });
-  if (tex) emitSurfaceText(ctx, cam, sw ? [b, a, d, c] : [a, b, c, d], tex, true, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+  if (tex) emitSurfaceTextAt(ctx, cam, signReads([at(y0, z1), at(y1, z1), at(y1, z0), at(y0, z0)], ox, oy), tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
 }
 
 // The Lucky Bastard's plan, in tile units (half a tile is 0.5). The rooms fit this, not the other way.
@@ -852,9 +849,9 @@ export const DOWNTOWN_ARMS = {
       if (frontVis) {
         const iz0 = sz0 + (sz1 - sz0) * 0.2, iz1 = sz1 - (sz1 - sz0) * 0.2, iw = sw * 0.86;
         const [lx, ly] = F(-iw, sy + fh * 0.004), [rx, ry] = F(iw, sy + fh * 0.004);
-        const Q = [cam.proj(lx, ly, iz1), cam.proj(rx, ry, iz1), cam.proj(rx, ry, iz0), cam.proj(lx, ly, iz0)];
+        const Q = [[lx, ly, iz1], [rx, ry, iz1], [rx, ry, iz0], [lx, ly, iz0]];
         const t = bakeSignText('HOTEL & BAR', '#2a1c12', 0, false, true);
-        if (t && Q.every((q) => q.f > 0.065)) emitSurfaceText(ctx, cam, Q, t, false, alpha);
+        if (t) emitSurfaceTextAt(ctx, cam, Q, t, alpha);
       }
       if (lit) { const [gx, gy] = F(0, sy + fh * 0.02); glowPool(ctx, cam, gx, gy, (sz0 + sz1) * 0.5, '255,226,170', 14, alpha * 0.5, { add: true }); }
     }
@@ -870,11 +867,11 @@ export const DOWNTOWN_ARMS = {
     // The name cut into the parapet: surface text, never billboarded.
     if (frontVis) {
       const nhw = fh * 0.62, [nlx, nly] = F(-nhw, fh * 1.01), [nrx, nry] = F(nhw, fh * 1.01);
-      const TL = cam.proj(nlx, nly, zPara - h * 0.012), TR = cam.proj(nrx, nry, zPara - h * 0.012);
-      const BR = cam.proj(nrx, nry, zCorn + h * 0.012), BL = cam.proj(nlx, nly, zCorn + h * 0.012);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.065)) {   // proj clamps at 0.06; 0.12 dropped the name as you walked under it
+      const TL = [nlx, nly, zPara - h * 0.012], TR = [nrx, nry, zPara - h * 0.012];
+      const BR = [nrx, nry, zCorn + h * 0.012], BL = [nlx, nly, zCorn + h * 0.012];
+      {
         const nam = bakeSignText('EMBASSY HOTEL', '#d8cdb4', night ? 1 : 0, false);
-        emitSurfaceText(ctx, cam, [TL, TR, BR, BL], nam, false, alpha);
+        emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], nam, alpha);
       }
     }
     // The parapet name is halo-lit after dark.
@@ -994,8 +991,8 @@ export const DOWNTOWN_ARMS = {
       const tex = bakeSignText('ARRIVALS', '#8ff3dc', night ? 1 : 0, false, true, true, { font: 'condensed', sub: 'WELCOME BACK' });
       if (tex) {
         const q = [[-tw * 0.9, t1 - h * 0.008], [tw * 0.9, t1 - h * 0.008], [tw * 0.9, t0 + h * 0.008], [-tw * 0.9, t0 + h * 0.008]]
-          .map(([u, z]) => { const [wx, wy] = F(lxD + u, yP + 0.002); return cam.proj(wx, wy, z); });
-        if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+          .map(([u, z]) => { const [wx, wy] = F(lxD + u, yP + 0.002); return [wx, wy, z]; });
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       // ⚠ NO DOOR OF ITS OWN IN THE DOORWAY. The street door (zone_start's flags.room.street_door, glass/street-doors.js)
       // is the door here, from the street and from inside; the sliding leaves this arm used to draw stood in the same
@@ -1014,20 +1011,20 @@ export const DOWNTOWN_ARMS = {
     haloRim(ctx, cam, F, pY + 0.002, fh * 0.97, pz0, pz1, 0.006, rgb(head), alpha);
     if (night) emitWire(ctx, cam, W3(-fh * 0.95, pY + 0.004, pz0 - 0.004), W3(fh * 0.95, pY + 0.004, pz0 - 0.004), 2, 'rgba(130,255,222,0.9)', alpha, { pull: 0.02, glow: 7, glowCss: 'rgb(110,255,214)' });
     if (frontVis) {
-      const P = (u, z) => { const [wx, wy] = F(u, pY + FACE_EPS); return cam.proj(wx, wy, z); };
+      const P = (u, z) => { const [wx, wy] = F(u, pY + FACE_EPS); return [wx, wy, z]; };
       const seal = haloSealTex(night);
       if (seal) {
         const q = [P(-fh * 0.90, pz1 - h * 0.02), P(-fh * 0.30, pz1 - h * 0.02), P(-fh * 0.30, pz0 + h * 0.02), P(-fh * 0.90, pz0 + h * 0.02)];
-        if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, seal, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        emitSurfaceTextAt(ctx, cam, q, seal, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       // Raised letters: three dark copies stepped behind the face, unlit after dark.
       const tex = bakeSignText('YOU AGAIN', '#7fe8d2', night ? 1 : 0, false, true, true, { font: 'condensed', sub: 'CLONE FACILITY' });
       const side = bakeSignText('YOU AGAIN', '#14332e', 0, false, true, true, { font: 'condensed', sub: 'CLONE FACILITY' });
       const quad = (ox, oz) => [[-fh * 0.12, pz1 - h * 0.02], [fh * 0.95, pz1 - h * 0.02], [fh * 0.95, pz0 + h * 0.02], [-fh * 0.12, pz0 + h * 0.02]]
         .map(([lx, z2]) => P(lx + ox, z2 + oz));
-      if (tex && quad(0, 0).every((p) => p.f > 0.12)) {
-        if (side) for (let k = 3; k >= 1; k--) emitSurfaceText(ctx, cam, quad(fh * 0.006 * k, -h * 0.005 * k), side, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * (2.5 - 0.35 * k));
-        emitSurfaceText(ctx, cam, quad(0, 0), tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      if (tex) {
+        if (side) for (let k = 3; k >= 1; k--) emitSurfaceTextAt(ctx, cam, quad(fh * 0.006 * k, -h * 0.005 * k), side, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * (2.5 - 0.35 * k));
+        emitSurfaceTextAt(ctx, cam, quad(0, 0), tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
     }
     // Slit windows down the flanks.
@@ -1179,7 +1176,7 @@ export const DOWNTOWN_ARMS = {
       const nhw = pw * 0.94, iz0 = sgnZ0 + (sgnZ1 - sgnZ0) * 0.05, iz1 = sgnZ1 - (sgnZ1 - sgnZ0) * 0.05;
       const quad = (ox, oz) => { const y = sgnY + (ox ? 0.002 : 0.004), sx = ox * podW * 0.004, sz = oz * (sgnZ1 - sgnZ0) * 0.02;
         const [lx, ly] = F(-nhw + sx, y), [rx, ry] = F(nhw + sx, y);
-        return [cam.proj(lx, ly, iz1 + sz), cam.proj(rx, ry, iz1 + sz), cam.proj(rx, ry, iz0 + sz), cam.proj(lx, ly, iz0 + sz)]; };
+        return [[lx, ly, iz1 + sz], [rx, ry, iz1 + sz], [rx, ry, iz0 + sz], [lx, ly, iz0 + sz]]; };
       embossText(ctx, cam, quad, words[0].toUpperCase(), '#f3dcae', '#0a0704', night, alpha,
         { font: 'couture', sub: words.slice(1).join(' ').toUpperCase() || undefined });
     }
@@ -1201,16 +1198,21 @@ export const DOWNTOWN_ARMS = {
     const railFill = night ? 'rgba(150,170,190,0.22)' : 'rgba(176,200,216,0.32)';
     const slab = (s, z, k) => {
       const yaw = eY - s.yaw, [sx, sy] = F(T(s.x), -T(s.n)), cw = Math.cos(yaw), sw = Math.sin(yaw);
-      draw3DBoxAt(ctx, cam, sx, sy, SH, z - ST, z, s.tone === 'white' ? 'ty_solenne_slab_w' : 'ty_solenne_slab_d', seed + 40 + k, night, alpha, true, yaw, SH);
+      const cut = T(s.cutN || 0), VN = cut - SH, vm = cut / 2;   // its north edge, pulled in where the slab is (slabOf cutN), and the middle that leaves
+      draw3DBoxAt(ctx, cam, sx - vm * sw, sy + vm * cw, SH, z - ST, z, s.tone === 'white' ? 'ty_solenne_slab_w' : 'ty_solenne_slab_d', seed + 40 + k, night, alpha, true, yaw, SH - vm);
       const P = (u, v, zz) => [sx + u * cw - v * sw, sy + u * sw + v * cw, zz];
       // ⚠ A box has no bottom: from a balcony looking up, the sky showed through where the soffit should be.
-      emitFlat(ctx, cam, [P(-SH, -SH, z - ST), P(SH, -SH, z - ST), P(SH, SH, z - ST), P(-SH, SH, z - ST)], s.tone === 'white' ? 'rgb(196,194,186)' : 'rgb(104,106,110)', alpha);
+      emitFlat(ctx, cam, [P(-SH, VN, z - ST), P(SH, VN, z - ST), P(SH, SH, z - ST), P(-SH, SH, z - ST)], s.tone === 'white' ? 'rgb(196,194,186)' : 'rgb(104,106,110)', alpha);
       // ⚠ NO SLAB RAIL ACROSS A BALCONY. The slab's lip is 0.8 m past the glass and the deck 2.4 m, so its rail stood
       // down the middle of Residence 24's deck (2026-12-07). An edge with a balcony on that floor is left open there.
-      const decks = SP.BALCONIES.filter((d) => d.floor === k), local = SH / SP.SLAB.half;
-      const onDeck = (u, v) => { const wx = s.x + (u * Math.cos(s.yaw) - v * Math.sin(s.yaw)) / local, wn = s.n - (u * Math.sin(s.yaw) + v * Math.cos(s.yaw)) / local;
+      // ⚠ A deck as wide as the box takes the slab's corners with it, or an L of rail stood past each end of the
+      // Penthouse's (2026-12-24). The turn here is P's own, by -s.yaw: the other way round it missed pieces on the deck.
+      const decks = SP.BALCONIES.filter((d) => d.floor === k).map((d) => ({
+        x0: d.x0 < B.x0 + 0.2 ? -99 : d.x0, x1: d.x1 > B.x1 - 0.2 ? 99 : d.x1,
+        n0: d.n0 > B.n1 ? B.n1 : d.n0, n1: d.n1 < B.n0 ? B.n0 : d.n1 })), local = SH / SP.SLAB.half;
+      const onDeck = (u, v) => { const wx = s.x + (u * Math.cos(s.yaw) + v * Math.sin(s.yaw)) / local, wn = s.n + (u * Math.sin(s.yaw) - v * Math.cos(s.yaw)) / local;
         return decks.some((d) => wx > d.x0 - 0.05 && wx < d.x1 + 0.05 && wn > d.n0 - 0.05 && wn < d.n1 + 0.05); };
-      for (const [a, b] of [[[-SH, -SH], [SH, -SH]], [[SH, -SH], [SH, SH]], [[SH, SH], [-SH, SH]], [[-SH, SH], [-SH, -SH]]]) {
+      for (const [a, b] of [...(cut ? [] : [[[-SH, VN], [SH, VN]]]), [[SH, VN], [SH, SH]], [[SH, SH], [-SH, SH]], [[-SH, SH], [-SH, VN]]]) {
         // in sixteen pieces, so a piece over a deck can drop out and the rest stays
         const N = decks.length ? 16 : 1;
         for (let i = 0; i < N; i++) {
@@ -1378,7 +1380,7 @@ export const DOWNTOWN_ARMS = {
         const nhw = fh * 0.56, zt = friZ1 - h * 0.014, zb = friZ0 + h * 0.014;
         const quad = (ox, oz) => { const y = yG + fh * (ox ? 0.001 : 0.003), sx = ox * fh * 0.006, sz = oz * h * 0.0025;
           const [lx, ly] = F(-nhw + sx, y), [rx, ry] = F(nhw + sx, y);
-          return [cam.proj(lx, ly, zt + sz), cam.proj(rx, ry, zt + sz), cam.proj(rx, ry, zb + sz), cam.proj(lx, ly, zb + sz)]; };
+          return [[lx, ly, zt + sz], [rx, ry, zt + sz], [rx, ry, zb + sz], [lx, ly, zb + sz]]; };
         embossText(ctx, cam, quad, 'THE MERIDIAN', '#e8c878', '#120c06', night, alpha);   // solid: cut gilt, not a tube, so no dead letter
       } }
     // Pilasters at the corners and mid-faces, front-centre skipped for the entrance.
@@ -1916,11 +1918,10 @@ export const DOWNTOWN_ARMS = {
       const nz0 = colTop + h * 0.022, nz1 = friezeTop - h * 0.022, nhw = fh * 0.44;
       const ny = Math.min(fh * 1.20, TILE_REACH) + DETAIL_LIFT;
       const [nlx, nly] = F(-nhw, ny), [nrx, nry] = F(nhw, ny);
-      const TL = cam.proj(nlx, nly, nz1), TR = cam.proj(nrx, nry, nz1);
-      const BR = cam.proj(nrx, nry, nz0), BL = cam.proj(nlx, nly, nz0);
+      const TL = [nlx, nly, nz1], TR = [nrx, nry, nz1], BR = [nrx, nry, nz0], BL = [nlx, nly, nz0];
       // ⚠ Bronze ink: one texture serves day and night, and bronze reads on both lit and unlit stone.
       const tex = bakeSignText('PRECINCT 9', '#a8801f', 0, false, true);
-      if (tex && [TL, TR, BR, BL].every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+      if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       // The frieze floodlight. ⚠ On the lettering's plane: a depth-tested glow at the frieze is hidden by it.
       { const [gx, gy] = F(0, ny); glowPool(ctx, cam, gx, gy, (nz0 + nz1) * 0.5, '206,222,250', 12, alpha * (night ? 0.62 : 0.14)); }
       // The badge. ⚠ Hung on the wall `draw3DBoxAt` resolves (half-width capped at 0.44), or it floats.
@@ -2024,6 +2025,9 @@ export const DOWNTOWN_ARMS = {
     }
     // The hangar shed with an open bay; `noShed` leaves it out beside a field's real hangar.
     if (!m.noShed) { const hxL = -fh * 0.55, hw = fh * 0.5, wallTop = top * 0.52, archH = hw * 0.95;
+      // the staff door, a person's size, in the strip of gable between the open bay and the lounge: on foot the way in was the
+      // gap between the two buildings, a door standing in the open with nothing round it (2026-12-25)
+      markDoorway(F, hxL + hw * 0.79, hw + 0.003, 0.03, 0, 0.125);
       const [hx, hy] = F(hxL, 0);
       draw3DBoxAt(ctx, cam, hx, hy, hw, 0, wallTop, 'ty_hangarmetal', seed, night, alpha, false);                 // ribbed-steel walls (roof capped by the barrel)
       drawBarrelRoof(ctx, cam, F, hxL, hw, hw, wallTop, archH, 10, alpha, [138, 146, 156]);                        // curved corrugated roof + arched gables
@@ -2343,8 +2347,8 @@ export const DOWNTOWN_ARMS = {
       if (frontVis && m.bill) m.bill.slice(0, 2).forEach((line, i) => {
         const zt = i ? (z0 + z1) / 2 - 0.002 : z1 - 0.004, zb = i ? z0 + 0.004 : (z0 + z1) / 2 + 0.002;
         const tex = bakeSignText(line, '#2a1a12', 0, false, true, true, { font: 'condensed' });
-        const q = [[-x0 + 0.02, zt], [x0 - 0.02, zt], [x0 - 0.02, zb], [-x0 + 0.02, zb]].map(([X, z]) => { const [wx, wy] = k.at(X, y + 0.002); return cam.proj(wx, wy, z); });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        const q = [[-x0 + 0.02, zt], [x0 - 0.02, zt], [x0 - 0.02, zb], [-x0 + 0.02, zb]].map(([X, z]) => { const [wx, wy] = k.at(X, y + 0.002); return [wx, wy, z]; });
+        if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       });
       if (nearOrMesh()) {
         const bulb = dn > 0.3 ? 'rgba(255,236,196,0.98)' : 'rgba(204,196,176,0.9)';
@@ -2560,27 +2564,26 @@ export const DOWNTOWN_ARMS = {
         k.paint([[0, Y + 0.0015 + LB.pylonD * 2, cz], [Math.cos(a1) * R * 0.98, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(a1) * R], [Math.cos(am) * R, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(am) * R * 1.05], [Math.cos(a0) * R * 0.98, Y + 0.0015 + LB.pylonD * 2, cz + Math.sin(a0) * R]], out, c);
       } }
     // 6) THE NAME up the pylon, every tube lit.
-    const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
+    const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
     if (frontVis) {
       const tex = bakeNeonArt('casino.luckybastard', dn > 0.3 ? 1 : 0, '', 1 / 3);
       const yy = py + LB.pylonD + 0.002, hw = LB.pylonHW - 0.01, z0 = LB.signZ0, z1 = z0 + hw * 2 * 3;
       const q = [P(-hw, yy, z1), P(hw, yy, z1), P(hw, yy, z0), P(-hw, yy, z0)];
-      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
       // the blade's two faces: CASINO toward +x, the hanzi toward −x, each read the right way round
       for (const s of [1, -1]) {
         const X = LB.bladeX + s * (LB.bladeT + 0.0015), y0 = Y + 0.016, y1 = y0 + LB.bladeOut;
         const [cx, cy] = F(X, (y0 + y1) / 2), [nx, ny] = F(X + s, (y0 + y1) / 2);
         if (faceAway(cam, cx, cy, nx - cx, ny - cy)) continue;
         const zt = LB.bladeZ1 + LB.bladeOut / 2, a = P(X, y0, zt), b = P(X, y1, zt), c = P(X, y1, LB.bladeZ0), d = P(X, y0, LB.bladeZ0);
-        if (![a, b, c, d].every((p) => p.f > 0.12)) continue;
         const bt = bakeNeonArt(s > 0 ? 'casino.blade.en' : 'casino.blade.zh', dn > 0.3 ? 1 : 0, '', LB.bladeOut / (zt - LB.bladeZ0));
-        if (bt) emitSurfaceText(ctx, cam, a.sx > b.sx ? [b, a, d, c] : [a, b, c, d], bt, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+        if (bt) emitSurfaceTextAt(ctx, cam, signReads([a, b, c, d], nx - cx, ny - cy), bt, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
       }
       // the marquee's band, on its front
       const band = bakeNeonArt('casino.marquee', dn > 0.3 ? 1 : 0, '', 8);
       const my = Y + LB.marqOut + 0.002, mz0 = LB.marqZ0 + 0.003, mz1 = LB.marqZ1 - 0.003;
       const mh = LB.marqHW - 0.005, bq = [P(-mh, my, mz1), P(mh, my, mz1), P(mh, my, mz0), P(-mh, my, mz0)];
-      if (band && bq.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, bq, band, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 3);
+      if (band) emitSurfaceTextAt(ctx, cam, bq, band, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 3);
     }
     // 7) THE BULBS: a row chasing under the marquee's lip, and up the pylon's edges.
     for (let i = 0; i < 13; i++) {
@@ -2726,11 +2729,11 @@ export const DOWNTOWN_ARMS = {
     // "ADEQUATE!" as surface text on the banner's real quad (the zone prose promises it reads from the water).
     if (frontVis) {
       const bhw = fh * 1.14, [blx, bly] = F(-bhw, fh * 1.32), [brx, bry] = F(bhw, fh * 1.32);
-      const TL = cam.proj(blx, bly, banZ1 - body * 0.012), TR = cam.proj(brx, bry, banZ1 - body * 0.012);
-      const BR = cam.proj(brx, bry, banZ0 + body * 0.012), BL = cam.proj(blx, bly, banZ0 + body * 0.012);
-      if ([TL, TR, BR, BL].every(p => p.f > 0.12)) {
+      const TL = [blx, bly, banZ1 - body * 0.012], TR = [brx, bry, banZ1 - body * 0.012];
+      const BR = [brx, bry, banZ0 + body * 0.012], BL = [blx, bly, banZ0 + body * 0.012];
+      {
         const tex = bakeSignText('ADEQUATE!', m.neon || '#ff8a2e', night ? 1 : 0, false);
-        emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
       const [nx, ny] = F(fh * 0.70, fh * 1.02); neonBlade(ctx, cam, nx, ny, body * 0.88, body + h * 0.34, m.neon || '#ff8a2e', night, alpha);
     }

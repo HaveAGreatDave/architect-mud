@@ -10,6 +10,7 @@
 // It decides nothing. What it marks is what the card and footDoor already picked, and F does what it always did.
 // Placed by bearing and elevation off the free camera, as the nametags are (street-tags.js).
 import { loadCss } from '../../../shared/dom.js';
+import { keyText } from '../../../shared/keybinds.js';
 
 const CSS = await loadCss(new URL('./oneworld-prompt.css', import.meta.url));
 
@@ -19,10 +20,12 @@ if (typeof globalThis !== 'undefined') globalThis.__owPrompt = PROMPT;   // to f
 
 // What the line says for the first thing F does. Anything not here is its label, lower-cased. Pure.
 const SAY = { sit: 'sit', lie: 'lie down', sleep: 'sleep', open: 'open', talk: 'talk', unlock: 'unlock', knock: 'knock', door: 'open the door', watch: 'watch' };
+// Getting into something is H's (keybinds.js foot.ride), as getting out of it is; everything else is F's.
+const RIDE = new Set(['embark', 'board']);
 export function promptLine(act) {
   if (!act) return '';
-  const say = SAY[act.verb] || String(act.label || act.verb || '').toLowerCase();
-  return say ? `${PROMPT.key} to ${say}` : '';
+  const say = SAY[act.verb] || (act.verb === 'stairs' ? `go ${act.dir === 'down' ? 'down' : 'up'}` : null) || String(act.label || act.verb || '').toLowerCase();
+  return say ? `${RIDE.has(act.verb) ? keyText('foot.ride') : PROMPT.key} to ${say}` : '';
 }
 // The kind a meeting counts against: a seat is a seat whatever it's called. Pure.
 export const promptKind = (act) => (act?.verb === 'lie' || act?.verb === 'sit' ? 'sit' : act?.verb || '');
@@ -61,8 +64,10 @@ export function createOneWorldPrompt(root) {
         const n = seen[kind] || 0;
         teaching = !!kind && n < PROMPT.teach;
         if (teaching) { seen[kind] = n + 1; writeSeen(who, seen); }
-        sayEl.textContent = teaching ? promptLine(t.act) : '';
       }
+      // read every tick: what F does to a thing can change while you're looking at it (a grate's last screw comes out)
+      const line = teaching ? promptLine(t.act) : '';
+      if (sayEl.textContent !== line) sayEl.textContent = line;
       // only the key line is drawn, and only while it's teaching
       if (!teaching) { el.hidden = true; return; }
       const size = Math.max(28, Math.min(140, focal * (t.w || 0.06) / Math.max(d, 1e-4)));

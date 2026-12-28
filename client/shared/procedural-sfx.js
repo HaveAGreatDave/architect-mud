@@ -196,7 +196,9 @@
   // transport gains — they are not three opinions about loudness. All three land
   // the family at ~6 dB under `chop`, which is the level the tier was always
   // described as having. Retune by changing the 6 dB target, not one family.
-  const STEP_LEVEL = 2.4;   // × 0.55 own-step × 0.6 game-sfx
+  // Steps are the exception, 1.6 dB under the other two since 2026-12-27: they fire
+  // on every move, so they sit lower and bassier than anything that happens once.
+  const STEP_LEVEL = 2.0;   // × 0.55 own-step × 0.6 game-sfx
   const DOOR_LEVEL = 3.0;   // × 0.6 door × 0.6 game-sfx
   const LOCK_LEVEL = 5.3;   // as door, from a quieter mechanism
   const atLevel = (d, k) => {
@@ -982,25 +984,25 @@
       // The contact itself — a few milliseconds of noise across the whole step,
       // which is what stops a soft surface being a pure tone with nothing on top.
       { noiseMix: 1,
-        filter: { type: 'bandpass', freq: vary(lerp(700, 3400, f.hardness), 0.2), q: lerp(0.7, 1.6, f.hardness) },
+        filter: { type: 'bandpass', freq: vary(lerp(450, 1700, f.hardness), 0.2), q: lerp(0.7, 1.6, f.hardness) },
         adsr: { a: 0.001, d: vary(lerp(0.05, 0.02, f.hardness), 0.25), s: 0, r: 0.03 },
-        gain: vary((0.035 + 0.06 * i) * lerp(0.7, 1.1, f.grit + f.hardness * 0.4) * footGain, 0.18) },
+        gain: vary((0.075 + 0.12 * i) * lerp(0.7, 1.1, f.grit + f.hardness * 0.4) * footGain, 0.18) },
 
       // The heel. On a hard floor most of a step you can hear is the shoe meeting it,
-      // a short bright tick well above the strike. Without it a step on stone or lino
+      // a short tick above the strike. Without it a step on stone or lino
       // was 12 dB quieter through a laptop's speaker than through headphones, so on
       // most machines the hardest floors were the quietest (sfx-lint, 2026-11-02).
       f.hardness > 0.4 && { noiseMix: 1,
-        filter: { type: 'bandpass', freq: vary(lerp(2400, 5200, f.hardness), 0.15) * footPitch, q: 1.4 },
+        filter: { type: 'bandpass', freq: vary(lerp(1300, 2300, f.hardness), 0.15) * footPitch, q: 1.4 },
         adsr: { a: 0.0005, d: vary(0.014, 0.25), s: 0, r: 0.012 },
         gain: vary(0.2 * (f.hardness - 0.2) * (0.75 + 0.45 * i) * footGain, 0.18) },
 
       // Scatter. Loose material thrown forward and settling AFTER the strike, so
       // it is delayed — gravel that arrived with the impact would read as a hiss.
       f.grit > 0.2 && { noiseMix: 1, delay: vary(0.02, 0.4),
-        filter: { type: 'highpass', freq: vary(lerp(1800, 4500, f.grit), 0.2), q: 0.8 },
+        filter: { type: 'bandpass', freq: vary(lerp(1100, 2200, f.grit), 0.2), q: 0.6 },
         adsr: { a: 0.004, d: vary(lerp(0.05, 0.16, f.grit), 0.3), s: 0, r: 0.07 },
-        gain: vary(0.030 * f.grit * (0.5 + i), 0.22) },
+        gain: vary(0.042 * f.grit * (0.5 + i), 0.22) },
 
       // Suck and slap. The low wobble is what makes marsh read as marsh rather
       // than as quiet gravel — mud releases the foot, it doesn't just absorb it.

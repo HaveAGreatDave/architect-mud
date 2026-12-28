@@ -63,14 +63,14 @@ function noise(x, y, z) {
   const e0 = c0 + (c1 - c0) * v, e1 = d0 + (d1 - d0) * v;
   return e0 + (e1 - e0) * w;
 }
-const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * noise(x * f, y * f, z * f); a *= 0.5; f *= 2.1; } return s; };
+export const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * noise(x * f, y * f, z * f); a *= 0.5; f *= 2.1; } return s; };
 
 // ── the field ───────────────────────────────────────────────────────────────────────────────────
 // Inigo Quilez's distance estimates, compiled once into functions of plain numbers (the field is sampled a
 // few million times, so nothing in it allocates): an ellipsoid turned by [pitch, roll, yaw], a cone with
 // rounded ends of radius r1 at a and r2 at b, and the polynomial smooth min and max
 const frameOf = (pitch = 0, roll = 0, yaw = 0) => [turnInv([1, 0, 0], pitch, roll, yaw), turnInv([0, 1, 0], pitch, roll, yaw), turnInv([0, 0, 1], pitch, roll, yaw)];
-function mkEllip(c, r, rot) {
+export function mkEllip(c, r, rot) {
   const [cx, cy, cz] = c, ix = 1 / r[0], iy = 1 / r[1], iz = 1 / r[2], jx = ix * ix, jy = iy * iy, jz = iz * iz, lo = -Math.min(r[0], r[1], r[2]);
   if (!rot) return (x, y, z) => {
     const qx = x - cx, qy = y - cy, qz = z - cz, k0 = Math.sqrt(qx * qx * jx + qy * qy * jy + qz * qz * jz), k1 = Math.sqrt(qx * qx * jx * jx + qy * qy * jy * jy + qz * qz * jz * jz);
@@ -84,7 +84,7 @@ function mkEllip(c, r, rot) {
     return k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : lo;
   };
 }
-function mkCone(a, b, r1, r2) {
+export function mkCone(a, b, r1, r2) {
   const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], l2 = bx * bx + by * by + bz * bz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2, sr = Math.sign(rr) * rr * rr;
   return (x, y, z) => {
     const px = x - a[0], py = y - a[1], pz = z - a[2], yy = px * bx + py * by + pz * bz, zz = yy - l2;
@@ -94,9 +94,9 @@ function mkCone(a, b, r1, r2) {
     return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - r1;
   };
 }
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-const smax = (a, b, k) => -smin(-a, -b, k);
-const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+export const smax = (a, b, k) => -smin(-a, -b, k);
+export const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
 // the pose: the head chin up a touch and tipped a little to his left, as in the photo
 // and the head smaller than the body around it, so the neck reads long, as on the design sheet

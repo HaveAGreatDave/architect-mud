@@ -89,7 +89,9 @@
       "a white vest",
       "grey slacks and soft-soled shoes",
       "white underpants"
-    ]
+    ],
+    "post": "furn_hughson_press_organ",
+    "post_gap": 0.35
   },
   "home_activities": [],
   "home_zone": "zone_hughson_pressbox",

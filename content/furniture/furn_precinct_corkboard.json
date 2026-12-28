@@ -4,18 +4,13 @@
     "aliases": "corkboard,board,string,map",
     "look": {
       "arche": "prop",
-      "dims": [
-        1.6,
-        0.05,
-        1
-      ],
-      "form": "cabinet",
+      "form": "corkboard",
       "wear": 0.7
     },
     "spot": {
-      "along": 6.5,
+      "along": 5.2,
       "wall": "left",
-      "y": 1.2
+      "y": 1.6
     }
   },
   "hp": null,

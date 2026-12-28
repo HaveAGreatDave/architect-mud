@@ -47,11 +47,18 @@ const LIFTS = {
   poleClimb: 'climbed up the pole, the legs round it',
   poleInvert: 'upside down on the pole, the legs up it',
   stumble: 'the right foot catches and comes up',
+  leap: 'a jump, off both feet and back down on them',
+  leapRun: 'a stride taken through the air, the left leg leading',
+  leapRunR: 'leapRun with the right leg leading',
   hitStep: 'a heavy blow taken: the back foot steps back to catch the weight, and steps back up into the guard',
   shelveCrate: 'the left foot picked up and stepped in under the stack for the push, and back after',
   coldStamp: 'stamping, each foot straight up and down',
   vatFloat: 'floating in the vat',
   sprawl: 'sprawled on the floor, the legs out',
+  goneSide: 'lying on the side, the mind elsewhere',
+  goneBack: 'lying on the back, the mind elsewhere',
+  goneFloor: 'goneSide on the bare floor',
+  outFloor: 'the sprawl on the bare floor',
   leanSmoke: 'leaning on a wall, the left foot up flat on it behind',
   dealerLean: 'leaning on a wall, the left foot up flat on it behind, its heel tapping',
   dig: 'the right foot up on the shovel blade to drive it in',
@@ -59,9 +66,12 @@ const LIFTS = {
 };
 // Not standing on the soles: seated, lying (sunbathing too), swimming, the walks, which have their own gates (actors.mjs,
 // gaits.mjs), and an enemy's fall (plugins/streetfoes), which goes from its feet to its back and slides them doing it.
+// So do slumpDown and getUp, somebody going away on a dissociative and coming back (altered-states.md).
 // climbDown is on a ladder (freelook-view.js drainShot): the feet are on rungs, one under the other, never a floor.
 // `run` is the crowd's bake of a gait (actor-gait.js RUN_GAIT), held to gaits.mjs as that gait and to actors.mjs as baked.
-const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim|die$|climbDown$|run$)|Wide$/;
+// `hop` and `hopRun` are the crowd's bake of `leap` and `leapRun`, held here as those and to actors.mjs as baked.
+// bikeOn, carIn and the sky* clips (actor-rides.js) are over a saddle, a seat or nothing at all; skyLand is on its feet.
+const SKIP = /^(sit|lie|sleep|walk|sunbathe|swim|bikeOn|carIn|sky(?!Land)|die$|slumpDown$|getUp$|climbDown$|run$|hop$|hopRun$)|Wide$/;
 
 const B = {};
 FIGURE_BONES.forEach((b, i) => { B[b[0]] = i; });
@@ -88,7 +98,11 @@ for (const c of [...ACTOR_ROOM_CLIPS, ...ACTOR_CLIPS]) {
     for (const s of ['L', 'R']) o[s] = pts[s].map(({ q, bone }) => xf(S[bone], q));
     o.drop = Math.min(...o.L.map((p) => p[1]), ...o.R.map((p) => p[1]));
     // a clip that leaves the floor says how high (its face's `air`), and the room stands her that far up: gl/room-people.js
-    o.drop -= actorClipFace(c.name, i / N)?.air || 0;
+    const face = actorClipFace(c.name, i / N);
+    o.drop -= face?.air || 0;
+    // and one in a jump hangs from its hips instead (its face's `hang`, actor-jump.js)
+    o.drop *= 1 - (face?.hang || 0);
+    o.air = face?.hang > 0;
     fr.push(o);
   }
   if (fr.length <= N) continue;
@@ -104,7 +118,7 @@ for (const c of [...ACTOR_ROOM_CLIPS, ...ACTOR_CLIPS]) {
         const p = a[s][k], q = b[s][k];
         if (p[1] - a.drop < 0.004 && q[1] - b.drop < 0.004) { x0 += p[0]; z0 += p[2]; x1 += q[0]; z1 += q[2]; m++; }
       }
-      if (m >= 2) { const v = Math.hypot(x1 - x0, z1 - z0) / m / dt; if (v > slide) { slide = v; slideAt = i / N; } }
+      if (m >= 2 && !a.air && !b.air) { const v = Math.hypot(x1 - x0, z1 - z0) / m / dt; if (v > slide) { slide = v; slideAt = i / N; } }
     }
   }
   if (REPORT) console.log(`${c.name.padEnd(16)} slide ${(slide * 100).toFixed(1).padStart(6)} cm/s at ${slideAt.toFixed(2)}   float ${(float * 1000).toFixed(1).padStart(6)} mm at ${floatAt.toFixed(2)}${LIFTS[c.name] ? '   (lifts: ' + LIFTS[c.name] + ')' : ''}`);

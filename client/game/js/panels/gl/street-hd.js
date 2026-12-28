@@ -185,12 +185,13 @@ export function createStreetHD(gl) {
     for (const r of actorRecs) if (r.close) r.close = 0;
     streetHdStats.frames = frame;
     chosen = [];
+    streetHdStats.self = true;   // (nobody asked for you, or your look's built: closeUpReady)
     // phones too (at half resolution, createFigureLayer's `half`): nobody near you is the crowd's body
     // YOU (r.self: the Pack and the view from behind, windshield.js drawSelfFigure) are ALWAYS the close-up figure,
     // whatever your size, the far LOD or STREET_HD.on: the crowd's copy of you is hidden even while your figure builds.
     if (!STREET_HD.on) {
       held.clear(); streetHdStats.cand = 0;
-      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; layer(); if (lookReady(r.o.hd, true)) chosen.push(r); }
+      for (const r of actorRecs) if (r.self && r.o && r.o.hd && r.o.hd.id) { r.close = 1; layer(); if ((streetHdStats.self = lookReady(r.o.hd, true))) chosen.push(r); }
       return chosen.length;
     }
     const cand = [];
@@ -200,7 +201,7 @@ export function createStreetHD(gl) {
       if (r.px > top) top = r.px;
       // (and the layer's programs start compiling the moment you're in the list, not once your look is built: the two
       // run side by side, so the In Between's wireframe you is there when the arrival looks down at it)
-      if (id && r.self) { r.close = 1; cand.push(r); layer(); lookReady(r.o.hd, true); continue; }
+      if (id && r.self) { r.close = 1; cand.push(r); layer(); streetHdStats.self = lookReady(r.o.hd, true); continue; }
       if (!id || r.lod || !(r.px > 0)) continue;
       // somebody knocked flying: limb by limb here whatever their size (street-ragdoll.js), first in the queue;
       // with no bones to bring (the whole-body tumble), the crowd's body draws them
@@ -284,7 +285,10 @@ export function createStreetHD(gl) {
         travel: [r.x / s, r.y / s, (r.limbZ ?? r.z ?? 0) / s],
         // the crowd's forward F = (cos hd, sin hd) in tiles is the room's (sin yaw, cos yaw)
         yaw: Math.PI / 2 - (r.hd || 0),
-        clip: r.hdClip || r.clip || 'idle', ...(r.walked != null && /^(walk|run$)/.test(r.hdClip || r.clip || '') ? { walked: r.walked } : { phase: r.hdClip ? r.hdPh || 0 : r.ph || 0 }), ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
+        // (the crowd's sprawl lies on the ground; the room's of that name is for a bed, so up close it's the floor's)
+        clip: r.hdClip || (r.clip === 'sprawl' ? 'outFloor' : r.clip) || 'idle', ...(r.walked != null && /^(walk|run$)/.test(r.hdClip || r.clip || '') ? { walked: r.walked } : { phase: r.hdClip ? r.hdPh || 0 : r.ph || 0 }), ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
+        // stood still, they stand their own way (actor-stand.js), you as well
+        attitude: true,
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
         // or sideways: freelook-view.js extSelf)
         ...(r.dir ? { dir: r.dir } : {}), ...(r.twist ? { twist: r.twist } : {}), ...(r.snap ? { snap: true } : {}),
@@ -472,7 +476,7 @@ export function createStreetHD(gl) {
   return {
     pick,
     // Whether the close-up figure can be drawn this frame (it loads and links in the background; asking starts it).
-    roomReady() { layer(); return ready(); },
+    roomReady() { layer(); return (streetHdStats.ready = ready()); },
     // People posed in a ROOM's frame (figurePeople off its layout) drawn in the street's pass: the vat hall's sleepers
     // in one-world (gl/interiors.js). `VP` is the street's view-projection times the room's matrix, `env` the room's
     // light (setRoomLight). Their censor's panels are drawn by censorRoom, after whatever goes over them.

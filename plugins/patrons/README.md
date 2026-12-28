@@ -1,20 +1,22 @@
 # patrons
 
-NPCs out for the evening. As built.
+NPCs at a bar, a lounge, or anywhere else they've gone for an hour. As built.
 
-Off shift between 19:00 and 01:00 game time, a resident (an NPC with a `home_zone`) may walk to a bar or a lounge within 15 tiles of home instead of a random street tile. There they:
+`plugins/freetime` decides who goes out, when and where. This lists the bars and lounges for it, and looks after whoever arrives (`npc.visit`). There they:
 
 - sit on a free stool, booth or sofa (stools first at a bar, sofas first in a lounge) with `setPosture`, so ROOM draws them seated;
 - order from the bartender on shift (`flags.personality: "bartender"`), up to three rounds, each one counted by `ambient-life/tipsy.js`;
 - sip it now and then. The line matches `npc-acts`' `drink`, so ROOM puts a glass in their hand;
 - in a lounge, put the set on if nobody has (`room.tvOn`) and turn it off when the last of them leaves;
-- stay 8 to 20 minutes, then get up and go, and don't go out again for 90 minutes.
+- stay until the visit's `until`, or closing (after 01:59), then get up and go.
 
-A **bar** is any room with a `bar_counter` furniture row and a seat. A **lounge** is a room with a TV (`flags.tv` or `broadcast_receiver`), a seat and a name like lounge, bar, pub, club, common room or waiting room. Flats and `private_to` rooms never count. `flags.no_patrons` on a zone keeps it off the list; `flags.no_outing` on an NPC keeps them at home. Bartenders, animals and enemies don't go out.
+Anywhere that isn't a bar or a lounge, they only take a seat if there's one free.
+
+A **bar** is any room with a `bar_counter` furniture row and a seat. A **lounge** is a room with a TV (`flags.tv` or `broadcast_receiver`), a seat and a name like lounge, bar, pub, club, common room or waiting room. Homes and `private_to` rooms never count, a bar counter in one or not. `flags.no_patrons` on a zone keeps it off the list. A bartender isn't offered a bar on a night off.
 
 ## Hooks
 
-- `npc.outing`: names the venue (engine `HAVE_LIFE`).
+- `npc.hangouts`: every bar and lounge, or with an `npc`, the ones that would have them now: under six patrons, and they aren't barred.
 - `npc.lingering`: holds a patron in place while seated.
 - `room.tvOn`: a lounge set a patron put on.
 

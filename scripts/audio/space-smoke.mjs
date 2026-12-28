@@ -32,7 +32,8 @@ function play(config, category = 'sfx') {
   const pans = made.filter(n => n.kind === 'panner');
   check('one panner for the one panned layer', pans.length === 1, `${pans.length} panner(s)`);
   check('at the authored position', pans[0] && near(pans[0].pan.value, -0.6));
-  check('feeding the bus', pans[0] && pans[0].out.some(e => e.dst === G.buses.sfx.slider[0]));
+  // (through the voice's own cut, voiceCut, and nothing else)
+  check('feeding the bus', pans[0] && pans[0].out.some(e => e.dst.kind === 'gain' && e.dst.gain.value === 1 && e.dst.out.length === 1 && e.dst.out[0].dst === G.buses.sfx.slider[0]));
   const env = made.find(n => n.kind === 'gain' && n.out.some(e => e.dst === pans[0]));
   check('after the layer\'s own envelope', !!env);
   const clamp = play({ layers: [{ waveform: 'sine', freq: 400, pan: 3 }] }).find(n => n.kind === 'panner');

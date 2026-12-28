@@ -1,0 +1,31 @@
+{
+  "description": "An office chair with a split seat mended in yellow evidence tape.",
+  "flags": {
+    "aliases": "taped chair,second chair",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "office",
+      "wear": 0.9
+    },
+    "spot": {
+      "at": [
+        0.95,
+        5.7
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_desk_chair_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "taped office chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_bullpen"
+}

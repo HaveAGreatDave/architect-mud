@@ -499,7 +499,8 @@ export function createRinkView(host, opts = {}) {
     raf = win.requestAnimationFrame(frame);
     step(now);
   }
-  function step(now) {
+  // `draw` false: the game goes on and nothing's drawn (a room's opening out of view, panels/room-rink.js)
+  function step(now, draw = true) {
     if (!canvas || !canvas.isConnected) { stop(); return; }
     const raw = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 1 / 60;
     lastFrame = now;
@@ -519,6 +520,7 @@ export function createRinkView(host, opts = {}) {
     // world's never beat against each other (see sim.js)
     W.alpha = acc / DT;
     if (R.lost) fallback();
+    if (!draw) { if (opts.seat) seatSkates(); l3Tick(); clockTick(raw); return; }
     R.render(now);
     // `opts.present` (gl-core.md phase 6 step 5): a rink on GLASS's context shown on its own canvas, the sidebar TV's
     // and a wall set's rink gone full screen, where the page's canvas is the picture (nothing else draws on it)
@@ -1022,7 +1024,7 @@ export function createRinkView(host, opts = {}) {
     tellsLive: true,
     apply, clear, rest, wake, setCaption, showIdle, showCard,
     // `opts.manual`: one frame, now (panels/room-rink.js); and the rooms the view is drawn from (gl/arena.js api.cut)
-    tick(now) { if (running && R && W) step(now); },
+    tick(now, draw = true) { if (running && R && W) step(now, draw); },
     setCut(boxes) { cut = boxes || null; if (R) R.cut = cut; },
     // whether the picture is GLASS 2's, which can stand at the seat; the 2-D one shows the broadcast's view instead
     get turns() { return R?.kind === 'gl'; },

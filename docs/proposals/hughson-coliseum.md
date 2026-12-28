@@ -1,7 +1,7 @@
 # The Charles B. Hughson Coliseum *(as built)*
 
-**Status: BUILT, but for seats in person.** Deadball's ballpark, on the map and on TV: 25 tiles in
-Halcyon Fields, true size on TV, four gates, thirteen rooms, one vendor, one GLASS arm over 25 building
+**Status: BUILT.** Deadball's ballpark, on the map and on TV: 25 tiles in
+Halcyon Fields, true size on TV, four gates, twenty rooms walked in GLASS, seven of them looking on the live game, one vendor, one GLASS arm over 25 building
 types, a map icon, the Hughson Dome, a clamshell of three stepped shells on rails that opens it and shuts it for the weather, and field lights every night. It's an
 art deco park from the Meridian's decade, kept up, under a roof added long after. Five ballpark
 trades stand on the plots either side of it (§10), and Halcyon's estate and the Hughson towers stand north
@@ -15,8 +15,9 @@ on 2026-11-03 its three shells gave way to eight turning leaves, on the map and 
 ([coliseum-five-tiles.md](coliseum-five-tiles.md)), and later that day the shells came back in the
 leaves' copper, steps, ribs and lantern. This page describes it as it stands now.
 
-The content is written by [scripts/content/hughson-coliseum.mjs](../../scripts/content/hughson-coliseum.mjs)
-and [scripts/content/hughson-parkside.mjs](../../scripts/content/hughson-parkside.mjs), and the models
+The tiles were written by [scripts/content/hughson-coliseum.mjs](../../scripts/content/hughson-coliseum.mjs) (out of date now: don't run it), the rooms by
+[scripts/content/coliseum-rooms.mjs](../../scripts/content/coliseum-rooms.mjs)
+and the trades by [scripts/content/hughson-parkside.mjs](../../scripts/content/hughson-parkside.mjs), and the models
 are [glass/models/coliseum.js](../../client/game/js/panels/glass/models/coliseum.js) and
 [glass/models/parkside.js](../../client/game/js/panels/glass/models/parkside.js).
 
@@ -145,25 +146,43 @@ street, take `set_aside` and `set_aside_from` off the zone and `set_aside` off i
 
 ## 4. Inside
 
-Two gates, so two interior maps, joined by the aisle round the outfield: a connection file of its
-own from the bleachers south to the stands. Room names are "The Coliseum" and the room, and every
-one is under 30 characters, so `docs:prose` doesn't count the dash in it.
+The overhaul of 2026-12-26 made every room one you walk in GLASS, and seven of them look on the live game. The main gate's
+rooms are `map_int_hughson`; the bleachers and the two side gates have maps of their own, joined to it by doors you walk
+through. Room names are "The Coliseum" and the room, and every one is under 30 characters, so `docs:prose` doesn't count
+the dash in it. The rooms, their furniture, signs and openings are written by
+[coliseum-rooms.mjs](../../scripts/content/coliseum-rooms.mjs): edit it and run it again, never the JSON.
 
-| Room | From | What's in it |
-|---|---|---|
-| Rotunda | the main gate (`map_int_hughson`) | the statue, the plaque, four turnstiles inside the gates, and two box office windows (Admissions, Reserved Seats) either side of the ticket office door that sell every section (`flags.ticket_window`); the gates look onto Hughson Way and Grandstand Walk |
-| Ticket Office | east of the rotunda | the clerk's desk and chair, the ticket rack, the seating plan with section nine crossed out in red |
-| Concourse | north of the rotunda | the eight clubs' banners along the north wall either side of the ramp to the stands, the tobacco booth (`vend`: three cigarettes, a cigarillo, a cigar), two sets on channel 7, lean rails; the way through to the stands, the club level and the plant room |
-| Concessions | west of the concourse | the grill Ray serves over (`shop`): a flat-top of burgers, franks on rollers, the pumps, a beer tower; the menu board, the beer fridge, the stock shelves, an eating rail. Widowmaker, ballpark frank, grandstand burger, beer, coffee |
-| The Stands | north of the concourse | the seats, Sir Charles's seat, the organ, the video board on channel 7 |
-| Section Nine | west of the stands | the crater from Chip Vega's chatter, roped off |
-| Club Level | up from the concourse | the bar, the windows over the field; `stands` here buys a Platinum Box ticket, ₵150, twice the Diamond Club |
-| Platinum Box | east of the club level | the big screen (`watch tv`, the game in 3-D), the sofa, the bar and the buffet, both bottomless (`restock_items`, every item worth ₵0). Ticket holders only |
-| Box Seats | north of the Platinum Box | the white armchairs behind the glass; `sit` in one and the park opens from it; the ticket covers it. In GLASS 2 the box is a 3-D suite you walk round, hung over the back rows of the lower bowl level with first base, in front of the upper deck (the zone's `stands` section `room`). Nearer home the bowl curves into it |
-| Press Box | up from the club level | Chip Vega's desk and his chair |
-| Plant Room | down from the concourse | the floods' breakers, two taped off; the roof's drive; the junction box |
-| Bleachers | the bleacher gate (`map_int_hughsonbl`) | the benches, the scoreboard; south to the stands |
-| Undercroft | down from the bleachers | under the planks; the bleachers' junction box |
+| Room | From | Looks on the game | What's in it |
+|---|---|---|---|
+| Rotunda | the main gate | | Sir Charles in bronze, waving in whoever comes through the gates, the plaque, four turnstiles, two box office windows that sell every section |
+| Trophy Hall | west of the rotunda | | the Deadball Cup in its case, the last champion's board, the Blue Birds photograph, a leather bench |
+| Ticket Office | east of the rotunda | | the clerk's desk, the ticket rack, the seating plan with section nine crossed out in red |
+| Concourse | north of the rotunda | | the eight clubs' banners, seat doors to Field Level and the Upper Deck, the tobacco booth, two sets on channel 7, the flight up to the Club Level |
+| Concessions | west of the concourse | | the grill Ray serves over (`shop`), the menu board, the beer fridge, an eating rail |
+| The Stands | north of the concourse | yes | rows behind home plate, Sir Charles's seat |
+| First Base | east of the stands | | seat doors to the first-base sections, the restrooms either side, the stair down to the clubhouse |
+| Third Base | west of the stands | | seat doors to the third-base sections, the way out to the bleachers, Section Nine at its end |
+| Section Nine | west of Third Base | yes | what's left of the section, roped off at the crater |
+| Clubhouse | down from First Base | | lockers, benches, and a line on the wall that says to touch the bag |
+| Dugout | north of the clubhouse | yes | the bench, the bat rack and the cooler, at field level on the first-base line |
+| Club Level | up from the concourse | yes | the bar, chesterfields and wing chairs turned to the glass, the deco carpet |
+| Platinum Box | east of the Club Level | | the box's lounge: the big screen, the sofa, the bar and the buffet, both bottomless. Ticket holders only |
+| Box Seats | north of the Platinum Box | yes | cream armchairs behind one sheet of glass, up the first-base line |
+| Press Box | up from the Club Level | yes | the commentary desk, the monitors, Gilbert Haskins at the organ |
+| Bleachers | north of Third Base, or Gates C and D | yes | the benches, the painted scoreboard |
+| Gate C, Gate D | East Gardens and West Gardens | | turnstiles and a ticket window each |
+
+**The live game is the room's own view.** A room with `flags.room.rink` (`sport: 'baseball'`) stands at a place in the park,
+and its openings are drawn over the Grandstand's park at that place, with nothing pasted on them
+([room-rink.js](../../client/game/js/panels/room-rink.js)). The park leaves the room's own box out of its stands (`setCut`),
+from the room's front wall back, so a wall of the park even a foot in front of the glass is still drawn. `ballpark-smoke` casts a sight
+line from every opening, sitting and standing: it caught the Club behind the lower bowl's back wall and the
+bleachers' end behind a row of seats. Walking in tunes you to the game's channel, as the Gardens' rooms do.
+
+**Tickets.** A window sells every section, and a seat door sells and seats the sections it leads to. Between them the eight
+seat doors reach all eleven sections. The doorway
+from the Club Level into the Platinum Box is a ticket door: shut to anybody without a pass, its hologram gives the price
+and sells one, and it stands open from inside.
 
 ⚠ **The concourse isn't the shop.** A room a vendor works in is a shop, and a shop locks outside his
 hours ([shopdoor.js](../../plugins/commerce/shopdoor.js)), so with Ray at a counter in the concourse
@@ -175,7 +194,11 @@ foot-long with a waiver printed on its boat), beer and coffee. He opens Monday, 
 Friday from 16:00 to 22:00, the game's nights. His greeting is split (`first`, `known`, `familiar`)
 and he'll talk about Sir Charles, section nine and when they play.
 
-**Walked in GLASS.** The rotunda, the ticket office, the concourse and the concessions have `flags.room`, so the main gate is one floor plan from the street to the concourse. The concourse is 6 m tall, as the rotunda is, so the club level stacked on it clears the rotunda's roof. A banner is `flags.club_banner: { sport, club }`; plugins/stands `room.pieceState` sends the club's colours and crest from the broadcast's club identities, and the room paints them on the cloth. Each piece is a stadium form in gl/room-stadium.js (`banner`, `grill`, `smokebooth`, `boxoffice`, `turnstile`), and none of them names the Coliseum.
+**The building is cut away round you.** The park's other 24 tiles carry `flags.part_of`, the main gate's tile, so the storey
+you're on is cut out of the whole model wherever in it you stand. Without that only the main gate's tile was cut, and the
+model's floors lay across every room more than a tile from the rotunda. The concourse is 6 m tall, as the rotunda is, so
+the Club Level over it clears the rotunda's roof. Every piece is a stadium form in gl/room-stadium.js or a statue in
+gl/bronze-statue.js, and none of them names the Coliseum.
 
 Every room has a `power_zones` row and a fixture. Imported fixtures arrive switched off, and
 `content/seed-runtime.mjs` switches them on.
@@ -480,11 +503,18 @@ own, at full size, and the bowl round them is the map's model, transcribed
 
 ## 8. Tests
 
-- `tests/regress.js` walks in at the main gate from Sorrel Way, through the concourse and the stands
+- `tests/regress.js` walks in at the main gate from Sorrel Way, through the concourse, the stands and Third Base
   to the bleachers and out onto Hughson Way, then up the road to Halcyon Boulevard; checks the nine tiles and the two doors; checks
   that nothing on the holding map connects to the world either way, that every set-aside building
   keeps its interior, its furniture and a way out on the holding map, and that its four keepers
   are home.
+- `scripts/shapes/ballpark-smoke.mjs` casts sight lines out of the openings of every room that looks on
+  the field, sitting and standing, and fails one with a wall of the park less than 12 ft in front of it.
+  It also looks down from the rail in each and fails one that sees a hole a room was cut from. The boxes
+  that are cut are `fieldCuts` in `panels/room-rink-place.js`, and a room joined only by a stair is never
+  one of them. And a room with no view of its own (the Concourse) may borrow one only through a doorway.
+- `plugins/stands/regress.js` checks that the seat doors cover every section, and that the box's doorway
+  has a price from the Club and stands open from the lounge.
 - `plugins/broadcast/regress.js` lights a block and puts it out again, and checks the derive's `vl`
   both ways and that a static bake never bakes it in. It shuts the roof in handed-in rain, holds it
   shut a minute into the dry, opens it after twenty, shuts it again, and checks the derive's `vr`,
@@ -509,9 +539,8 @@ own, at full size, and the bowl round them is the map's model, transcribed
 
 ## 9. What isn't built
 
-- **Seats in person**, the plan's last and largest piece: watching the game from the stands in the
-  3-D view with no graphics, tickets at the turnstile, and a foul ball as an item. Today the stands'
-  video board is a television on channel 7. The plan is [coliseum-seats.md](coliseum-seats.md).
+- **The rest of the seats.** You buy a ticket, take a seat and watch in the 3-D view. The park's own sound in a seat, the PA
+  and a foul ball as an item are design: [coliseum-seats.md](coliseum-seats.md).
 - **The roof in the text.** The rooms' prose describes the roof but not whether it's open; nothing
   reads `venue.roof` but the map and the broadcast.
 - **Carts on the map.** The cart yard is described but draws as paved ground.

@@ -158,6 +158,11 @@ export function createGrandstandView(host, opts = {}) {
   // the park's programs compiling on the shell's canvas (gl/ballpark.js prepareBallpark): resolves once
   // they're done, and only then is the park built, so a cold compile never freezes the page
   let parkP = null;
+  // `opts.manual` (a room walked in GLASS with the park past its opening, panels/room-rink.js): no frame loop of its
+  // own. The room calls `tick` in its frame, after it has put the seat's eye on the viewer's, so the park never swims
+  // behind a turning head; `ticking` is on inside that call. `cut` is the rooms left out of the park (ballpark.js
+  // setCut), kept for a renderer built after they're given. Nothing's laid over the picture: you're standing in the park.
+  let ticking = false, ticks = 0, cut = null;
   // where the venue's roof is going (1 shut, 0 open) as the seat last heard it, for a renderer built after
   let roofWant = null;
   // the picture's quality (diamond/quality.js): the tier the screen starts on, and the governor that
@@ -340,7 +345,7 @@ export function createGrandstandView(host, opts = {}) {
   function idleVeil() {
     // in a box's suite nobody needs telling: the room is the thing to look at till the game starts
     // nor on a TV, where its holding picture (tv-hold.js) is up until the game is live
-    if (opts.room || opts.holding || host.querySelector('.gds-idle')) return;
+    if (opts.room || opts.holding || opts.manual || host.querySelector('.gds-idle')) return;
     const veil = doc.createElement('div');
     veil.className = 'gds-idle';
     paintVeil(veil);
@@ -360,6 +365,7 @@ export function createGrandstandView(host, opts = {}) {
     seatFrom = null;   // a new renderer has nobody moved out of a seat yet
     if (!R) { fallback('no WebGL2 or float target'); return false; }
     R.setSkyField?.(skyField);
+    if (cut) R.setCut?.(cut);
     if (roofWant != null) R.setRoof?.(roofWant);
     mounted = true;
     // a box's suite round the seat (gl/booth-mesh.js); its layout goes back to whoever walks in it
@@ -432,12 +438,20 @@ export function createGrandstandView(host, opts = {}) {
   // time and hands the renderer their poses and the ball. The graphics are their own canvas and
   // repaint without the park.
   function draw() {
-    if (!R || raf || !win) return;
+    if (!R || raf || !win || opts.manual) return;
     raf = win.requestAnimationFrame(frame);
   }
-  function frame(now) {
+  // `opts.manual`: one frame, now. `show` false keeps the game going and draws nothing (the opening's out of sight),
+  // but for one in ten, so a new cast is built and the crowd sorted by the time you turn round.
+  function tick(now, show = true) {
+    if (!R || flat) return;
+    ticking = true;
+    try { frame(now, show || ++ticks % 10 === 0); } finally { ticking = false; }
+  }
+  function frame(now, show = true) {
     raf = 0;
     if (!R || !canvas?.isConnected) return;
+    if (opts.manual && !ticking) return;
     if (R.lost) { fallback('the WebGL context was lost'); return; }
     if (R.pending() && R.pump(14)) { lastNow = now; govAt = 0; draw(); return; }
     if (live) {
@@ -508,6 +522,7 @@ export function createGrandstandView(host, opts = {}) {
       else R.renderTv(directed(), tvCanvas);
     }
     sizeOut();
+    if (!show) return;
     if (!R.render(view(), { room: !tvMode }) && R.lost) { fallback('the WebGL context was lost'); return; }
     // `opts.present` (gl-core.md phase 6 step 5): a park on GLASS's context shown on its own canvas, the sidebar TV's
     // and a wall set's park gone full screen, where the page's canvas is the picture (nothing else draws on it)
@@ -662,7 +677,7 @@ export function createGrandstandView(host, opts = {}) {
   // how far up (radians) a following seat looks while the roof is moving
   const ROOF_LOOK = 0.7;
   function seatShot(s, d) {
-    if (s.eye !== seatFrom) { seatFrom = s.eye; seatEye = !opts.room && R?.seatFor ? R.seatFor(s.eye) || s.eye : (R?.seatFor?.(null), s.eye); }
+    if (s.eye !== seatFrom) { seatFrom = s.eye; seatEye = !opts.room && !opts.manual && R?.seatFor ? R.seatFor(s.eye) || s.eye : (R?.seatFor?.(null), s.eye); }
     const base = typeof d === 'string' ? mods.SHOTS[d] || mods.SHOTS.high : d || mods.SHOTS.high, eye = seatEye;
     // the eye actually used, for what stands.js draws in the seat's own frame (the cupholder)
     s.eyeAt = eye;
@@ -680,7 +695,7 @@ export function createGrandstandView(host, opts = {}) {
       s.pitch += Math.max(0, ROOF_LOOK - s.pitch) * seatLift;
     } else { seatAt = null; seatLift = 0; }
     const cp = Math.cos(s.pitch || 0), at = [eye[0] + Math.sin(s.yaw || 0) * cp * 100, eye[1] + Math.sin(s.pitch || 0) * 100, eye[2] + Math.cos(s.yaw || 0) * cp * 100];
-    return { eye, at, fov: Math.max(12, Math.min(90, s.fov || 50)), shadow: base.shadow, ...(s.near ? { near: s.near } : {}) };
+    return { eye, at, fov: Math.max(12, Math.min(s.wide || 90, s.fov || 50)), shadow: base.shadow, ...(s.near ? { near: s.near } : {}), ...(s.fit ? { fit: s.fit } : {}) };
   }
   // The time the picture is drawn at: the world's last step and what's left over toward the next
   // (the replay's, capped at its end, while one plays).
@@ -922,6 +937,7 @@ export function createGrandstandView(host, opts = {}) {
     // the box's screen gets the lot; in person in the box the graphics are on that screen, not
     // over your eyes, and on the screen full size (T) they're the broadcast's again
     tvHud?.set(h && { ...h });
+    if (opts.manual) { hud?.set(null); return; }
     if (opts.room) { hud?.set(inPerson() ? null : h); return; }
     if (h && opts.seat) Object.assign(h, { splash: null, matchup: null, steal: null, dist: null, replay: false, intro: null, champ: null, final: null, leaders: null, zone: false });
     hud?.set(h);
@@ -1524,6 +1540,9 @@ export function createGrandstandView(host, opts = {}) {
     // the governor's rung (0 the tier as it started) and how many there are
     get rung() { return gov ? gov.rung : 0; }, get rungs() { return gov ? gov.rungs : 0; },
     redraw: () => draw(),
+    // `opts.manual`: one frame, now, and the rooms the park's drawn from (panels/room-rink.js); `turns` while it's the
+    // 3-D park, which can turn to an eye anywhere
+    tick, setCut(list) { cut = list || null; R?.setCut?.(cut || []); }, get turns() { return mounted && !flat && !!R; },
     // a point in the field's feet to the view's pixels ({ x, y, d } or null behind the eye)
     project: (pt, w, h) => (mods ? mods.project(view(), w, h, pt) : null),
     busy: () => playing || live || !!replayDue || !!replay,

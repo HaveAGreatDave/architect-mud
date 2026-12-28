@@ -70,7 +70,7 @@ const cam = { fx: 0, fy: 0.9, back: 0, sinh: 0, cosh: 1, EH: 0.09, nearMax: 0.02
 const types = new Set(Object.values(world.cells).map((c) => c && c.bt).filter(Boolean));
 const { drawStreetDoors } = await import('../../client/game/js/panels/glass/street-doors.js');
 for (const bt of types) {
-  const { kind, look } = doorForType(bt, 99);
+  const { kind, look } = doorForType(bt);
   for (const open of [0, 0.5, 1]) for (const night of [0, 1]) {
     const before = drawn;
     try { drawStreetDoors(ctx, cam, { mapCenter: { x: 0, y: 0 }, streetDoors: [{ x: 0, y: 0, E: [0, 1], plane: 0.46, back: 0.454, half: 0.05, sill: 0, top: 0.13, cx: 0, fit: 'model', kind, look, open }] }, 1000, night, null); }

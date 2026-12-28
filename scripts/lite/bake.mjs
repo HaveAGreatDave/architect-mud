@@ -30,6 +30,10 @@ import { neighbourAO } from './neighbour-ao.mjs';
 const ROOT = new URL('../../', import.meta.url);
 const OUT = new URL('client/game/assets/lite/', ROOT);
 
+// Which light a baked record is: where it hangs and what it looks like, with nothing in it that turns on the eye.
+const lightId = (s) => [s.x, s.y, s.z].map((v) => Math.round(v * 500)).join(',')
+  + '|' + [s.rgb || '', s.sz ? s.sz.map((v) => +v.toFixed(3)) : '', +s.hard || 0, s.add ? 1 : 0, s.air ? 1 : 0].join('|');
+
 export async function bakeLite({ log = () => {} } = {}) {
   const ws = await loadWindshield();
   // A frozen clock, so a clock-animated part draws the same in every bake and the gate can compare.
@@ -101,9 +105,14 @@ export async function bakeLite({ log = () => {} } = {}) {
             if (recipe.label != null && loc.rc) loc.fit = 1;
             d.push(loc);
           }
+          // ⚠ A LIGHT'S `r` IS ITS SIZE FROM THIS EYE, SO IT CAN'T SAY WHICH LIGHT IT IS. Keyed on it, one lamp was
+          // kept once per side and drawn up to four times over: 5,976 lights for some 2,300. The size rule (`sz`) is
+          // the light's own. `nth` keeps two lights one side really does put at the same spot (KSAB's stage).
+          const nth = new Map();
           for (const q of r.sink.sprites || []) {
-            const loc = localRecord('sp', q, dx, dy);
-            const sig = 's' + [loc.x, loc.y, loc.z].map((v) => Math.round(v * 500)).join(',') + (q.rgb || '') + ':' + q.r;
+            const loc = localRecord('sp', q, dx, dy), look = lightId(loc), k = nth.get(look) || 0;
+            nth.set(look, k + 1);
+            const sig = 's' + look + '#' + k;
             if (seen.has(sig)) continue;
             seen.add(sig); sp.push(loc);
           }

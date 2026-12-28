@@ -1,0 +1,33 @@
+{
+  "description": "A District 9 Goons banner in purple and bone, hung from a brass rod, with the crest stitched in the middle. It used to hang at the rink.",
+  "flags": {
+    "aliases": "banner,pennant,flag",
+    "club_banner": {
+      "club": "District 9 Goons",
+      "sport": "hockey"
+    },
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.8,
+        0.1,
+        2.95
+      ],
+      "form": "banner"
+    },
+    "spot": {
+      "along": 1.35,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_goons_banner",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "Goons banner",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_bullpen"
+}

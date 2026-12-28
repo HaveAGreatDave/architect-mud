@@ -1833,11 +1833,12 @@ export function truckPositionOf(player) {
   return { x: rig.x, y: rig.y, hdg: rig.heading ?? null, kind: 'truck' };
 }
 
-export function truckContactsNear(x, y, range = 26) {
+// (`one`: that rig alone, however slow, as it looks where it's being left: plugins/trucking parkRig)
+export function truckContactsNear(x, y, range = 26, one = null) {
   const out = [];
-  for (const rig of rigs.values()) {
+  for (const rig of one ? [one] : rigs.values()) {
     if (!inWorldFrame(rig)) continue;
-    if ((rig.speed || 0) < TRAFFIC_MPH) continue;
+    if (!one && (rig.speed || 0) < TRAFFIC_MPH) continue;
     if (Math.max(Math.abs(x - rig.x), Math.abs(y - rig.y)) > range) continue;
     out.push({
       id: `truck_${rig.playerId}`, cls: 'truck',

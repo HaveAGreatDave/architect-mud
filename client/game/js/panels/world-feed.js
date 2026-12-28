@@ -90,7 +90,8 @@ export function makeContactTrack() {
       for (const id of vel.keys()) if (!seen.has(id)) vel.delete(id);
     },
     // The list as offsets from (ax, ay). `roadRig` scales a truck to the road the way the cab does
-    // (a rig drawn at its from-the-air size is a toy beside lane markings a metre across).
+    // (a rig drawn at its from-the-air size is a toy beside lane markings a metre across). `trueSize(cls)` is the
+    // same for a hover craft seen by somebody on foot (hover-bikes.js hoverStreetMul).
     frame(ax, ay, opts = {}) {
       if (!list.length) return [];
       const age = Math.min(DR_MAX_S, Math.max(0, (now0() - at) / 1000));
@@ -98,13 +99,17 @@ export function makeContactTrack() {
       for (const c of list) {
         if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
         const v = c.id != null ? vel.get(c.id) : null;
-        const x = c.x + (v ? v.vx * age : 0), y = c.y + (v ? v.vy * age : 0);
+        // something rolling on with nobody at the wheel says how it's slowing (server/engine/vehicle-runon.js `rate`)
+        const R = c.rate, q = R ? Math.min(age, R[3]) : 0, on = R ? q - q * q / (2 * R[2]) : 0;
+        const x = c.x + (R ? R[0] * on : v ? v.vx * age : 0), y = c.y + (R ? R[1] * on : v ? v.vy * age : 0);
         const dx = x - ax, dy = y - ay;
         const ground = c.onGround || c.band === 'ground';
-        const rig = opts.roadRig && c.cls === 'truck' ? opts.roadRig : 1;
+        const rig = opts.roadRig && c.cls === 'truck' ? opts.roadRig : opts.trueSize ? opts.trueSize(c.cls) : 1;
         // `ias` is m/s on the wire; the renderer's contact readers (the wake, the bay door) are in knots.
         out.push({ ...c, dx, dy, rng: Math.hypot(dx, dy), sizeMul: (c.sizeMul || 1) * rig, ias: (c.ias || 0) / KT_MS,
-          ...(ground ? { groundZ: 0, altDiff: 0 } : { altDiff: c.alt || 0 }) });
+          ...(ground ? { groundZ: 0, altDiff: 0 } : { altDiff: c.alt || 0 }),
+          // somebody falling (plugins/flight/skydive.js) comes down fast enough to need carrying on between feeds
+          ...(c.diver ? { alt: Math.max(0, (c.alt || 0) + (c.vs || 0) / 60 * age) } : null) });
       }
       return out;
     },

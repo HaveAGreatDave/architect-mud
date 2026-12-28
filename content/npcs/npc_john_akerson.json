@@ -589,6 +589,23 @@
       ],
       "weight": 0.5
     },
+    "home_routine": [
+      {
+        "from": 9,
+        "to": 12,
+        "zone": "zone_solenne_penthouse_2"
+      },
+      {
+        "from": 15,
+        "to": 18.5,
+        "zone": "zone_solenne_penthouse_2"
+      },
+      {
+        "from": 0.5,
+        "to": 2,
+        "zone": "zone_solenne_penthouse_2"
+      }
+    ],
     "preshow_habit": "Neural Overclock",
     "studio_npc": true,
     "tangents": {

@@ -264,6 +264,7 @@ existing **Arbiters** (`plugins/emergency/index.js`). All in the "Wanted system"
   as long — `DECAY_MS/3`, ~one star per 20s — so a safehouse *actively launders* heat, 3× faster than
   lying low on the street); **death/arrest** wipes it; **`bribe`** an on-scene
   cop (≤2★, `stars×250c`); **`scrub`** a `police_terminal` (hacking check). *(Disguise deferred.)*
+- **A head start** (`WANTED_RAISE` with `head_start`, ms): the clock on how long the police take to come starts that much later, while nobody's out after them yet. A breakout through the drain gives a minute (`plugins/jail/grate.js`).
 - **Peak charge** (`WANTED_PEAK` action, `s.maxStars`, 2026-07-03) — the spree's highest star level is
   tracked and exposed for booking. Jail books the arrest on the **peak**, not the decayed current level:
   run 5★ down to ½★ and a downing still charges you the full 5★ (5-min sentence + fine). `maxStars`

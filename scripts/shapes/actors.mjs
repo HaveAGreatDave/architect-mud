@@ -25,6 +25,7 @@
 import { actorBake, actorOutfitBody, ACTOR_MAT, actorOutfit, actorStrideM, actorSkinAt, ACTOR_OUTFITS, ACTOR_MATERIALS, ACTOR_MATERIAL, ACTOR_WALKS, ACTOR_SMOKES, ACTOR_BONE } from '../../client/game/js/panels/actor3d.js';
 import { smokeCigarette } from '../../client/game/js/panels/gl/actor-smoke.js';
 import { faceHair } from '../../client/game/js/panels/actor-faces.js';
+import { phaseHeld } from '../../client/game/js/panels/gl/actors.js';
 import { LIFE } from '../../client/game/js/panels/glass/street-life.js';
 import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { readFileSync } from 'node:fs';
@@ -71,12 +72,13 @@ if (!(top > 1.65 && top < 1.9)) problems.push(`the figure stands ${top.toFixed(3
 const at = (F, v) => [preview[(F * nv + v) * 3], preview[(F * nv + v) * 3 + 1], preview[(F * nv + v) * 3 + 2]];
 let nan = 0, worstGround = 0;
 // (the run's frames in the air are the exception, and the slip check below holds it to being off the ground then; its
-// lowest point is never under the ground)
-const inAir = (F) => clips.run && F >= clips.run.row0 && F < clips.run.row0 + clips.run.len;
+// lowest point is never under the ground. And another player's jump, held to its own heights below: its toes point down
+// past where the soles stood as it leaves, a few centimetres, by when it's well up)
+const within = (F, ...names) => names.some((n) => clips[n] && F >= clips[n].row0 && F < clips[n].row0 + clips[n].len);
 for (let F = 0; F < frames; F++) {
   let lo = Infinity;
   for (let v = 0; v < nv; v++) { const p = at(F, v); if (!p.every(Number.isFinite)) nan++; if (p[1] < lo) lo = p[1]; }
-  worstGround = Math.max(worstGround, inAir(F) ? Math.max(0, -lo) : Math.abs(lo));
+  worstGround = Math.max(worstGround, within(F, 'run') ? Math.max(0, -lo) : within(F, 'hop', 'hopRun') ? Math.max(0, -lo - 0.05) : Math.abs(lo));
 }
 if (nan) problems.push(`${nan} baked positions are not finite`);
 if (worstGround > 1e-4) problems.push(`a frame's lowest point is ${worstGround.toFixed(4)} m off the ground; a foot should always be on it`);
@@ -119,7 +121,8 @@ if (worstGround > 1e-4) problems.push(`a frame's lowest point is ${worstGround.t
 
 // Loops: the step from a clip's last frame back to its first must look like any other step in it.
 // The fall plays once and holds its last frame (windshield.js drawStreetFoes), so it never wraps.
-const ONCE = new Set(['die']);
+// So does a jump (actor-jump.js HOP_END).
+const ONCE = new Set(['die', 'hop', 'hopRun']);
 for (const [name, c] of Object.entries(clips)) {
   if (ONCE.has(name)) continue;
   const step = (A, Bf, dz) => { let m = 0; for (let v = 0; v < nv; v++) { const p = at(A, v), q = at(Bf, v); m = Math.max(m, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2] + dz)); } return m; };
@@ -128,6 +131,24 @@ for (const [name, c] of Object.entries(clips)) {
   const wrap = step(c.row0 + c.len - 1, c.row0, 0);
   report(`${name}: largest step inside the clip ${inner.toFixed(4)} m, across the wrap ${wrap.toFixed(4)} m`);
   if (wrap > inner * 1.5 + 1e-4) problems.push(`the ${name} clip jumps ${wrap.toFixed(3)} m from its last frame to its first, against ${inner.toFixed(3)} inside it`);
+}
+
+// Down on the ground: a fall held at its end, and the sprawl a body lands in. Both lie there. The sprawl stood up with its
+// arms out until 2026-12-27, and the held fall blended round to its first frame, on guard again (gl/actors.js phaseHeld).
+for (const [n, ph] of [['die', 0.999], ['sprawl', 0], ['sprawl', 0.5]]) {
+  const c = clips[n], fr = phaseHeld(n, c.len, ph) * c.len, f0 = Math.floor(fr + 1e-6), t = Math.max(0, fr - f0), f1 = (f0 + 1) % c.len;
+  let hi = -9;
+  for (let v = 0; v < nv; v++) hi = Math.max(hi, at(c.row0 + f0, v)[1] * (1 - t) + at(c.row0 + f1, v)[1] * t);
+  report(`the crowd's ${n} at ${ph}: ${hi.toFixed(2)} m high`);
+  if (!(hi < 0.75)) problems.push(`the crowd's ${n} at ${ph} is ${hi.toFixed(2)} m high: somebody down on the street would be stood up`);
+}
+
+// Another player's jump on the crowd's body (actor-jump.js): the legs come up under the hips in the air, and it's down again and stood up by the end
+for (const n of ['hop', 'hopRun']) {
+  const c = clips[n], low = Array.from({ length: c.len }, (_, f) => { let y = 9; for (let v = 0; v < nv; v++) y = Math.min(y, at(c.row0 + f, v)[1]); return y; });
+  const air = Math.max(...low), end = Math.max(...low.slice(Math.ceil(c.len * 7 / 8)).map(Math.abs)), start = Math.abs(low[0]);
+  report(`the crowd's ${n}: soles up to ${air.toFixed(2)} m under the hips, ${end.toFixed(3)} m off the ground at the end`);
+  if (!(air > (n === 'hop' ? 0.05 : 0.2) && air < 0.4) || end > 0.01 || start > 0.01) problems.push(`the crowd's ${n} has its soles ${air.toFixed(2)} m up in the air and ${end.toFixed(3)} m at the end`);
 }
 
 // Planted feet: move the walk forward at one stride a cycle and follow the sole vertices that are on
@@ -278,7 +299,7 @@ const VIEW = {
 
 const clock = globalThis.performance;
 let T = 1e6;
-globalThis.performance = { ...clock, now: () => T };
+globalThis.performance = { ...clock, now: () => T, timeOrigin: 0 };
 const glWas = ws.RENDER_TUNE.gl, floorWas = ws.RENDER_TUNE.glFloor, meshWas = ws.RENDER_TUNE.actorMesh, farWas = ws.RENDER_TUNE.actorFarPx;
 // Parts 3 and 4 are the pass as it shipped: everybody standing still at their kerb spot. Part 5 turns
 // street life back on.
@@ -390,6 +411,33 @@ else {
   report(`walker: moved ${d.toFixed(4)} tiles, gait advanced ${covered.toFixed(4)} tiles of stride`);
   if (!(d > 0)) problems.push('the walker did not move between frames');
   else if (Math.abs(covered - d) > d * 0.1) problems.push(`the gait covered ${covered.toFixed(4)} tiles while the figure moved ${d.toFixed(4)}; the feet will slide`);
+}
+
+// ── 3b. Another player jumps ─────────────────────────────────────────────────
+// A walker on foot (`p`) stood on the road, and the `foot_jump` their view sent: up and down by its height on the jump's own
+// clip, once however often the view is drawn; and up on something, stood on it.
+{
+  const { JUMP } = await import('../../client/game/js/panels/foot-jump.js');
+  const { TILE_M } = await import('../../client/shared/world-scale.js');
+  const { hopDraw } = await import('../../client/game/js/panels/jump-seen.js');
+  const you = { t: 'jump3r', x: 100.02, y: 99, p: 1, h: 0 }, V = { ...VIEW, actors: [you] }, rec = (f) => f.recs.find((r) => r.clip !== 'wave' && !r.lod);
+  settle(V); T += 2000; const base = rec(frame(V))?.z;
+  const hop = { t: 'jump3r', x: 100.02, y: 99, z0: 0, z1: 0, lead: null, run: false, n: 1, at: T, to: 0 };
+  let top = 0, ups = 0, was = 0, on = new Set(), end = null;
+  for (let i = 0; i < 150; i++) {
+    const r = rec(frame({ ...V, hops: [hop] })); if (r?.hop) hopDraw(r, T); T += 16; if (!r) { problems.push('the jumping player stopped being drawn'); break; }
+    const z = (r.z - base) * TILE_M; if (z > 0.02 && was <= 0.02) ups++; was = z; end = z; top = Math.max(top, z); if (r.hdClip) on.add(r.hdClip + ' ' + r.clip);
+  }
+  report(`another player's jump: ${top.toFixed(2)} m, ${ups} time(s), on '${[...on].join()}'`);
+  if (Math.abs(top - JUMP.stand) > 0.02) problems.push(`another player's jump took them ${top.toFixed(2)} m up; it's ${JUMP.stand}`);
+  if (ups !== 1) problems.push(`one jump was played ${ups} times`);
+  if (!on.has('leap hop')) problems.push(`another player's jump played '${[...on].join()}', not the leap`);
+  if (Math.abs(end) > 1e-6) problems.push(`another player's jump left them ${end.toFixed(3)} m up`);
+  const old = rec(frame({ ...V, hops: [{ ...hop, n: 2, at: T - 60000 }] })); T += 200; const later = rec(frame(V));
+  if (Math.abs(later.z - old.z) > 1e-6 || Math.abs(old.z - base) > 1e-6) problems.push('a jump from a minute ago was played');
+  // (`z` is off the tile's own ground, as the building they're stood on is, not off the pavement's top)
+  const onto = { ...V, actors: [{ ...you, z: 1.2 }] }; for (let i = 0; i < 40; i++) { frame(onto); T += 16; }
+  const up = rec(frame(onto)).z * TILE_M; if (Math.abs(up - 1.2) > 0.01) problems.push(`a player up on something 1.2 m high is drawn ${up.toFixed(2)} m up`);
 }
 
 // ── 4. Every seat ───────────────────────────────────────────────────────────────────────────────────

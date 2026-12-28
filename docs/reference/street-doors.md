@@ -64,20 +64,30 @@ The rooms behind the door move with it: `doorShift` hands `interiorRoomsOf` the 
 street door (the middle of the tile's street edge) to the doorway's middle and its `back` plane, so the lobby is
 seen through the door and not beside it.
 
+**A door meets the ground (2026-12-25).** A model can record a doorway that starts in the air, or over a step too tall to
+climb. `measureDoorway` brings the leaves down to whatever you'd be standing on (`SILL_M`, `STEP_OUT_M`, `sillOver`), and
+on the door's own tile a mass no higher than its sill is something you walk up onto, not a wall (`porchTopAt` in
+freelook-view.js).
+
+**Getting to it.** A walker is a round body 0.27 m in radius against the buildings (`BODY_ROUND`), so you slide round a
+porch post instead of catching a corner on it. A door wider than a tile is worked from any tile it fronts, at the part
+nearest you (`frontOf`). If a shopfront or a canopy is drawn across a door, the kit has usually taken a low plinth for a
+shop: decline its `ground` section for that type in glass/derived-kit.js, as the police station and the boathouse do.
+
 ## Giving a building a street door
 
 **Content.** The entry room's `flags.room.street_door` (see [flags-keys.md](../flags-keys.md)):
 
 | Key | What it does |
 |---|---|
-| `kind` | `sliding`, `swing`, `single`, `revolving`, `plain`, `grille` or `hololock` (below). No kind is `plain`, or `grille` with `bars` |
+| `kind` | `sliding`, `swing`, `single`, `glasslock`, `revolving`, `grille` or `hololock` (below). No kind is `hololock`, or `grille` with `bars` |
 | `w` | The door's width in metres, 1.2 to 3: the opening the plan cuts in the room's wall, and the street door's width when the model has no doorway |
 | `h` | The head in metres, when the model has no doorway to read it from |
 | `cx` | Tiles along the front: which of the model's doorways it is, or where it stands when the model has none |
 | `hand` | A hinged glass door that stays shut from inside until F opens it |
 | `glass`, `trim` | The glass's tint and the metal round each leaf, `#rrggbb` |
 | `monogram`, `handle` | One or two letters on the pull plates; `handle: 's'` a cast S pull on a sliding pair |
-| `leaf`, `bars`, `lite` | A plain door's colour; `bars` makes it a grille; `lite` is the glazed light in the leaf the room shows through: `porthole` (Voltage), `half` (the Shed) or `slot`, the default |
+| `leaf`, `bars` | The colour of a steel leaf (`mech`, `vault`, the stiles of a `glasslock`); `bars` makes it a grille |
 | `fanlight` | A glazed fan with bars over a hinged pair |
 | `crest` | `solenne`: a glass hololock with the Solenne's sunrise and lettered plate |
 | `runner` | A carpet's colour, out across the pavement with a gilt edge |
@@ -106,8 +116,7 @@ the model's doorway. Then run `node scripts/shapes/street-doors.mjs`.
 | `swing` | a glass pair in metal frames, hinged at the jambs, turning in | on F | the Embassy, the Meridian, Screw It |
 | `single` | one glass leaf across the opening | on F | |
 | `revolving` | four glass wings on a post in a drum of curved glass under a round canopy, turning while you're at it | always passable while near | |
-| `plain` | one painted leaf with a light in it | on F | Voltage, the Shed |
-| `grille` | a steel cage that is the door | on F | the works |
+| `grille` | a steel folding gate that is the door | on F | the works |
 | `glasslock` | the glass hololock: a sliding pair in bulletproof glass, below | on F, unless locked | every glazed shop and lobby door: O'Toole's, Ration Nine, the Solenne |
 | `hololock` | the plain steel hololock pair, the one a flat's door is indoors, below | on F, unless locked | Tunstall Buildings |
 
@@ -128,16 +137,18 @@ sunrise etched across the pair (a gilt half sun on a stepped horizon, gilt and f
 seam so each leaf takes its half as it opens, and a gilt plate lettered SOLENNE in place of the amber band.
 
 **A new kind** is a row in `DOOR_KINDS` (`leaves`, `glass`, `auto`, `move`) and, if its `move` is new, a function in
-`street-doors.js` beside `slidingPair`, `hingedGlass`, `paintedLeaf` and `revolving`. Draw every quad through `Q`,
+`street-doors.js` beside `slidingPair`, `hingedGlass`, `foldingGate` and `revolving`. Draw every quad through `Q`,
 which projects it onto the leaves' plane, with a `layer` for what stands in front of what. The gate draws every kind
 shut, half and fully open, day and night, with and without the room behind it.
 
 ## The steel hololock (2026-12-08)
 
-`hololock` is the steel pair every locked flat door is indoors (`gl/room-lock.js`), on the street: grey steel slabs with a
+`hololock` is the steel pair every door is indoors (`gl/room-lock.js`), on the street: grey steel slabs with a
 raised plate, a kick plate, the amber hazard band at hand height and the lock's light in the seam, red locked and teal not.
 It has no glass, so the plan cuts it as an ordinary doorway and the room draws its own steel pair inside. It's
-`hololockPair` in `glass/street-doors.js`. Give the street link a hololock door row too, or there's no lock behind the
+`hololockPair` in `glass/street-doors.js`. Since 2026-12-28 it's also what a door gets when nothing says otherwise, and what
+the people's doors get on flats, bars, clubs, gyms, churches and the police (`doorForType`). Those had `plain`, one
+painted leaf that swung in, which is gone. No street door swings now, and the gate fails one that does. Give the street link a hololock door row too, or there's no lock behind the
 light: Tunstall Buildings' is `door_basic_zone_district_900_905_in`, left unlocked so people can come in to ask about a flat.
 
 ## Seen from any side (2026-12-05)
@@ -149,7 +160,11 @@ A door is still decals, but every part of it is now solid:
 - **Glass that reads as glass.** `glassPane` lays two faint sky-lit streaks over a pane, brighter by day, so a clear door shows it's there and stays see-through. A painted leaf's light, the grille's gaps and every glass leaf show the room (or, from inside, the street).
 - **A threshold** under every door: a metal sill plate a couple of centimetres proud, from just inside the leaves to the face of the reveal.
 
-- **From inside, the lobby's doorway frames it (2026-12-08).** The cull for a far or behind-the-eye door measures from the doorway, not the tile's middle, which is behind you in the lobby: every street door had gone from inside. Seen from the room side, the leaves aren't pulled toward the eye, stand 7 cm out into the wall's depth (`IN_BACK`) and run down to the street, so the lobby's own wall and floor frame them where the model's doorway differs from the room's (the Clone Facility's is 1.87 m wide on a 0.57 m plinth, its lobby's 1.4 m at street level).
+- **From inside, the lobby's doorway frames it (2026-12-08).** The cull for a far or behind-the-eye door measures from the doorway, not the tile's middle, which is behind you in the lobby: every street door had gone from inside. Seen from the room side, the leaves aren't pulled toward the eye, stand 7 cm out into the wall's depth (`IN_BACK`) and run down to the street, so the lobby's own wall and floor frame them where the model's doorway differs from the room's (the Clone Facility's is 1.87 m wide on a 0.57 m plinth, its lobby's 1.4 m at street level). What's past the room's own opening is cut away on the line of sight (`sightSides`), since the decal pass's slope-scaled bias brought thin tops and sills out through the wall as lines.
+- **And cuts it, at the jambs and the head (2026-12-26).** The leaves fill the doorway the model drew, which can be far bigger than the room's: 7 m high at the Coliseum's gates C and D against 2.05 m inside. The plaster hid all of a leaf but its thin bars, which the decal pass let through as lines on the wall. So from inside each quad is cut on the line of sight past the room's own opening, `w` wide and `headZ` high (`frontHeadOf` in `gl/room-mesh.js`: the door's head, its fanlight, or the glass over it). `street-doors.mjs` check 4 holds it.
+- **A gate off its tile's middle has to record itself.** The Coliseum's main gate and its Bleachers gate recorded nothing, so their doors stood at the tile's middle: the Bleachers' on a blank corner 5 m along from its gate, the main one half across its portal. A door fitted by `mass` passes the gate even so, so look at a new one from the street.
+
+- **Whole in the last stride (2026-12-27).** The leaves and the room behind them are drawn pulled toward the eye, and with your own body not drawn, as on a phone, the near plane stood 30 cm out and cut both away: the doorway was the model's bare wall until the server had let you in. Within 1.5 m of a street door it comes in to 5 cm (`DOOR_EYE` in freelook-view.js), as it always has with your body drawn. `door-sight.mjs` holds the distances.
 
 Arriving by the room button now stands you 1.6 m in from the door (`owClearOfDoor` in freelook-view.js), clear of a leaf that swings in.
 
@@ -172,7 +187,16 @@ only being clear counted, so out and straight back in walked you into the buildi
 
 A depot (`mark: 'bay'`) works the same way: F raises the roller, and you walk under it into the yard's room with no cover.
 Its room is moved to stand behind its own door by `doorShift`, and the shed is drawn until you're past the room's front
-wall. If the room's mesh isn't in yet, the "ENTERING" cover still goes up, as at any door.
+wall. 
+**A door waits for its room (2026-12-25).** The rooms of a building come from three tiles out, and the entry room's mesh
+is built from 1.8 tiles (32 m), so it's nearly always ready before you are. When it isn't (you've just logged in beside
+the door, got out of a car at it, or the phone is slow), F's press is kept and the leaves part when the room is built
+(`roomOwed`); at a door already standing open you're held at the glass. After 4 s (`DOOR_ROOM_WAIT_MS`) it gives up
+waiting and the "ENTERING" cover goes up as it used to.
+
+**The gate is a walk.** `scripts/client/door-walk.mjs` holds W and presses F at every street door, straight on with the
+room 1.5 s late and from each side, in and out again, and fails on the cover, a jump of the eye, a standstill or anything
+in the way. `--only <zone>` walks one door.
 
 ## Locked doors
 
@@ -191,13 +215,19 @@ leaves are drawn shut.
 lockActs`: Unlock, and Hack (2) where the lock can be hacked and isn't yours. The prompt reads "F to unlock" as it
 does inside. Each line is the typed verb toward the building (`unlock door south`), which `doorCandidates` resolves
 to the facade's front door. Before this F at somebody else's locked door sent a step for the gate to refuse, and
-there was no Hack outside at all. An unlocked door has no card: F opens it.
+there was no Hack outside at all. An unlocked door has no card unless the lock is yours: F opens it.
+
+**Locking up (2026-12-25).** At an unlocked door whose lock you hold (`mine`, or staff) the card is Open and Lock, from the
+street and from inside; inside a door that's locked and lets you out it's Open and Unlock. Open is F's: it parts the leaves
+and leaves the row as it is. Until then a street door had no card from inside at all, so the only way to lock a shop was to
+type it.
 
 A lock worked by hand (`door.sfx` with `lock` or `unlock`, and `hololock.breached`) sends whoever's on foot within
-the window `freelook_doors`, the window's street doors again with how each lock stands (`plugins/freelook
+the window `freelook_doors`, the street doors that changed with how each lock stands (`plugins/freelook
 streetLockChanged`), so F opens the door you unlocked at once rather than after your next step. A shop
-locking up or opening sends the same (`shop.doorWorked`, `plugins/commerce`). A rent lapsing waits for the next
-window, as the Room Stage's sweep used to.
+locking up or opening sends the same (`shop.doorWorked`, `plugins/commerce`). Doors that change together, as when many
+shops open on the hour, go out in one message. A rent lapsing waits for the next window, as the Room Stage's sweep
+used to.
 
 ## People on the street
 
@@ -219,6 +249,42 @@ Somebody going into or coming out of a building on the street feed uses the same
 Gate: `scripts/shapes/npc-doors.mjs` (`--list` counts the doors by kind and fit). About half the fronts in the
 snapshot are fitted to a recorded doorway; the rest are measured, and recording their doorways is the way to
 improve them.
+
+## The stairs door (2026-12-26)
+
+A room with a way up or down and no flight of stairs drawn for it (`flags.room.stair`) has a stairs door: one leaf on a
+wall, with a STAIRS sign that shows which ways it goes. Before it, 86 ways in 64 rooms could only be typed.
+
+```json
+"stairwell": { "wall": "right", "at": 1.5, "w": 1, "finish": "steel" }
+```
+
+- `wall` is `front`, `back`, `left` or `right`, and `at` is its middle along that wall, in the room's metres.
+- `w` is 0.95 m if it's left out. `finish` is `steel` (the default), `bronze`, `walnut` or `paint` (the room's trim).
+- `sign: "side"` puts the sign beside the handle where a beam or a shelf is over the door. `label` changes its word.
+
+**One door a room.** It serves the way up and the way down, so there are never two doors side by side for one stairwell.
+The card lists each way by the name of where it goes ("Up: Floor 4 Landing"), F takes the first and 2 the second.
+
+**It isn't a doorway.** Its opening has `kind: 'stairwell'`, which `doorwaysOf` leaves out: the wall isn't cut, nobody
+walks through it, and the next room isn't seen through it. The leaf swings away from you into a dark panel.
+
+**Going through it** (freelook-view.js `owStairsGo`). You step up to it, it opens, the picture goes dark, and the typed
+`up` or `down` is sent. The rooms behind it are built from 3.2 m away (`owStairsNear`), so the dark is about a second,
+a little more for a long climb. You come out at the stairs door of the next room, facing in. A typed `up`, or an answer
+slower than two seconds, comes up out of the dark in the same way (`owStairsCome`). A move the server refuses brings the
+picture back where you stood.
+
+**Locks.** A way with a real lock on its door row (`lock:*`) goes out in the room's `locks` with `stairs: true`. The door
+gets a reader and a hologram on the wall beside it, with Unlock and Hack, and the leaf stays shut until the lock gives.
+A door row with no lock tag needs nothing: the stairs door is already a door.
+
+**A room with no 3-D behind it**, such as a utility basement or a roof, ends in the dark: the view closes and the text has
+you. Coming back up it opens again at the door you left by (`roomstage.textroom`, plugins/freelook).
+
+**Fitting one.** `node scripts/content/fit-stair-doors.mjs` lists every walked room with a way that nothing draws, and
+`--write` puts a door where it stands clear of furniture, doorways, signs and lights, without moving a piece. `--check`
+runs in the content gates, so a new room with an undrawn `up` or `down` fails there.
 
 ## Not built
 

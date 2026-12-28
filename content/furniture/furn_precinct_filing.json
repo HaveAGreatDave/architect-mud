@@ -13,7 +13,7 @@
       "wear": 0.8
     },
     "spot": {
-      "along": 0,
+      "along": -0.95,
       "wall": "back"
     }
   },

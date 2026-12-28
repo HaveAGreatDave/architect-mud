@@ -118,7 +118,7 @@ export function getMap(mapId) { return world.maps.get(mapId) || null; }
 // MAP rather than of play — buildings do not move — so it is built on first ask and dropped
 // whenever zones are reloaded.
 let _tileIdx = null;
-export function clearTileIndex() { _tileIdx = null; }
+export function clearTileIndex() { _tileIdx = null; _placed = null; }
 function tileIndex() {
   if (_tileIdx) return _tileIdx;
   _tileIdx = new Map();
@@ -129,6 +129,27 @@ function tileIndex() {
   }
   return _tileIdx;
 }
+
+// Every authored zone standing on a grid tile, by map, floor and tile, for the reads a step makes: the minimap's window
+// round you and whether the world stops here (voidwalking isMapRim). Unlike the index above it keeps every zone on a
+// tile, and 0,0 too. An entry is [the zone's place in the Map, its id], so a caller can keep the Map's order.
+// ⚠ TRANSIENT ROOMS ARE NEVER IN IT. Dropped with the index above, and built again if the count of zones changes.
+let _placed = null, _placedCount = -1;
+function placedIndex() {
+  const count = world.zones.size - world.transientZones.size;
+  if (_placed && _placedCount === count) return _placed;
+  _placed = new Map(); _placedCount = count;
+  let n = 0;
+  for (const [id, z] of world.zones) {
+    n++;
+    if (!z.map_id || z.grid_x == null || z.grid_y == null || world.transientZones.has(id)) continue;
+    const key = `${z.map_id}|${z.grid_z ?? 0}|${z.grid_x},${z.grid_y}`, had = _placed.get(key);
+    if (had) had.push([n, id]); else _placed.set(key, [[n, id]]);
+  }
+  return _placed;
+}
+/** Is any authored zone placed on this tile of a map? */
+export function isPlacedTile(mapId, x, y, z = 0) { return placedIndex().has(`${mapId}|${z}|${x},${y}`); }
 
 // ── SET ASIDE ────────────────────────────────────────────────────────────────
 // A building moved off the world onto the holding map, `map_set_aside`, to make room for something
@@ -800,6 +821,12 @@ function applyWings() {
   }
 }
 
+// Counts every change to the authored exit graph, so a reader that indexes it (the route
+// search, pathfinding.js) knows to index again. ⚠ Anything new that edits an authored
+// zone's exits in place has to bump it. Transient rooms don't: that search reads them live.
+let _exitsVersion = 0;
+export const exitsVersion = () => _exitsVersion;
+
 // Wire an exit at play time: persists the override and updates the live zone.
 export async function addExitOverride(zoneId, direction, targetZone, source = null) {
   await query(
@@ -808,7 +835,7 @@ export async function addExitOverride(zoneId, direction, targetZone, source = nu
     [zoneId, direction, targetZone, source]
   );
   const z = world.zones.get(zoneId);
-  if (z) z.exits = addExit(z.exits, direction, targetZone);
+  if (z) { z.exits = addExit(z.exits, direction, targetZone); _exitsVersion++; }
 }
 
 // Unwire: deletes the override row and removes the exit from the live zone.
@@ -820,7 +847,7 @@ export async function removeExitOverride(zoneId, direction, targetZone) {
     [zoneId, direction, targetZone]
   );
   const z = world.zones.get(zoneId);
-  if (z) z.exits = removeExit(z.exits, direction, targetZone);
+  if (z) { z.exits = removeExit(z.exits, direction, targetZone); _exitsVersion++; }
 }
 
 // ── Home overrides ───────────────────────────────────────────────────────────
@@ -934,7 +961,7 @@ async function loadZones() {
     }
     world.zones.set(zone.id, live);
   }
-  _tileIdx = null;                 // the map just changed shape
+  clearTileIndex();                // the map just changed shape
   if (noFile.length) {
     const { rows: extra } = await query('SELECT id, description FROM zones WHERE id = ANY($1)', [noFile]);
     for (const r of extra) {
@@ -1145,6 +1172,7 @@ async function loadDoors() {
   const { rows } = await query('SELECT * FROM doors').catch(() => ({ rows: [] }));
   world.doors.clear();
   doorByConnection.clear();
+  doorsByZone.clear();
   for (const door of rows) {
     const tags = (door.tags && !Array.isArray(door.tags)) ? door.tags : {};
     const lockCount = Object.keys(tags).filter(k => k.startsWith('lock:')).length;
@@ -1191,11 +1219,15 @@ async function restoreInstalledLocks() {
 // schema, so this is a Map and not a list — and that is the point: there is no
 // far side to forget, and no second row to drift out of step (spec §6.3).
 const doorByConnection = new Map();
+// zone_id -> Map(door id -> door): the doors recorded on a room, asked about for every way out of every tile a minimap shows
+const doorsByZone = new Map();
 
 export function getDoorById(id) { return world.doors.get(id) || null; }
-export function getZoneDoors(zoneId) { return [...world.doors.values()].filter(d => d.zone_id === zoneId); }
+export function getZoneDoors(zoneId) { return [...(doorsByZone.get(zoneId)?.values() || [])]; }
 export function getDoorForExit(zoneId, exitDir, targetId = null) {
-  const matches = [...world.doors.values()].filter(d => d.zone_id === zoneId && d.exit_dir === exitDir);
+  const here = doorsByZone.get(zoneId);
+  if (!here) return null;
+  const matches = [...here.values()].filter(d => d.exit_dir === exitDir);
   if (!matches.length) return null;
   if (targetId) {
     // Prefer a door pinned to this specific exit; else an unpinned (legacy) door.
@@ -1252,12 +1284,15 @@ export function doorOnLink(fromId, direction, toId = null) {
 export function setDoorCache(id, door) {
   const prev = world.doors.get(id);
   if (prev?.connection_id && doorByConnection.get(prev.connection_id)?.id === id) doorByConnection.delete(prev.connection_id);
+  if (prev && prev.zone_id !== door?.zone_id) doorsByZone.get(prev.zone_id)?.delete(id);
   world.doors.set(id, door);
+  if (door) { if (!doorsByZone.has(door.zone_id)) doorsByZone.set(door.zone_id, new Map()); doorsByZone.get(door.zone_id).set(id, door); }
   if (door?.connection_id) doorByConnection.set(door.connection_id, door);
 }
 export function deleteDoorCache(id) {
   const prev = world.doors.get(id);
   if (prev?.connection_id) doorByConnection.delete(prev.connection_id);
+  doorsByZone.get(prev?.zone_id)?.delete(id);
   world.doors.delete(id);
 }
 
@@ -1661,7 +1696,7 @@ export function applyMinimapVisibility(zones, viewer = null) {
 const MINIMAP_TTL_MS = 30_000;
 const minimapLayoutCache = new Map();   // `${center}|${depth}` → { visited, ids, until }
 const minimapTileCache = new Map();     // zoneId → { fields, until }
-export function clearMinimapCache() { minimapLayoutCache.clear(); minimapTileCache.clear(); }
+export function clearMinimapCache() { minimapLayoutCache.clear(); minimapTileCache.clear(); clearTileIndex(); }
 
 export function getMinimapData(centerZoneId, depth = 8, viewer = null) {
   const centerZone = world.zones.get(centerZoneId);
@@ -1731,12 +1766,14 @@ function minimapLayout(centerZoneId, centerZone, depth) {
   const centerTransient = world.transientZones.has(centerZone.id);
   if (!centerTransient && centerMapId && centerZone.grid_x != null && centerZone.grid_y != null) {
     const cx = centerZone.grid_x, cy = centerZone.grid_y, cz = centerZone.grid_z ?? 0;
-    for (const [id, zone] of world.zones) {
-      if (ids.has(id) || world.transientZones.has(id)) continue;
-      if (zone.map_id !== centerMapId || (zone.grid_z ?? 0) !== cz) continue;
-      if (zone.grid_x == null || zone.grid_y == null) continue;
-      if (Math.abs(zone.grid_x - cx) <= WIN && Math.abs(zone.grid_y - cy) <= WIN) ids.add(id);
+    const near = [], idx = placedIndex();
+    for (let y = cy - WIN; y <= cy + WIN; y++) {
+      for (let x = cx - WIN; x <= cx + WIN; x++) {
+        for (const e of idx.get(`${centerMapId}|${cz}|${x},${y}`) || []) if (!ids.has(e[1])) near.push(e);
+      }
     }
+    near.sort((a, b) => a[0] - b[0]);   // the order the zones were loaded in, whichever tile they're on
+    for (const [, id] of near) ids.add(id);
   }
   return { visited, ids };
 }
@@ -1833,7 +1870,9 @@ function minimapNodes(centerZoneId, visited, ids, viewer) {
   return nodes;
 }
 
-export function getAllZones() {
+// `keep`: a test on the live zone, asked before anything is copied. Copying all 18,000 takes
+// 25 ms on a dev PC, so a caller after a handful should pass one.
+export function getAllZones(keep = null) {
   // Transient (synthetic, non-DB) zones are excluded from the bulk scan — the
   // void-crossing rooms must never be seen as real tiles by corps/gps/work/etc.
   // The per-player minimap uses getMinimapData (exit-BFS from the center), not
@@ -1844,7 +1883,7 @@ export function getAllZones() {
   // one thing that scheme cannot survive. Nothing read it: every caller (corps,
   // gps, warmth, trucking, voidwalking, movement) wants coordinates, flags and
   // danger. A caller that genuinely needs the prose has a zone id and getZone().
-  return [...world.zones.values()].filter(z => !world.transientZones.has(z.id)).map(z => ({
+  return [...world.zones.values()].filter(z => !world.transientZones.has(z.id) && (!keep || keep(z))).map(z => ({
     id: z.id, name: z.name,
     sanctuary: isSanctuary(z), radiation: getZoneRadiation(z), danger: zoneDanger(z),
     exits: z.exits, ambient_events: z.ambient_events, ambient_theme: z.ambient_theme, flags: z.flags,
@@ -2340,6 +2379,7 @@ export async function reloadZone(zoneId) {
     _threatScore: existing._threatScore,
   });
   await applyExitOverrides(zoneId);
+  _exitsVersion++;
   // Everything downstream that indexed this zone by POSITION rather than by id. Fired after the
   // row is in the Map, so a hook that rebuilds eagerly reads the new world rather than the old.
   fireZoneReload(zoneId);

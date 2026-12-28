@@ -1,0 +1,38 @@
+{
+  "description": "A slatted bench with iron ends, under the fixture list. People wait here for people who are late.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "seat"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        2.4,
+        0.55,
+        0.85
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        0.4,
+        5.62
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_gated_bench",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the bench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughsongd_hall"
+}

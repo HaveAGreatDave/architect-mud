@@ -2368,12 +2368,12 @@ const CLOTHING = {
   police: {
     male: [
       ['a patched patrol jacket with a dulled badge', 'a department-issue undershirt', 'issue boxer shorts'],
-      ['a surplus tac-vest stencilled POLICE', 'a navy uniform shirt', 'grey briefs'],
+      ['a surplus black tac-vest stencilled POLICE', 'a deep purple uniform shirt', 'grey briefs'],
       ['a rain-slick officer\'s longcoat', 'a body-armor carrier', 'navy boxer-briefs'],
     ],
     female: [
       ['a patched patrol jacket with a dulled badge', 'a fitted department blouse', 'a sports bra and briefs'],
-      ['a surplus tac-vest stencilled POLICE', 'a navy uniform shirt', 'a plain bra and panties'],
+      ['a surplus black tac-vest stencilled POLICE', 'a deep purple uniform shirt', 'a plain bra and panties'],
       ['a rain-slick officer\'s longcoat', 'a body-armor carrier', 'a sports bra and briefs'],
     ],
   },

@@ -149,22 +149,13 @@ async function acquire(args, raw, player, kind) {
   );
   // The hangar's next push offers her as the way out (hangar-bay.js, the ready key over the floor).
   noteFreshVehicle(player.id, id);
+  bought.set(player.id, id);
   if (away) noteDelivery(player.id, { id, name: t.name, field: park.id });
   const where = away ? ` She's waiting on the roof of <b>${fieldName(park)}</b>. Take the lift up to her and call her up.` : '';
   if (kind === 'buy') {
-    // Point-of-sale insurance offer as an in-browser accept/decline popup (server
-    // { type:'confirm' } → showConfirmDialog): confirm binds cover via `insurebind`,
-    // cancel declines. Premium mirrors the insurance plugin's 15%-of-value rate for a
-    // clean (no prior claims) buyer, so the number in the offer matches what binds.
-    const premium = Math.max(1, Math.round(t.price_buy * 0.15));
-    sendToPlayer(player.id, {
-      type: 'confirm',
-      title: '📄 Halcyon Assurance',
-      prompt: `Cover your new ${t.name} before her first flight? The premium is ${premium}₵ for 30 days; a covered write-off pays out most of her value, less a small excess. Decline and an uninsured total loss is entirely on you.`,
-      confirmLabel: `Insure (${premium}₵)`,
-      command: `insurebind ${id}`,
-    });
-    return { type: 'output', message: `<span class="item-grant">Sold. A brand-new <b>${t.name}</b> (${tailNum}) ${away ? 'is yours.' + where : "is towed onto the ramp. It's yours. <b>embark</b> her."} <span class="text-dim">You own her now: you buy your own fuel and pay for your own <b>repair</b>s (DIY, or the hangar does it right for more).</span></span>\n<span class="msg-system">📄 <b>HALCYON ASSURANCE</b> is offering cover. Accept it in the popup, or <span class="action-link" data-action="cmd" data-cmd="insurebind ${id}">insure her now</span> later. <span class="text-dim">An uninsured write-off is a total loss.</span></span>` };
+    // Cover is offered in the log and nowhere else. It was a popup too until 2026-12-28 (David: gone for now), which
+    // came up over the showroom's screen and took its keys.
+    return { type: 'output', message: `<span class="item-grant">Sold. A brand-new <b>${t.name}</b> (${tailNum}) ${away ? 'is yours.' + where : "is towed onto the ramp. It's yours. <b>embark</b> her."} <span class="text-dim">You own her now: you buy your own fuel and pay for your own <b>repair</b>s (DIY, or the hangar does it right for more).</span></span>\n<span class="msg-system">📄 <b>HALCYON ASSURANCE</b> is offering cover: <span class="action-link" data-action="cmd" data-cmd="insurebind ${id}">insure her now</span>. <span class="text-dim">An uninsured write-off is a total loss.</span></span>` };
   }
   return { type: 'output', message: `<span class="item-grant">Rented a <b>${t.name}</b> (${tailNum}), half a tank.${away ? where : ' Parked and ready. <b>embark</b> her and fly it yourself.'} <span class="text-dim">Flat desk fee ${price}₵ paid; the meter then runs while you're airborne: ~${rentalOpFee(t)}₵ per 30 min for gas &amp; upkeep. Maintenance is on the desk, so just bring her back.</span></span>` };
 }
@@ -183,6 +174,12 @@ on('zone.entered', ({ actor, zone }) => {
   deliveries.delete(actor.id);
   sendToPlayer(actor.id, { type: 'output', message: `<span class="item-grant">Your new <b>${d.name}</b> is on the pad, charged and waiting.</span> <span class="action-link" data-action="cmd" data-cmd="embark ${d.id}">Call her up</span>` });
 });
+
+// The last craft each player bought or hired, till they've walked out to it on a pad: that's the one stood there for
+// them, over any other of theirs (the pad's zone.entered in index.js). RAM only.
+const bought = new Map();   // playerId -> aircraft id
+export const lastBought = (playerId) => bought.get(playerId) || null;
+export const forgetBought = (playerId) => bought.delete(playerId);
 
 async function typeCap(typeId) {
   const { rows } = await query('SELECT fuel_capacity FROM aircraft_types WHERE id=$1', [typeId]);

@@ -2,7 +2,8 @@
 //
 // The field recordings SIREN plays as `sample` layers: CC0 recordings from Freesound, credited in
 // docs/reference/bibliography.md. `loop` is a bed's loop [start, end] and `slices` a recording's
-// separate calls as [start, length], both in seconds of the decoded file.
+// separate calls as [start, length], both in seconds of the decoded file. `hold` is a blast that can be held: where it
+// starts, its loop's two ends, and how loud the loop is.
 
 export const FIELD = {
  "rain_light": {
@@ -17,7 +18,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 22.57,
   "loop": [ 0.3, 22.3 ],
-  "lufs": -21.5
+  "lufs": -19.1
  },
  "rain_indoor": {
   "id": "smp_field_rain_indoor",
@@ -131,7 +132,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 20.558,
   "loop": [ 0.3, 20.3 ],
-  "lufs": -36.5
+  "lufs": -26.7
  },
  "leaves": {
   "id": "smp_field_leaves",
@@ -145,7 +146,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 24.555,
   "loop": [ 0.3, 24.3 ],
-  "lufs": -27.8
+  "lufs": -27.5
  },
  "wind_strong": {
   "id": "smp_field_wind_strong",
@@ -180,7 +181,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 20.558,
   "loop": [ 0.3, 20.3 ],
-  "lufs": -27.7
+  "lufs": -25.1
  },
  "rain_street": {
   "id": "smp_field_rain_street",
@@ -201,7 +202,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 22.57,
   "loop": [ 0.3, 22.3 ],
-  "lufs": -22.7
+  "lufs": -20.4
  },
  "rain_windy": {
   "id": "smp_field_rain_windy",
@@ -271,7 +272,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 26.567,
   "loop": [ 0.3, 26.3 ],
-  "lufs": -30.3
+  "lufs": -27.8
  },
  "city_busy": {
   "id": "smp_field_city_busy",
@@ -313,7 +314,7 @@ export const FIELD = {
   "kind": "bed",
   "dur": 28.578,
   "loop": [ 0.3, 28.3 ],
-  "lufs": -23.9
+  "lufs": -22.8
  },
  "lap_soft": {
   "id": "smp_field_lap_soft",
@@ -2067,6 +2068,104 @@ export const FIELD = {
   "slices": [
    [ 0.05, 1.24,
     -8.2 ] ]
+ },
+ "horn_car": {
+  "id": "smp_field_horn_car",
+  "kind": "horn",
+  "dur": 2.691,
+  "slices": [
+   [ 0.3, 0.34,
+    -14.8 ],
+   [ 0.89, 0.42,
+    -11.7 ] ],
+  "hold": [ 1.560136, 1.751565, 2.184762,
+   -11.4 ]
+ },
+ "horn_car_b": {
+  "id": "smp_field_horn_car_b",
+  "kind": "horn",
+  "dur": 2.638,
+  "slices": [
+   [ 0.3, 0.26,
+    -13.7 ],
+   [ 0.81, 0.2,
+    -15 ],
+   [ 1.26, 0.26,
+    -14.3 ] ],
+  "hold": [ 1.770204, 1.912063, 2.127166,
+   -10.5 ]
+ },
+ "horn_two_tone": {
+  "id": "smp_field_horn_two_tone",
+  "kind": "horn",
+  "dur": 2.299,
+  "slices": [
+   [ 0.3, 0.4,
+    -12.5 ],
+   [ 0.95, 0.34,
+    -14.7 ] ],
+  "hold": [ 1.540181, 1.650204, 1.782177,
+   -10.6 ]
+ },
+ "horn_vintage": {
+  "id": "smp_field_horn_vintage",
+  "kind": "horn",
+  "dur": 2.9,
+  "slices": [
+   [ 0.3, 0.45,
+    -10.9 ],
+   [ 1, 0.5,
+    -10.6 ] ],
+  "hold": [ 1.750159, 1.991111, 2.392744,
+   -9.3 ]
+ },
+ "horn_truck": {
+  "id": "smp_field_horn_truck",
+  "kind": "horn",
+  "dur": 4.963,
+  "slices": [
+   [ 0.3, 0.34,
+    -15.8 ],
+   [ 0.89, 0.24,
+    -17.1 ] ],
+  "hold": [ 1.380181, 3.398594, 4.441043,
+   -11.4 ]
+ },
+ "horn_small": {
+  "id": "smp_field_horn_small",
+  "kind": "horn",
+  "dur": 3.004,
+  "slices": [
+   [ 0.3, 0.36,
+    -10 ],
+   [ 0.91, 0.42,
+    -9.5 ],
+   [ 1.58, 0.4,
+    -11.5 ] ],
+  "hold": [ 2.230159, 2.375329, 2.486667,
+   -7.5 ]
+ },
+ "horn_high": {
+  "id": "smp_field_horn_high",
+  "kind": "horn",
+  "dur": 1.933,
+  "slices": [
+   [ 0.3, 0.24,
+    -16.5 ],
+   [ 0.79, 0.22,
+    -16.1 ] ],
+  "hold": [ 1.260136, 1.348707, 1.408798,
+   -11.8 ]
+ },
+ "horn_beep": {
+  "id": "smp_field_horn_beep",
+  "kind": "horn",
+  "dur": 1.149,
+  "slices": [
+   [ 0.3, 0.17,
+    -16.2 ],
+   [ 0.72, 0.17,
+    -13.1 ] ]
  }
 };
 
@@ -2086,6 +2185,13 @@ export function fieldCall(key, seed = 0, target = -16, extra = {}) {
   if (!f?.slices?.length) return null;
   const s = f.slices[((Math.floor(seed) % f.slices.length) + f.slices.length) % f.slices.length];
   return { sample: f.id, offset: s[0], length: s[1], gain: +dbGain(s[2], target).toFixed(3), adsr: { a: 0.004, d: 0, s: 1, r: 0.05 }, ...extra };
+}
+
+// A held note off a recording that was cut with a hold (a car horn leant on): the attack as recorded, then its steady part looped
+// for as long as the cue holds. Null for a recording without one.
+export function fieldHold(key, target = -16, extra = {}) {
+  const h = FIELD[key]?.hold;
+  return h ? { sample: FIELD[key].id, offset: h[0], loop: [h[1], h[2]], gain: +dbGain(h[3], target).toFixed(3), adsr: { a: 0.004, d: 0, s: 1, r: 0.07 }, ...extra } : null;
 }
 
 // Every sample id, for AudioEngine.preloadSamples.

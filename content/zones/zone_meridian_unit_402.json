@@ -43,6 +43,11 @@
           "y1": 3.36
         }
       ],
+      "stairwell": {
+        "at": 0.59,
+        "finish": "walnut",
+        "wall": "left"
+      },
       "w": 8
     },
     "terrain": "grass",

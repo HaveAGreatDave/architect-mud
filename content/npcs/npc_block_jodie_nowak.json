@@ -1,0 +1,386 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "\"You need anything, you ask me. Not them.\"",
+    "\"Two weeks. I could do two weeks stood on my head.\"",
+    "\"Who took the good blanket?\"",
+    "moves something under the towel an inch to the left.",
+    "watches the way in from Holding and says nothing."
+  ],
+  "description": "A small woman in her thirties with a bleached ponytail growing out dark. Her jumpsuit is undone to the waist and tied there by its sleeves, over a white vest. There's a row of things under her bunk with a towel laid over them.",
+  "dialogue_tree": {
+    "bye": {
+      "options": [],
+      "text": "\"You know where I am.\""
+    },
+    "charge": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Selling without a licence.\" She shrugs. \"You can't get a licence for what I was selling. I did tell them that.\""
+    },
+    "drain": {
+      "options": [
+        {
+          "label": "Have you got something?",
+          "next": "spoon"
+        },
+        {
+          "label": "What if they catch me?",
+          "next": "drain_caught"
+        },
+        {
+          "label": "What about my things?",
+          "next": "drain_things"
+        },
+        {
+          "label": "Why haven't you gone?",
+          "next": "drain_you"
+        },
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "She checks the way in from Holding first. \"There's a grate in the wash block, down the end of the showers. Four screws. It's the sewer behind it. You'd want something to turn them with.\""
+    },
+    "drain_caught": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "drain"
+        }
+      ],
+      "text": "\"They take the spoon and you get longer. So don't get caught.\""
+    },
+    "drain_things": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "drain"
+        }
+      ],
+      "text": "\"You won't see them again. Clothes, money, the lot. And you'll be wanted the minute you're out.\""
+    },
+    "drain_you": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "drain"
+        }
+      ],
+      "text": "\"Two weeks, I've got. I'm not going through a sewer for two weeks.\""
+    },
+    "enough": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"That's your lot for this stay. He notices if the fines go up too quick.\""
+    },
+    "root": {
+      "options": [
+        {
+          "conditions": [
+            {
+              "in_custody": true
+            }
+          ],
+          "label": "What have you got?",
+          "next": "stock"
+        },
+        {
+          "conditions": [
+            {
+              "in_custody": false
+            }
+          ],
+          "label": "What have you got?",
+          "next": "visitor"
+        },
+        {
+          "conditions": [
+            {
+              "in_custody": true
+            }
+          ],
+          "label": "Is there another way out of here?",
+          "next": "drain"
+        },
+        {
+          "label": "What are you in for?",
+          "next": "charge"
+        }
+      ],
+      "text": "\"What do you need?\"",
+      "text_by_relation": {
+        "familiar": "\"My best customer. Go on.\"",
+        "first": "\"All right? Jodie.\" She doesn't get up. \"If you need anything in here you ask me, not them. I can't get you much. I can get you soap.\"",
+        "known": "\"You again. What do you need?\""
+      }
+    },
+    "sold": {
+      "options": [
+        {
+          "label": "Anything else?",
+          "next": "stock"
+        }
+      ],
+      "text": "She reaches under the towel and passes it out through the hatch in her door. \"You didn't get that from me.\""
+    },
+    "spoon": {
+      "options": [
+        {
+          "actions": [
+            {
+              "action": "BUY_ON_FINE",
+              "full": "enough",
+              "item_id": "item_filed_spoon",
+              "price": 90
+            }
+          ],
+          "label": "I'll take it. (₵90 on your fine)",
+          "next": "spoon_sold"
+        },
+        {
+          "label": "Not now.",
+          "next": "drain"
+        }
+      ],
+      "text": "\"I've got a spoon. I've been rubbing the end flat for a fortnight. Ninety, on your fine.\""
+    },
+    "spoon_sold": {
+      "options": [
+        {
+          "label": "What if they catch me?",
+          "next": "drain_caught"
+        },
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "It comes out through the hatch wrapped in a sock. \"Wait till he's been round. If you hear boots on the stair, get up off that floor.\""
+    },
+    "stock": {
+      "options": [
+        {
+          "actions": [
+            {
+              "action": "BUY_ON_FINE",
+              "full": "enough",
+              "item_id": "item_unfiltered_cigarettes",
+              "price": 40
+            }
+          ],
+          "label": "Cigarettes. (₵40 on your fine)",
+          "next": "sold"
+        },
+        {
+          "actions": [
+            {
+              "action": "BUY_ON_FINE",
+              "full": "enough",
+              "item_id": "item_ration",
+              "price": 20
+            }
+          ],
+          "label": "Something to eat. (₵20 on your fine)",
+          "next": "sold"
+        },
+        {
+          "actions": [
+            {
+              "action": "BUY_ON_FINE",
+              "full": "enough",
+              "item_id": "item_soap_block",
+              "price": 15
+            }
+          ],
+          "label": "Soap. (₵15 on your fine)",
+          "next": "sold"
+        },
+        {
+          "label": "Nothing, thanks.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Cigarettes, food, soap. I know you haven't got any money, they took it. It goes on your fine. My friend on the desk sorts me out.\""
+    },
+    "visitor": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"For you? Nothing. You've got shops out there.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "a white vest top",
+      "orange jumpsuit trousers with the sleeves tied round her waist",
+      "a plain black bra and briefs",
+      "grey canvas slip-on shoes"
+    ],
+    "figure": {
+      "age": 0.35,
+      "text": 1
+    },
+    "mis_willing": false,
+    "parley": {
+      "deflect": [
+        "Don't know. Don't care.",
+        "Not my department.",
+        "Ask Brenda, she knows everything."
+      ],
+      "react": {
+        "apologise": [
+          "Forget it."
+        ],
+        "ask_about:brenda": [
+          "She's all right. She snores."
+        ],
+        "ask_about:cleaning": [
+          "Be my guest."
+        ],
+        "ask_about:clive": [
+          "He irons his jumpsuit. I don't know what with."
+        ],
+        "ask_about:desk": [
+          "I'm not telling you which one."
+        ],
+        "ask_about:drain": [
+          "Not so loud. Ask me properly."
+        ],
+        "ask_about:licence": [
+          "They don't give out licences for it."
+        ],
+        "ask_about:stock": [
+          "Cigarettes, food, soap. Ask me properly and I'll sort you out."
+        ],
+        "ask_advice": [
+          "Don't tell them anything you weren't asked."
+        ],
+        "ask_feeling": [
+          "Bored."
+        ],
+        "ask_job": [
+          "This and that."
+        ],
+        "ask_name": [
+          "Jodie."
+        ],
+        "ask_news": [
+          "New people every night. None of them have any money."
+        ],
+        "ask_origin": [
+          "Ropewalk. You wouldn't like it."
+        ],
+        "complain": [
+          "Tell the desk. See how far that gets you."
+        ],
+        "farewell": [
+          "See you.",
+          "You know where I am."
+        ],
+        "flirt": [
+          "In here? Behave."
+        ],
+        "greet": [
+          "All right?",
+          "Yeah?"
+        ],
+        "insult": [
+          "Say that again when there's no bars."
+        ],
+        "insult_last": [
+          "*turns over to face the wall.*"
+        ],
+        "joke": [
+          "*nearly smiles.*"
+        ],
+        "praise": [
+          "Save it."
+        ],
+        "thank": [
+          "Don't thank me, it's on your fine."
+        ]
+      },
+      "topics": {
+        "brenda": [
+          "brenda"
+        ],
+        "cleaning": [
+          "clean",
+          "cleaning",
+          "mop",
+          "floor"
+        ],
+        "clive": [
+          "clive"
+        ],
+        "desk": [
+          "desk",
+          "friend",
+          "officer",
+          "officers",
+          "guard"
+        ],
+        "drain": [
+          "drain",
+          "grate",
+          "sewer",
+          "escape",
+          "way out",
+          "break out",
+          "spoon",
+          "screws"
+        ],
+        "licence": [
+          "licence",
+          "license",
+          "charge",
+          "selling"
+        ],
+        "stock": [
+          "soap",
+          "cigarettes",
+          "smoke",
+          "smokes",
+          "food",
+          "buy",
+          "sell",
+          "towel",
+          "stuff"
+        ]
+      }
+    },
+    "personality": "dealer"
+  },
+  "home_activities": [],
+  "home_zone": "zone_mq_precinct_block",
+  "hp": 18,
+  "hp_max": 18,
+  "id": "npc_block_jodie_nowak",
+  "name": "Jodie Nowak",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

@@ -16,6 +16,7 @@
 //
 // It reads the faces, not a picture, so it needs no DOM, no rasteriser and no GPU.
 import { drawStreetKit, kitCell, kitDeck, kitLiftCall, kitLiftKey, kitMoves, kitPaved, kitPlace, kitTowerV, KIT, KIT_M, LEVEL, M, SURF } from '../../client/game/js/panels/glass/street-kit.js';
+import { STUFF, slumStuff } from '../../client/game/js/panels/glass/slum-kit.js';
 import { KIT_SPANS, SPAN, SPAN_M } from '../../client/game/js/panels/glass/street-kit-spans.js';
 import { kitRoute, kitWalk } from '../../client/game/js/panels/glass/street-kit-walk.js';
 import { BIRD_M_PER_TILE as TILE_M } from '../../client/shared/birds.js';
@@ -533,7 +534,35 @@ check(kitRoute(win, null, null, true) === null, 'a route with no ends');
     }
   }
   const dirt = run({ place: atLevel(4), near: true }).faces.filter((f) => f.lp);
-  check(!dirt.length, 'the dirt says it is paved');
+  // What lies on the dirt says what it's made of (STUFF in glass/slum-kit.js), which starts past the paving's own codes.
+  check(dirt.length > 200, `the dirt's clutter is only ${dirt.length} faces`);
+  check(dirt.every((f) => f.lp.length === f.pts.length && f.lp.every((l) => l[2] >= STUFF.BASE && l[2] < STUFF.BASE + 1000 && l[2] === f.lp[0][2])), 'the dirt says it is paved');
+  const plain = run({ place: atLevel(4), near: true, stuff: false }).faces;
+  check(plain.length > 0 && !plain.some((f) => f.lp), 'the plain clutter is gone, or says what it is made of');
+  const mid = run({ place: atLevel(4) }).faces.length;
+  check(mid < dirt.length, `the clutter further off is as heavy as it is close to (${mid} faces, ${dirt.length})`);
+
+  // Every piece on its own: real points, none of it in the ground or over your head, near where it was put, the same
+  // every time, and no heavier further off. Metres.
+  const FLAT = new Set(['firewood', 'rubble', 'weeds', 'tuft']);   // these take no turn
+  const build = (k, s, lite) => {
+    const out = [], kit = slumStuff((pts, rgb, mat, lp) => out.push([pts, rgb, mat, lp]), { lite });
+    if (k === 'awning') kit.awning([-1, 0, 1.9], [1, 0, 1.9], [1, 1.4, 1.5], [-1, 1.4, 1.5], [120, 110, 90], s);
+    else if (FLAT.has(k)) kit[k](0, 0, s); else kit[k](0, 0, s * 0.7, s);
+    return out;
+  };
+  for (const k of Object.keys(slumStuff(() => {}))) {
+    let near = 0, far = 0;
+    for (let s = 1; s < 200; s += 13) {
+      const f = build(k, s, false), pts = f.flatMap((q) => q[0]);
+      near += f.length; far += build(k, s, true).length;
+      const bad = !f.length ? 'draws nothing' : !pts.every((p) => p.every(Number.isFinite)) || !f.every((q) => q[1].every((v) => v >= 0 && v <= 255)) ? 'has a point or a colour that is no number'
+        : pts.some((p) => p[2] < -1e-6 || p[2] > 2.2) ? 'goes into the ground or over 2.2 m' : pts.some((p) => Math.hypot(p[0], p[1]) > 3) ? 'reaches over 3 m from where it was put'
+        : JSON.stringify(f) !== JSON.stringify(build(k, s, false)) ? 'is different each time' : null;
+      if (bad) { check(false, `slum clutter: ${k} (seed ${s}) ${bad}`); break; }
+    }
+    check(far <= near, `slum clutter: ${k} is heavier further off (${far} faces, ${near} close to)`);
+  }
 }
 
 if (process.argv.includes('--report')) {

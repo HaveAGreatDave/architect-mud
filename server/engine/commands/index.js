@@ -1,11 +1,12 @@
 import { handlers as moveHandlers } from './movement.js';
-import { wakeFromDream, endDissociation } from '../dreamscape.js';
+import { wakeFromDream, endDissociation, isDreamZone } from '../dreamscape.js';
+import { isAway } from '../away.js';
 import { handlers as combatHandlers } from './combat.js';
 import { handlers as invHandlers } from './inventory.js';
 import { handlers as socialHandlers } from './social.js';
 import { handlers as housingHandlers } from './housing.js';
 import { handlers as worldHandlers } from './world.js';
-import { fireCommand, fireInputMatchers } from '../plugins.js';
+import { fireCommand, fireInputMatchers, fireHook } from '../plugins.js';
 import { deactivateForcefield } from '../apartments.js';
 import { guestVerbGate, newAccountVerbGate } from '../guest.js';
 import { fireSpecializedAction } from '../specializedActions.js';
@@ -33,6 +34,9 @@ export const DREAM_VERBS = new Set([
   // most dream-like thing there is — an empty room, and you answering it.
   'talk', 'say',
 ]);
+
+// What the client asks for on its own while you're in one: the place it's drawing (plugins/roomstage, plugins/freelook).
+const DREAM_CLIENT_VERBS = new Set(['room', 'freelook']);
 
 // A dream refuses you the way dreams do — not with an error, with the thing
 // simply not being there.
@@ -261,6 +265,20 @@ export async function handleCommand(input, player, broadcast, opts = {}) {
       return { type: 'error', message: DREAM_REFUSALS[Math.floor(Math.random() * DREAM_REFUSALS.length)] };
     }
     // Falls through — you can walk and look, and nothing else.
+  }
+
+  // A DISSOCIATIVE (plugins/trip) is the same rooms and needs the same gate. Until 2026-12-26 it had neither: `wake` did
+  // nothing for as long as thirty minutes, and `drop` filed the thing in a room about to be deleted. Whoever sent you
+  // brings you back, through `dream.wake`, and says what forcing it costs.
+  if (!player.sleeping && !player._dissociating && isAway(player) && (player._under || isDreamZone(player.current_zone))) {
+    if (cmd === 'wake') {
+      return await fireHook('dream.wake', player) || { type: 'error', message: 'You try to come back and there\'s nothing to push against.' };
+    }
+    // At the wheel the vehicle's own reports still go through, or it would stop dead in the air: its client sends them.
+    const own = player._under ? !!opts.silent : DREAM_CLIENT_VERBS.has(cmd) && !!opts.silent;
+    if (!own && (player._under || !DREAM_VERBS.has(cmd))) {
+      return { type: 'error', message: DREAM_REFUSALS[Math.floor(Math.random() * DREAM_REFUSALS.length)] };
+    }
   }
 
   if (player.sleeping?.inDream) {

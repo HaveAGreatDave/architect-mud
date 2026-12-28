@@ -403,6 +403,7 @@ function compileBsm(text) {
   // spawned); the runner plays it on TV and over the studio speakers. An explicit
   // @alias mapping the label to an actor still wins, for back-compat.
   const ANNOUNCER_LABELS = new Set(['NARRATOR', 'ANNOUNCER']);
+  let voEnds = -1;   // the line after the narrator's last one
 
   const DIRECTIVE_PREFIXES = [
     '@', '::', 'EVENT ', 'TITLE ', 'TICKER', 'WAIT', 'NPC ', 'OVERLAY',
@@ -931,7 +932,10 @@ function compileBsm(text) {
       if (isAnnouncer) {
         // Narration style: played by no one on stage — over the studio speakers
         // and on TV as a bare line, never attributed to an NPC.
-        makeNode({ type: 'say', text, style: 'narration' });
+        // `vo` tells a voice-over from a SHOT's description: the 3-D picture reads the one
+        // and acts the other.
+        makeNode({ type: 'say', text, style: 'narration', vo: true });
+        voEnds = i;
         messages.push(text);
         continue;
       }
@@ -1061,7 +1065,10 @@ function compileBsm(text) {
       // direction to, and wrapping every "He crosses the lot" in SHOT/SHOT_END for a
       // two-and-a-half-hour feature would be all scaffolding and no script — so bare
       // prose in a film IS the narration, exactly as it reads on the page.
-      makeNode({ type: 'say', text: ln, style: 'narration' });
+      // (a line straight under a narrator's, with no gap, is more of what they were saying)
+      const more = i === voEnds;
+      makeNode({ type: 'say', text: ln, style: 'narration', ...(more ? { vo: true } : null) });
+      if (more) voEnds = i + 1;
       messages.push(ln);
     } else {
       _debug.unknownDirectives.push(ln);

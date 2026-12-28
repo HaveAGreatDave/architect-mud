@@ -43,7 +43,7 @@ export const HORNET = makeCabin({
   door: { f: [-0.34, 0.34], aLo: -40, aHi: 38, hinge: 'rear', swing: 64 },
   inside: { floorH: -0.07, bulkheadF: -0.44, seatG: 0.105, eyeF: -0.02, eyeM: 1.02 },
   ducts: { at: [[0.46, 0.33], [-0.46, 0.33]], rOut: 0.112, rIn: 0.094, h0: -0.125, h1: -0.030, fanH: -0.075, fanR: 0.087 },
-  groundH: -0.195,
+  groundH: -0.235, legs: 0.040,
   feet: [[0.48, 0], [-0.40, 0.14], [-0.40, -0.14]],
   pusher: { f: -0.70, h: -0.005, r: 0.042 },
   lengthM: 4.0,

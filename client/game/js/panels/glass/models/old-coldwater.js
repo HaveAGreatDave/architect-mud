@@ -4,7 +4,7 @@
 import {
   ADORN_NEAR, ADORN_TIER, DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, LCK_ROOF_Z, SHAPE_SINK, SLUM_PULL,
   SLUM_RUST, SLUM_TIN, TARPS, TR, WALL_COL, awning, bakeSignText, blinkLight, clamp, draw3DBoxAt,
-  drawBarrelRoof, drawFacetDrum, drawRing, drawSmoke, emitDecoFill, emitFlat, emitSurfaceText, emitWire,
+  drawBarrelRoof, drawFacetDrum, drawRing, drawSmoke, emitDecoFill, emitFlat, emitSurfaceTextAt, emitWire,
   faceAway, faceYaw, frac, glowPool, markDoorway, hfChrome, hfGlass, litStyle, marqueeBand, nearOrMesh, neonBlade, rgb,
   roofClutter, slumCurtain, slumDrape, slumFaceVis, slumHole, slumOpening, slumRope, slumScrawl,
   slumSheet, TILE_REACH,
@@ -770,12 +770,12 @@ export const OLD_COLDWATER_ARMS = {
     { const [fx2, fy2] = F(fh * 0.40, -fh * 0.52); draw3DBoxAt(ctx, cam, fx2, fy2, fh * 0.07, shopTop, eaves + h * 0.30, 'ty_stuff_dk', seed + 7, night, alpha, true); }
     // ⚠ A painted sign: `dn: 0`, never `night ? 1 : 0`, so it stays dark at night.
     if (frontVis) {
-      const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return cam.proj(wx, wy, z); };
+      const P = (lx, ly, z) => { const [wx, wy] = F(lx, ly); return [wx, wy, z]; };
       const bz0 = headHi + h * 0.018, bz1 = h * 0.566, bhw = fh * 0.76, by = fh * 0.966;
       const TL = P(-bhw, by, bz1), TR = P(bhw, by, bz1), BR = P(bhw, by, bz0), BL = P(-bhw, by, bz0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || 'STUFF IT', '#efe3c6', 0, false);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {
@@ -1174,12 +1174,12 @@ export const OLD_COLDWATER_ARMS = {
     // The name is cut, not lit. ⚠ Needs all of `dn: 0, solid, tight`: without solid the ink goes
     // white, without dn 0 it's backlit, without tight it draws at half size.
     if (frontVis) {
-      const P = (lx2, ly2, z) => { const [wx, wy] = F(lx2, ly2); return cam.proj(wx, wy, z); };
+      const P = (lx2, ly2, z) => { const [wx, wy] = F(lx2, ly2); return [wx, wy, z]; };
       const bz0 = frontTop + h * 0.012, bz1 = lintel - h * 0.012, bhw = fh * 0.84, by = fh * 0.94;
       const TL = P(-bhw, by, bz1), TR = P(bhw, by, bz1), BR = P(bhw, by, bz0), BL = P(-bhw, by, bz0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || 'COLDWATER RECITAL HALL', '#dfe8ee', 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {
@@ -1222,12 +1222,12 @@ export const OLD_COLDWATER_ARMS = {
     { const [sx5, sy5] = F(0, fh * 0.95); draw3DBoxAt(ctx, cam, sx5, sy5, fh * 0.86, 0, h * 0.02, pal, seed + 5, night, alpha, true, faceYaw(E), fh * 0.05); }
     // The painted name (`dn: 0, solid, tight`). ⚠ A flat quad on a curved wall, deliberately (see `concert_hall`).
     if (frontVis) {
-      const P = (lx6, ly6, z) => { const [wx, wy] = F(lx6, ly6); return cam.proj(wx, wy, z); };
+      const P = (lx6, ly6, z) => { const [wx, wy] = F(lx6, ly6); return [wx, wy, z]; };
       const z0 = h * 0.48, z1 = h * 0.64, bhw = fh * 0.78, by = fh * 0.96;
       const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || '8 HALCYON BOULEVARD', '#dce6ee', 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     roofClutter(ctx, cam, dx, dy, fh * 0.94, ridge, 'citycore', seed + 6, night, alpha, now);
@@ -1252,12 +1252,12 @@ export const OLD_COLDWATER_ARMS = {
     // The flat frieze plate (see `concert_hall`). ⚠ Proud of the drum: face at 0.95, rim at 0.94.
     { const [ex, ey] = F(0, fh * 0.83); draw3DBoxAt(ctx, cam, ex, ey, fh * 0.76, bodyTop, entab, 'ty_course_dk', seed + 9, night, alpha, false, faceYaw(E), fh * 0.12); }
     if (frontVis) {
-      const P = (lx10, ly10, z) => { const [wx, wy] = F(lx10, ly10); return cam.proj(wx, wy, z); };
+      const P = (lx10, ly10, z) => { const [wx, wy] = F(lx10, ly10); return [wx, wy, z]; };
       const z0 = bodyTop + h * 0.012, z1 = entab - h * 0.012, bhw = fh * 0.72, by = fh * 0.95;
       const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText(sign || 'THE HALCYON INSTITUTE', '#efeadb', 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     // ⚠ The doors stand in a porch: on the drum itself the leaves would cut into the facets.
@@ -1286,13 +1286,12 @@ export const OLD_COLDWATER_ARMS = {
     // The board advertises the estate, with the office's name on a painted strap. No puns in Halcyon Fields.
     // ⚠ ENQUIRE WITHIN shares the name's string: tradeSub drops a sub on a label equal to the name.
     if (frontVis) {
-      const P = (lx14, ly14, z) => { const [wx, wy] = F(lx14, ly14); return cam.proj(wx, wy, z); };
+      const P = (lx14, ly14, z) => { const [wx, wy] = F(lx14, ly14); return [wx, wy, z]; };
       const bhw = fh * 0.92, by = fh * 1.04, span = boardZ1 - boardZ0;
       const panel = (z0, z1, text, sub) => {
         const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-        if (![TL, TR, BR, BL].every((q) => q.f > 0.12)) return;
         const tex = bakeSignText(text, '#2e4a3c', 0, false, true, true, sub ? { sub } : undefined);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       };
       panel(boardZ0 + span * 0.34, boardZ1 - span * 0.07, 'HALCYON FIELDS', 'PLOTS RELEASED');
       panel(boardZ0 + span * 0.07, boardZ0 + span * 0.24, (sign || 'HALCYON LAND OFFICE') + ' · ENQUIRE WITHIN');
@@ -1455,12 +1454,12 @@ export const OLD_COLDWATER_ARMS = {
     { const [dx2, dy2] = F(0, fh * 0.88); draw3DBoxAt(ctx, cam, dx2, dy2, fh * 0.07, 0, h * 0.20, 'ty_wires_louvre', seed + 3, night, alpha, false, faceYaw(E), fh * 0.02); }
     // ⚠ A small stencilled number, never a name: the building carries no name.
     if (frontVis) {
-      const P = (lx3, ly3, z) => { const [wx, wy] = F(lx3, ly3); return cam.proj(wx, wy, z); };
+      const P = (lx3, ly3, z) => { const [wx, wy] = F(lx3, ly3); return [wx, wy, z]; };
       const z0 = h * 0.10, z1 = h * 0.15, bhw = fh * 0.20, by = fh * 0.90;
       const TL = P(bhw * 0.6, by, z1), TR = P(bhw * 2.2, by, z1), BR = P(bhw * 2.2, by, z0), BL = P(bhw * 0.6, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText('884 021', '#6e7276', 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {
@@ -1542,10 +1541,10 @@ export const OLD_COLDWATER_ARMS = {
       ashFlat(ctx, cam, W3, [[x0 - b, yP - 0.001, z1 + h * 0.012], [x1 + b, yP - 0.001, z1 + h * 0.012], [x1 + b, yP - 0.001, z0 - h * 0.012], [x0 - b, yP - 0.001, z0 - h * 0.012]], [0, 1, 0], [200, 202, 190], 'plain', alpha, dn);
       ashFlat(ctx, cam, W3, [[x0, yP, z1], [x1, yP, z1], [x1, yP, z0], [x0, yP, z0]], [0, 1, 0], [30, 86, 58], 'plain', alpha, dn);
       if (frontVis) {
-        const P = (u, z) => { const [wx, wy] = F(u, yP + FACE_EPS); return cam.proj(wx, wy, z); };
+        const P = (u, z) => { const [wx, wy] = F(u, yP + FACE_EPS); return [wx, wy, z]; };
         const q = [P(x0 + b, z1 - h * 0.01), P(x1 - b, z1 - h * 0.01), P(x1 - b, z0 + h * 0.01), P(x0 + b, z0 + h * 0.01)];
         const tex = bakeSignText(sign || 'ASH MANAGEMENT', '#eceee2', 0, false, true, true, { font: 'condensed', sub: 'TRADE AND MUNICIPAL · WEIGHBRIDGE IN USE' });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+        if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
       }
       for (const u of [-0.16, 0.56]) {
         if (near) emitWire(ctx, cam, W3(fh * u, yF, h * 0.40), W3(fh * u, yF + fh * 0.07, h * 0.395), 1.6, 'rgba(40,44,48,0.95)', alpha, { pull: 0.02 });
@@ -1668,12 +1667,12 @@ export const OLD_COLDWATER_ARMS = {
     { const [px, py] = F(0, fh * 0.76); draw3DBoxAt(ctx, cam, px, py, fh * 0.28, 0, houseTop, 'ty_engine_brick', seed + 12, night, alpha, true, faceYaw(E), fh * 0.22); }
     // Faded painted lettering, deliberately low contrast.
     if (frontVis) {
-      const P = (lx4, ly4, z) => { const [wx, wy] = F(lx4, ly4); return cam.proj(wx, wy, z); };
+      const P = (lx4, ly4, z) => { const [wx, wy] = F(lx4, ly4); return [wx, wy, z]; };
       const z0 = legTop + h * 0.12, z1 = tankTop - h * 0.06, bhw = fh * 0.48, by = fh * 0.58;
       const TL = P(-bhw, by, z1), TR = P(bhw, by, z1), BR = P(bhw, by, z0), BL = P(-bhw, by, z0);
-      if ([TL, TR, BR, BL].every((q) => q.f > 0.12)) {
+      {
         const tex = bakeSignText('COLDWATER', '#a8bcc4', 0, false, true, true);
-        if (tex) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], tex, false, alpha);
+        if (tex) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], tex, alpha);
       }
     }
     if (night) {

@@ -81,7 +81,7 @@ async function build() {
     // where this build drew the enemies: it's the only thread that does (foot-worker.js passes them to the page)
     const spots = view.foes?.length ? G.streetFoeSpots() : null;
     // and the pedestrians it drew out on a zebra, for the street cars to stop for (sky-feed.js setLanePeople)
-    const lane = G.streetLanePeople();
+    const lane = G.streetLanePeople(), hears = G.footHears();
     note('painted ' + seq + (out ? ' with a hand' : ' with no hand') + ' in ' + Math.round(performance.now() - t0) + ' ms (world ' + Math.round(HS.buildMs || 0) + ', plain ' + Math.round(HS.plainMs || 0) + ')');
     builds++;
     // `busy`: this thread's Lite was still fetching when it built, so the hand may hold buildings back (foot-host footReady)
@@ -94,7 +94,7 @@ async function build() {
     // RENDER_TUNE.handTestNoL N (a test's): every Nth hand goes as one that can't be drawn from, as an unkept build's does
     if (G.RENDER_TUNE.handTestNoL > 0 && builds % G.RENDER_TUNE.handTestNoL === 0) out.L = null;
     if (!busy) self.__coldBuild = false;
-    self.postMessage({ type: 'hand', seq, epoch: ep, busy, hand: out.plain, L: out.L, why: out.L ? undefined : Object.keys(globalThis.__split?.why || {}).join(', ') || 'no frame', images, stay: out.stay, spots, lane, ms: performance.now() - t0, first }, [...images, ...(G.RENDER_TUNE.handMove === 0 ? [] : out.bufs || [])]);
+    self.postMessage({ type: 'hand', seq, epoch: ep, busy, hand: out.plain, L: out.L, why: out.L ? undefined : Object.keys(globalThis.__split?.why || {}).join(', ') || 'no frame', images, stay: out.stay, spots, lane, hears, ms: performance.now() - t0, first }, [...images, ...(G.RENDER_TUNE.handMove === 0 ? [] : out.bufs || [])]);
   } catch (err) {
     self.postMessage({ type: 'failed', why: String(err?.stack || err) });
   } finally {

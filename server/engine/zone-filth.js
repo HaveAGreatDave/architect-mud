@@ -27,6 +27,7 @@
  * without a round trip.
  */
 import { world } from './world.js';
+import { emit } from './events.js';
 
 // One rent cycle. Deliberately the same number as RENT_PERIOD_DAYS rather than an
 // import of it — these are the same duration for a thematic reason (your place is
@@ -158,5 +159,6 @@ export function cleanZone(zoneId, marks = Infinity) {
     budget -= take;
     removed += take;
   }
+  if (removed) emit('zone.stainsChanged', { zoneId });
   return removed;
 }

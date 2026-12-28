@@ -233,7 +233,7 @@ const sz = real.get('zones', SHOWROOM);
 real.patch('zones', SHOWROOM, { name: `${NAME} Showroom`, bg_color: '#161a20', color: '#d6e8ff',
   ambient_events: AMBIENCE.showroom,
   // no `hangar_interior`: that opens the full-screen hangar on the way in, and this is walked like any room
-  flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, room } });
+  flags: { ...Object.fromEntries(Object.entries(sz.flags).filter(([k]) => k !== 'hangar_interior')), hangar_ramp: FACADE, open_all_hours: true, room } });   // (its hololock stands unlocked: fit-shop-locks.mjs)
 real.patch('zones', PLANT, { name: `${NAME} Plant Room` });
 real.patch('furniture', `furn_light_${SHOWROOM}`, { name: 'the showroom lights',
   description: 'Rows of white light battens in the ceiling, and a spot over each turntable.' });

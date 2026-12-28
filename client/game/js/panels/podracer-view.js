@@ -27,6 +27,7 @@ import { claimSeatKeyboard, endSeatKeyboard, panelTakesKey } from './seat-keys.j
 import { ensureDepotStyles, jobsHtml, meterHtml, money } from './depot-shell.js';
 import { makeContactTrack } from './world-feed.js';
 import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { createSeatExit } from './seat-exit.js';
 import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 
 const ID = 'podracer-sim';
@@ -114,8 +115,8 @@ export function openPodracer(ctx = {}) {
     + '<div class="pod-panel">'
     + '<button class="pod-chip pod-ign" type="button" title="starters (hold K)">START · K</button>'
     + '<button class="pod-chip pod-hold" data-key="s" type="button" title="air brakes (hold B or S); held at a standstill, reverse">AIR BRAKE</button>'
-    + '<button class="pod-chip pod-dock" type="button" title="Launch the turbines off the pod for full speed, or call them back in alongside (F)">⇈ LAUNCH · F</button>'
-    + '<button class="pod-chip pod-park" type="button" title="Shut it down where it stands and climb out (Esc)">⏏ PARK &amp; CLIMB OUT</button>'
+    + '<button class="pod-chip pod-dock" type="button" title="Launch the turbines off the pod for full speed, or call them back in alongside (L)">⇈ LAUNCH · L</button>'
+    + '<button class="pod-chip pod-park" type="button" title="Shut it down where it stands and climb out (H)">⏏ PARK &amp; CLIMB OUT</button>'
     + '</div>'
     + '<div class="pod-chips">'
     + '<button class="pod-chip pod-cam" type="button" title="seat / near / far (V)">◎ SEAT</button>'
@@ -173,6 +174,7 @@ export function openPodracer(ctx = {}) {
   st.helpEl = root.querySelector?.('.pod-help') || null;
   st.outEl = root.querySelector?.('.pod-out') || null;
   st.brokeEl = root.querySelector?.('.pod-broke') || null;
+  st.exit = createSeatExit(st.pane, { action: 'pod.out', onOut: () => send('podevent park'), onJump: () => { st.bailing = true; st.lastSync = 0; } });
   bindBigScreenButton(root.querySelector?.('.pod-big'));
   bindSeatRungs();   // the log folds away and the command bar stays (seat-ladder.js)
   root.querySelector?.('.pod-x')?.addEventListener('click', () => toggleOut());
@@ -226,6 +228,8 @@ function bindKeys() {
     // The yard's own keys while focus is in the bay (seat-keys.js panelTakesKey).
     if (panelTakesKey(e)) return;
     const k = keyFor(e, 'podracer');   // the default letter of the action the key is bound to (Settings → Controls)
+    // H gets you out, as it got you in (seat-exit.js)
+    if (k === 'h') { e.preventDefault(); if (!e.repeat) st.exit?.press(); return; }
     if (k === 'escape') {
       if (!st.helpEl?.hidden) { toggleHelp(false); return; }
       toggleOut(); return;
@@ -233,7 +237,7 @@ function bindKeys() {
     if (!e.repeat) {
       if (k === 'k') { e.preventDefault(); if (st.sim.running) shutDown(); else st.starter = true; return; }
       if (k === 'v') { e.preventDefault(); cycleCam(); return; }
-      if (k === 'f') { e.preventDefault(); st.dockToggle = true; return; }
+      if (k === 'l') { e.preventDefault(); st.dockToggle = true; return; }
       if (k === '?' || k === '/') { e.preventDefault(); toggleHelp(); return; }
     }
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
@@ -328,7 +332,8 @@ function shutDown() {
   spoolDown('gunship');
   send('podevent stopped');
 }
-const HOT_TIP = { ign: 'START / STOP: the turbines (K)', brake: 'BRAKE: air brakes, hold (B or S)', boost: 'BOOST: hold, both levers near full; the turbines heat (Space)', 'gui:cam': 'CAM: the seat, then the near and far chase (V)', 'gui:dock': 'LAUNCH / DOCK: the turbines off the pod on their cables, or back in alongside (F)', 'gui:help': 'HELP: the controls (?)', 'gui:tow': 'TOW: the yard sends the flatbed for you and the racer (stopped)', 'gui:exit': 'EXIT: climb out (Esc)', levL: 'LEFT LEVER: drag up for thrust (W, Q)', levR: 'RIGHT LEVER: drag up for thrust (W, E)' };
+const HOT_TIP = { ign: 'START / STOP: the turbines (K)', brake: 'BRAKE: air brakes, hold (B or S)', boost: 'BOOST: hold, both levers near full; the turbines heat (Space)', 'gui:cam': 'CAM: the seat, then the near and far chase (V)', 'gui:dock': 'LAUNCH / DOCK: the turbines off the pod on their cables, or back in alongside (L)', 'gui:help': 'HELP: the controls (?)', 'gui:tow': 'TOW: the yard sends the flatbed for you and the racer (stopped)', 'gui:exit': 'EXIT: climb out (F)', levL: 'LEFT LEVER: drag up for thrust (W, Q)', levR: 'RIGHT LEVER: drag up for thrust (W, E)' };
+const OUT_MPH = 2;   // the air brakes let go under this, and it stands
 function cycleCam() {
   st.cam = (st.cam + 1) % CAMS.length;
   st.look.yaw = 0; st.look.pitch = 0;
@@ -473,6 +478,7 @@ function frame(now) {
       anim: { airbrake: st.brakeAnim, podStow: st.podStow, ...st.kitLook.anim },
     });
     drawRead();
+    st.exit?.tick(st.sim.speed <= OUT_MPH && !(st.sim.pedal[0] + st.sim.pedal[1] > 0.06) && !!st.outEl?.hidden && !!st.brokeEl?.hidden, 'Climb out');
 
     if (now - st.lastSync >= SYNC_MS) {
       st.lastSync = now;
@@ -487,6 +493,7 @@ function frame(now) {
         + s.lever[0].toFixed(2) + ' ' + s.lever[1].toFixed(2) + ' '
         + ((s.cable[0].ok ? 1 : 0) | (s.cable[1].ok ? 2 : 0)) + ' ' + (s.binder ? 1 : 0) + ' '
         + (st.cx + ex).toFixed(3) + ' ' + (st.cy + ey).toFixed(3) + ' ' + Math.round(parts.L.h));
+      if (st.bailing) { st.bailing = false; send('bail'); }
     }
   } catch (e) {
     if (!st._errLogged) { console.error('[podracer] frame error (view kept alive, report this stack):', e); st._errLogged = true; }
@@ -562,12 +569,12 @@ function drawRead() {
   }
   const keys = st.root?.querySelector?.('.pod-keys');
   if (keys) keys.textContent = st.sim.running
-    ? 'F launch / dock · W thrust · Q/E one turbine · A/D steer · B or S air brakes (hold still: reverse) · SHIFT slide, let go to whip · SPACE boost · K shut down · V camera · ? controls · ESC'
-    : 'TURBINES COLD: hold K or click START · ? controls · ESC climb out';
+    ? 'L launch / dock · W thrust · Q/E one turbine · A/D steer · B or S air brakes (hold still: reverse) · SHIFT slide, let go to whip · SPACE boost · K shut down · V camera · ? controls · F climb out, stopped'
+    : 'TURBINES COLD: hold K or click START · ? controls · H climb out';
   for (const l of st.levers || []) l?.draw?.();
   drawBroke();
   const dk = st.root?.querySelector?.('.pod-dock');
-  if (dk) { const t = st.sim.mode === 'launched' ? '⇊ DOCK · F' : '⇈ LAUNCH · F'; if (dk.textContent !== t) dk.textContent = t; dk.disabled = !st.sim.running || !st.sim.binder; }
+  if (dk) { const t = st.sim.mode === 'launched' ? '⇊ DOCK · L' : '⇈ LAUNCH · L'; if (dk.textContent !== t) dk.textContent = t; dk.disabled = !st.sim.running || !st.sim.binder; }
   const ign = st.root?.querySelector?.('.pod-ign');
   if (ign) { ign.textContent = st.sim.running ? 'SHUT DOWN · K' : 'START · K'; ign.classList.toggle('on', !!st.sim.running); }
 }
@@ -637,7 +644,7 @@ function buildHelp() {
   if (!st?.helpEl) return;
   st.helpEl.innerHTML = '<h4>THE RACER</h4><dl>'
     + '<dt>K</dt><dd>starters: hold to turn both turbines over, press again to shut down. They will not start with the levers open.</dd>'
-    + '<dt>F</dt><dd>launch and dock. It starts docked: the turbines locked alongside the pod, the cables reeled in, one compact craft good for about 150 mph. Launched, they are kicked off forward on the cables and the binder comes up, stronger the faster you go and the harder you turn: the full 300. F again and they fall back in alongside.</dd>'
+    + '<dt>L</dt><dd>launch and dock. It starts docked: the turbines locked alongside the pod, the cables reeled in, one compact craft good for about 150 mph. Launched, they are kicked off forward on the cables and the binder comes up, stronger the faster you go and the harder you turn: the full 300. L again and they fall back in alongside.</dd>'
     + '<dt>W</dt><dd>thrust: hold it and both levers go up; let go and they come back to where your hand left them.</dd>'
     + '<dt>Q / E</dt><dd>one turbine each, left and right. Q alone pulls you round to the right, E to the left; both is W.</dd>'
     + '<dt>A / D</dt><dd>steer. The split vanes turn the turbines and the pod follows on its cables. A tap is a nudge; sharper slow, gentler flat out.</dd>'
@@ -647,7 +654,7 @@ function buildHelp() {
     + '<dt>THE LEVERS</dt><dd>drag either one, here or on the quadrant in the pod, to set a cruise. Pull them apart and the craft turns toward the low one.</dd>'
     + '<dt>V</dt><dd>the seat, then a near and a far chase camera. In the seat, drag to look round; in a chase, drag to swing round. Double-click to come back.</dd>'
     + '<dt>IN THE POD</dt><dd>drag either lever on the quadrant, click START, hold BRAKE, hold BOOST under its cover. The scope in the middle of the dash draws the craft from above: the cables in their load colours and the binder arcing between the turbines.</dd>'
-    + '<dt>ESC</dt><dd>climb out. Stop first.</dd>'
+    + '<dt>H</dt><dd>get out. Moving, you jump, and it runs on without you. Esc asks first.</dd>'
     + '</dl><p class="pod-help-foot">The pod swings wide in a hard turn. A yank on a cable snaps it, and hitting rock at speed tears the binder out. Press <b>?</b> or <b>Esc</b> to close.</p>';
   st.helpEl.addEventListener('click', () => toggleHelp(false));
 }

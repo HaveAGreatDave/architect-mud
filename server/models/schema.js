@@ -2561,6 +2561,9 @@ export const SCHEMA_SQL = `
   -- possibly have is the cheapest way to SHOW the rules are off rather than say it.
   ALTER TABLE dream_templates ADD COLUMN IF NOT EXISTS fx TEXT;
   ALTER TABLE dream_templates ADD COLUMN IF NOT EXISTS fx_intensity REAL DEFAULT 0.5;
+  -- The 3-D place this room is, for a drug that takes you somewhere: { kind, tint?, seed? }, client/shared/trip-space.js.
+  -- NULL is a room told in words only.
+  ALTER TABLE dream_templates ADD COLUMN IF NOT EXISTS space JSONB;
   ALTER TABLE drug_transforms ADD COLUMN IF NOT EXISTS fx TEXT;
   ALTER TABLE drug_transforms ADD COLUMN IF NOT EXISTS fx_intensity REAL DEFAULT 0.5;
   ALTER TABLE drug_transforms ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'object';
@@ -2813,6 +2816,19 @@ export const SCHEMA_SQL = `
   -- The rap sheet read off surveillance at booking, kept so the sentence readout
   -- can state what you're in for (surveillance has cleared it by then).
   ALTER TABLE jail_prisoners ADD COLUMN IF NOT EXISTS charge TEXT;
+  -- Time worked off by cleaning, already taken out of release_at. Kept so it can be held to its limit.
+  ALTER TABLE jail_prisoners ADD COLUMN IF NOT EXISTS time_off_ms BIGINT NOT NULL DEFAULT 0;
+  -- What prisoners have scratched into the cell walls (plugins/jail/scratches.js). One row a place on a wall, so
+  -- going over an old line is an upsert. The text is kept as typed and escaped on the way out.
+  CREATE TABLE IF NOT EXISTS jail_scratches (
+    wall_id     TEXT NOT NULL,
+    place       INTEGER NOT NULL,
+    text        TEXT NOT NULL,
+    player_id   TEXT,
+    handle      TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (wall_id, place)
+  );
 
   -- Global police evidence locker: confiscated contraband (weapons/drugs/hacking
   -- gear). Capped at 50 rows (oldest evicted on insert); the whole locker purges

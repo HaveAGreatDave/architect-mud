@@ -12,7 +12,7 @@
 // `vacant_plot` is a TYPE arm like the car park: a walkable plot to let, with nothing of Coldwater's.
 import {
   DETAIL_LIFT, FACE_EPS, MESH_SINK, SHAPE_SINK, bakeSignText, clamp, draw3DBoxAt, drawFacetDrum,
-  drawSmoke, emitFlat, emitSurfaceText, emitWire, faceYaw, glowPool, groundPaint, marqueeBand,
+  drawSmoke, emitFlat, emitSurfaceTextAt, emitWire, faceYaw, glowPool, groundPaint, marqueeBand,
   nearOrMesh, reserveSignBand, rgb,
 } from '../../windshield.js';
 import { drawEntrance } from '../entrance.js';
@@ -133,8 +133,8 @@ function lotSign(ctx, cam, F, W3, box, sx, sy, side, h, alpha, dn, night, show, 
   // Read from its own side, left to right: from −y the viewer's right is −x.
   const u = sw * 0.8 * side;
   const q = [[-u, sz1 - 0.006], [u, sz1 - 0.006], [u, sz0 + 0.006], [-u, sz0 + 0.006]]
-    .map(([du, zz]) => { const [wx, wy] = F(sx + du, sy + side * 0.0055); return cam.proj(wx, wy, zz); });
-  if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.4);
+    .map(([du, zz]) => { const [wx, wy] = F(sx + du, sy + side * 0.0055); return [wx, wy, zz]; });
+  emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.4);
 }
 
 export const GREENSIDE_ARMS = {
@@ -471,8 +471,8 @@ export const GREENSIDE_ARMS = {
         const tex = bakeSignText('PLOT TO LET', '#20262c', 0, false, true, true, { font: 'condensed' });
         if (tex) {
           const q = [[-bw * 0.86, bz1 - (bz1 - bz0) * 0.10], [bw * 0.86, bz1 - (bz1 - bz0) * 0.10], [bw * 0.86, bz0 + (bz1 - bz0) * 0.40], [-bw * 0.86, bz0 + (bz1 - bz0) * 0.40]]
-            .map(([u, zz]) => { const [wx, wy] = F(bx + u, by + 0.0055); return cam.proj(wx, wy, zz); });
-          if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.4);
+            .map(([u, zz]) => { const [wx, wy] = F(bx + u, by + 0.0055); return [wx, wy, zz]; });
+          emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.4);
         }
         if (near) {
           const zs = bz0 + (bz1 - bz0) * 0.22, yb = by + 0.0056, k = bz1 - bz0;

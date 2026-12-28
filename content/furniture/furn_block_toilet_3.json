@@ -1,0 +1,25 @@
+{
+  "description": "A steel toilet with a basin in the top of it, seen through the bars.",
+  "flags": {
+    "look": {
+      "arche": "toilet",
+      "form": "combi",
+      "wear": 0.9
+    },
+    "mundane": true,
+    "spot": {
+      "along": 6.78,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_block_toilet_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "cell 3 toilet",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_block"
+}

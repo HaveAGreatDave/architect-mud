@@ -456,7 +456,7 @@ export async function interiors(opts = {}) {
 async function streetDoorOf(data, gx, gy, side, opts) {
   const { groundObstructionAt, doorBayAt } = await import('/client/game/js/panels/windshield.js');
   const { measureDoorway } = await import('/client/game/js/panels/glass/doorway-measure.js');
-  const { streetDoorKind, streetDoorLook } = await import('/client/shared/street-door.js');
+  const { DOOR_KINDS, streetDoorKind, streetDoorLook } = await import('/client/shared/street-door.js');
   const E = { 0: [0, -1], 90: [1, 0], 180: [0, 1], 270: [-1, 0] }[side];
   const entry = data.rooms.find((r) => (r.spec.openings || []).some((o) => o.kind === 'front'));
   const o = entry && entry.spec.openings.find((q) => q.kind === 'front');
@@ -470,7 +470,7 @@ async function streetDoorOf(data, gx, gy, side, opts) {
   const bay = opts.mass ? null : doorBayAt(gx, gy, cell, look?.cx || 0);
   const g = measureDoorway(gx, gy, cell, E, Math.abs(o.b - o.a) || 2, groundObstructionAt, 0.09 / 1.6, look?.cx || 0, bay, look?.h || 0);
   if (!g.leaves) return null;
-  const glass = kind !== 'plain' && kind !== 'grille';
+  const glass = !!DOOR_KINDS[kind]?.glass;
   console.log('__interiors door', JSON.stringify({ kind, fit: g.fit, cx: g.cx, wall: g.wall, plane: g.plane, back: g.back, half: g.half, sill: g.sill, top: g.top }));
   return [{ x: gx, y: gy, E, plane: g.plane, wall: g.wall, back: g.back, half: g.half, sill: g.sill, top: g.top, cx: g.cx, fit: g.fit, open: opts.open ?? 0, glass, kind,
     ...(kind === 'swing' ? { swing: true } : {}), ...(glass ? {} : { bars: true }), look }];

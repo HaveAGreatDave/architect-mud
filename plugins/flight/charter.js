@@ -33,7 +33,7 @@ import {
   isWalkableCabin, isCabinZone, boardCabin,
 } from './state.js';
 import { removePlayerFromZone } from '../../server/engine/world.js';
-import { pushHangarBay } from './hangars.js';
+import { ontoHangarFloor } from './hangars.js';
 import { boardCompanions, setDownCompanions } from './companions.js';
 import { prefersTextTravel } from './textmode.js';
 import { tripM, fmtDistance } from '../../client/shared/world-scale.js';
@@ -695,7 +695,7 @@ async function dropoffReturn(ch, live) {
       out(pid, `<span class="text-dim">You climb down at ${ch.destName}. ${ch.pilotName} gives you a nod and starts buttoning up to head back.</span>`);
       // Set down inside the destination's walk-in hangar → open the hangar floor,
       // same as a manual disembark there (auto-eject skips cmdDisembark's open).
-      if (getZone(dz)?.flags?.hangar_interior) await pushHangarBay(p);
+      if (getZone(dz)?.flags?.hangar_interior) await ontoHangarFloor(p);
     }
   }
   log({ player: getLivePlayer(ch.playerId)?.handle || '?', pilot: ch.pilotName, from: ch.homeName, to: ch.destName, status: 'delivered' });

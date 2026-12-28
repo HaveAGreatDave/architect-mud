@@ -262,23 +262,25 @@ export const TYPES = {
     vne: 150, cruise: 120, vs0: 12,
   },
   // Hedgehog: Brakk's hover bike (docs/proposals/hover-bikes.md). One rider on three discs: light,
-  // so it rolls and yaws quicker than any car and climbs well, but the open saddle tops out early.
+  // so it rolls and yaws quicker than any car and climbs well.
+  // The bikes are the fastest hover craft in the air (vne and BOOST, 2026-12-24). `cruise` stays low on
+  // purpose: stepHeli reads it for turning only, so slow flying between buildings feels as it did.
   hedgehog: {
     name: 'Hedgehog', heli: true, mass: 0.7,
-    vne: 196, cruise: 150, vs0: 12,
+    vne: 290, cruise: 150, vs0: 12,
     vr: 0, aoaCrit: 90, liftScale: 1,
     pitchRate: 38, pitchTau: 0.24, rollRate: 72, rollTau: 0.22,
     pitchStable: 0.9, rollStable: 1.0,
     yawRate: 96,
     engineLag: 0.36,
     cyclicThrust: 6.2,
-    dragP: 0.0011,
+    dragP: 0.0009,
     liftMax: 2.7, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2500, vsMax: 3200, vsTau: 0.65,
     vrsVs: 900,
     rollFric: 10,
     ceiling: 18000,
-    boostK: 0.85, boostVne: 0.2,
+    boostK: 1.6, boostVne: 0.6, boostPush: 100,   // BOOST: about 475 kt nose down
   },
   // The Hedgehog on the road: quick off the line and quick to steer, with a lower top speed.
   hedgehog_road: {
@@ -295,22 +297,22 @@ export const TYPES = {
   // with less climb than the Hedgehog and a lower ceiling.
   swift: {
     name: 'Swift', heli: true, mass: 0.6,
-    vne: 224, cruise: 170, vs0: 12,
+    vne: 350, cruise: 170, vs0: 12,
     vr: 0, aoaCrit: 90, liftScale: 1,
     pitchRate: 40, pitchTau: 0.22, rollRate: 80, rollTau: 0.2,
     pitchStable: 0.9, rollStable: 1.0,
     yawRate: 92,
     engineLag: 0.32,
     cyclicThrust: 6.6,
-    dragP: 0.0009,
+    dragP: 0.0007,
     liftMax: 2.5, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2300, vsMax: 3000, vsTau: 0.65,
     vrsVs: 900,
     rollFric: 10,
     ceiling: 16000,
     // BOOST hits hard: the pitch push more than tripled, a straight-ahead shove that moves it flying
-    // level (a top near 280 kt), and 60% over vne in a dive.
-    boostK: 2.2, boostVne: 0.6, boostPush: 70,
+    // level (toward 490 kt), and 75% over vne nose down (about 630 kt).
+    boostK: 2.6, boostVne: 0.75, boostPush: 170,
   },
   // The Swift on the road: the hardest pull-away of the bikes and the highest top speed, steering a touch
   // slower than the Hedgehog's.
@@ -328,20 +330,20 @@ export const TYPES = {
   // ceiling, with the longest range (its type row), and the slowest of the three to roll, yaw and pull away.
   courser: {
     name: 'Courser', heli: true, mass: 0.75,
-    vne: 212, cruise: 161, vs0: 12,
+    vne: 320, cruise: 161, vs0: 12,
     vr: 0, aoaCrit: 90, liftScale: 1,
     pitchRate: 35, pitchTau: 0.27, rollRate: 66, rollTau: 0.25,
     pitchStable: 1.0, rollStable: 1.1,
     yawRate: 86,
     engineLag: 0.42,
     cyclicThrust: 6.2,
-    dragP: 0.00098,
+    dragP: 0.00078,
     liftMax: 2.55, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2400, vsMax: 3100, vsTau: 0.7,
     vrsVs: 900,
     rollFric: 10,
     ceiling: 20000,
-    boostK: 0.9, boostVne: 0.22,
+    boostK: 1.6, boostVne: 0.6, boostPush: 100,   // BOOST: about 525 kt nose down
   },
   // The Courser on the road: a long, smooth pull and an easy top speed, slower into a corner than the others.
   courser_road: {
@@ -653,6 +655,15 @@ export function createState(p) {
 // ── Helicopter integrator (Dragonfly / Mini 500) ─────────────────────────────
 // Arcade hover model: collective, cyclic and pedals. Its failure modes are rotor-RPM droop under
 // a greedy collective and settling-with-power in a slow powered descent.
+const HELI_BLEED = 90;   // kt/s, the least it loses while over its limit
+// THE SETTLE (hover cars and bikes, merlin-modes.js merlinSettle): `input.settle` is the fastest it works at,
+// in knots, or 0 when it's off. On, the fans never wind down in the air and they brake the sink themselves
+// near the ground. The most it may sink is
+// SETTLE_FPM on the ground plus SETTLE_PER_FT for every foot above it, so a lever dropped to nothing
+// (about 2,100 ft/min) starts to slow at about 65 ft and is down five seconds later.
+const SETTLE_FPM = 120, SETTLE_PER_FT = 30, SETTLE_NR = 0.75;
+const SETTLE_LEVER = 0.25;   // a lever under this is asking to come down
+export const settleSink = (agl) => SETTLE_FPM + Math.max(0, agl) * SETTLE_PER_FT;
 function stepHeli(state, input, p, dt) {
   const s = state;
   s.events = [];
@@ -669,6 +680,7 @@ function stepHeli(state, input, p, dt) {
   let nrTarget;
   if (powered) {
     nrTarget = coll > 0.02 ? clamp(1 - Math.max(0, coll - 0.7) * 1.8, 0.4, 1) : 0;
+    if (input.settle && !s.onGround) nrTarget = Math.max(nrTarget, SETTLE_NR);
   } else {
     const airDrive = clamp(Math.max(0, -s.vs) / 900 + Math.abs(s.airspeed) / p.cruise * 0.45, 0, 1.15);
     nrTarget = clamp(airDrive * (1 - coll * 0.8), 0, 1);   // low collective = full autorotative Nr; over-pitch and it winds down
@@ -716,11 +728,16 @@ function stepHeli(state, input, p, dt) {
   // BOOST (the Merlin): more push off the disc while it's held, and a little more speed before vne.
   // `boostPush` (kt/s) shoves it straight ahead as well, so a boost moves it even flying level.
   const bst = input.boost ? (p.boostK || 0) : 0;
-  const accel = s.onGround ? 0 : (-s.pitch * (p.cyclicThrust || 2) * Nr) * (1 + bst) + clamp(-s.pitch, 0, 35) * 0.16
+  let accel = s.onGround ? 0 : (-s.pitch * (p.cyclicThrust || 2) * Nr) * (1 + bst) + clamp(-s.pitch, 0, 35) * 0.16
     + (input.boost ? (p.boostPush || 0) * Nr : 0);
+  // Coming down nose-low (W and F together), the push fades out over the last tenth below the settle's limit,
+  // or it would carry itself past it and lose the settle on the way to the ground. BOOST still can.
+  if (input.settle && powered && !input.boost && coll < SETTLE_LEVER && accel > 0) accel *= clamp((input.settle - s.airspeed) / (input.settle * 0.1), 0, 1);
   // Retractable gear (the Viper): the tuned top speed is gear up. Skids and fixed gear pass 0.
   const drag = p.dragP * (1 + clamp(input.gear || 0, 0, 1) * (p.gearDragFrac ?? 0)) * s.airspeed * Math.abs(s.airspeed);
-  s.airspeed = clamp(s.airspeed + (accel - drag) * dt, -0.18 * p.cruise, p.vne * 1.03 * (1 + (input.boost ? p.boostVne || 0 : 0)));
+  // Over the limit, which only letting go of BOOST does, it bleeds off instead of stopping dead at it.
+  const vLim = p.vne * 1.03 * (1 + (input.boost ? p.boostVne || 0 : 0));
+  s.airspeed = clamp(s.airspeed + (accel - drag) * dt, -0.18 * p.cruise, Math.max(vLim, s.airspeed - HELI_BLEED * dt));
   if (s.onGround) s.airspeed -= Math.sign(s.airspeed) * Math.min(Math.abs(s.airspeed), p.rollFric * dt);
   s.groundSpeed = Math.abs(s.airspeed);
 
@@ -760,8 +777,15 @@ function stepHeli(state, input, p, dt) {
     const ge = clamp(1 - agl / HELI_GROUND_EFFECT_FT, 0, 1);   // 0 at the top of the band → 1 on the deck
     vsTarget *= 1 - 0.5 * ge * ge;
   }
+  // The settle: neither the lever nor the sink it's already in gets past the limit. Eased onto it, so one
+  // that starts late (slowed down close to the ground) still catches.
+  const most = input.settle && powered && !s.onGround ? -settleSink(agl) : -Infinity;
   if (s.onGround && vsTarget <= 0) s.vs = 0;
-  else { s.vs += (vsTarget - s.vs) * Math.min(1, dt / p.vsTau); s.altitude += (s.vs / 60) * dt; }
+  else {
+    s.vs += (Math.max(vsTarget, most) - s.vs) * Math.min(1, dt / p.vsTau);
+    if (s.vs < most) s.vs += (most - s.vs) * Math.min(1, dt * 12);
+    s.altitude += (s.vs / 60) * dt;
+  }
 
   // 6. Warnings the HUD/horn read: low rotor RPM + settling. No aerodynamic stall on a heli.
   s.aoa = 0; s.stalled = false; s.stallDepth = 0; s.buffet = 0; s.g = 1;

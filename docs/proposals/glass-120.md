@@ -906,7 +906,7 @@ Left for step 4: a body the worker hasn't built yet isn't drawn at all for a mom
 **Steps 3 and 4 built (2026-12-14), the switch off (`footWorkerInside` 0).**
 
 - *The live parts* (`footRoomLive`, on): foot-host.js `ROOM_LIVE` lists the plain fields glass/interiors-near.js `entryOf` reads off a room (the extra batches, the shutters, the glows and haloes, the poles and gantries, the vats' parts). Each goes by its room's key when its object or its `ver` changed, and a cleared one as null (`roomLiveOf`); the worker keeps the latest by key and writes them onto its own rooms before each paint (foot-worker.js `liveMerge`, `liveOnRooms`), so a room made again has them at once.
-- *The pieces only the page can draw* keep the page for the whole building (foot-host.js `roomPageWhy`): the cats (the worker's since 2026-12-25, "Memory, again"), the vat hall, the void, a screen, the podium, wall decals (drawn from page canvases), a mirror's chrome pass, a rink's ice. The fps meter says which (`page paints: the room has ...`).
+- *The pieces only the page can draw* keep the page for the whole building (foot-host.js `roomPageWhy`): the cats (the worker's since 2026-12-25, "Memory, again"), the vat hall, the void, a screen, the podium, wall decals (drawn from page canvases), a mirror's chrome pass. (A rink's ice too until 2026-12-26: "The ice goes to the worker".) The fps meter says which (`page paints: the room has ...`).
 - *The crowd's body stands in* for whoever the worker's builders haven't made yet: the page also sends the room's crowd before its own close-up figures take theirs out (`roomPeopleAll`), and the worker takes out only whoever it draws close up itself (`roomPeopleNow`), telling the build worker its list.
 - *Indoors* (`footWorkerInside`): `footWorkerWanted` lets the worker paint inside a building when no room of it has a page-only piece.
 
@@ -970,11 +970,33 @@ What it took:
 
 Two faults turned up that weren't the worker's. The rooms the server sends with the street left out plants, rugs and movable decor, so the lobby had no clocks, wall lights, standard lamps or palms until something in it moved (plugins/roomstage `loosePieces`). And a room's copy on the graphics card was filed under the room's name only, so since copies have been kept longer (`keepMB`, 2026-12-12) a moved chair or a switched light could go on showing the old room (room-interiors.js `meshTag`).
 
-Still the page's: a room with a cat, your own vat as you come out of it, the void, a ballgame on a set, the podium, a mirror's chrome, a rink, a ship, and a room being arranged.
+Still the page's: a room with a cat, your own vat as you come out of it, the void, a ballgame on a set, the podium, a mirror's chrome, a ship, and a room being arranged. (And a rink, until 2026-12-26.)
 
 The vat hall is now held by the graphics card, at about 20 ms a picture, 8 to 9 of it the sleepers: eighteen full figures of about 44,000 triangles. Skipping their inside faces saved nothing. The way down is a lighter figure behind the fluid, which is David's call, since nobody in a room is drawn at low detail.
 
 Not checked: 120 Hz, Opera GX, a room with a cat about (the gate holds that it keeps the page), and the regress suite.
+
+### The ice goes to the worker (2026-12-26)
+
+Golden Goose Gardens was slow in every room: a rink anywhere in the building kept all of it on the page, and the page drew the arena every frame whichever way you faced. `RENDER_TUNE.footRink` (on; 0 is the old way) changes three things:
+
+- *The ice crosses as a picture with its camera.* The page still draws the arena (room-rink.js), and a copy goes to the worker with the camera it was drawn from (room-carry.js `underOut`, `createPicHost` `stream`). The next copy isn't made until the worker has taken the last, so they can't pile up.
+- *It's looked up by the way you're looking* (gl/interiors.js `uScreenOn` 3), not by where it lands on the screen. The worker's picture of the room is a frame or two later than the ice's, and by screen position the ice would slide in its opening as you turn. The ice's lens is 15% wider than yours to cover the difference. This also took out a vertical stretch of about 7%: the arena's canvas and the view aren't the same shape.
+- *The arena is drawn only with an opening onto it in the picture*, or just past its edge (freelook-view.js `rinkInView`). Your room's openings count, and those of the rooms joined to it. The game and its sounds go on either way.
+
+Frame times in the Stands, in the game, median (headless Chrome at 1080p on an RTX 2070 Super, with a second copy of the game open): looking north-west, 49 ms before and 21 after; facing the ice, 22 and 18; back to the ice, 17 after, with the arena not drawn. Phones paint on the page as before, with the new lookup and the skip. Not checked: 120 Hz, and a real phone.
+
+### The Gardens again: the city behind the wall (2026-12-27)
+
+The Gardens was still slow, most of all facing the ice. Every frame drew the whole of Coldwater behind its solid walls, because a redraw never asked whether there was a way out in view, and the Stands' stairs had switched the question off anyway. [foot-occlusion.md](foot-occlusion.md#inside-a-building) has the fix (`RENDER_TUNE.splitBlind`); it applies to every building. Three more, all for the ice:
+
+- *Two pictures on the way* (`RENDER_TUNE.footRinkAhead`, room-carry.js). Waiting for the worker to take each one, the ice moved on about every other frame. It's one picture a frame the worker paints now, never more than two on the way, so a slow worker isn't sent pictures it won't use.
+- *Fans outside the picture aren't drawn* (gl/arena-crowd.js `edgesOf`, `inEdges`; `__rinkFanCull.on = 0` in the console draws them all). `arena-smoke` projects the fans themselves and fails if one in the picture is left out.
+- *The close-up fans are posed in turns*, half of them a frame (gl/crowd-hd.js `CROWD_HD.hold`). The ballpark's use it too.
+
+In the Stands, in the game (headless Chrome, a view of 1660 by 850 on an RTX 2070 Super), each with `splitBlind` off and then on: facing the ice, the card 97% busy and then 49 to 53%; the wall with the stairs up, 85% and then 56%. The ice went from about 35 pictures a second to 55, with the worker painting 56. Facing the concourse is no cheaper: the street door is in view through the doorway, and it counts whether it's open or shut.
+
+Not checked: 120 Hz, Comic, a phone, and the regress suite.
 
 ### In David's game: the worker paints 100 ms (2026-12-14)
 
@@ -1051,6 +1073,8 @@ Every page and worker shares one GPU process in Chrome, and its main thread does
 - **Smaller programs.** Direct3D has no calls, so a function is pasted in at every place it's called. The solids' noise was at 26 places in a function called from nine. Read from one loop, the solids compile in 4.8 s (it was 14.4) and the cabin in 6.4 (19.1). The rooms' program carried the window shutters' scenes, which few rooms have up: they're a second program now, and the rooms' compiles in 3.4 s (32.1). The 35 materials came out the same to 1 part in 8 million, wood to 7 in a million. `scripts/gl/shader-inline.mjs` holds the call sites and `scripts/gl/compile-time.mjs` times a program on its own.
 - **Compiled before the first picture, and polled.** The street worker (`warmFirst`) and a page behind its loading screen wait for `warmScenes`, which never asks about a program till it's done. The room renderer's programs compile once the loading screen is gone (`warmRoomPictures`), and the starlings' by poll.
 - **⚠ Direct3D compiles some programs twice**, the second time at the first draw and on the GPU's main thread. It happens when whole-number attributes go to a float input un-normalised (the figures' and the ballplayers' bones: read as `uvec4` now, with `vertexAttribIPointer`), and when a shader writes several targets (the starlings, about 1.4 s, still there).
+- **Only what the first picture needs is waited for (2026-12-27).** The loading screen waited for every program not declared `late`. On a return visit that was 7.5 s of compiling, one program at a time, and 6.5 s of it was the vehicles' (3.0) and Mount Cinder's two (3.5). Both are `late` now and polled, so a parked car or the far mountains can come in a moment after the street. The last loading screen lifts 5.3 to 5.9 s after sign-in where it took 8.7 to 10.1 (six runs before and four after, a guest in The Inbetween). It makes no difference once Chrome has saved those programs, which a 38 s session in the game didn't make it do. A new program is `late` unless the first picture is wrong without it.
+- **The card's name is asked for before any shader is queued** (`gl/gpu-facts.js`, 2026-12-27). Opening a context waits for the GPU process, which works through its queue in order, so asking after sign-in froze the page 3.7 s.
 - **A login inside a room started the street worker for nothing.** The server says the street is only a room's backdrop (`worldin`), and the worker waits for that now.
 
 ### The browser's 2-D canvases (2026-12-15)
@@ -1097,6 +1121,8 @@ David's report from the street round the Cherry Pit: a good frame rate that stil
 - **People** (`splitLive` 1). Each is carried on from their last two hands between builds, for 180 ms at most, and a small miss is eased when the next hand lands (`liveActors`, gl/context.js). Your own body is the frame's own record, so it's under the camera whatever the build is doing.
 - **Vehicles** (`splitCars` 1, 2026-12-16). A hover car stepped along at the build's rate in a street drawn at 60. A kept car's hull is a group placed by a matrix, so the build now puts its pose on that matrix (`xf.car`) and every redraw writes the matrix again from this frame's contacts (`liveCarsOf`, gl/solids.js `moveGroups`). Its lamps, the light they throw and the shadow under it are the redraw's own, in small streams of their own (gl/context.js `liveCars`), and the build leaves them out; a bike's rider goes over on the bike's matrix. Still at the hand's rate: a hull on the sea, a craft whose parts move (`contactLoose`) and the dust under a car. Kept cars' lamps were also only collected on the frame their hull was built, so they blinked; they're collected every frame now. `scripts/shapes/cars-live.mjs` holds all of it.
 - **Vehicles again** (2026-12-23). That had stopped working in the game, for two reasons. On 2026-12-18 `handPlain` (gl/stream-tape.js) began walking an array by index alone, and `xf.car` is a named property on one, so the redraw never knew whose matrix it held: measured over the city, a car stood still for 6 or 7 frames and then jumped 35 to 41 pixels. It now carries `car` over, and the same car moves about 5 pixels every frame. And `setArenaPage` ran after the first hand was taken, which dropped the arena that hand had filled and the room it had reserved; every later write was refused, so a car was its lamps and fan rings with no hull until the arena was next packed. The page size is set before the take now (gl/world.js). `cars-live.mjs` posts its hand through `handPlain` as the build worker does, and checks the order.
+- **A car's fans** (2026-12-25). Once the hull moved, its fans didn't go with it. The blades and their blur are film and the ring round each is strokes, and neither can be a group, so they sat in the hand where the build had put them: the hull flew on and left four discs in the air a car length or more behind it until the next build. `contactLive` (windshield.js) now makes them with the lamps on every redraw, at the car's pose that frame, into small streams of their own (`live` in gl/solids.js and gl/strokes.js), and the build leaves them out. The hand also says whose hulls it holds (`cars`), so a car that's come into view since the build waits for its hull and isn't drawn as lamps and fans alone. The first version added 5.8 ms a redraw with 18 cars on screen, measured in Node, mostly from reading each piece's colour out of a CSS string; it's about 2 ms now (`fxRgb`), with the blades' ghosts left out under 10 pixels across. The dust under a car still goes at the hand's rate. `cars-live.mjs` checks the fans.
+- **Birds, enemies and flocks** (2026-12-26, also `splitLive`). Everything that wasn't a person or a car still stood where the last build put it, and a still eye is built about 8 times a second: birds flew in steps, K9s and drones jumped along their beat, and a starling flock flew in slow motion, since its step is capped at 50 ms. `gl/live-movers.js` follows each by an id from hand to hand, `liveMovers` (gl/context.js) runs it before the solids go up, and a flock's record has its clocks moved on for the GPU step. A SPECTER officer close up slid with their legs at the build's rate, because the close-up figure strides by `walked`, which `liveActors` never moved: it does now, with an idle's `hdPh`. A new mover needs an id on its record (`id` on a bird, `who` on a beast), and `at`, when it was placed, if it's placed late in the build. A standing bird's shadow and the signals still go at the build's rate. `live-movers.mjs` holds it, and `await __glassWorker.call('__liveTrace', 120)` lists where everything was drawn.
 - **A moving car's edges** (2026-12-23, `glTaaCars` 1). The resolve took a car's pixels back as if they were part of the city, so a car in flight never used its history: it was one frame at two-thirds size, and its outline and panels crawled. A car is rigid, so its pose this frame and last (`CAR_POSES`, windshield.js) say where each point of it was, and `carMotion` (gl/taa.js) hands the shader a pair of matrices for each of the eight largest on screen. The shader finds a pixel's car by its depth, inside that car's own box. A Merlin crossing at 14 pixels a frame changed by 5.2 levels from frame to frame, lined up, against 6.2 before and 5.1 at full size. It's still softer than full size (edge strength 21 against 28). Parked cars are left out. `gltaa.mjs` and `cars-live.mjs` check the arithmetic; neither compiles the shader, and one that doesn't compile turns the whole resolve off without a word (`TAA_TUNE.debug` 4 fills `TAA_TUNE.last`, whose `reset` is then true on every frame).
 - **A spot where no build could be drawn from.** In view of the airport terminal every hand came back `2-D faces`, and the street worker built each frame itself at 15 to 25 a second: the glow inside the departure lounge is still painted on the canvas. A build for the street's worker leaves it out (`CANVAS_TRIM`), and that street draws at 60. Anything else on the canvas does the same to a street; `__footTopState` on the worker names the reason in `noneWhy`.
 - **A flock on a ledge stopped every hand.** `perch.parts` on a starling flock's record is a function, `handPlain` refuses a hand with one in it, and the only sign was `no hand` in `noneWhy`: the street worker built every frame itself, or held a still picture, for as long as a flock sat near you. It came and went with the birds' clock. The places go over as an array now (`perchPlain`, gl/context.js), and `handStats.why` on the build worker names any field that does this again.
@@ -1144,6 +1170,53 @@ Measured headless on the RTX 2070 SUPER (`mem-probe.mjs`) as a guest on Ironside
 
 Not taken further: the people carried between hands (`splitLive`, about 1 ms in `hd:pose` while others walk past), which is animation the eye sees; and `drawGroundSurfaces` on a redraw (0.6 ms), whose mesh is thrown away there but which also fills the gully lids and the walkway generation the redraw reads. A profile's self time in `liveActors` (about 1 ms a frame) disagrees with its own `w:live` mark (0.2 to 0.3) and is the source map's attribution.
 
+### Parks, fountains and a function V8 wouldn't optimise (2026-12-25)
+
+Three costs in the build, found with `movecost.mjs --gl --lite` on a moving camera. Marrow has no fountain and hardly any park, so the first two never showed in the numbers above.
+
+- **A fountain's water was written into the kept arena every frame** (`parkWaterLoose` 1). It moves, so each frame's 512 faces were a new group, kept for 120 frames and never drawn again. The two fountains in view in Halcyon Fields were nearly all of about 128,000 arena floats a frame. The water is now loose solids out of a pool (`fountainWaterGL`), with the points worked out once by `fountainWaterAt` (`glass/park-formal.js`). With motion off it stands still and is kept, as before.
+- **A park's paint was rebuilt at each step of its fade** (`parkFadeKeep` 1). The haze alpha was in the key of the kept paint and the kept furniture, so a park coming out of the haze was built again nearly every frame: 1,281 times in 153 frames in the cab. Both are now kept at full strength and faded as a group, the furniture by `bayGroup`'s alpha and the paint by the block's `ka`, which `gl/ground.js` applies as it streams the block. Anything keyed off that tile's key has to add the alpha back if its records carry it (`PARK_WATER`).
+- **`drawWorldObjects` had outgrown V8's optimiser.** V8 never optimises a function over 61,440 bytes of bytecode, and says nothing. It went from 41,873 on 2026-11-09 to 63,553 on 2026-12-24, and its sweep over every cell of the window went with it. The sweep and the item loop are functions of their own now (`sweepTiles`, `drawItems`), the bodies untouched. `scripts/perf/optimizable.mjs` holds the limit in the push gate. `drawVehicleBay` is the next one to watch, at 60,766. `paintWindshieldFrame` is over at 73,361 and left alone: it has no hot loop, and its own lines were 0.3 ms.
+
+The build's paint in ms, all three changes against none. Each of 100 frames is compared with itself over five runs a side, on a busy machine:
+
+| View | p50 | p90 | p99 | Frames faster |
+|---|---|---|---|---|
+| Marrow, on foot | 15.6 to 14.4 | 19.9 to 18.2 | 28.0 to 27.8 | 69 of 100 |
+| Halcyon, cab | 24.2 to 20.0 | 28.8 to 24.0 | 36.5 to 31.8 | 94 of 100 |
+| Halcyon, cockpit | 31.1 to 24.4 | 40.5 to 30.7 | 89.4 to 64.9 | 100 of 100 |
+
+⚠ These are the headless bench, not a frame rate in play: the GPU was busy with other work, so nothing was timed on it. ⚠ Compare a frame with itself across runs, as here. The p99 of one run is its second-slowest frame, and four pairs of single runs had the cockpit's getting worse. The one frame over 120 ms in both vehicle views is the bench growing the park trees on the frame, which a worker does in the game.
+
+`exact.mjs` finds both switches identical over 60 views, and the lifted loops were compared the same way against the file before them. On the GPU a park close to is the same to within one level. In the haze 5 to 66 pixels of 278,000 differ, along the horizon, where a rebuild of the old path moves up to 39 by itself.
+
+`footwork.mjs` has a third case, a ride through Halcyon Fields, which fails with either switch off.
+
+### The frame a window lands on (2026-12-25)
+
+A cockpit gets a new map window every 3 s and a cab as it crosses tiles, and that one frame cost two to four times its neighbours. Both build on the page, so it was a hitch in play. Profile only those frames: a whole-run profile hides them.
+
+- **The mass buffer packed every building whose detail changed, at once** (`massStep` 8000). The window holds the whole city, so on the bench a recentre brought no building in. What it packed was the 20 to 60 buildings that `liteLod`'s and `farLod`'s rings had moved over, 40,000 to 70,000 vertices. A building that only changes detail now keeps its old slot, still drawn, until a later frame packs the new one: 8,000 vertices a frame, nearest first. A new or changed building still goes in at once, so none is missing or out of date.
+- **The holes that left were closed by packing the whole city again** (`massClose` 1), once they passed 35% of the buffer. The live runs are now copied into a new buffer on the GPU, in the order they stand, so the draw order holds.
+- **The flock search asked every tile of the window again** (`flockShift`, which already kept the habitat answers). A row of tiles that didn't change, with the rows either side, now keeps its flocks, and only the new tiles at its ends are asked.
+- **The wakes scanned every cell of the window for ships, every frame** (`wakeKeep` 1), 0.3 to 0.5 ms with the same answer. Which tiles hold a ship is kept with the map; how she's moving is still read each paint.
+
+The build's paint in ms, all four against none, with a window every 20 frames. Each frame's best of four runs a side:
+
+| View | Window lands, mean | Worst | The ten frames after | The rest |
+|---|---|---|---|---|
+| Halcyon, cockpit | 49.2 to 36.1 | 87 to 57 | 12.4 to 14.1 | 10.5 to 10.8 |
+| Marrow, cab | 26.3 to 17.2 | 84 to 40 | 7.9 to 8.1 | 6.9 to 6.7 |
+| Marrow, on foot | 39.0 to 35.9 | 56 to 49 | 11.7 to 11.2 | 9.3 to 9.3 |
+
+It takes the spike down and leaves the average where it was. The cockpit's frames after a window carry the swaps, about 1.7 ms each. On foot few buildings change detail a step, and the game builds that view in a worker anyway. The wake scan's saving is too small to see here. ⚠ Headless again, with nothing timed on the GPU. On a machine this busy take the best of the runs, one pair at a time: with four benches at once, both sides had an 11 s frame in the same second.
+
+`scripts/perf/mass-step-check.mjs` (in the push gate) reads the buffer back after every frame of a made-up flight: each building is there exactly once, with the floats a fresh pack writes, and the holes are zero. `recentre-exact.mjs` finds `flockShift` (with cells changing under it) and `wakeKeep` identical frame by frame.
+
+Tried and dropped: `Math.hypot` for a square root. It's about 200,000 calls a frame at load, but most are texture baking, and the rest come to about 0.2 ms.
+
+Still in that frame, in the cockpit: `tileMesh` working out a building's far faces the first time it's far off, the hunters' ledges (`perchPlan` over 169 tiles each), the floor table and the skyline strip, at 1 to 3 ms each.
+
 ### Memory, again (2026-12-25)
 
 A session ran this 16 GB PC out of memory with the game's tabs open. Measured headless on the RTX 2070 SUPER (`mem-probe.mjs`), a guest, in a Chrome started fresh for each: the private memory of the tab's own process and of Chrome's GPU process.
@@ -1169,6 +1242,33 @@ Readings move by a few hundred MB from run to run. The shop's first row already 
 ⚠ **Measure in a Chrome started for it.** Going from one build to the other in the same tab kept the first game whole in the back/forward cache, and the old build read 2 GB worse than it is. ⚠ And don't only stand still: the figure that mattered was one street away.
 
 Still held on the GPU's side, taken apart a kind at a time: about 670 MB of textures, 210 MB of programs and 850 MB that only goes with the street's context. A texture or a buffer costs its own size, no more, so less there means drawing less. On the build worker, about 250 MB is the faces of the tiles round you as small arrays (phase 3's typed arrays).
+
+### The cabin, sent and inked only where it changed (2026-12-28, `cabRoom`)
+
+⚠ **The benches never flew what players fly.** The comic look is on for everybody (settings.js), and in flight every dial, readout and control moves. `movecost` ran with the look off and the instruments still, so neither the cabin's ink nor its moving faces were in any number in this document. `movecost --fly` turns both on, and `--cls <class>` picks the cabin. Marrow, 1 px, fake GL in Node, ms a frame (p50):
+
+| Seat | Whole frame before | After | Cabin's upload and ink before | After |
+|---|---|---|---|---|
+| Mule | 48.5 | 24.7 | 24.5 | 2.5 |
+| Merlin | 59.0 | 31.3 | 27.2 | 4.8 |
+| Dragonfly | 56.1 | 27.9 | 25.9 | 1.5 |
+| Reaper | 54.5 | 24.5 | 22.9 | 1.0 |
+| Truck cab | 35.7 | 23.7 | 10.3 | 0.7 |
+
+These are one run a side and CPU only. It hasn't been timed in the game.
+
+A cabin is 4,000 to 11,000 faces and a frame changes a few hundred. What was wrong, and what it does now:
+
+- **The ink built its edge list again every frame** in most seats, because it knew a face by its record and many fit-outs build a part afresh each frame. It now knows a face by its shape, writes the lines of the faces that moved, and finds edges with integer hashing (a third of the time, the same list on 40 meshes).
+- **A posed part's lines never moved.** A control wheel turned and its ink stayed where it was first drawn: 1,570 of the Mule's 6,740 lines. They follow it now.
+- **Every layer went through every face to find what changed.** `cabRoomPush` (windshield.js) works it out once and hands the list on (`recs.room`: `changed` and `seq`). A layer that missed a frame, or a list whose faces changed length, goes through the lot as before.
+- **A face built again with the same contents keeps its record** (`sameCabFace`). The Reaper made 3,700 new faces a frame with about 200 really different.
+- **A readout's digits moved the whole room along.** A 1 has fewer strokes than an 8, so one frame in eight of a hover car sent everything, 10 to 16 ms. A run of faces that grows is given 12 blank ones, once, and takes them up from then on.
+- **Past 48 changed spans the solids sent the whole buffer.** Neighbouring spans are joined instead: the Leviathan's 10,964 faces went out every frame to change 1,000, and now 20% do. This one has no switch.
+
+`cabRoom` 0 goes back to looking at every face. The ink layer has no switch. With `cabRoom` 0 and 1, 60 views have the same records, bookkeeping fields aside. In the Modelshop on the real GPU, the Mule and the Merlin after 20 frames of a moving stick are the same picture inside the cabin. `scripts/shapes/cabin-room.mjs` is the gate: every seat with its instruments moving, and what the GPU holds and which lines are inked against sending all of it.
+
+What's left in a cabin is building the faces (1.4 to 2.5 ms, the Drake 7) and the parts that turn. The Merlin's wheel is about 2,600 of its 9,000 faces, written point by point each frame it turns: a matrix a part would send 16 numbers instead.
 
 ## Phase 6: the build in parallel (SharedArrayBuffer)
 

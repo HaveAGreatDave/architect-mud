@@ -97,7 +97,8 @@ tile, which is all `drawBarrelRoof` can draw; each half of it runs to its tile's
 other there, profile to profile. The front gable is one great arched window in a steel grid over
 the name in gilt channel letters in the deco face, a canopy across the court between the stands
 with a lit board (HOCKEY, and the three game nights) and a flag at each end, and the goose on a
-stepped plinth at the top. The back gable has louvres, the resurfacer's roller door and the heap.
+stepped plinth at the top. The street sides have cream stone piers, a navy and gilt frieze and a dark
+stone base, after the concourse inside; the yard end is brick, concrete and steel. The back gable has louvres, the resurfacer's roller door and the heap.
 The stands carry a box office (west front), the clubs' shields (east front), the ice plant's
 louvres and condensers (west back) and the players' door and loading bay (east back); the two back
 stands have ICE painted along their outer walls, which is the `IC`.
@@ -111,11 +112,19 @@ stands have ICE painted along their outer walls, which is the `IC`.
 - ⚠ **Registered by type, never by name.** All six tiles carry the name; a `NAMED_MODELS` row would
   draw the front on every one of them.
 - A box is never wider than 0.44 a side, so anything that runs to a tile edge goes through `span`.
+- ⚠ **It's drawn twice (2026-12-25).** `span` and the vault are its mass, which collision, the distance
+  view and the occluders read. The mesh leaves those boxes out and takes walls laid from brick panels by
+  `glass/dress-kit.js`, with real reveals, piers and trim. Move a wall in one and move it in the other.
+- ⚠ **It has no file in `content/building_models/`.** Three of the stands had machine-made copies of the
+  old arm there, which drew plain brick boxes over the new windows. They're deleted; don't port it again.
+- Its brick is `ty_ggg_brick`, which has no soot at its foot (`BRICK_PANEL` in windshield.js), because a
+  tile laid many times over one wall repeats its soot as a chequer.
 - Lettering off the front asks `facing()` first, the way strokes do; flats never do.
 
 **The shields.** One per club, in league order, two rows of four on the east stand's front, each
-with its shadow on the brick. A shield is baked to a canvas (`shieldTex`): a gilt rim, a bordure
-and a field in the club's colours, and the small drawing of its crest. The field takes the club
+on a gilt plate that stands off the brick, under a brass picture lamp. A shield is wall art
+(`cphl_shield` in `glass/wall-art.js`): a gilt rim, a bordure and a field in the club's colours, and
+the club's emblem. The field takes the club
 colour furthest from the crest's own ground, so a gold badge goes on black and a navy one on
 white; a club with a tartan has the sett woven in its field.
 
@@ -123,6 +132,10 @@ white; a club with a tartan has the sett woven in its field.
   from the same source as the broadcast row. The renderer has no server to ask, and club-crest.js
   only gets the clubs when the TV asks for them. Edit a club and re-run the script; its `--check`
   gate fails while the copy is behind.
+- ⚠ **The emblems are pictures that load after the wall is drawn.** Until then a shield shows the
+  crest's old layers, and `onCrestPicture` paints it again when its emblem arrives. Until 2026-12-25
+  nothing did, the street on foot had no way to load a picture at all, and GLASS Lite left the shields
+  off the building, so the new emblems never showed outside.
 - ⚠ **A decal is its texture's own colour** on both renderers. Nothing dims paint after dark, so the
   night bakes are darkened by hand, and only a little, because a lamp lights them.
 
@@ -160,12 +173,13 @@ the Cup Room's doors.
 
 **The ice is the ice.** Rinkside, the Stands, the Press Box and the Bay stand at the real rink: each carries
 `flags.room.rink` (`{ sport, at, look, ice }`, where its front wall stands on the sheet), and GLASS draws the live game
-under the room, from your eye, in the room's own frame (panels/room-rink.js, gameday-rink.js's GLASS 2 arena). Their openings
-onto the ice (`rink.open`) are holes in the room's picture, and the Press Box's glass is one with `glass`; past them
-is the game itself at the room's frame rate, never a picture of it on a screen. The arena leaves out everything of its own
+from your eye, in the room's own frame (panels/room-rink.js, gameday-rink.js's arena), into their openings onto the ice
+(`rink.open`); the Press Box's is one with `glass`. It's the game itself, never a picture of it on a screen, and it's drawn
+only while an opening onto it is in view. In a room at the rink every window is onto the ice (room-interiors.js
+`openHoles`): none of them lets in daylight or has the street drawn behind it (interiors-near.js `roomPanes`), and behind the Press Box's glass the ice hangs just outside the frame. The arena leaves out everything of its own
 inside the room and the rooms next to it (`api.cut`: the bowl's rows, the fans, the machine while it's in the bay), so the
 seats the rooms stand in aren't in front of their openings. The Concourse and the Cup Room see the ice through the Stands'
-doorway, placed through them, and draw it only while that doorway is in view. Like a seat, a room at the rink or one door off
+doorway, placed through them. Like a seat, a room at the rink or one door off
 it tunes you to the game's channel (plugins/stands `room.viewer`), and you hear the ice from where you stand.
 
 The placement comes from the building's own plan: the script anchors the Bay's front wall just behind the west end boards and

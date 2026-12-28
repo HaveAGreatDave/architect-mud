@@ -1,0 +1,11 @@
+{
+  "description": "Brass fans on the walls turned low, and a spot in the lid of the case.",
+  "flags": {},
+  "id": "furn_light_zone_hughson_hall",
+  "light_type": "overhead",
+  "lumen_output": 1900,
+  "name": "the hall lights",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hughson_hall"
+}

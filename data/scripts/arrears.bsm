@@ -13,6 +13,10 @@
 @billing npc_arrears_nan Nan
 @actor npc_arrears_prosser
 @billing npc_arrears_prosser Mr Prosser
+@look npc_arrears_gil male
+@look npc_arrears_dot female
+@look npc_arrears_nan female
+@look npc_arrears_prosser male
 ::endactors
 
 ::asset arrears_logo

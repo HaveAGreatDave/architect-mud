@@ -29,5 +29,8 @@
       "name": "your hands"
     }
   ],
+  "space": {
+    "kind": "farend"
+  },
   "weather": "Thin. The air of somewhere high, where sound arrives late."
 }

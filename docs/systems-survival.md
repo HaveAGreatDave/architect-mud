@@ -445,7 +445,9 @@ for pre-existing drugs). Per-drug state lives in `player_drug_state` (`doses_in_
 
 The vocabulary is [client/shared/drug-fx.js](../client/shared/drug-fx.js), read by the renderer, the
 server and the gates. **Three surfaces**, and they are not interchangeable — each does a thing the
-other two physically cannot:
+other two physically cannot. In the 3D view a fourth takes over from all of them: one shader pass over the
+finished frame, with the depth of every pixel ([altered-states.md](proposals/altered-states.md), part A). While
+it draws, the body carries `dfx-gl` and the CSS and the particle field stand down.
 
 | surface | where | what only it can do |
 | --- | --- | --- |
@@ -460,6 +462,10 @@ engine (`tickDrugs`), which is the only clock that knows those moments, so there
 to keep in step. `effects.fx` overrides per row and `fx.none` switches it off outright (a cigarette,
 which `VISIBLE_BY_CLASS` already refuses to show a bystander). Intensity is
 `authored × phase scale × potency`, so **tolerance dulls the view as well as the high**.
+
+**A room's furniture changes too**, in the 3D view: pieces melt, grow fur, walk, or become something else, by
+the family you're on (`panels/room-warp.js`). It's drawn for you alone and the server never hears of it. The
+text trip's transforms (`drug_transforms`) are separate and say their own things.
 
 Four rules worth knowing before you touch any of it:
 

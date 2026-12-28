@@ -145,15 +145,13 @@ const sillAt = (f, side, sg) => {
   return [sk, [f, sg * (go - 0.010), -0.098], [f, sg * go, -0.106], [f, sg * (go - 0.014), -0.117], [f, sg * 0.17, -0.120]];
 };
 const flanks = LR((A, side, sg) => [
-  tube('coachline (' + side + ')', [
-    ...range(0.84, 0.15, 16).map((f) => wingPt(C.wings.front, f, 24, sg, 0.0016)),
-    ...range(0.10, -0.36, 8).map((f, i) => at(f, A(2 - 2 * i / 8), 0.0052)),
-    ...range(-0.40, -0.83, 12).map((f) => wingPt(C.wings.rear, f, 24, sg, 0.0016)),
-  ], 0.0026, { role: 'nacelle', paint: 'trim', sh: 0.95, sides: 4, ...FINE }),
+  ...[range(0.84, 0.15, 16).map((f) => wingPt(C.wings.front, f, 24, sg, 0.0016)), range(-0.40, -0.83, 12).map((f) => wingPt(C.wings.rear, f, 24, sg, 0.0016))]
+    .map((pts) => tube('coachline (' + side + ')', pts, 0.0026, { role: 'nacelle', paint: 'trim', sh: 0.95, sides: 4, ...FINE })),
+  ...K.onDoor('coachline', side, range(0.12, -0.37, 10).map((f, i) => [f, 2 - 2 * i / 10]), 0.0026, 'trim', { o: 0.0052, sides: 4, sh: 0.95 }),
   // The sill: it carries the wings' lower edge through under the door, with the chrome strip along its lip.
   poly('sill (' + side + ')', range(0.13, -0.384, 10).slice(0, -1).flatMap((f0, i) => { const f1 = f0 - 0.514 / 10, a = sillAt(f0, side, sg), b = sillAt(f1, side, sg); return a.slice(1).map((q, k) => faceOut([a[k], b[k], b[k + 1], q], k < 2 ? [0, sg, 1] : [0, sg * 0.3, -1], { role: 'body', paint: 'hull', sh: k < 2 ? 0.84 : 0.5 })); }), FINE),
   chrome('sill strip (' + side + ')', range(0.128, -0.38, 12).map((f) => { const q = sillAt(f, side, sg)[2]; return [f, q[1] + sg * 0.002, q[2]]; }), 0.0042),
-  chrome('gutter (' + side + ')', alongF(range(-0.58, -0.13, 8), A(46), 0.004), 0.0028),
+  ...K.onDoor('gutter', side, range(-0.58, -0.13, 8).map((f) => [f, 46]), 0.0028, 'chrome', { sides: 6, sh: 0.9 }),
 ]);
 
 // ── The tail: the pusher in the point of it, a round lamp in the end of each haunch ──
@@ -220,7 +218,7 @@ const doc = {
       seat: { rgb: [164, 122, 78], livery: 'fixed', mat: 'satin', tex: 'leather' },
     },
     parts: [
-      body, ...K.glassFrame(), ...K.mirrors(0.10, 14, 'chrome'), ...K.doors({ sign: -1 }), ...bonnet, ...nose, ...flanks, ...tail,
+      body, ...K.glassFrame(), ...K.mirrors(0.10, 14, 'chrome'), ...K.doors(), ...bonnet, ...nose, ...flanks, ...tail,
       ...K.jets(0.79, -0.775, wingSkinAt, 0.009), fans, ...wings, ...K.feet(), ...K.cabinInside({ dashF: 0.02, dashH: 0.05 }),
       ...coarse, ...farWings,
     ],

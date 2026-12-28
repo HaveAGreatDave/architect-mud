@@ -1,0 +1,33 @@
+{
+  "description": "A fixture list under glass, so faded that every game on it is between the same two clubs.",
+  "flags": {
+    "aliases": [
+      "fixtures",
+      "fixture list",
+      "list"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.6,
+        0.05,
+        1
+      ],
+      "form": "corkboard"
+    },
+    "spot": {
+      "along": 0.4,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_gated_fixtures",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the fixture list",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughsongd_hall"
+}

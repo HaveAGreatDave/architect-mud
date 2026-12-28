@@ -39,6 +39,10 @@
       "face": 0,
       "ground": "concrete",
       "h": 4,
+      "stairwell": {
+        "at": -5.41,
+        "wall": "back"
+      },
       "street_door": {
         "kind": "swing",
         "w": 2.4

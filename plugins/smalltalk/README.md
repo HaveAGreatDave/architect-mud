@@ -19,8 +19,8 @@ In a conversation the same question is the "What are you up to?" option at the b
 | `banking` | carrying the day's takings to the bank |
 | `working` | on shift at their workplace (`isNpcAtWork`) |
 | `to_work` | on shift and not there yet |
-| `at_home` | standing in their `home_zone` |
-| `heading_home` | walking to their `home_zone` |
+| `at_home` | standing in their `home_zone`, when it's a dwelling (`isDwellingZone`); at a counter or a duty desk they're `idle` |
+| `heading_home` | walking to their `home_zone`, when it's a dwelling; walking back to a post is `out` |
 | `out` | walking anywhere else; knows the place, and whether it's a `haunt_zone` |
 | `idle` | none of the above |
 

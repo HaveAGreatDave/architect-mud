@@ -45,6 +45,11 @@
           "y1": 2.4
         }
       ],
+      "stairwell": {
+        "at": 7.49,
+        "finish": "walnut",
+        "wall": "right"
+      },
       "street_door": {
         "kind": "single",
         "w": 1

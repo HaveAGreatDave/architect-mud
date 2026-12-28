@@ -26,13 +26,6 @@
         "doors": [
           {
             "at": 1.5,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 1,
-            "wall": "right"
-          },
-          {
-            "at": 1.5,
             "dial": 60,
             "finish": "bronze",
             "pair": true,
@@ -89,6 +82,11 @@
       "finish": "fine",
       "ground": "terrazzo",
       "h": 3.28,
+      "stairwell": {
+        "at": 1.5,
+        "w": 1,
+        "wall": "right"
+      },
       "studio": false,
       "tone": {
         "accent": "#c49a52",

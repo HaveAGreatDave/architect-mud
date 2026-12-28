@@ -6,7 +6,23 @@
       "clock",
       "lamps",
       "legs"
-    ]
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        6.2,
+        0.3,
+        4.4
+      ],
+      "form": "scoreboard"
+    },
+    "spot": {
+      "at": [
+        -6.2,
+        7.7
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_hughsonbl_scoreboard",
   "name": "the scoreboard",

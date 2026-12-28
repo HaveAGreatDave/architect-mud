@@ -25,6 +25,7 @@ import { STALE_HIT, RETAIN_TUNE, retainNow, tooOld } from './retain.js';
 import { declareProgram, layerProgram, layerProgramAsync, compileShader } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
+import { lampGlsl, bindLampGround } from './lamp-ground.js';
 import { TOON_GLSL, TOON_INK_GLSL, TOON_INK_UNIFORMS, bindToonInk } from './toon.js';
 import { COMIC, COMIC_LIGHT_GLSL } from './comic-light.js';
 import { vehicleLightOf, cabinComicOf } from './house-style.js';
@@ -33,6 +34,7 @@ const INK_UNIT = 27;   // the ink lines' texture (gl/toon.js); clear of the cabi
 const KIT_SUN_UNIT = 19, KIT_SUN_N_UNIT = 16;   // and its near cascade (uKSunNT) on 16, which no other layer uses   // the city's sun map for the marks (uKSunT); no other layer uses 19
 const KIT_FIG_UNIT = 30;   // the people near you on their fine map (uFigMap, gl/figshadow.js); no other layer uses 30
 const KIT_REFL_UNIT = 18;   // the street's reflection buffer, for the kit's puddles (uKitReflT); no other layer uses 18
+const LAMP_UNIT = 13;   // the night on the ground (gl/lamp-ground.js), for the street kit
 const ENV_UNIT = 20, PROBE_UNIT = 21;   // the sky cube (uEnvCube) and the own ship's street probe (uProbe): cube units of their own
 const SHIP_LIGHT_DEFAULT = [0.55, 0.95, 0.45];   // windshield.js shipLightOf
 const STRIDE = 15;
@@ -116,6 +118,7 @@ import { CABIN_MAT_GLSL, cabinMatTable } from './core/glsl/cabin-material.js';
 import { cabinTextures } from './core/detail/cabin-textures.js';
 import { detailTextures, DETAIL_UNIT } from './core/detail/detail.js';
 import { STREET_GLSL } from './core/glsl/street.js';
+import { STUFF_GLSL } from './core/glsl/stuff.js';
 const CAB_DET_UNIT = 24;   // the cabin's own program only, bound every draw it reads it
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
@@ -951,6 +954,9 @@ vec3 cabinShade(vec3 base) {
 // The walls' detail layers, for the street kit's lane and panels (RENDER_TUNE.kitTex), and how strongly; 0 until painted.
 uniform highp sampler2DArray uDet; uniform float uStreetK;
 ${STREET_GLSL}
+${STUFF_GLSL}
+uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
+${lampGlsl('ground', 'moon', 'grey')}
 #endif
 // One lamp's pool on a mark, ground.js's poolLum and poolLight: white lamps only, since neon shows on
 // a road by reflection, and inverse square above a lamp head so a tower beacon doesn't light the street.
@@ -1036,23 +1042,37 @@ void main() {
       c *= 1.0 + 0.42 * g / gw;
     }
     vec3 st = vec3(1.0, 0.0, 0.0);
-    if (uStreetK > 0.0 && vLocal.z > 900.0) {
+    if (uStreetK > 0.0 && vLocal.z > 3999.0) {
+      stuffSurface(vLocal, vPos.xy + uMarkW.xy, vPos.z, wpX, wpY, lpX.xy, lpY.xy, uStreetK, c, n, st);
+      mkAlb = c;
+    } else if (uStreetK > 0.0 && vLocal.z > 900.0) {
       streetSurface(vLocal, vPos.xy, vPos.xy + uMarkW.xy, wpX.xy, wpY.xy, uStreetK, c, n, st);
       mkAlb = c;   // the lamps light the stones too
     }
     if (vTex >= -4) {
       float nl = max(0.0, dot(n, uMarkL)), sky = 0.5 + 0.5 * n.z;
       // the sun's strength here, through the city's shadow (kitSunVis): every sun term below, light, highlight and glint, takes it
-      float sunK = uMarkP.z * kitSunVis(vPos);
-      float k = (0.34 + 0.20 * sky) * mix(1.0, uMarkN.x, night) + 0.62 * nl * sunK;
+      float seen = kitSunVis(vPos), sunK = uMarkP.z * seen;
+      float k = (0.34 + 0.20 * sky) * mix(1.0, uLampK.w > 0.5 ? 1.0 : uMarkN.x, night) + 0.62 * nl * sunK;
+      // ── ITS NIGHT IS THE GROUND'S (gl/lamp-ground.js) ──
+      // The share of its day colour the lawn beside it keeps, lamps and all, over what a high sun would have shown of it.
+      // The lamps hang at 6 m, so a bridge or a wall that stands over them takes only the dark.
+      float gk = 1.0;
+      if (uLampK.w > 0.5) {
+        gk = lampGround(vPos.xy, 0.0, 1.0 - smoothstep(0.30, 0.60, vPos.z));
+        // ...and the moon's shadow, which the grass and the road have from the sheet laid under this (gl/ground-sun.js)
+        float moon = uLampD.w * (1.0 - seen) * lampMoon(vPos.xy, gk);
+        k = mix(k, (0.57 + 0.20 * sky + 0.23 * n.z) * gk * (1.0 - moon), night);
+      }
       if (vTex == -2) k *= 1.0 - 0.22 * uMarkP.y;
       float spec = 0.0;
       if (vTex != -2) {
         float nh = max(0.0, dot(n, normalize(uMarkL + v)));
         spec = pow(nh, vTex == -4 ? 40.0 : 18.0) * (vTex == -4 ? 0.9 : 0.42 + 0.4 * uMarkP.y) * sunK * st.x;
       } else if (st.z > 0.0) spec = pow(max(0.0, dot(n, normalize(uMarkL + v))), 14.0) * 0.16 * st.z * sunK;
-      float nb = night * 0.32;
+      float nb = uLampK.w > 0.5 ? 0.0 : night * 0.32;
       c = clamp(c * k * (1.0 - nb) + vec3(30.0, 38.0, 58.0) / 255.0 * nb + spec, 0.0, 1.0);
+      if (uLampK.w > 0.5) c = lampGrey(c, gk);
       // ── THE STREET KIT IN THE RAIN (uMarkW.z) ──
       // Chrome mirrors the sky, more so wet; standing water collects on the low faces (the lane) in a
       // world-fixed field and mirrors the sky with a hard sun glint. Up-facing faces only.
@@ -1907,6 +1927,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     kSunT: gl.getUniformLocation(prog, 'uKSunT'), kSunVP: gl.getUniformLocation(prog, 'uKSunVP'), kSun: gl.getUniformLocation(prog, 'uKSun'),
     ...Object.fromEntries(FIG_SHADOW_UNIFORMS.map((n) => [n, gl.getUniformLocation(prog, n)])),
     kSunNT: gl.getUniformLocation(prog, 'uKSunNT'), kSunNVP: gl.getUniformLocation(prog, 'uKSunNVP'), kSunN: gl.getUniformLocation(prog, 'uKSunN'),
+    uLampG: gl.getUniformLocation(prog, 'uLampG'), uLampK: gl.getUniformLocation(prog, 'uLampK'), uLampD: gl.getUniformLocation(prog, 'uLampD'),
     kitReflT: gl.getUniformLocation(prog, 'uKitReflT'), kitRefl: gl.getUniformLocation(prog, 'uKitRefl'), kitT: gl.getUniformLocation(prog, 'uKitT'),
     reflH: gl.getUniformLocation(prog, 'uReflH'), reflRe: gl.getUniformLocation(prog, 'uReflRe'),
     vCutA: gl.getUniformLocation(prog, 'uVCutA'), vCutB: gl.getUniformLocation(prog, 'uVCutB'), vCutZ: gl.getUniformLocation(prog, 'uVCutZ'), vCutT: gl.getUniformLocation(prog, 'uVCutT'),
@@ -2020,6 +2041,27 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   // `slotV`: a record's `mv`, for a posed cockpit part (interior-memo.js memoPosed) whose points moved
   // in place. The same record at the same slot with the same `mv` is skipped.
   const slotQ = [], slotO = [], slotV = [];
+  // ⚠ AND WITH A LIST OF WHAT CHANGED, NOTHING ELSE IS LOOKED AT (windshield.js cabRoomPush, `quads.room`). Going through
+  // a room of 10,000 records to skip each was 1 to 2 ms a cockpit frame, most of it cache misses. The list is taken only
+  // by a layer that took the frame before it (`seq`), and only while every face keeps its length: anything else
+  // returns false and the whole room is gone through. The glass has to be the list's tail, so a slot is a place in it.
+  let roomSeq = -1, roomTail = false;
+  function roomOnly(quads, only) {
+    const n = slotQ.length;
+    for (let c = 0; c < only.length; c++) {
+      const i = only[c], q = quads[i], end = i + 1 < n ? slotO[i + 1] : count * ST;
+      if (!q.mp || (q.m && q.n) || !!q.film !== !!slotQ[i].film || Math.max(0, q.mp.length - 2) * 3 * ST !== end - slotO[i]) return false;
+    }
+    dirty.length = 0;
+    for (let c = 0; c < only.length; c++) {
+      const i = only[c], q = quads[i], a = slotO[i];
+      if (slotQ[i] === q && slotV[i] === q.mv) continue;
+      const b = writeQuad(data, a, q, q.mp, q.mp.length);
+      slotQ[i] = q; slotV[i] = q.mv;
+      markDirty(a, b);
+    }
+    return true;
+  }
   function ensurePrev() {
     if (!prev || prev.length !== data.length) { prev = new Float32Array(data.length); prevBits = new Int32Array(prev.buffer); }
     if (!dataBits || dataBits.buffer !== data.buffer) dataBits = new Int32Array(data.buffer);
@@ -2154,6 +2196,19 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
       if (M) { for (let i = 0; i < 16; i++) s.gx[i] = M[i]; n++; }
     }
     return n;
+  }
+  // The moved vehicles' fans (`film` records, in the window's frame): a small stream of their own, sent every frame and drawn
+  // after the build's film. Made when there's first one to draw.
+  let lv = null;
+  function live(quads) {
+    const n = quads && quads.length ? tris(quads) : 0;
+    if (!n) { if (lv) lv.n = 0; return 0; }
+    if (!lv) { const v = gl.createVertexArray(); lv = { vao: v, stream: makeVertexStream(gl, v, ST, attrs, 1 << 14), data: new Float32Array(1 << 14), n: 0 }; }
+    if (lv.data.length < n * ST) lv.data = new Float32Array(Math.ceil(n * ST * 1.5));
+    let o = 0;
+    for (const q of quads) o = writeQuad(lv.data, o, q, q.p, q.p.length);
+    lv.stream.write(lv.data, n * ST);
+    return (lv.n = n);
   }
   // The first `nFade` groups are the street kit's tiles, which fade in the shader: their runs stay apart
   // from the rest, and carry a third entry.
@@ -2396,6 +2451,14 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     light = lt; shadowDirty = !!(lt && lt.lightMat);
     kitFade = fade;
     const kept = retain(groups, fade ? fade.n : 0, wc, ga, gx);
+    const RM = mdl && quads ? quads.room || null : null;
+    const only = RM && RM.changed && RM.seq === roomSeq + 1 && roomTail && count > 0 && prevCount === count && slotQ.length === quads.length ? RM.changed : null;
+    roomSeq = RM ? RM.seq : -1;
+    if (only && roomOnly(quads, only)) {
+      menv = quads.menv || null; env = quads.metalEnv || null; model = mdl;
+      sendDirty(false);
+      return quads.length + kept;
+    }
     const metals = [];
     menv = (quads && quads.menv) || null;
     count = quads && quads.length ? tris(quads, metals) : 0;
@@ -2426,17 +2489,29 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
       if (incr) { slotQ[slot] = q; slotO[slot] = a0; slotV[slot] = q.mv; if (!full) markDirty(a0, o); }
     };
     let film = 0;
-    for (const q of quads) { if (q.film) film++; else put1(q); }
+    roomTail = true;
+    for (const q of quads) { if (q.film) film++; else { if (film) roomTail = false; put1(q); } }
     filmAt = o / ST;
     if (film) for (const q of quads) if (q.film) put1(q);
     if (incr) { slotQ.length = qi; slotO.length = qi; slotV.length = qi; if (full) prev.set(data.subarray(0, count * ST)); }
     else { slotQ.length = 0; slotO.length = 0; slotV.length = 0; }
-    // A handful of scattered spans is cheaper as spans; past that the driver is better off with one.
+    sendDirty(full);
+    return quads.length + kept;
+  }
+  // A handful of scattered spans is cheaper as spans; past that the driver is better off with fewer, so neighbours are
+  // joined over the gap between them, a wider gap each time round, until there are 48. (Past 48 it used to send the whole
+  // buffer: the Leviathan's dials are 60-odd spans, and it sent its 10,964 faces every frame to change 1,000.)
+  function sendDirty(full) {
     const up = taped() ? tapeFor(stream) : stream;
-    if (full || dirty.length > 48) up.write(data, count * ST);
+    for (let gap = 12 * ST; !full && dirty.length > 48; gap *= 2) {
+      let k = 0;
+      for (let i = 1; i < dirty.length; i++) { if (dirty[i][0] - dirty[k][1] <= gap) dirty[k][1] = dirty[i][1]; else dirty[++k] = dirty[i]; }
+      dirty.length = k + 1;
+      if (gap > count * ST) full = true;   // (never reached with spans in order; it can't loop for ever if they aren't)
+    }
+    if (full) up.write(data, count * ST);
     else for (const [a, b] of dirty) up.writeRange(data, a, b - a);
     if (up !== stream) tapeDone(up, stream);
-    return quads.length + kept;
   }
 
   // `opts.film` draws the film range instead of the solid one; see above.
@@ -2559,10 +2634,10 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
   let gzTag = null, gzTex = null;   // the ground's height planes (gl/ground-height.js)
   function draw(cam, cssH, opts = {}) {
     if (CAP && !opts.depthOnly) handCapture(CAP, 'draw', arguments);
-    const first = opts.film ? filmAt : 0, n = opts.film ? count - filmAt : filmAt;
+    const first = opts.film ? filmAt : 0, n = opts.film ? count - filmAt : filmAt, nl = opts.film && lv ? lv.n : 0;
     // `cull`: a matrix to drop the retained groups outside of (cullRuns); the draw's own matrix is untouched
     const runs = !opts.film && ret && ret.n ? (opts.cull && RENDER_CULL.on ? cullRuns(opts.cull) : ret.runs) : null;
-    if (!n && !(runs && runs.length)) return 0;
+    if (!n && !nl && !(runs && runs.length)) return 0;
     if (cabin && !opts.film && shadowDirty && light && filmAt > 0) { shadowPass(opts.target); shadowDirty = false; }
     if (cabin && !sh) {
       // Build the map once even on a frame with no sun, so the sampler always has its texture.
@@ -2631,7 +2706,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     if (M) {
       gl.uniform3f(loc.markL, M.L[0], M.L[1], M.L[2]); gl.uniform3f(loc.markL2, M.L2[0], M.L2[1], M.L2[2]);
       gl.uniform4f(loc.markP, M.p[0], M.p[1], M.p[2], M.p[3]);
-      gl.uniform2f(loc.markN, M.n[0], M.n[1]);
+      gl.uniform2f(loc.markN, M.n[0], opts.lampGround && loc.uLampK ? 0 : M.n[1]);   // with the lamp map the lamps are in the mark's night already, so no pool of its own
       gl.uniform4f(loc.markW, M.w ? M.w[0] : 0, M.w ? M.w[1] : 0, M.w ? M.w[2] : 0, 0);
       gl.uniform3f(loc.markHor, M.hor[0], M.hor[1], M.hor[2]); gl.uniform3f(loc.markTop, M.top[0], M.top[1], M.top[2]); gl.uniform3f(loc.markG, M.g1[0], M.g1[1], M.g1[2]);
     } else {
@@ -2645,6 +2720,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
       if (dOn) D.bind(DETAIL_UNIT);
       gl.uniform1i(loc.det, DETAIL_UNIT); gl.uniform1f(loc.streetK, dOn ? kt : 0);
     }
+    bindLampGround(gl, loc, LAMP_UNIT, M ? opts.lampGround || null : null);
     // The kit's puddles read the street's reflection buffer (world.js 'kitRefl', the main pass only, so the mirror
     // pass never reads the buffer it's drawing into). ⚠ ITS OWN UNIT, BOUND TO NULL WHEN OFF: a sampler left on a
     // unit that holds the frame's own target is a feedback loop the draw refuses, sampled or not.
@@ -2755,17 +2831,18 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
       gl.uniform2f(loc.retShift, 0, 0);
     }
     if (n) { gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, first, n); }
+    if (nl) { gl.bindVertexArray(lv.vao); gl.drawArrays(gl.TRIANGLES, 0, nl); }
     gl.bindVertexArray(null);
     if (opts.film) gl.depthMask(true);
     if (opts.depthOnly) gl.colorMask(true, true, true, true);
-    return (n + (runs ? ret.n : 0)) / 3;
+    return (n + nl + (runs ? ret.n : 0)) / 3;
   }
 
   // Into the ink lines' depth prepass (gl/ssao.js), with that pass's matrix: the solid range only.
   const drawDepth = (vp, cam, cull) => { if (CAP) handCapture(CAP, 'drawDepth', [vp, cam, cull]); return draw(cam, 0, { vp, depthOnly: true, cull }); };
-  return { upload, draw, drawDepth, hand, take, moveGroups, setPage, get faces() { return (count + (ret ? ret.n : 0)) / 3; } };
+  return { upload, draw, drawDepth, hand, take, moveGroups, live, setPage, get faces() { return (count + (ret ? ret.n : 0)) / 3; } };
 }
 
 declareProgram(VERT, FRAG);
-declareProgram(VERT_V, FRAG_V);
+declareProgram(VERT_V, FRAG_V, null, { late: true });   // the vehicles': polled (context.js vehReady), so the loading screen needn't wait for its 3 s
 declareProgram(VERT_C, FRAG_C, null, { late: true });   // only a seat's cabin draws with it: after the city's, and never waited for by the street

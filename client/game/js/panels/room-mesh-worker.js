@@ -58,7 +58,7 @@ self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed, chunk
       if (!b?.data) continue;
       const C = chunkBatch(b, chunk[0], chunk[1]);
       // in place of the batch's own data, not beside it: both were kept, which was every room's mesh in memory twice
-      if (C) { const i = move.indexOf(b.data.buffer); b.data = C.data; b.runs = C.ranges; if (i >= 0) move[i] = C.data.buffer; else move.push(C.data.buffer); }
+      if (C) { const i = move.indexOf(b.data.buffer); b.data = C.data; b.runs = C.ranges; if (C.own) { b.own = C.own; move.push(C.own.buffer); } if (i >= 0) move[i] = C.data.buffer; else move.push(C.data.buffer); }
     }
     self.postMessage({ id, mesh: out }, move);
   } catch (err) {

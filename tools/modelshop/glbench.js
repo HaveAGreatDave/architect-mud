@@ -6902,7 +6902,8 @@ export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060]
   const N = R * 2 + 1, map = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ kind: 'air' })));
   const cx = Math.round(at[0]), cy = Math.round(at[1]), dx = look[0] - at[0], dy = look[1] - at[1];
   let ms = 0, url = null;
-  withBench(W, H, '__mountain', (el, T) => {
+  globalThis.__glWaitLate = true;   // the mountain's shaders arrive late in the game, and this paints only a few frames
+  try { withBench(W, H, '__mountain', (el, T) => {
     Object.assign(T, tune);
     const view = { cls: 'prop', phase: 'cruise', worldBlend: 1, height: 0, hour, weather, speed: 0, resFloor: 1, map, heading: 0, mapCenter: { x: cx, y: cy },
       mapOffset: { x: 0, y: 0 }, acX: cx, acY: cy, external: true, hideOwnShip: true,
@@ -6918,7 +6919,7 @@ export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060]
       ms = all.sort((a, b) => a - b)[frames >> 1];
     }
     url = el.toDataURL('image/png');
-  });
+  }); } finally { globalThis.__glWaitLate = false; }
   const blob = await (await fetch(url)).blob();
   const res = await (await fetch('/api/shot?name=' + name, { method: 'POST', body: blob })).json();
   return { file: res.file, dist: +Math.hypot(dx, dy).toFixed(1), ms: +ms.toFixed(1), gl: (await import('/client/game/js/panels/windshield.js')).glLastError() };

@@ -6,482 +6,186 @@
 //   see it: the Modelshop subject vehicle:truck/continental~e2076, or any variant with ~e2076 after +t
 //
 // The Continental fifty years after the chrome one, after the Bulwark HX in the Hover Rig Expo concept
-// (docs/proposals/hover-rigs.md): a tall slab cab with the sleeper inside it, a flat face of grille
-// slats in a hazard surround, a steel bumper with chevrons, an orange sun visor with the marker lamps
-// on it, a roof light bar, twin air horns and twin stacks, mirrors on arms, grab rails and steps, four
-// heavy lift pads a side under a deep skirt, saddle tanks behind the cab and mud flaps at the tail.
+// (docs/proposals/hover-rigs.md): the biggest cab on the road, a gunmetal slab with a bunk room behind
+// the seats and a high roof over it. A wall of steel slats in a hazard surround, lamp towers either
+// side, a bumper you could moor a boat to, an orange visor with the marker lamps on it, a light bar,
+// twin horns and twin stacks, bolted plate on the flanks, and four lift pods a side.
 //
-// ⚠ THIS STARTS FROM mesh_truck_continental.json AND KEEPS ITS FRAME. The old Continental's sleeper
-// stood aft of its cab, in the box's swing, so this one is a longer cab with the bunk inside it: the
-// back wall sits on cab0 and nothing of the tractor above the trailer floor goes aft of it, bar the
-// stacks on the back corners (the gate's STACK_REACH). The chassis, the fifth wheel, the tail lamps,
-// the lamp stations and the trailer are the old Continental's numbers, and the whole body stays inside
-// the old one's length, width and height, because the depot sizes every card off the biggest truck.
-// What the gate holds (scripts/shapes/meshes.mjs): the same pin, cab back and box nose as the stock
-// file, and a truck that builds in every state.
+// ⚠ THE KINGPIN, THE CAB'S BACK AND THE BOX NOSE ARE THE STOCK CONTINENTAL'S, because every trailer fits
+// them; so are the frame's end and the width. The nose is its own, at f 0.53 where the stock truck
+// stopped at 0.42. Nothing stands aft of cab0 above the trailer's floor (scripts/shapes/meshes.mjs).
 //
-// The fittings come from scripts/shapes/truck-fittings.mjs, off this body's anchors: the stock
-// Continental's, with the screen, mascot, roof kit and stacks moved where this body puts them. The
-// lifter halos are drawn here, on the new pads.
-//
-// ⚠ THIS OVERWRITES THE JSON. Edit this file, not the mesh in the Modelshop.
-//
-// Frame: f fore, g right, h up, in the truck's own units, laid out from the nose anchor at f 0.40
-// (aircraft3d.js centres it per variant). Every solid here is convex and carries its own centre
-// (`cen`), which the truck renderers cull and light by.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { truckFittingParts, vintageAnchors } from '../truck-fittings.mjs';
-const { formatMesh, validateMesh, compileMesh } = await import('../../../client/shared/vehicle-mesh.js');
+// ⚠ THIS OVERWRITES THE JSON. Edit this file, not the mesh in the Modelshop. The shared pieces, and why
+// heights here are written 1.6 times over, are in bigrig-lib.mjs.
+import * as K from './bigrig-lib.mjs';
+const { range, lerp, FINE, FAR, toh, toH } = K;
+const { T } = K.stockTruck('continental');
+const W = T.w, F0 = T.geom.frame0;
 
-const BASE_URL = new URL('../../../content/vehicle_models/mesh_truck_continental.json', import.meta.url);
-const BASE_DOC = JSON.parse(readFileSync(BASE_URL, 'utf8'));
-const BASE = BASE_DOC.params;
-const T = BASE.truck, L = T.geom;
-const W = T.w;
-const CAB0 = L.cab0, FRAME0 = L.frame0;
-const [PIN0, PIN1] = T.pin;
+const BODY = { paint: 'body' }, HAZ = { paint: 'hazard', role: 'body' }, CARBON = { paint: 'carbon', role: 'strut' }, STEEL = { paint: 'cast', role: 'strut' };
+const LED = [246, 242, 224], AMBER = [240, 156, 48];
 
-// ── Colours ──
-const CHROME = [226, 232, 240];          // pk 'bright': the booth's trim colour (hazard orange on the factory paint)
-const ACCENT = [96, 196, 214];           // pk 'glow': the running light
-const GLOW = [128, 226, 255];            // the lifter emitters, as the road wash
-const GLASS = [58, 84, 104];
-const RED = [196, 66, 54];
-const AMBER = [236, 176, 96];
-const LED = [236, 240, 244];
-const LENS_HI = [242, 234, 196], LENS_LO = [238, 228, 182];   // the headlamp lenses truck-lamps.mjs looks for
-const UV_FULL = [[0, 1], [1, 1], [1, 0], [0, 0]];
-
-// ── Primitives ──
-const r6 = (x) => (Math.round(x * 1e6) / 1e6) || 0;
-const P = (f, g, h) => [r6(f), r6(g), r6(h)];
-const mean = (vs) => { const s = [0, 0, 0]; for (const v of vs) { s[0] += v[0]; s[1] += v[1]; s[2] += v[2]; } return s.map((x) => x / vs.length); };
-function newell(pts) {
-  let nx = 0, ny = 0, nz = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const l = Math.hypot(nx, ny, nz) || 1;
-  return [nx / l, ny / l, nz / l];
-}
-// The box's six shades, blended by which way a face points: roof 1.00, underside 0.42, left 0.72,
-// right 0.62, front 0.80, back 0.55. An axis-aligned face gets exactly the box's number.
-const shadeOf = ([x, y, z]) => r6(x * x * (x > 0 ? 0.80 : 0.55) + y * y * (y > 0 ? 0.62 : 0.72) + z * z * (z > 0 ? 1.00 : 0.42));
-const tags = (o) => {
-  const t = {};
-  for (const k of ['minDetail', 'when', 'whenNot']) if (o[k] != null) t[k] = o[k];
-  return t;
-};
-// A convex solid from its faces: each face wound outward from the solid's centre, shaded by its normal.
-// `o.face(i)` may override a face's role, tint, pk, uv and art.
-function solid(name, polys, o = {}) {
-  const uniq = new Map();
-  for (const p of polys) for (const v of p) uniq.set(v.join(','), v);
-  const cen = mean([...uniq.values()]).map(r6);
-  const faces = polys.map((p, i) => {
-    const fo = (o.face && o.face(i)) || {};
-    let pts = p.map((v) => P(v[0], v[1], v[2]));
-    let uv = fo.uv || null;
-    let n = newell(pts);
-    const c = mean(pts);
-    if (n[0] * (c[0] - cen[0]) + n[1] * (c[1] - cen[1]) + n[2] * (c[2] - cen[2]) < 0) {
-      pts = pts.slice().reverse(); if (uv) uv = uv.slice().reverse(); n = n.map((x) => -x);
-    }
-    const f = { role: fo.role || o.role || 'body', sh: shadeOf(n), p: pts, cen };
-    const tint = fo.tint || o.tint, pk = fo.pk || o.pk;
-    if (tint) { f.tint = tint; if (pk) f.pk = pk; }
-    if (uv) { f.uv = uv; f.art = fo.art || 'truckcab'; }
-    // A paint slot (params.paints) for its surface; `none` keeps a face out of its solid's slot.
-    const paint = fo.paint || o.paint;
-    if (paint && paint !== 'none') f.paint = paint;
-    return f;
-  });
-  return { kind: 'poly', name, faces, ...tags(o) };
-}
-// Rings of equal length, skinned in order and capped at both ends.
-function loft(name, rings, o = {}) {
-  const polys = [], n = rings[0].length;
-  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) {
-    const j = (k + 1) % n;
-    polys.push([rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]]);
-  }
-  polys.push(rings[0].slice(), rings[rings.length - 1].slice());
-  return solid(name, polys, o);
-}
-// An upright n-gon puck, an n-gon tube along f, and one stood up along h.
-const ngon = (n, fn) => Array.from({ length: n }, (_, k) => fn(Math.cos((k + 0.5) / n * Math.PI * 2), Math.sin((k + 0.5) / n * Math.PI * 2)));
-const puck = (name, f, g, r, z0, z1, o = {}, n = 10) =>
-  loft(name, [z0, z1].map((z) => ngon(n, (c, s) => [f + c * r, g + s * r, z])), o);
-const tubeF = (name, f0, f1, g, h, r, o = {}, n = 8) =>
-  loft(name, [f0, f1].map((f) => ngon(n, (c, s) => [f, g + c * r, h + s * r])), o);
-// A cone along f: radius r0 at f0 to r1 at f1.
-const coneF = (name, f0, f1, g, h, r0, r1, o = {}, n = 8) =>
-  loft(name, [[f0, r0], [f1, r1]].map(([f, r]) => ngon(n, (c, s) => [f, g + c * r, h + s * r])), o);
-// A plain box, the native part the old builder's boxes ported to.
-const box = (name, f0, f1, w, z0, z1, o = {}) => {
-  const b = { kind: 'box', name, f: [r6(f0), r6(f1)], w: r6(w), z: [r6(z0), r6(z1)] };
-  if (o.g) b.g = r6(o.g);
-  if (o.role && o.role !== 'body') b.role = o.role;
-  if (o.tint) { b.tint = o.tint; if (o.pk) b.pk = o.pk; }
-  if (o.paint) b.paint = o.paint;
-  return { ...b, ...tags(o) };
-};
-// A single two-sided sheet (no `cen`), as the old builder's polys were.
-const sheet = (name, pts, o = {}) => {
-  const f = { role: o.role || 'body', sh: o.sh ?? 0.9, p: pts.map((v) => P(v[0], v[1], v[2])) };
-  if (o.tint) { f.tint = o.tint; if (o.pk) f.pk = o.pk; }
-  if (o.paint) f.paint = o.paint;
-  return { kind: 'poly', name, faces: [f], ...tags(o) };
-};
-const LR = [-1, 1];
-const fine = { minDetail: 1 };
-
-// ── The lower body ── Back wall to face in one convex solid, flat on top at the belt. The flank is
-// cut at BAND and sliced along its length, because the booth's flashes test each face's centre
-// (faceWearsTrim) and one face a side would take a stripe whole or not at all. The bottom chamfers are
-// the carbon rocker. The door art (drawTruckDoorArt) lands on the flat flank between CHAMF and BAND.
-const FLOOR = 0.030, CHAMF = 0.048, BAND = 0.112, BELT = 0.170;
-const RBACK = CAB0 + 0.002, FACE = 0.402;
-const WB = W - 0.018;                                      // the floor's half-width inside the rocker
-const SEC = (f, top, w, wb, bot) => [[f, -wb, bot], [f, wb, bot], [f, w, CHAMF], [f, w, BAND], [f, w, top], [f, -w, top], [f, -w, BAND], [f, -w, CHAMF]];
-const STATIONS = [RBACK, 0.090, 0.140, 0.190, 0.240, 0.290, 0.340, 0.388];
-// The face's corners are cut back at 45 degrees, so the lamp pods stand on a shoulder.
-const CORNER = 0.014;
-const lowerRings = [...STATIONS.map((f) => SEC(f, BELT, W, WB, FLOOR)), SEC(FACE, BELT - 0.008, W - CORNER, WB - CORNER, FLOOR + 0.006)];
-const lower = loft('lower body', lowerRings,
-  { paint: 'body', face: (i) => (i < (lowerRings.length - 1) * 8 && (i % 8 === 1 || i % 8 === 7) ? { role: 'strut', paint: 'carbon' } : null) });
-// The cowl's height at f, for what sits on it.
-const cowlAt = (f) => (f <= 0.388 ? BELT : BELT - 0.008 * (f - 0.388) / (FACE - 0.388));
-
-// ── The cabin ── On the belt, its flanks leaning in from WS to WT, so a side is one plane. A nearly
-// upright screen with its corners cut back at 45 degrees, a flat roof the length of the cab (the bunk is
-// under the back half of it), and a chamfer down to the back wall. The glass is one band at the same
-// height all round, SG0 to SG1, with body colour under it and a header over it.
-const WS = W - 0.002, WT = W - 0.014, ROOF = 0.374;
-const gAt = (h) => WS - (WS - WT) * (h - BELT) / (ROOF - BELT);
-const SCR0 = 0.386, SCR1 = 0.358;                          // the screen's foot and head, fore-aft: about 8 degrees
-const scrF = (h) => SCR0 - (SCR0 - SCR1) * (h - BELT) / (ROOF - BELT);
-const CC = 0.030;                                          // the corner cut
-const SG0 = 0.198, SG1 = 0.338, SILL = SG0;
-const RTOP = 0.360, RLIP = RBACK + 0.016;
-// A point on the screen's edge (k 0) or the flank's front edge (k 1) at height h; and on the back wall.
-const edge = (s, h, k) => [scrF(h) - CC * k, s * (gAt(h) - CC * (1 - k)), h];
-const cbk = (s, h) => [RBACK, s * gAt(h), h];
-const cabPolys = [], cabFaces = [];
-const cabAdd = (poly, fo = null) => { cabPolys.push(poly); cabFaces.push(fo); };
-const PANE_FACE = { role: 'glass', tint: GLASS, paint: 'none' };
-cabAdd([cbk(-1, BELT), cbk(1, BELT), edge(1, BELT, 1), edge(1, BELT, 0), edge(-1, BELT, 0), edge(-1, BELT, 1)]);   // floor (hidden)
-// The front: body under the glass, the screen, and the header.
-cabAdd([edge(-1, BELT, 0), edge(1, BELT, 0), edge(1, SG0, 0), edge(-1, SG0, 0)]);
-cabAdd([edge(-1, SG0, 0), edge(1, SG0, 0), edge(1, SG1, 0), edge(-1, SG1, 0)], { ...PANE_FACE, uv: UV_FULL });
-cabAdd([edge(-1, SG1, 0), edge(1, SG1, 0), edge(1, ROOF, 0), edge(-1, ROOF, 0)]);
-// The cut corners, the same three bands.
-for (const s of LR) {
-  cabAdd([edge(s, BELT, 0), edge(s, BELT, 1), edge(s, SG0, 1), edge(s, SG0, 0)]);
-  cabAdd([edge(s, SG0, 0), edge(s, SG0, 1), edge(s, SG1, 1), edge(s, SG1, 0)], PANE_FACE);
-  cabAdd([edge(s, SG1, 0), edge(s, SG1, 1), edge(s, ROOF, 1), edge(s, ROOF, 0)]);
-}
-cabAdd([[RLIP, -WT, ROOF], [RLIP, WT, ROOF], edge(1, ROOF, 1), edge(1, ROOF, 0), edge(-1, ROOF, 0), edge(-1, ROOF, 1)]);   // roof
-cabAdd([[RLIP, -WT, ROOF], [RLIP, WT, ROOF], cbk(1, RTOP), cbk(-1, RTOP)]);       // the lip down to the back
-cabAdd([cbk(-1, RTOP), cbk(1, RTOP), cbk(1, BELT), cbk(-1, BELT)]);               // back
-for (const s of LR) {
-  cabAdd([cbk(s, BELT), edge(s, BELT, 1), edge(s, SILL, 1), cbk(s, SILL)]);       // flank, the strip under the glass
-  cabAdd([cbk(s, SILL), edge(s, SILL, 1), edge(s, ROOF, 1), [RLIP, s * WT, ROOF], cbk(s, RTOP)]);   // flank, the glass line up
-}
-const cabin = solid('cabin', cabPolys, { paint: 'body', face: (i) => cabFaces[i] });
-
-// The screen's frame: a carbon post down the middle, rails along its foot and head, and pillars on
-// both edges of each cut corner, all proud of the glass by a hair in its own plane. The visor covers
-// the header.
-const SN = (() => { const df = SCR1 - SCR0, dh = ROOF - BELT, l = Math.hypot(df, dh); return [dh / l, -df / l]; })();   // the screen's outward normal in (f, h)
-const onScr = (h, gf, d) => { const e = edge(1, h, 0); return [e[0] + SN[0] * d, gf * e[1], h + SN[1] * d]; };
-const scrQuad = (name, h0, h1, g0, g1, o) => sheet(name, [onScr(h0, g0, 0.0012), onScr(h0, g1, 0.0012), onScr(h1, g1, 0.0012), onScr(h1, g0, 0.0012)], o);
-// A strip on a cut corner from k0 to k1 across it, proud of it by a hair.
-const cornerN = (s) => {
-  const a = edge(s, SG0, 0), b = edge(s, SG0, 1), c = edge(s, SG1, 0);
-  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const l = Math.hypot(...n); n = n.map((x) => x / l);
-  return n[0] < 0 ? n.map((x) => -x) : n;
-};
-const onCorner = (s, h, k, d = 0.0012) => { const e0 = edge(s, h, 0), e1 = edge(s, h, 1), n = cornerN(s); return [0, 1, 2].map((i) => e0[i] + (e1[i] - e0[i]) * k + n[i] * d); };
-const cornerStrip = (name, s, k0, k1, o) => sheet(name, [onCorner(s, SG0, k0), onCorner(s, SG0, k1), onCorner(s, SG1, k1), onCorner(s, SG1, k0)], o);
-const screenFrame = [
-  scrQuad('screen post', SG0, SG1, -0.022, 0.022, { role: 'strut', sh: 0.8, paint: 'carbon', ...fine }),
-  scrQuad('screen rail', SG0 - 0.003, SG0 + 0.005, -1.0, 1.0, { role: 'strut', sh: 0.8, paint: 'carbon' }),
-  scrQuad('screen head rail', SG1 - 0.005, SG1 + 0.003, -1.0, 1.0, { role: 'strut', sh: 0.8, paint: 'carbon', ...fine }),
-  ...LR.flatMap((s) => [
-    scrQuad('a-pillar', SG0, SG1, s * 0.965, s * 1.0, { role: 'strut', sh: 0.66, paint: 'carbon', ...fine }),
-    cornerStrip('corner pillar', s, 0.80, 1.0, { role: 'strut', sh: 0.66, paint: 'carbon', ...fine }),
-  ]),
-  // Wipers parked along the foot of each pane.
-  ...LR.map((s) => scrQuad('wiper', SG0 + 0.008, SG0 + 0.011, s * 0.08, s * 0.80, { role: 'strut', sh: 0.5, ...fine })),
+// ── The cab ──────────────────────────────────────────────────────────────────
+const SILL = 0.120, BELT = 0.322, GLASS0 = 0.340, GLASS1 = 0.456, BACK = 0.060;
+//            H      F      bow    W       rF     B      rB
+const keys = [[0.110, 0.490, 0.014, 0.1740, 0.020, BACK, 0.012], [0.130, 0.4925, 0.014, 0.1775, 0.022, BACK, 0.012], [BELT, 0.496, 0.014, 0.1775, 0.024, BACK, 0.012],
+  [0.340, 0.4925, 0.015, 0.1765, 0.026, BACK, 0.014], [0.456, 0.4710, 0.017, 0.1700, 0.028, BACK, 0.016], [0.476, 0.4650, 0.018, 0.1685, 0.028, BACK, 0.018], [0.552, 0.4000, 0.020, 0.1590, 0.034, BACK, 0.022]];
+const KT = K.table(keys), pillar = (H) => { const [F, bow, , rF] = KT(H); return F - bow - rF; };
+const rows = [SILL, 0.128, 0.141, 0.175, 0.210, 0.245, 0.280, BELT - 0.010, BELT, 0.331, GLASS0, 0.369, 0.398, 0.427, GLASS1, 0.466, 0.476, 0.502, 0.528, 0.552];
+const cab = K.cabShell({ keys, rows, roof: { r: 0.020, crown: 0.006, n: 3 }, nCorner: 4,
+  sides: [(H) => pillar(H) - 0.007, () => 0.405, () => 0.352, () => 0.340, () => 0.276, () => 0.206, () => 0.130] });
+const G = cab.G, C = cab.col, R = (H) => rows.indexOf(H);
+const [rB, r0, r1] = [R(BELT), R(GLASS0), R(GLASS1)];
+const s = (i) => C.side + i;   // 0 the pillar's back edge, 1 the door glass's front, 2 the middle, 3 its back, 4 the bunk room's front, 5..6 its slit window, 7 aft
+const screen = [r0, r1, 0, C.corner + 3], door = [r0, r1, s(1), s(3)], slit = [r0 + 1, r1 - 1, s(5), s(6)], backGlass = [r0 + 1, r1 - 1, C.back + 1, C.end];
+const grille = [1, rB - 1, 0, 6], tower = [2, rB - 2, 7, C.corner + 3];
+const holes = [screen, door, slit, backGlass, grille, tower];
+const bolts = (r, c0, c1, n) => range(c0, c1, n).map((c) => K.lathe('plate bolt', G.at(r, c, 0.0022), G.n(r, c), [[0, 0.0021], [0.0016, 0.0016]], { sides: 6, role: 'strut', paint: 'steel', ...FINE }));
+const cabParts = [
+  ...G.around('cab', 0, G.nr - 1, 0, C.end, holes, { ...BODY, ...FINE }),
+  G.patch('cab (far)', 0, r0, 0, C.end, { ...BODY, far: 5 })[1], G.patch('cab head (far)', r1, G.nr - 1, 0, C.end, { ...BODY, far: 5 })[1],
+  G.patch('cab side (far)', r0, r1, s(3), C.end, { ...BODY, far: 4 })[1],
+  ...K.pane(G, 'windscreen', ...screen, { art: 'truckcab', far: 4 }), ...K.pane(G, 'door glass', ...door, { far: 4 }), ...K.pane(G, 'bunk light', ...slit, {}), ...K.pane(G, 'back glass', ...backGlass, {}),
+  G.patch('pillar', r0, r1, C.corner + 3, s(1), { ...CARBON, lift: 0.0009, ...FINE }),
+  G.patch('b-post', r0, r1, s(3), s(4), { ...CARBON, lift: 0.0009, ...FINE }),
+  // the door: its shut line, a big pull handle on a dark plate, and the kick strip along the sill
+  G.ribbon('door shut line', [...range(rB + 0.4, 1.1, 6).map((r) => [r, s(1) - 0.7]), ...range(s(1) - 0.7, s(3) + 0.6, 6).map((c) => [1.1, c]), ...range(1.1, rB + 0.4, 6).map((r) => [r, s(3) + 0.6])], 0.0021, 0.0005, { paint: 'dark' }),
+  K.rbox('handle plate', [0.3590, 0.3900], [0.1772, 0.1784], [0.2700, 0.2880], 0.0010, { ...CARBON, ...FINE }),
+  K.grab('door handle', [[0.3620, 0.1780, 0.2790], [0.3640, 0.1822, 0.2790], [0.3850, 0.1822, 0.2790], [0.3870, 0.1780, 0.2790]], 0.0020),
+  G.ribbon('kick strip', range(s(1) - 1, C.rear, 8).map((c) => [0.8, c]), 0.0110, 0.0012, { ...HAZ }),
+  G.ribbon('sill light', range(s(1) - 1, C.rear, 8).map((c) => [0.1, c]), 0.0030, 0.0010, { glow: 1, role: 'window' }),
+  G.ribbon('waist rail', range(C.corner + 2, C.rear, 10).map((c) => [rB + 0.55, c]), 0.0052, 0.0018, { ...STEEL }),
+  // plate bolted over the bunk room's flank, with a louvred vent let into it
+  G.patch('armour plate', 3, rB - 1, s(4) + 1, C.rear, { ...BODY, lift: 0.0020, ...FINE }), G.bead('plate edge', G.loop(3, rB - 1, s(4) + 1, C.rear), 0.0012, { paint: 'dark', sides: 4 }),
+  ...bolts(3.25, s(4) + 1.15, C.rear - 0.15, 6), ...bolts(rB - 1.2, s(4) + 1.15, C.rear - 0.15, 6),
+  ...range(0.176, 0.236, 6).map((H) => K.bar('flank vent', [0.140, 0.196], [0.1788, 0.1812], [H, H + 0.0058], CARBON)),
+  // a hatch to the bunk room's locker, low down
+  K.rbox('locker hatch', [0.232, 0.324], [0.1768, 0.1790], [0.148, 0.212], 0.0030, { ...BODY, ...FINE }), K.rbox('hatch latch', [0.270, 0.286], [0.1788, 0.1806], [0.200, 0.206], 0.0010, { bright: 1, ...FINE }),
+  // the wall of slats: a hollow, the lit strip behind it, seven steel slats and the hazard surround
+  ...G.recess('grille', ...grille, 0.016, {}),
+  ...range(grille[0] + 0.45, grille[1] - 0.45, 7).map((r) => G.ribbon('grille slat', range(0, grille[3] - 0.15, 6).map((c) => [r, c]), 0.0125, -0.0010, { ...STEEL })),
+  ...range(grille[0] + 0.45, grille[1] - 0.45, 7).map((r) => G.bead('slat edge', range(0, grille[3] - 0.15, 6).map((c) => [r + 0.17, c]), 0.0013, { bright: 1, sides: 4, lift: 0.0004 })),
+  G.ribbon('grille light', range(0, grille[3] - 0.3, 6).map((c) => [grille[0] + 0.92, c]), 0.0030, -0.0080, { glow: 1, role: 'window' }),
+  G.ribbon('grille surround', G.loop(grille[0] - 0.12, grille[1] + 0.12, 0, grille[3] + 0.14).slice(0, -1).filter(([, c]) => c >= 0), 0.0090, 0.0024, { ...HAZ }),
+  // the lamp towers: three square units a side in a dark hollow, with a running light down the outside
+  ...G.recess('lamp tower', ...tower, 0.012, {}), G.bead('tower bezel', G.loop(...tower), 0.0018, { paint: 'cast', sides: 4 }),
+  ...[0.158, 0.194, 0.230].flatMap((H, i) => { const g0 = 0.1335, g1 = 0.1580, f = 0.4700; return [
+    K.rbox('lamp unit', [f - 0.004, f + 0.0040], [g0, g1], [H, H + 0.029], 0.0026, { bright: 1, ...FINE }),
+    K.rbox('headlamp', [f + 0.0030, f + 0.0056], [g0 + 0.0026, g1 - 0.0026], [H + 0.0028, H + 0.0262], 0.0020, { role: 'window', tint: i ? [250, 246, 226] : [255, 214, 150] }),
+    ...[0.33, 0.66].map((t) => K.bar('lamp rib', [f + 0.0052, f + 0.0062], [lerp(g0, g1, t) - 0.0006, lerp(g0, g1, t) + 0.0006], [H + 0.003, H + 0.026], { bright: 1 })),
+  ]; }),
+  G.ribbon('running light', range(tower[0] + 0.3, tower[1] - 0.3, 5).map((r) => [r, tower[3] - 0.5]), 0.0044, -0.0040, { role: 'window', tint: LED }),
 ];
 
-// Side glass: the door glass and the bunk window aft, proud of the flank by a hair in the flank's own
-// plane, with a carbon frame along the head of the door.
-function pane(name, s, fA, fB, h0, h1, o = {}) {
-  const out = (f, h, d) => [f, s * (gAt(h) + d), h];
-  const fa = (f, h) => Math.min(f, scrF(h) - CC - 0.008);
-  const ring = (d) => [out(fA, h0, d), out(fa(fB, h0), h0, d), out(fa(fB, h1), h1, d), out(fA, h1, d)];
-  return loft(name, [ring(0.0006), ring(0.0034)], { role: 'glass', tint: [50, 74, 92], ...fine, ...o });
-}
-const glassSide = LR.flatMap((s) => [
-  pane('door glass', s, 0.198, 0.40, SG0 + 0.002, SG1 - 0.002),
-  pane('bunk window', s, 0.084, 0.152, 0.262, 0.318),
-  pane('door frame', s, 0.192, 0.40, SG1 - 0.002, SG1 + 0.006, { role: 'strut', tint: null, paint: 'carbon' }),
-]);
-
-// ── The face ── A dark recess with upright slats in it, a hazard surround, the maker's plate on top,
-// LED lamps in steel pods at the old lamp stations, and a steel bumper with chevrons across it.
-const GR_G = 0.112, GR_Z0 = 0.064, GR_Z1 = 0.150;
-const grille = [
-  box('grille recess', FACE - 0.002, FACE + 0.001, GR_G + 0.008, GR_Z0 - 0.004, GR_Z1 + 0.004, { role: 'strut', paint: 'carbon' }),
-  ...Array.from({ length: 11 }, (_, i) => box('grille slat', FACE + 0.001, FACE + 0.008, 0.0035, GR_Z0, GR_Z1, { role: 'strut', paint: 'steel', g: -GR_G + 0.010 + i * (2 * GR_G - 0.020) / 10 })),
-  // The surround: two rails and two posts in the hazard colour.
-  box('grille surround', FACE, FACE + 0.010, GR_G + 0.012, GR_Z1 + 0.002, GR_Z1 + 0.010, { role: 'strut', paint: 'hazard' }),
-  box('grille surround', FACE, FACE + 0.010, GR_G + 0.012, GR_Z0 - 0.010, GR_Z0 - 0.002, { role: 'strut', paint: 'hazard' }),
-  ...LR.map((s) => box('grille surround', FACE, FACE + 0.010, 0.005, GR_Z0 - 0.010, GR_Z1 + 0.010, { role: 'strut', paint: 'hazard', g: s * (GR_G + 0.007) })),
-  // The maker's plate on the top rail.
-  box('maker plate', FACE + 0.010, FACE + 0.012, 0.030, GR_Z1 + 0.002, GR_Z1 + 0.010, { role: 'strut', paint: 'steel', ...fine }),
-];
-const LAMP_G = L.lampG, LAMP_Z = L.lampMidZ;
-const lamps = LR.flatMap((s) => [
-  box('lamp pod', 0.388, L.lampF - 0.002, 0.024, LAMP_Z - 0.020, LAMP_Z + 0.018, { role: 'strut', paint: 'steel', g: s * LAMP_G }),
-  box('headlamp', L.lampF - 0.002, L.lampF + 0.001, 0.019, LAMP_Z + 0.002, LAMP_Z + 0.013, { role: 'window', tint: LENS_HI, g: s * LAMP_G }),
-  box('headlamp', L.lampF - 0.002, L.lampF + 0.001, 0.019, LAMP_Z - 0.013, LAMP_Z - 0.002, { role: 'window', tint: LENS_LO, g: s * LAMP_G }),
-  // The running light under each pod, and the indicator outboard of it.
-  box('running light', L.lampF - 0.002, L.lampF + 0.0005, 0.020, LAMP_Z - 0.019, LAMP_Z - 0.016, { role: 'window', tint: ACCENT, pk: 'glow', g: s * LAMP_G, ...fine }),
-  box('indicator', 0.388, 0.396, 0.004, LAMP_Z - 0.012, LAMP_Z + 0.012, { role: 'window', tint: AMBER, g: s * (W - 0.006), ...fine }),
-]);
-// The bumper, and a chevron of hazard stripes across its face, sloping out and down from the middle.
-const BUMP_F0 = FACE - 0.002, BUMP_F1 = 0.420, BUMP_W = W + 0.002, BUMP_Z0 = 0.024, BUMP_Z1 = 0.058;
-const chevrons = [];
-for (const s of LR) for (let i = 0; i < 5; i++) {
-  const g0 = s * (0.044 + i * 0.026), g1 = g0 + s * 0.013, k = s * 0.012;
-  chevrons.push(sheet('bumper chevron', [[BUMP_F1 + 0.0006, g0, BUMP_Z1 - 0.004], [BUMP_F1 + 0.0006, g1, BUMP_Z1 - 0.004], [BUMP_F1 + 0.0006, g1 + k, BUMP_Z0 + 0.004], [BUMP_F1 + 0.0006, g0 + k, BUMP_Z0 + 0.004]],
-    { role: 'body', sh: 0.8, paint: 'hazard', ...fine }));
-}
+// ── The bumper ── One forged beam across the front, its corners swept back, with chevrons laid on its face.
+const sweep = (g) => 0.016 * (g / W) ** 2 + (g > 0.142 ? (g - 0.142) * 0.75 : 0);
+const prof = [[0.476, 0.038], [0.512, 0.036], [0.5235, 0.044], [0.5265, 0.058], [0.5265, 0.094], [0.5225, 0.108], [0.510, 0.115], [0.476, 0.115]];
+const gs = [0, 0.05, 0.10, 0.142, 0.160, 0.172, 0.1800];
+const face = new K.Grid([prof[3], prof[4]].map(([f, H]) => gs.map((g) => [f - sweep(g), g, H])), { from: [0.3, 0, 0.076] });
 const bumper = [
-  box('bumper', BUMP_F0, BUMP_F1, BUMP_W, BUMP_Z0, BUMP_Z1, { role: 'strut', paint: 'steel' }),
-  box('bumper top rail', BUMP_F0, BUMP_F1 + 0.002, BUMP_W, BUMP_Z1, BUMP_Z1 + 0.003, { role: 'strut', paint: 'rubber', ...fine }),
-  ...chevrons,
-  ...LR.map((s) => box('tow eye', BUMP_F1 - 0.004, BUMP_F1 + 0.008, 0.006, BUMP_Z0 - 0.006, BUMP_Z0 + 0.004, { role: 'gear', g: s * 0.026, ...fine })),
-  box('plate', BUMP_F1, BUMP_F1 + 0.002, 0.020, BUMP_Z0 + 0.008, BUMP_Z1 - 0.008, { role: 'window', tint: [214, 210, 196], ...fine }),
+  K.skin('bumper', gs.map((g) => prof.map(([f, H]) => [f - sweep(g), g, H])), { closed: 1, from: [0.500, 0.08, 0.076], ...STEEL }),
+  ...range(0.35, 3.0, 4).map((c) => face.ribbon('chevron', [[0.02, c], [0.98, c + 0.42]], 0.0125, 0.0008, { ...HAZ })),
+  // tow eyes, a step tread in the top, fog lamps, and the sensor bar in the middle
+  ...[0.064].flatMap((g) => [K.pipe('tow eye', Array.from({ length: 11 }, (_, i) => { const a = i / 10 * 2 * Math.PI; return [0.5260 + 0.0085 * Math.cos(a) + 0.004, g, 0.052 + 0.0105 * Math.sin(a)]; }), 0.0030, { sides: 6, paint: 'hazard', caps: false, ...FINE })]),
+  ...range(0.008, 0.120, 9).map((g) => K.bar('bumper tread', [0.486, 0.506], [g, g + 0.004], [0.1146, 0.1166], { paint: 'steel' })),
+  K.rbox('fog lamp', [0.5030, 0.5085], [0.1500, 0.1680], [0.0580, 0.0760], 0.0026, { bright: 1, ...FINE }), K.rbox('fog lens', [0.5075, 0.5100], [0.1522, 0.1658], [0.0602, 0.0738], 0.0018, { role: 'window', tint: [255, 222, 150], ...FINE }),
+];
+const sensor = [
+  K.rbox('sensor bar', [0.5225, 0.5290], [-0.030, 0.030], [0.066, 0.086], 0.0030, { ...CARBON, ...FINE }), K.rbox('sensor eye', [0.5280, 0.5296], [-0.022, 0.022], [0.0745, 0.0775], 0.0006, { glow: 1, ...FINE }),
+  // the maker's shield in the middle of the slats
+  K.plate('shield', [[0.4928, 0.196], [0.5036, 0.200], [0.5036, 0.244], [0.4928, 0.248]], -0.0150, 0.0150, { ...STEEL, ...FINE }),
+  K.plate('shield mark', [[0.5026, 0.206], [0.5048, 0.206], [0.5048, 0.238], [0.5026, 0.238]], -0.0085, 0.0085, { ...HAZ, ...FINE }),
 ];
 
-// ── The flanks ── The belt line, door shut lines, the bunk locker, grab rails, steps, the deep skirt
-// with its light line, marker lamps and the mirrors on their arms.
-const DOOR0 = 0.188, DOOR1 = 0.350;
-const flank = LR.flatMap((s) => {
-  const out = s * (W + 0.0005);
-  return [
-    box('belt line', RBACK + 0.004, FACE - 0.012, 0.0025, BELT - 0.009, BELT + 0.001, { role: 'strut', paint: 'steel', g: out }),
-    // A broad hazard band under it, the length of the cab: the Bulwark's one stripe.
-    box('hazard band', RBACK + 0.004, FACE - 0.012, 0.0022, BELT - 0.027, BELT - 0.013, { role: 'body', paint: 'hazard', g: s * (W + 0.0004) }),
-    ...[DOOR0, DOOR1].map((f) => box('door shut line', f - 0.0015, f + 0.0015, 0.0015, CHAMF + 0.004, BELT - 0.010, { role: 'strut', g: out, ...fine })),
-    // The bunk locker on the sleeper's flank: four seams and a latch.
-    box('locker seam', 0.072, 0.158, 0.0012, 0.150, 0.153, { role: 'strut', g: out, ...fine }),
-    box('locker seam', 0.072, 0.158, 0.0012, 0.060, 0.063, { role: 'strut', g: out, ...fine }),
-    ...[0.072, 0.155].map((f) => box('locker seam', f, f + 0.003, 0.0012, 0.060, 0.153, { role: 'strut', g: out, ...fine })),
-    box('locker latch', 0.140, 0.152, 0.0016, 0.100, 0.108, { role: 'strut', tint: CHROME, pk: 'bright', g: out, ...fine }),
-    box('door handle', DOOR0 + 0.012, DOOR0 + 0.028, 0.0016, 0.144, 0.150, { role: 'strut', tint: CHROME, pk: 'bright', g: out, ...fine }),
-    // Grab rails either side of the door, stood off the flank.
-    ...[DOOR0 - 0.010, DOOR1 + 0.008].flatMap((f) => [
-      box('grab rail', f - 0.003, f + 0.003, 0.003, 0.070, 0.164, { role: 'strut', paint: 'hazard', g: s * (W + 0.009) }),
-      ...[0.074, 0.160].map((h) => box('grab standoff', f - 0.002, f + 0.002, 0.004, h - 0.003, h + 0.003, { role: 'strut', g: s * (W + 0.004), ...fine })),
-    ]),
-    // Two steps under the door, in the gap in the skirt.
-    ...[0.026, 0.044].map((h) => box('step', 0.206, 0.274, 0.008, h, h + 0.004, { role: 'strut', paint: 'steel', g: s * (W + 0.010) })),
-    box('step hanger', 0.206, 0.210, 0.006, 0.026, 0.050, { role: 'strut', g: s * (W + 0.008), ...fine }),
-    box('step hanger', 0.270, 0.274, 0.006, 0.026, 0.050, { role: 'strut', g: s * (W + 0.008), ...fine }),
-    // The skirt, deep and either side of the steps, with a light line along its top.
-    box('skirt', 0.060, 0.204, 0.002, 0.018, 0.052, { role: 'strut', paint: 'steel', g: s * (W + 0.004) }),
-    box('skirt', 0.276, 0.384, 0.002, 0.018, 0.052, { role: 'strut', paint: 'steel', g: s * (W + 0.004) }),
-    box('skirt band', 0.060, 0.204, 0.0025, 0.018, 0.024, { role: 'body', paint: 'hazard', g: s * (W + 0.0045), ...fine }),
-    box('skirt band', 0.276, 0.384, 0.0025, 0.018, 0.024, { role: 'body', paint: 'hazard', g: s * (W + 0.0045), ...fine }),
-    box('skirt light', 0.064, 0.200, 0.0012, 0.047, 0.050, { role: 'window', tint: ACCENT, pk: 'glow', g: s * (W + 0.0065), ...fine }),
-    box('skirt light', 0.280, 0.380, 0.0012, 0.047, 0.050, { role: 'window', tint: ACCENT, pk: 'glow', g: s * (W + 0.0065), ...fine }),
-    // Side marker lamps, fore and aft.
-    box('side marker', 0.372, 0.382, 0.0016, 0.124, 0.130, { role: 'window', tint: AMBER, g: out, ...fine }),
-    box('side marker', 0.046, 0.056, 0.0016, 0.124, 0.130, { role: 'window', tint: AMBER, g: out, ...fine }),
-    // The mirror: two arms off the door's front edge, a tall steel head, its glass facing aft, and a
-    // spot mirror under it.
-    ...[0.226, 0.298].map((h) => box('mirror arm', 0.334, 0.340, (0.026) / 2, h, h + 0.004, { role: 'strut', g: s * (gAt(h) + 0.013) })),
-    box('mirror head', 0.326, 0.342, 0.006, 0.236, 0.296, { role: 'strut', paint: 'hazard', g: s * (W + 0.022) }),
-    box('mirror glass', 0.324, 0.326, 0.0045, 0.240, 0.292, { role: 'glass', tint: [120, 140, 158], g: s * (W + 0.022), ...fine }),
-    box('spot mirror', 0.328, 0.340, 0.005, 0.208, 0.228, { role: 'strut', paint: 'carbon', g: s * (W + 0.020), ...fine }),
-    box('spot glass', 0.326, 0.328, 0.004, 0.211, 0.225, { role: 'glass', tint: [120, 140, 158], g: s * (W + 0.020), ...fine }),
-  ];
-});
-// The back of the cab: a red light line across it (a hitched box hides it) and a hazard stripe at the foot.
-const BACK_F = RBACK - 0.008;          // proud of the back wall, and still forward of the swing line
-const back = [
-  // A ladder up the middle to the roof, glad-hand posts either side of it, ribs across the wall and a
-  // red lamp at each top corner.
-  ...LR.map((s) => box('ladder rail', BACK_F, BACK_F + 0.006, 0.003, 0.096, RTOP - 0.004, { role: 'strut', g: s * 0.030 })),
-  ...[0.120, 0.160, 0.200, 0.240, 0.280, 0.320].map((h) => box('ladder rung', BACK_F + 0.001, BACK_F + 0.005, 0.030, h, h + 0.004, { role: 'strut', paint: 'steel', ...fine })),
-  ...LR.flatMap((s) => [
-    box('glad-hand post', BACK_F + 0.002, RBACK, 0.008, 0.140, 0.170, { role: 'strut', paint: 'steel', g: s * 0.090, ...fine }),
-    box('glad hand', BACK_F, BACK_F + 0.004, 0.006, 0.150, 0.160, { role: 'strut', tint: s < 0 ? [52, 92, 196] : [196, 52, 44], g: s * 0.090, ...fine }),
-    box('back marker', RBACK - 0.003, RBACK, 0.008, RTOP - 0.016, RTOP - 0.008, { role: 'window', tint: RED, g: s * (gAt(RTOP) - 0.016), ...fine }),
-  ]),
-  ...[0.200, 0.250].map((h) => box('back rib', RBACK - 0.003, RBACK, W - 0.026, h, h + 0.004, { role: 'strut', ...fine })),
-
-  box('tail light line', RBACK - 0.002, RBACK + 0.001, gAt(0.300) * 0.90, 0.296, 0.302, { role: 'window', tint: [214, 60, 48], ...fine }),
-  box('back kick plate', RBACK - 0.002, RBACK + 0.001, W - 0.020, 0.052, 0.068, { role: 'body', paint: 'hazard', ...fine }),
+// ── The roof ── The visor over the screen with its lamps, the light bar on the slope behind it, horns, a fairing either side.
+const ROOF = 0.578, VF = (g) => 0.030 * (g / 0.165) ** 2;
+const visor = [
+  K.skin('sun visor', range(-1, 1, 12).map((t) => { const g = t * 0.1640, d = VF(g) * 0.7; return [[0.4640 - d, g, 0.4840], [0.5160 - d, g, 0.4640], [0.5180 - d, g, 0.4590], [0.5140 - d, g, 0.4575], [0.4660 - d, g, 0.4750]]; }), { closed: 1, from: [0.485, 0, 0.472], ...HAZ }),
+  ...range(-2, 2, 4).flatMap((i) => { const g = i * 0.062; return K.marker([0.4965 - VF(g) * 0.7, g, 0.4722], [0.36, 0, 1], 0.0062, AMBER); }),
+  K.bar('visor light', [0.5120, 0.5150], [-0.110, 0.110], [0.4562, 0.4580], { glow: 1 }),
 ];
-
-// ── The roof ── An orange visor over the screen with the marker lamps along its lip, a light bar on
-// two stalks behind it, a sleeper vent, twin air horns at the back corners and drip rails.
-const VIS_F0 = SCR1 - CC - 0.006, VIS_F1 = SCR1 + 0.030;
-const visT = (f) => ROOF + 0.002 - 0.008 * (f - VIS_F0) / (VIS_F1 - VIS_F0), visB = (f) => ROOF - 0.008 - 0.004 * (f - VIS_F0) / (VIS_F1 - VIS_F0);
-const VIS_PLAN = [[VIS_F0, -(WT + 0.004)], [VIS_F1 - CC - 0.004, -(WT + 0.004)], [VIS_F1, -(WT - CC)], [VIS_F1, WT - CC], [VIS_F1 - CC - 0.004, WT + 0.004], [VIS_F0, WT + 0.004]];
-const visor = solid('sun visor', [
-  VIS_PLAN.map(([f, g]) => [f, g, visT(f)]), VIS_PLAN.map(([f, g]) => [f, g, visB(f)]),
-  ...VIS_PLAN.map(([f, g], i) => { const [f2, g2] = VIS_PLAN[(i + 1) % VIS_PLAN.length]; return [[f, g, visT(f)], [f2, g2, visT(f2)], [f2, g2, visB(f2)], [f, g, visB(f)]]; }),
-], { paint: 'hazard' });
-const MARK_F = VIS_F1 - 0.006, MARK_Z = visT(MARK_F) + 0.0015;
-const roof = [
-  visor,
-  box('visor lip light', VIS_F1, VIS_F1 + 0.002, (WT - CC) * 0.94, visB(VIS_F1) + 0.001, visT(VIS_F1) - 0.001, { role: 'window', tint: AMBER, ...fine }),
-  ...[-2, -1, 0, 1, 2].map((i) => box('marker lamp', MARK_F - 0.004, MARK_F + 0.004, 0.008, visT(MARK_F) - 0.001, visT(MARK_F) + 0.004, { role: 'window', tint: AMBER, g: i * 0.058, ...fine })),
-  // The light bar: a steel beam on two stalks, six LED pods in it, amber at the ends.
-  ...LR.map((s) => box('light bar stalk', 0.330, 0.338, 0.004, ROOF, ROOF + 0.014, { role: 'strut', g: s * 0.110 })),
-  box('light bar', 0.326, 0.344, WT * 0.84, ROOF + 0.014, ROOF + 0.028, { role: 'strut', paint: 'carbon' }),
-  ...[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => box('light bar lamp', 0.344, 0.346, 0.0085, ROOF + 0.016, ROOF + 0.026, { role: 'window', tint: LED, g: i * 0.042, ...fine })),
-  ...LR.map((s) => box('light bar end', 0.328, 0.346, 0.004, ROOF + 0.015, ROOF + 0.027, { role: 'window', tint: AMBER, g: s * (WT * 0.84 - 0.002), ...fine })),
-  // The sleeper's vent and the hatch over the bunk.
-  box('sleeper vent', 0.120, 0.190, 0.050, ROOF, ROOF + 0.012, { role: 'strut', paint: 'steel' }),
-  ...[0.130, 0.145, 0.160, 0.175].map((f) => box('vent slat', f, f + 0.004, 0.044, ROOF + 0.012, ROOF + 0.014, { role: 'gear', ...fine })),
-  box('roof hatch', 0.220, 0.270, 0.040, ROOF, ROOF + 0.004, { role: 'strut', paint: 'carbon', ...fine }),
-  ...LR.map((s) => box('drip rail', RLIP + 0.004, SCR1 - CC - 0.004, 0.0016, ROOF - 0.006, ROOF - 0.002, { role: 'strut', g: s * (WT + 0.0015), ...fine })),
+const barF = 0.432, barH = 0.5480;
+const lightBar = [
+  K.pipe('light bar rail', K.spline([[barF - 0.030, -0.150, 0.540], [barF, -0.140, barH - 0.004], [barF + 0.004, 0, barH - 0.002], [barF, 0.140, barH - 0.004], [barF - 0.030, 0.150, 0.540]], 3), 0.0036, { sides: 6, bright: 1, ...FINE }),
+  ...[-0.112, -0.067, -0.0225, 0.0225, 0.067, 0.112].flatMap((g) => K.roundLamp(barF + 0.012 - g * g * 0.3, g, barH + 0.013, 0.0150, { shell: 'carbon' })),
 ];
-// Twin air horns on the back corners of the roof, bells forward.
-const HORN_G = 0.118, HORN_H = ROOF + 0.016;
-const horns = LR.flatMap((s) => [
-  box('horn bracket', 0.060, 0.090, 0.008, ROOF, HORN_H - 0.004, { role: 'strut', g: s * HORN_G }),
-  tubeF('air horn', 0.050, 0.088, s * HORN_G, HORN_H, 0.0055, { role: 'strut', paint: 'chrome' }),
-  coneF('horn bell', 0.088, 0.106, s * HORN_G, HORN_H, 0.0055, 0.0125, { role: 'strut', paint: 'chrome' }),
-  tubeF('horn mouth', 0.1055, 0.1065, s * HORN_G, HORN_H, 0.010, { role: 'gear', ...fine }),
-  // The second, shorter horn of each pair, outboard.
-  tubeF('air horn', 0.050, 0.074, s * (HORN_G + 0.022), HORN_H - 0.002, 0.0045, { role: 'strut', paint: 'chrome', ...fine }),
-  coneF('horn bell', 0.074, 0.088, s * (HORN_G + 0.022), HORN_H - 0.002, 0.0045, 0.010, { role: 'strut', paint: 'chrome', ...fine }),
+const top = K.mirror('roof kit', [
+  ...K.horn(0.252, 0.352, 0.052, ROOF + 0.0130, 0.0115),
+  // fairings along the roof's edges, and a rail between them
+  K.skin('roof fairing', [[0.330, 0.0, 0.574], [0.270, 0.6, 0.600], [0.180, 1, 0.612], [0.078, 1, 0.612]].map(([f, k, H]) => { const g = 0.139; return [[f, g + 0.0095, 0.566], [f, g + 0.0060 + 0.002 * k, lerp(0.568, H, 0.7)], [f, g + 0.0030, H], [f, g - 0.0030, H], [f, g - 0.0060, 0.566]]; }), { closed: 1, from: [0.200, 0.139, 0.585], ...BODY, ...FINE }),
+  K.rbox('fairing lamp', [0.0745, 0.0790], [0.1335, 0.1450], [0.580, 0.606], 0.0014, { role: 'window', tint: [220, 52, 42], ...FINE }),
+  // a hatch in the roof and an air conditioner behind it
+  K.rbox('roof pack', [0.084, 0.150], [0, 0.070], [ROOF - 0.006, ROOF + 0.018], 0.006, { seg: 2, ...CARBON, ...FINE }),
+  ...range(0.094, 0.140, 5).map((f) => K.bar('pack slat', [f, f + 0.004], [0.006, 0.062], [ROOF + 0.0175, ROOF + 0.0195], { paint: 'steel' })),
 ]);
 
-// ── The stacks ── Twin titanium stacks on the back corners, a heat shield on each, a glowing tip.
-const STACK_G = 0.164, STACK_F = CAB0 + 0.001, STACK_R = 0.011, STACK_TOP = 0.414;
-const stacks = LR.flatMap((s) => [
-  puck('exhaust stack', STACK_F, s * STACK_G, STACK_R, 0.078, STACK_TOP, { role: 'strut', paint: 'titanium' }, 10),
-  puck('heat shield', STACK_F, s * STACK_G, STACK_R + 0.0025, 0.210, 0.330, { role: 'strut', paint: 'steel', ...fine }, 10),
-  puck('stack cap', STACK_F, s * STACK_G, STACK_R + 0.0015, STACK_TOP - 0.008, STACK_TOP - 0.002, { role: 'strut', tint: CHROME, pk: 'bright', ...fine }, 10),
-  puck('stack tip', STACK_F, s * STACK_G, STACK_R - 0.003, STACK_TOP - 0.001, STACK_TOP, { role: 'window', tint: [255, 150, 70], whenNot: 'parked', ...fine }, 10),
-  ...[0.150, 0.360].map((h) => box('stack clamp', CAB0 - 0.002, CAB0 + 0.006, 0.004, h, h + 0.006, { role: 'strut', g: s * (STACK_G - 0.006), ...fine })),
+// ── Below the sill ── Two steering pods under a wing, a tank and a battery box between them and the drive pods.
+const PODS = [[0.408, 0.124, 0.045], [0.306, 0.124, 0.045], [-0.030, 0.124, 0.045], [-0.126, 0.124, 0.045]], P0 = toH(0.016), P1 = 0.076;
+const front = K.wing('front wing', [[0.4720, 0.060], [0.4680, 0.092], [0.448, 0.1120], [0.408, 0.1180], [0.357, 0.1180], [0.306, 0.1180], [0.268, 0.1110], [0.2500, 0.092], [0.2460, 0.060]], [0.080, 0.1765], { crown: 0.003, skirt: 0.020, n: 3, paint: 'cast', far: 4 });
+const rear = K.wing('rear wing', [[0.0330, 0.066], [0.0290, 0.094], [0.010, 0.1080], [-0.030, 0.1130], [-0.078, 0.1130], [-0.126, 0.1130], [-0.156, 0.1060], [-0.1690, 0.092], [-0.1715, 0.066]], [0.082, 0.1765], { crown: 0.004, skirt: 0.022, n: 3, paint: 'cast', far: 4 });
+const under = K.mirror('running gear', [
+  ...PODS.flatMap(([f, g, r]) => [...K.liftPod(f, g, r, P0, P1, { under: 1, ribs: 14, emit: [255, 190, 120] }), ...K.podArm(f, g, r, P1, W * 0.42, 1)]),
+  ...front.parts, ...rear.parts,
+  front.G.ribbon('wing stripe', range(4, front.G.nr - 5, 14).map((r) => [r, front.G.nc - 1.6]), 0.0060, 0.0010, { ...HAZ }), rear.G.ribbon('wing stripe', range(4, rear.G.nr - 5, 14).map((r) => [r, rear.G.nc - 1.6]), 0.0060, 0.0010, { ...HAZ }),
+  ...K.tank('tank', 0.052, 0.150, 0.132, 0.0740, 0.0400, { paint: 'steel' }),
+  K.rbox('battery box', [0.160, 0.234], [0.100, 0.1760], [0.036, 0.112], 0.0045, { hold: 1, ...STEEL, ...FINE }), K.rbox('box lid', [0.163, 0.231], [0.1752, 0.1778], [0.046, 0.102], 0.0030, { ...CARBON, ...FINE }),
+  ...[0.176, 0.218].map((f) => K.bar('box clasp', [f - 0.004, f + 0.004], [0.1775, 0.1795], [0.094, 0.106], { bright: 1 })),
+  ...K.step('step', 0.3180, 0.3960, 0.150, 0.1835, 0.1205, { ribs: 7 }),
+  K.rbox('cab floor pan', [BACK + 0.004, 0.482], [0, 0.166], [0.110, 0.122], 0.003, { role: 'strut', paint: 'frame' }),
 ]);
 
-// ── The lift pads ── Four a side under the floor and the deck, heavy: a cast housing, a lit emitter
-// ring (out when parked), a ring in the hazard colour, a hub, and an arm up into the frame for the
-// pads aft of the cab. truck.pods gets one row each.
-const PAD_R = 0.048, PAD_G = 0.098, PAD_Z0 = 0.012, PAD_Z1 = 0.034;
-const PADS = [0.330, 0.200, -0.006, -0.112];
-const pads = [], padRows = [];
-for (const s of LR) for (const f of PADS) {
-  const g = s * PAD_G;
-  padRows.push([f, g, PAD_R, false, 0.024]);
-  pads.push(puck('lift pad', f, g, PAD_R * 0.94, PAD_Z0 + 0.006, PAD_Z1, { role: 'gear', paint: 'gunmetal' }, 12));
-  pads.push(puck('emitter ring', f, g, PAD_R, PAD_Z0, PAD_Z0 + 0.006, { role: 'window', tint: GLOW, whenNot: 'parked', ...fine }, 14));
-  pads.push(puck('pad hub', f, g, PAD_R * 0.36, PAD_Z0 - 0.002, PAD_Z0 + 0.002, { role: 'gear', ...fine }, 8));
-  pads.push(puck('pad ring', f, g, PAD_R * 0.97, PAD_Z1 - 0.006, PAD_Z1 - 0.002, { role: 'strut', tint: CHROME, pk: 'bright', ...fine }, 14));
-  if (f < CAB0) pads.push(box('pad arm', f - 0.012, f + 0.012, 0.009, PAD_Z1, 0.050, { role: 'strut', g: g * 0.9 }));
-}
+// ── Stacks, mirrors, rails, wipers ───────────────────────────────────────────
+const STACK = 0.0440, SG = 0.1500, MTOP = 0.652;
+const hang = K.mirror('hang-ons', [
+  ...K.stack(STACK, SG, 0.118, MTOP, 0.0108, { paint: 'titanium', guard: 'cast', g0: 0.16, g1: 0.62 }),
+  ...[0.250, 0.480].map((H) => K.bar('stack bracket', [0.046, 0.064], [SG - 0.010, SG + 0.010], [H, H + 0.006], { paint: 'frame' })),
+  ...K.mirrors(0.4560, 0.1735, 0.2110, 0.330, 0.440, { paint: 'carbon', arm: 'steel', w: 0.0180 }),
+  K.grab('grab rail', [[0.3455, 0.1770, 0.215], [0.3460, 0.1840, 0.222], [0.3460, 0.1835, 0.400], [0.3462, 0.1755, 0.408]], 0.0026),
+  K.grab('front rail', [[0.4600, 0.1740, 0.180], [0.4615, 0.1815, 0.187], [0.4600, 0.1810, 0.300], [0.4580, 0.1755, 0.307]], 0.0024),
+  ...K.wiper(G, [r0 + 0.1, 1.2], [r0 + 1.6, 5.6], [[r0 + 0.35, 6.8], [r0 + 2.9, 4.4]]),
+]);
 
-// ── The chassis ── The old Continental's numbers: rails, deck plate, fifth wheel (the pin), tail lamps.
-const chassis = [
-  ...LR.map((s) => box('frame rail', FRAME0 - 0.01, 0.280, 0.016, 0.028, 0.072, { role: 'strut', g: s * 0.110 })),
-  box('deck plate', FRAME0, CAB0 + 0.020, W * 0.80, 0.050, 0.070),
-  // Grip strips across the bare deck aft of the fifth wheel.
-  ...[-0.150, -0.140, -0.130].map((f) => box('deck grip', f - 0.002, f + 0.002, W * 0.74, 0.070, 0.072, { role: 'strut', ...fine })),
-  box('fifth wheel', PIN0, PIN1, 0.110, 0.070, 0.082, { role: 'strut' }),
-  box('coupling ring', (PIN0 + PIN1) / 2 - 0.022, (PIN0 + PIN1) / 2 + 0.022, 0.022, 0.082, 0.085, { role: 'window', tint: ACCENT, pk: 'glow', whenNot: 'trailer', ...fine }),
-  // The air lines, coiled flat on the deck ahead of the fifth wheel: red supply, blue service.
-  ...[[0.012, [196, 52, 44]], [-0.002, [52, 92, 196]]].map(([f, c]) => box('air line', f - 0.005, f + 0.005, 0.050, 0.070, 0.076, { role: 'window', tint: c, ...fine })),
-  ...LR.map((s) => box('tail lamp', FRAME0 - 0.012, FRAME0 - 0.004, 0.016, 0.052, 0.070, { role: 'window', tint: RED, g: s * W * 0.66 })),
-  box('plate light', FRAME0 - 0.011, FRAME0 - 0.004, W * 0.30, 0.074, 0.080, { role: 'window', tint: [230, 210, 140], ...fine }),
-  box('tail stripe', FRAME0 - 0.002, FRAME0 + 0.000, W * 0.78, 0.054, 0.068, { role: 'body', paint: 'hazard', ...fine }),
-  // Saddle tanks behind the cab, low enough for the box to swing over them.
-  ...LR.flatMap((s) => [
-    box('saddle tank', -0.052, 0.032, 0.026, 0.038, 0.080, { role: 'strut', paint: 'titanium', g: s * 0.146 }),
-    ...[-0.040, 0.018].map((f) => box('tank strap', f - 0.003, f + 0.003, 0.027, 0.037, 0.081, { role: 'strut', paint: 'carbon', ...fine, g: s * 0.146 })),
-    box('filler cap', 0.000, 0.010, 0.006, 0.080, 0.084, { role: 'strut', tint: CHROME, pk: 'bright', g: s * 0.160, ...fine }),
-    // A mud flap behind the rear pads, with the hazard colour across its foot.
-    box('mud flap', FRAME0 + 0.001, FRAME0 + 0.004, 0.040, 0.010, 0.066, { role: 'strut', paint: 'rubber', g: s * 0.110 }),
-    box('flap band', FRAME0 - 0.0005, FRAME0 + 0.001, 0.040, 0.014, 0.024, { role: 'body', paint: 'hazard', g: s * 0.110, ...fine }),
+// ── Behind the cab ───────────────────────────────────────────────────────────
+const chassis = K.chassis(T, { fore: 0.470, deckW: 0.60, lampW: 0.040 });
+const pack = [
+  ...K.airLines(0.050, 0.124, 0.290, [-0.070, -0.052, 0.062]),
+  K.mirror('cab back', [
+    K.rbox('air tank', [0.0310, 0.0570], [0.024, 0.118], [0.1160, 0.1420], 0.0128, { seg: 3, paint: 'steel', role: 'strut', ...FINE }),
+    K.bar('tail light line', [0.0560, 0.0590], [0.012, 0.140], [0.5300, 0.5350], { role: 'window', tint: [226, 60, 40] }),
+    K.rbox('work lamp', [0.0520, 0.0590], [0.094, 0.118], [0.4900, 0.5080], 0.0020, { ...CARBON, ...FINE }), K.bar('work lamp lens', [0.0512, 0.0526], [0.096, 0.116], [0.4920, 0.5060], { role: 'window', tint: LED }),
+    // a ladder up to the roof
+    K.pipe('ladder rail', [[0.0540, 0.128, 0.160], [0.0500, 0.128, 0.168], [0.0500, 0.128, 0.548], [0.0560, 0.128, 0.560]], 0.0024, { sides: 5, ...STEEL, ...FINE }),
   ]),
+  ...range(0.190, 0.530, 9).map((H) => K.bar('ladder rung', [0.0485, 0.0515], [0.094, 0.128], [H - 0.0016, H + 0.0016], { paint: 'cast' })),
+  K.pipe('ladder rail', [[0.0540, 0.094, 0.160], [0.0500, 0.094, 0.168], [0.0500, 0.094, 0.548], [0.0560, 0.094, 0.560]], 0.0024, { sides: 5, ...STEEL, ...FINE }),
 ];
 
-// ── Fittings ── From scripts/shapes/truck-fittings.mjs, off this body's anchors. The stock
-// Continental's, moved where this body differs: the screen guards onto the upright screen, the mascot
-// onto the cowl ahead of it, the roof kit between the horns and the light bar (one roof fitting at a
-// time, so they only have to clear the body), the stack kit onto these stacks. The halos are this
-// file's own, on the pads.
-const SD = 0.010;
-const BEACON_F = 0.236, MASCOT_F = 0.398;
-const A = {
-  ...vintageAnchors(T, []),
-  roofZ: ROOF,
-  scrW: 1,
-  scrP: (t, gf) => { const h = SG0 + 0.004 + (SG1 - SG0 - 0.008) * t, e = edge(1, h, 0); return [e[0] + SN[0] * SD, gf * e[1] * 0.96, h + SN[1] * SD]; },
-  mascot: [MASCOT_F, cowlAt(MASCOT_F)],
-  lightBarF: 0.290, beaconF: BEACON_F, totemF: 0.122, aerialF: 0.126,
-  cage: [0.310, 0.114], parapet: [0.310, 0.114],
-  stacks: [-STACK_G, STACK_G], stackF: STACK_F, stackTop: STACK_TOP,
-};
-// Six places are plenty in a file someone may read; the sums leave sixteen.
-const tidy = (v, k) => (typeof v === 'number' ? (k === 'tint' ? v : r6(v)) : Array.isArray(v) ? v.map((x) => tidy(x, k))
-  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([kk, x]) => [kk, tidy(x, kk === 'tint' ? 'tint' : k)])) : v);
-const kit = truckFittingParts(A).filter((p) => p.when !== 'fit_hl').map((p) => tidy(p));
-// Lifter halos: a lit plate on each tractor pad.
-const halos = padRows.map(([f, g]) => box('Lifter Halos', f - PAD_R - 0.004, f + PAD_R + 0.004, PAD_R + 0.004, PAD_Z1, PAD_Z1 + 0.003, { role: 'window', tint: ACCENT, pk: 'glow', g, when: 'fit_hl' }));
+const inside = [
+  ...K.cabInside({ back: BACK + 0.004, dash: 0.436, W: 0.166, floor: 0.182, belt: 0.330, roof: 0.545, seatF: 0.338, gSeat: 0.082, wheel: 0.408, bunk: 0.110 }),
+  K.mirror('lining', K.lining(cab, rB, cab.roofRow + 3, holes)),
+];
 
-const tractor = [lower, cabin, ...glassSide, ...screenFrame, ...grille, ...lamps, ...bumper, ...flank, ...back, ...roof, ...horns, ...stacks, ...pads, ...chassis];
-const trailer = BASE.parts.find((p) => p.name === 'trailer');
-const doc = {
-  id: 'truck_continental_2076',
-  kind: 'mesh',
-  params: {
-    name: 'Orlov Continental 2076',
-    note: 'The Continental after the Bulwark HX (docs/proposals/hover-rigs.md). Written by scripts/shapes/concepts/continental-2076.mjs from mesh_truck_continental.json; edit that, not this. '
-      + 'Same channels as the stock file: trailer (+t), parked (~p), fit_<code> (^code).',
-    // Surfaces (gl/solids.js `tex`). The body follows the booth's base colour and flash, the hazard
-    // panels its trim colour; the rest are fixed.
-    paints: {
-      body: { rgb: [74, 79, 87], livery: 'base', tex: 'paint', note: 'the cab: the booth colour (gunmetal at the factory)' },
-      hazard: { rgb: [232, 115, 28], livery: 'trim', tex: 'paint', note: 'visor, chevrons, skirt band, kick plate: the booth trim colour (hazard orange at the factory)' },
-      carbon: { rgb: [30, 32, 36], livery: 'fixed', mat: 'satin', tex: 'carbon', note: 'rocker, grille recess, screen frame, light bar, mirror heads' },
-      steel: { rgb: [96, 101, 110], livery: 'fixed', mat: 'steel', tex: 'cast', note: 'bumper, slats, lamp pods, skirt, steps, vent, heat shields' },
-      titanium: { rgb: [166, 170, 178], livery: 'fixed', mat: 'bare', tex: 'brushed', note: 'stacks and saddle tanks' },
-      chrome: { rgb: [214, 220, 228], livery: 'fixed', mat: 'bare', tex: 'brushed', note: 'the air horns' },
-      rubber: { rgb: [28, 29, 31], livery: 'fixed', mat: 'satin', tex: 'rubber', note: 'mud flaps and the bumper rail' },
-      gunmetal: { rgb: [58, 62, 70], livery: 'fixed', mat: 'steel', tex: 'cast', note: 'the lift pads' },
-    },
-    partIds: true,
-    truck: { ...T, stacks: A.stacks, geom: { ...L, markF: MARK_F, markZ: MARK_Z }, beacon: [BEACON_F, ROOF + 0.034],
-      pods: [...padRows, ...T.pods.filter((q) => q[3])] },
-    parts: [
-      { kind: 'group', name: 'tractor', parts: tractor },
-      { kind: 'group', name: 'fittings', parts: [...kit, ...halos] },
-      trailer,
-    ],
+K.writeEdition('continental', {
+  script: 'continental-2076.mjs', name: 'Orlov Continental 2076',
+  note: 'The Continental after the Bulwark HX (docs/proposals/hover-rigs.md): a gunmetal slab with a wall of slats and hazard orange trim.',
+  // The cab follows the booth's base colour and flash, hazard its trim colour; the rest are fixed.
+  paints: {
+    body: { rgb: [74, 79, 87], livery: 'base', tex: 'paint', note: 'the cab: the booth colour (gunmetal at the factory)' },
+    hazard: { rgb: [232, 115, 28], livery: 'trim', tex: 'paint', note: 'visor, chevrons, grille surround, kick strip: the booth trim colour (hazard orange at the factory)' },
+    carbon: { rgb: [30, 32, 36], livery: 'fixed', mat: 'satin', tex: 'carbon', note: 'pillars, vents, mirror cases, the roof pack' },
+    cast: { rgb: [98, 103, 112], livery: 'fixed', mat: 'steel', tex: 'cast', note: 'bumper, slats, wings, the ladder' },
+    titanium: { rgb: [166, 170, 178], livery: 'fixed', mat: 'bare', tex: 'brushed', note: 'the stacks' },
+    cabseat: { rgb: [58, 60, 66], livery: 'fixed', mat: 'satin', tex: 'leather', note: 'the cab through the glass: black leather' },
+    cabtrim: { rgb: [96, 98, 104], livery: 'fixed', mat: 'matte', note: 'the cab through the glass: dash and lining' },
   },
-};
-const v = validateMesh(doc.params, doc.id);
-if (v.errors.length) { console.log('ERRORS', v.errors.slice(0, 12)); process.exit(1); }
-writeFileSync(new URL('../../../content/vehicle_models/mesh_truck_continental_2076.json', import.meta.url), formatMesh(doc));
-// The stock file names its edition.
-if (BASE.variants?.['2076'] !== 'truck_continental_2076') {
-  BASE_DOC.params = { ...BASE, variants: { ...(BASE.variants || {}), 2076: 'truck_continental_2076' } };
-  writeFileSync(BASE_URL, formatMesh(BASE_DOC));
-}
-const n1 = compileMesh(doc.params, { detail: 1 }).faces.length, n0 = compileMesh(doc.params, { detail: 0 }).faces.length;
-console.log('mesh_truck_continental_2076.json:', n1, 'faces near,', n0, 'far (every state)');
+  tractor: [K.mirror('cab', cabParts), K.mirror('bumper', bumper), sensor, visor, lightBar, top, under, hang, chassis, pack, inside],
+  truck: { sleeper: T.sleeper, beacon: [0.200, toh(ROOF) + 0.034], door: { f0: 0.236, f1: 0.322, z0: 0.093, z1: 0.133, g: 0.1792 } },
+  geom: { nose0: 0.46, nose1: 0.512, lampF: 0.474, lampG: 0.146, lampMidZ: toh(0.209), markF: 0.4965, markZ: toh(0.476) },
+  pods: PODS, halo: P1 + 0.001,
+  screen: { G, at: screen },
+  anchors: {
+    barF: 0.5320, nose0: 0.450, mascot: [0.500, toh(0.1165)], roofZ: toh(ROOF), lightBarF: 0.380, beaconF: 0.200, totemF: 0.190, aerialF: 0.170,
+    cage: [0.370, 0.166], parapet: [0.370, 0.166], stackF: STACK, stackTop: toh(MTOP), stacks: [-SG, SG],
+  },
+  trailer: {},
+});

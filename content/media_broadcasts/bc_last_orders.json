@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_1",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -1103,6 +1103,54 @@
         "style": "raw",
         "text": "Ida's asleep.",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "next": "bsm_look_1",
+        "npc_id": "npc_lo_dez",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "next": "bsm_look_2",
+        "npc_id": "npc_lo_moss",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "next": "bsm_look_3",
+        "npc_id": "npc_lo_rook",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "next": "bsm_1",
+        "npc_id": "npc_lo_ida",
+        "type": "staging"
       }
     }
   },

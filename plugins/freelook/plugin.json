@@ -24,9 +24,11 @@
       "roomstage.streetwarm",
       "roomstage.indoors",
       "roomstage.onfoot",
+      "roomstage.textroom",
       "graffiti.tagged",
       "graffiti.removed",
-      "roomstage.worldin"
+      "roomstage.worldin",
+      "foot.jump"
     ]
   },
   "dependencies": [

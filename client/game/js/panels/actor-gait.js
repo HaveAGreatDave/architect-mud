@@ -31,6 +31,7 @@ const BASE = {
   give: 0.975,     // the stance leg's reach as a share of its length: under 1 keeps a soft knee
   crouch: 0,       // the hips held this much lower
   split: 0,        // the right foot this far ahead and the left as far back (a still stance's stagger)
+  fore: 0,         // both feet this far ahead of the hips: somebody bent well over sits back to balance it (scripts/shapes/balance.mjs)
   bounce: 0,       // an extra lift of the hips at mid-stance
   strike: 9,       // toe up at heel strike
   push: 20,        // toe down at toe-off
@@ -84,7 +85,7 @@ export const GAITS = {
   // wide and rocking side to side, arms off the body, toes out
   Heavy: { step: 0.51, duty: 0.61, width: 0.1, lift: 0.04, give: 0.975, sway: 0.058, list: 1.4, bend: 5.5, yaw: 3, roll: 3, lean: 1, arm: 11, elbow: 18, abduct: 0.22, across: 0, toeOut: 7, strike: 7, push: 14 },
   // crouched and slow, high soft steps landing on the ball, hands up in front
-  Sneak: { step: 0.39, duty: 0.7, width: 0.1, lift: 0.085, crouch: 0.16, give: 0.96, strike: -6, push: 10, tilt: 10, yaw: 3, list: 1, sway: 0.03, lean: 17, roll: 3, bend: 1, head: -14, arm: 4, elbow: 70, elbowSwing: 6, abduct: 0.16, across: 10, toeOut: 3 },
+  Sneak: { step: 0.39, duty: 0.7, width: 0.1, lift: 0.085, crouch: 0.16, fore: 0.06, give: 0.96, strike: -6, push: 10, tilt: 10, yaw: 3, list: 1, sway: 0.03, lean: 17, roll: 3, bend: 1, head: -14, arm: 4, elbow: 70, elbowSwing: 6, abduct: 0.16, across: 10, toeOut: 3 },
   // the right leg hurts: a short quick stance on it, the trunk lurched over it, the hip hitched to swing it
   Limp: { step: 0.49, duty: 0.62, limp: 1, list: 1.5, arm: 12, elbow: 20, lean: 3, strike: 6, push: 11 },
   // drunk: wide, uneven, swaying off line, arms out for balance, the head heavy
@@ -222,7 +223,7 @@ export function gaitClips(K) {
     const swing = q < D ? 0 : Math.sin(Math.PI * (q - D) / (1 - D));
     // (sideways the ankles go out to SIDE_WIDTH, no further: a gait already that wide keeps its own)
     const lx = side * (G.width + T.side * Math.max(0, SIDE_WIDTH - G.width) + circ + wob) + z * T.sb + Math.sin(h) * roll;
-    const lz = z * T.cb + side * (T.split + G.split) + T.cross * swing + Math.cos(h) * roll;
+    const lz = G.fore + z * T.cb + side * (T.split + G.split) + T.cross * swing + Math.cos(h) * roll;
     const ch = Math.cos(T.h), sh = Math.sin(T.h);
     return { x: lx * ch + lz * sh, y: ay + lift, z: -lx * sh + lz * ch, e, w, lift };
   }

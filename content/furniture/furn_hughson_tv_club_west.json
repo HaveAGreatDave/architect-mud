@@ -1,0 +1,44 @@
+{
+  "description": "A television in a walnut surround. The game is out of the window as well, but the window doesn't do replays.",
+  "flags": {
+    "aliases": [
+      "tv",
+      "television",
+      "set",
+      "screen",
+      "west set"
+    ],
+    "broadcast_device_type": "tv",
+    "broadcast_receiver": true,
+    "channel_default": 7,
+    "interactions": [
+      "watch"
+    ],
+    "look": {
+      "arche": "screen",
+      "form": "flat"
+    },
+    "spot": {
+      "at": [
+        -8.43,
+        3.4
+      ],
+      "turn": 90,
+      "y": 2.05
+    },
+    "tuned_channel": 7,
+    "tv": true,
+    "tv_dial_freq": 7,
+    "tv_public": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_tv_club_west",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the set on the west wall",
+  "object_type": "tv",
+  "power_draw_kw": 0.1,
+  "price": 0,
+  "zone_id": "zone_hughson_club"
+}

@@ -1,0 +1,268 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "\"They've had the heating on since four. Lovely.\"",
+    "\"Somebody wants to get that mop out.\"",
+    "\"It's soup tonight. It's always soup.\"",
+    "pulls her socks up, one pair and then the other.",
+    "tuts at the state of the floor."
+  ],
+  "description": "A broad woman in her sixties with cropped grey hair, in an orange jumpsuit she's taken up at the cuffs by hand. She has two pairs of precinct socks on. The blankets off both beds are folded into a cushion on the bottom one.",
+  "dialogue_tree": {
+    "board": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"That's who's in, what for, and how long they've got left. You'll be on it. It goes down by itself, you don't have to stand and watch.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Ta-ra, love.\""
+    },
+    "officers": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Kohl does midnight till eight. Then it's Pryce, then Marlow from four. They come down and have a look at us every so often.\" She thinks. \"Marlow brings biscuits. Don't say I said.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What is there to do in here?",
+          "next": "things"
+        },
+        {
+          "label": "What's that board on the wall?",
+          "next": "board"
+        },
+        {
+          "label": "Who's on duty?",
+          "next": "officers"
+        },
+        {
+          "label": "What are you in for?",
+          "next": "window"
+        }
+      ],
+      "text": "\"All right, love?\"",
+      "text_by_relation": {
+        "familiar": "\"There you are. I was just saying to Clive, it's been quiet.\"",
+        "first": "\"You're new. I'm Brenda.\" She looks you up and down through the bars. \"Don't mind the banging, that's only the pipes. Have you had a wash yet? Go now, before the water goes cold.\"",
+        "known": "\"Back again, love? What was it this time?\""
+      }
+    },
+    "shop": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"He puts the cheap glass in for me now.\""
+    },
+    "things": {
+      "options": [
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"There's weights through one door and showers through the other. You can have a sleep. Or you get that mop and clean the floor, and they take a minute off for every patch.\" She holds up three fingers. \"Up to a third of what you got. After that you're only being helpful.\""
+    },
+    "window": {
+      "options": [
+        {
+          "label": "Does the shoe shop mind?",
+          "next": "shop"
+        },
+        {
+          "label": "Go back.",
+          "next": "root"
+        }
+      ],
+      "text": "\"I put a brick through the window of the shoe shop. I do it every year when it gets cold.\" She pats the blankets. \"Warm, dry, soup at six. They let me go when the weather turns.\""
+    }
+  },
+  "faction": null,
+  "flags": {
+    "clothing_layers": [
+      "an orange jumpsuit taken up at the cuffs",
+      "a grey thermal undershirt",
+      "a plain bra and briefs",
+      "grey canvas slip-on shoes"
+    ],
+    "figure": {
+      "age": 0.75,
+      "text": 1
+    },
+    "mis_willing": false,
+    "parley": {
+      "deflect": [
+        "No idea, love.",
+        "Couldn't tell you.",
+        "Ask one of them when they come down."
+      ],
+      "react": {
+        "apologise": [
+          "Forgotten about it."
+        ],
+        "ask_about:board": [
+          "That's who's in and how long for."
+        ],
+        "ask_about:cleaning": [
+          "A minute off for every patch you clean, up to a third."
+        ],
+        "ask_about:clive": [
+          "Poor soul. He's done his time twice over. Somebody wants to find that file."
+        ],
+        "ask_about:cold": [
+          "It gets into your bones out there. In here it's lovely."
+        ],
+        "ask_about:food": [
+          "Soup at six. It's brown."
+        ],
+        "ask_about:jodie": [
+          "She'll get you soap. Don't ask her for anything you can't afford."
+        ],
+        "ask_about:officers": [
+          "Kohl nights, Pryce days, Marlow evenings. None of them are bad."
+        ],
+        "ask_about:showers": [
+          "Through Holding and turn right. Go early, the hot runs out."
+        ],
+        "ask_about:window": [
+          "Shoe shop. Same window every year."
+        ],
+        "ask_advice": [
+          "Wash early, sleep late, and clean the floor. You'll be out before you know it."
+        ],
+        "ask_feeling": [
+          "Warm. Can't complain."
+        ],
+        "ask_job": [
+          "I was on the fish, down at the works. Filleting, mostly."
+        ],
+        "ask_name": [
+          "Brenda. Brenda Farrell."
+        ],
+        "ask_news": [
+          "Somebody's in and somebody's out. That's about it, in here."
+        ],
+        "ask_origin": [
+          "Round here. All my life."
+        ],
+        "complain": [
+          "You're warm and you're dry. It could be worse."
+        ],
+        "farewell": [
+          "Ta-ra, love.",
+          "Look after yourself."
+        ],
+        "flirt": [
+          "*laughs so hard she has to sit down.*"
+        ],
+        "greet": [
+          "Hello, love.",
+          "All right?"
+        ],
+        "insult": [
+          "Charming."
+        ],
+        "insult_last": [
+          "Right, I'm not talking to you."
+        ],
+        "joke": [
+          "*a big laugh.* Go on, tell Clive that one."
+        ],
+        "praise": [
+          "Get away with you."
+        ],
+        "thank": [
+          "You're all right."
+        ]
+      },
+      "topics": {
+        "board": [
+          "board",
+          "slate",
+          "roll",
+          "list"
+        ],
+        "cleaning": [
+          "clean",
+          "cleaning",
+          "mop",
+          "floor",
+          "dirt",
+          "time off"
+        ],
+        "clive": [
+          "clive"
+        ],
+        "cold": [
+          "cold",
+          "warm",
+          "weather",
+          "winter",
+          "heating"
+        ],
+        "food": [
+          "food",
+          "soup",
+          "eat",
+          "biscuits",
+          "dinner"
+        ],
+        "jodie": [
+          "jodie"
+        ],
+        "officers": [
+          "officer",
+          "officers",
+          "guard",
+          "kohl",
+          "pryce",
+          "marlow",
+          "duty"
+        ],
+        "showers": [
+          "shower",
+          "showers",
+          "wash",
+          "soap"
+        ],
+        "window": [
+          "window",
+          "brick",
+          "glass",
+          "shoe"
+        ]
+      }
+    },
+    "personality": "charity"
+  },
+  "home_activities": [],
+  "home_zone": "zone_mq_precinct_block",
+  "hp": 18,
+  "hp_max": 18,
+  "id": "npc_block_brenda_farrell",
+  "name": "Brenda Farrell",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": null
+}

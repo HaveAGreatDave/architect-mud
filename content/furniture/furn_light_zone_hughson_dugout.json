@@ -1,0 +1,11 @@
+{
+  "description": "Two caged lamps on the ceiling, padded round with foam where heads have found them.",
+  "flags": {},
+  "id": "furn_light_zone_hughson_dugout",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the dugout lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.02,
+  "zone_id": "zone_hughson_dugout"
+}

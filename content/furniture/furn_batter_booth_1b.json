@@ -1,0 +1,33 @@
+{
+  "description": "The other half of the booth. Somebody has written the Saturday scores on the back of it in biro.",
+  "flags": {
+    "aliases": [
+      "far side",
+      "front booth far side"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.4,
+        0.7,
+        1.15
+      ],
+      "fabric": "#2e609c",
+      "form": "booth"
+    },
+    "spot": {
+      "at": [
+        -5.2,
+        3.28
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_batter_booth_1b",
+  "name": "the front booth, far side",
+  "object_type": "furniture",
+  "zone_id": "zone_batter_dining"
+}

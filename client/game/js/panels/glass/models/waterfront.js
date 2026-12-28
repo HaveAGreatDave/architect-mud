@@ -11,7 +11,7 @@ import { faceAway,
   BAY, BERTH_LATCH, BERTH_SETDOWN, DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, nearOrMesh, rgb, TR, WALL_COL, awning,
   bakeSignText, berthBoxColour, berthServiceOpen, berthBoxZ, berthOwnLift, berthPhase, berthPre, berthRow,
   berthRowOut, berthSlot, blinkLight, clamp, cssRgb, draw3DBoxAt, drawBarrelRoof, drawFacetDrum,
-  drawRing, drawSmoke, emitDecoFill, emitLightRunner, emitSurfaceText, emitWire, facePals, faceYaw, markDoorway,
+  drawRing, drawSmoke, emitDecoFill, emitLightRunner, emitSurfaceTextAt, emitWire, facePals, faceYaw, markDoorway,
   armLivePart, glowPool, hfChrome, lightBeam, marqueeBand, mast, moveSeg, movingBox, reserveSignBand, roofCross,
   windFlag,
 } from '../../windshield.js';
@@ -992,11 +992,10 @@ export const WATERFRONT_ARMS = {
       //   the west end is TL. A decal is culled on its winding: wound the other way it is a sign
       //   only visible from inside the building.
       const zt = PLATE_T - h * 0.024, zb = PLATE + h * 0.008;
-      const TL = cam.proj(alx, aly, zt), TR = cam.proj(arx, ary, zt),
-            BR = cam.proj(arx, ary, zb), BL = cam.proj(alx, aly, zb);
-      if ([TL, TR, BR, BL].every((p) => p.f > 0.12)) {
+      const TL = [alx, aly, zt], TR = [arx, ary, zt], BR = [arx, ary, zb], BL = [alx, aly, zb];
+      {
         const nam = bakeSignText(name || 'FAIRWEATHER MARINA', '#e6c98c', night ? 1 : 0, false);
-        if (nam) emitSurfaceText(ctx, cam, [TL, TR, BR, BL], nam, false, alpha);
+        if (nam) emitSurfaceTextAt(ctx, cam, [TL, TR, BR, BL], nam, alpha);
       }
     }
 
@@ -1400,8 +1399,8 @@ export const WATERFRONT_ARMS = {
     if (frontVis) {
       const tex = bakeSignText((name || 'EASTERN MARINA').toUpperCase(), '#e9e5d8', 0, false, true, true, { font: 'block' });
       const z0 = TOP - h * 0.24, z1 = TOP - h * 0.06, x0 = -HX * 0.86, x1 = HX * 0.86;
-      const q = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map(([u, z]) => { const [wx, wy] = F(u, GY + FACE_EPS); return cam.proj(wx, wy, z); });
-      if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha * 0.92, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+      const q = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map(([u, z]) => { const [wx, wy] = F(u, GY + FACE_EPS); return [wx, wy, z]; });
+      if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha * 0.92, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
     }
     { const dx0 = HX * 0.30, dx1 = HX * 0.62, dz1 = h * 0.40;
       const leaf = lerp([64, 88, 74], [44, 56, 50]);

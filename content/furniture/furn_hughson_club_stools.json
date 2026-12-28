@@ -1,0 +1,39 @@
+{
+  "description": "A line of stools along the brass rail, the leather gone soft. They turn, so you can look at the bottles or the game.",
+  "flags": {
+    "aliases": [
+      "stool",
+      "stools",
+      "bar stools"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dims": [
+        5.2,
+        0.45,
+        0.76
+      ],
+      "form": "stools"
+    },
+    "spot": {
+      "at": [
+        -0.7,
+        6.55
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_club_stools",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the bar stools",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_club"
+}

@@ -1,0 +1,136 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The home clubhouse, under the first-base stands: green steel lockers round three sides, benches between them, and a smell of liniment and wet leather. Every club in the league has used it, and each one left something behind. The steps go up to First Base. The door north is the dugout.",
+  "exits": {
+    "north": "zone_hughson_dugout",
+    "up": "zone_hughson_first"
+  },
+  "flags": {
+    "building_name": "Charles B. Hughson Coliseum",
+    "building_type": "ballpark",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 7,
+      "decor": {
+        "downlights": false,
+        "frieze": {
+          "h": 0.14,
+          "hex": "#2f5a3c",
+          "line": "#dcd6c4",
+          "y": 2.6
+        },
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -3,
+              2.2
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              -3,
+              4.6
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              1.6,
+              2.2
+            ],
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              1.6,
+              4.6
+            ],
+            "len": 1.5
+          }
+        ],
+        "walls": {
+          "hex": "#dcd6c4",
+          "kind": "tile",
+          "trim": "#2f5a3c",
+          "y1": 1.6
+        }
+      },
+      "door_w": {
+        "north": 1.4
+      },
+      "doors": {
+        "north": -2
+      },
+      "face": 0,
+      "ground": "rubber",
+      "h": 3.4,
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": -2,
+            "h": 0.4,
+            "kind": "enamel",
+            "text": "Dugout",
+            "w": 1.8,
+            "wall": "front",
+            "y": 2.55
+          },
+          {
+            "at": 2.4,
+            "h": 0.34,
+            "kind": "stencil",
+            "text": "Touch the Bag. Every Bag.",
+            "tint": "#1f3a2c",
+            "w": 3.4,
+            "wall": "front",
+            "y": 2.9
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "stair": {
+        "at": [
+          4.6,
+          6.2
+        ],
+        "climb": "left",
+        "w": 1.2
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#b8b4a8",
+        "trim": "#2f5a3c",
+        "wall": "#c8c2b0"
+      },
+      "w": 11,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_ballpark_896_920"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_hughson_clubhouse",
+  "map_id": "map_int_hughson",
+  "name": "The Coliseum — Clubhouse",
+  "parent_zone": "zone_ballpark_896_920"
+}

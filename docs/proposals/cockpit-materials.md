@@ -43,7 +43,7 @@ What each seat had wrong on 2026-12-22, over 41 seats and 500 controls: 297 faul
 | Wraith (now the Regent) | grain far too big, hide white in sun | LIFT stalks and rim over the drive keys | PIT, map, HUD and both LIFT covered; 6 overlaps; 1 label |
 | Drake, Noir, Quackhawk | walnut burnt yellow in sun, hide flat | three boards deep | 10 controls and part of the yoke off the frame; 3 map keys covered; 1 overlap; 1 label |
 | Drake 2076 | fair | two banks of keys set edge to edge | yoke part off; 10 overlaps |
-| Trucks (stock, four 2076) | cloth coarse on the Barrow and Courier 2076 | clear | none in the switch banks; the radio and the gauges aren't clicked, so aren't counted |
+| Trucks (stock, four 2076) | cloth coarse on the Barrow and Courier 2076 (2076 cabs refurnished 2026-12-27, [hover-rigs.md](hover-rigs.md#the-truck-bar)) | clear | none in the switch banks; the radio and the gauges aren't clicked, so aren't counted |
 | Mule | flat paint, whites burnt out | overhead crowds the view | yoke, flaps, trim, dome off; throttle covered; 2 labels |
 | Mule 2076 | fair | clear | yoke and 3 throttles off |
 | Leviathan | flat paint | two rows of dials hidden by the yoke | 12 off, gear and map covered, 18 labels |

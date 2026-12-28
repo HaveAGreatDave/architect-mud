@@ -195,7 +195,13 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 
 | Source | What it gives | Where |
 |---|---|---|
+| Paolo de Leva, "Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters" (Journal of Biomechanics 29, 1996) | What share of the body's mass each part carries and where its middle is, for the centre of mass a captured walk is stood over its feet by. | [balance.mjs](../../scripts/mocap/balance.mjs) |
 | [Gordon et al., *2012 Anthropometric Survey of U.S. Army Personnel* (ANSUR II, NATICK/TR-15/007)](https://www.openlab.psu.edu/ansur2/) | A man's mean chest depth and girth, which the fitted man's ribcage is held to. | [body-fit.mjs](../../scripts/shapes/body-fit.mjs) `ribcage` |
+| ANSUR II, the same survey | Men’s and women’s upper arm, forearm and wrist girths, which every build’s arms are held to. | [figure-arm.mjs](../../scripts/shapes/figure-arm.mjs) |
+| W. E. McIlroy and B. E. Maki, [“Preferred placement of the feet during quiet stance”](https://pubmed.ncbi.nlm.nih.gov/11415674/) (Clinical Biomechanics 12, 1997) | How people stand left to themselves: the heels 17 cm apart, the feet 14 degrees open, and a great deal of difference between people. | [actor-stand.js](../../client/game/js/panels/actor-stand.js) `STANCES`, [actor-stand.mjs](../../scripts/shapes/actor-stand.mjs) |
+| M. Duarte and V. M. Zatsiorsky, [“Patterns of center of pressure migration during prolonged unconstrained standing”](https://pubmed.ncbi.nlm.nih.gov/9924098/) (Motor Control 3, 1999) | How often somebody stood for half an hour changes legs (every 199 s) and fidgets (every 49 s). | [actor-stand.js](../../client/game/js/panels/actor-stand.js) `STAND` |
+| J. M. Prado-Rico and M. Duarte, [“Asymmetry of body weight distribution during quiet and relaxed standing tasks”](https://pubmed.ncbi.nlm.nih.gov/31088256/) (Motor Control 23, 2019) | Relaxed standing goes between two ways, about even and over on one leg, and women do the second more than men. | [actor-stand.js](../../client/game/js/panels/actor-stand.js) `STANCES` |
+| Leeuwis et al., [“Energetic cost of weight shifting and asymmetric weight-bearing during standing in humans”](https://pmc.ncbi.nlm.nih.gov/articles/PMC7619477/) (2026) | The two ways in numbers, from Prado-Rico and Duarte: 87% of the weight on one leg, for 37% of the time in women and 14% in men. The leg they’re on is no more bent than in even standing. | [actor-stand.js](../../client/game/js/panels/actor-stand.js), [actor-stand.mjs](../../scripts/shapes/actor-stand.mjs) |
 | Andrew Loomis, *Figure Drawing for All It’s Worth* (1943) | The hand's proportions for drawing: the palm longer than the middle finger, the fingers stepping down from the middle, the knuckles on an arc. The longer palm and the fingers set out to the palm's edges. | [figure.js](../../client/game/js/panels/figure.js) `HAND_PALM`, `HAND_FINGER_Z`, [hd-figure.md](../proposals/hd-figure.md#the-hands-study-2026-11-28) |
 | Gottfried Bammes, *Die Gestalt des Menschen* (1964) | The hand as bone under skin: a knuckle head on each metacarpal with a hollow between, fingers full at their joints and narrower between. | [figure.js](../../client/game/js/panels/figure.js) `handSculpt` |
 | I. A. Kapandji, *The Physiology of the Joints*, volume 1, *The Upper Limb* | The thumb's opposition: its base joint is a saddle, so bringing it across the palm also turns it on its length until its pad faces the fingers'; the ranges of the finger and thumb joints. | [figure-hands.js](../../client/game/js/panels/gl/figure-hands.js) `THUMB_ROLL`, `THUMB_SPLIT` |
@@ -269,6 +275,7 @@ Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/
 | Chris Wilson, "How to Draw Cat Paws" and "How to Draw a Cat Face" (chriswilsonstudio.com) | The paw wider than the leg, its outline running on from it, the middle toes forward; the face's eyes one eye's width apart and the nose lower than you'd think. | [beast-legs.js](../../client/game/js/panels/gl/beast-legs.js), [bestiary-art-direction.md](../proposals/bestiary-art-direction.md) |
 | Shell fur (Lengyel et al., "Real-Time Fur over Arbitrary Surfaces", 2001) | Fur drawn as layers over the skin, each cut down to the strands that reach it. | [beast-light.js](../../client/game/js/panels/gl/beast-light.js) |
 | Epic's Pivot Painter (Unreal Engine); Sousa, "Vegetation Procedural Animation and Shading in Crysis" (GPU Gems 3, ch. 16) | A tree bent in the vertex shader about each branch's pivot, its own first and its parent's after, read from a texture; a leaf's flutter on top. | [park-trees.md](../proposals/park-trees.md) |
+| Klüver 1926, *Mescal*; Bressloff, Cowan, Golubitsky, Thomas and Wiener 2001, "Geometric visual hallucinations, Euclidean symmetry and the functional architecture of striate cortex" | What a psychedelic draws over the world: tunnels, spirals, lattices and cobwebs, made as stripes and hexagons on the cortex and mapped back to the eye. | [altered.js](../../client/game/js/panels/gl/altered.js), [altered-states.md](../proposals/altered-states.md) |
 
 ### Speech
 
@@ -294,6 +301,7 @@ All in [systems-library.md](../systems-library.md) unless noted.
 | The Harvard sentences | Intelligibility scoring with Whisper and a NeMo recogniser ([systems-procedural-audio.md](../systems-procedural-audio.md)). |
 | Radford et al. 2022, Whisper (base.en, through sherpa-onnx's ONNX export); eSpeak NG | Word error on the gate set without a GPU or Hugging Face, with eSpeak as a reference only ([oracle-clarity.md](../proposals/oracle-clarity.md)). |
 | Zen et al. 2019, "LibriTTS: A Corpus Derived from LibriSpeech for Text-to-Speech" ([SLR60](https://www.openslr.org/60/), CC BY 4.0) | Audiobook readers, from LibriVox, to train SIBYL's third run on beside VCTK ([README](../../tools/voice-fit/neural/README.md#adding-libritts)). |
+| Alghamdi, Maddock, Marxer, Barker and Brown 2018, the Audio-Visual Lombard Grid Speech corpus ([Zenodo](https://zenodo.org/records/3736465), CC BY 4.0) | 54 people saying the same kind of sentence plainly and raised over noise, to teach SIBYL what effort sounds like ([README](../../tools/voice-fit/neural/README.md#effort-and-raised-voices)). |
 | Yamagishi, Veaux and MacDonald 2019, CSTR VCTK Corpus (CC BY 4.0) | 110 speakers' recordings to pre-train ORACLE's controller on ([oracle-teacher.md](../proposals/oracle-teacher.md)), and its North West and Southern English readers to fit the nw and rp accents' vowels, tune and clear L ([systems-procedural-audio.md](../systems-procedural-audio.md#the-british-accents-against-vctk-2026-12-08)). |
 | Siuzdak 2023, Vocos (arXiv 2306.00814) | The sound half of SIBYL, ORACLE's neural voice: a vocoder that predicts a spectrum and inverts it ([README](../../tools/voice-fit/neural/README.md)) |
 | Ren et al. 2020, FastSpeech 2 (arXiv 2006.04558) | Its other half: a decoder told each sound's length and pitch, which ORACLE supplies ([README](../../tools/voice-fit/neural/README.md)) |
@@ -487,6 +495,14 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [ratty squeaks.wav](https://freesound.org/people/Reitanna/sounds/217767/) | Reitanna | `voice_vermin_squeak`, calls |
 | [Creature - Rat - Vocalizations](https://freesound.org/people/LandeAudio/sounds/574107/) | LandeAudio | `voice_vermin_shriek`, calls |
 | [Wilhelm Scream](https://freesound.org/people/qubodup/sounds/813308/) | qubodup | `voice_wilhelm`, one-shot, cut from Craig Smith's CC0 transfer of the original Sunset Editorial reel S38-01 ([source](https://freesound.org/people/craigsmith/sounds/675810/), [how it was found](https://blog.freesound.org/?p=1515)) |
+| [car horn.wav](https://freesound.org/people/keweldog/sounds/182474/) | keweldog | `horn_car`, a car horn: 2 presses and a held blast |
+| [Car Horn Honk.wav](https://freesound.org/people/DeVern/sounds/349922/) | DeVern | `horn_car_b`, a car horn: 3 presses and a held blast |
+| [boedie_alfa_romeo_MiTo_honking_car_horn.wav](https://freesound.org/people/boedie/sounds/457425/) | boedie | `horn_two_tone`, a car horn: 2 presses and a held blast |
+| [1933 Austin 10 Clifton Roadster horn](https://freesound.org/people/SpliceSound/sounds/828939/) | SpliceSound | `horn_vintage`, a car horn: 2 presses and a held blast |
+| [Truck_horns.aif](https://freesound.org/people/ikbenraar/sounds/570603/) | ikbenraar | `horn_truck`, a car horn: 2 presses and a held blast |
+| [small horn.wav](https://freesound.org/people/tm1000/sounds/94868/) | tm1000 | `horn_small`, a car horn: 3 presses and a held blast |
+| [Honk Honk High Pitched Car Horn](https://freesound.org/people/FartMuffin/sounds/721413/) | FartMuffin | `horn_high`, a car horn: 2 presses and a held blast |
+| [Car Honking](https://freesound.org/people/MicktheMicGuy/sounds/434878/) | MicktheMicGuy | `horn_beep`, a car horn: 2 presses |
 
 ### Crowd recordings
 
@@ -520,6 +536,8 @@ The recordings the CPhL's and Deadball's crowd patches were fitted to: each patc
 | Source | What it gives | Where |
 |---|---|---|
 | Allen 2006, NASA | The thermal's strength by height. | [systems-flight.md](../systems-flight.md) |
+| Knacke, *Parachute Recovery Systems Design Manual* | A canopy fills over a distance, so an opening at speed is quick and hard and a slow one takes longer. | [skydiving.md](../proposals/skydiving.md) |
+| USPA, *Skydiver's Information Manual* | How fast people fall by the way they lie, and the glide and sink of a ram-air canopy. | [skydiving.md](../proposals/skydiving.md) |
 | Newton's law of cooling | Body heat and hypothermia. | [systems-survival.md](../systems-survival.md) |
 | The Magnus effect | The ball's curve. | [deadball-glass2.md](../proposals/deadball-glass2.md) |
 | Dijkstra | Road-preferring pathfinding. | [pathfinding.js](../../server/engine/pathfinding.js) |

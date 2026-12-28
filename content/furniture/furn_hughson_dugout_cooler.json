@@ -1,0 +1,38 @@
+{
+  "description": "An orange drum of water on a stand, with a stack of paper cups beside it. It has been kicked on every side, and it has been knocked right over at least once this season.",
+  "flags": {
+    "aliases": [
+      "cooler",
+      "water",
+      "cups",
+      "drum"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.5,
+        0.5,
+        1.2
+      ],
+      "form": "cooler"
+    },
+    "spot": {
+      "at": [
+        7.6,
+        1.6
+      ],
+      "turn": -90
+    },
+    "water_source": true
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_dugout_cooler",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the water cooler",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_dugout"
+}

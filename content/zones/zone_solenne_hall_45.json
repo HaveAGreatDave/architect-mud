@@ -81,12 +81,12 @@
       },
       "stair": {
         "at": [
-          -1.4,
+          -1,
           4
         ],
         "climb": "front",
         "going": 0.22,
-        "w": 1.1
+        "w": 0.9
       },
       "studio": false,
       "tone": {

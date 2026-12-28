@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -101,7 +101,8 @@
         "next": "bsm_18",
         "style": "narration",
         "text": "Fourteen weeks of tape exist. Eleven minutes of it are in this print. The rest is a wall.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_18": {
         "_vine": {
@@ -408,7 +409,8 @@
         "next": "bsm_44",
         "style": "narration",
         "text": "It was forty by the third year. They had to print more.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_44": {
         "_vine": {
@@ -418,7 +420,8 @@
         "next": "bsm_45",
         "style": "narration",
         "text": "That's the whole of the victory, and the picture is aware of how that sounds.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_45": {
         "_vine": {
@@ -480,6 +483,42 @@
         "style": "narration",
         "text": "The shutter comes down on the service window. Everybody leaves. The camera stays.",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Clerk",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "The Official",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "(off camera)",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

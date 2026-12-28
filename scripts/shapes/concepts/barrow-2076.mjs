@@ -6,512 +6,246 @@
 //   see it: the Modelshop subject vehicle:truck/scrapper~e2076, or any variant with ~e2076 after +t
 //
 // The Barrow fifty years after the cage cab, after the Mule in the Hover Rig Expo concept
-// (docs/proposals/hover-rigs.md). It's the Courier 2076's body (concepts/courier-2076.mjs) cut down to
-// a cab-over on the Barrow's shorter frame, the way the Carcass 2076 is a whole airframe that has been
-// crashed and flown again: the same waist, raked screen, lift pads and rocker, then three owners of
-// wear. The port door is a pearl one off a Courier, the starboard quarter and the roof are in primer,
-// one headlamp is an old round one taped in, one mirror is a mirror, one pad is a vintage spare, one
-// thruster is blanked off, and the screen is taped across a crack. Two stacks stand at the cab's back
-// corners where the Courier's fins were, a spare pod is strapped flat on the roof, the fleet number
-// 4471 is stencilled on both quarters, and a sun-ring badge is screwed to the nose. A bobtail carries
-// odd crates chained to a stake bed.
+// (docs/proposals/hover-rigs.md): a snub cab-over that has had three owners and been hit by all of
+// them. The two sides don't match. The left has a pearl door off a Courier, an LED unit where its lamp
+// was, a camera, and no front wing, so the pod under it shows; the right has its quarter in primer, an old round
+// sealed beam taped into its bezel, a flat mirror and a wing. The screen is taped across a crack, a
+// bar is gone from the grille and another is bent, patches are riveted over the rot, a spare pod is
+// strapped to the roof and the fleet number 4471 is stencilled on both quarters. A bobtail carries
+// odd crates in a stake bed.
 //
-// ⚠ THIS STARTS FROM mesh_truck_scrapper.json AND KEEPS ITS FRAME. The cab stays inside the old cab's
-// box (cab0 to just past the nose, the old roof height and width), so the fittings still bolt where
-// they did, and nothing taller than the trailer's floor goes aft of cab0 less the stack's reach, which
-// is the trailer's swing clearance (scripts/shapes/meshes.mjs section 7). The chassis, the fifth wheel,
-// the tail lamps and the lamp stations are the old Barrow's numbers. The trailer is the old trailer.
+// ⚠ THE KINGPIN, THE CAB'S BACK AND THE BOX NOSE ARE THE STOCK BARROW'S, because every trailer fits
+// them; so are the frame's end and the width. Nothing stands aft of cab0 above the trailer's floor
+// while a box is on (scripts/shapes/meshes.mjs): the stake bed goes when one is hitched.
 //
-// The fittings come from scripts/shapes/truck-fittings.mjs, off this body's anchors: the stock
-// Barrow's, with the screen, mascot, roof kit and stacks moved where this body puts them. The roof kit
-// sits forward of the spare pod, and the cage's middle bar passes over it. The lifter halos are drawn
-// here, on the new pads.
-//
-// ⚠ THIS OVERWRITES THE JSON. Edit this file, not the mesh in the Modelshop.
-//
-// Frame: f fore, g right, h up, in the truck's own units, laid out from the nose anchor at f 0.40
-// (aircraft3d.js centres it per variant). Every solid here is convex and carries its own centre
-// (`cen`), which the truck renderers cull and light by.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { truckFittingParts, vintageAnchors } from '../truck-fittings.mjs';
-const { formatMesh, validateMesh, compileMesh } = await import('../../../client/shared/vehicle-mesh.js');
+// ⚠ THIS OVERWRITES THE JSON. Edit this file, not the mesh in the Modelshop. The shared pieces, and why
+// heights here are written 1.6 times over, are in bigrig-lib.mjs.
+import * as K from './bigrig-lib.mjs';
+const { range, lerp, FINE, toh, toH, port } = K;
+const { T } = K.stockTruck('scrapper');
+const W = T.w, F0 = T.geom.frame0, CAB0 = T.geom.cab0;
 
-const BASE_URL = new URL('../../../content/vehicle_models/mesh_truck_scrapper.json', import.meta.url);
-const BASE_DOC = JSON.parse(readFileSync(BASE_URL, 'utf8'));
-const BASE = BASE_DOC.params;
-const T = BASE.truck, L = T.geom;
-const W = T.w, HI = T.hi;
-const CAB0 = L.cab0, CAB1 = L.cab1, FRAME0 = L.frame0;
-const [PIN0, PIN1] = T.pin;
+const BODY = { paint: 'body' }, PRIMER = { paint: 'primer', role: 'body' }, RUST = { paint: 'rust', role: 'strut' }, IRON = { paint: 'iron', role: 'strut' }, TAPE = { paint: 'tape', role: 'strut' };
+const LED = [242, 240, 226], AMBER = [240, 156, 48];
 
-// ── Colours ──
-const CHROME = [226, 232, 240];          // pk 'bright': the booth's trim colour (brass on the factory paint)
-const ACCENT = [96, 196, 214];           // pk 'glow': the running light (amber on the factory paint)
-const GLOW = [128, 226, 255];            // the lifter emitters, as the road wash
-const OLD_GLOW = [236, 186, 116];        // the vintage spare pad's emitter, an older tube
-const GLASS = [58, 84, 104];
-const RED = [196, 66, 54];
-const AMBER = [236, 176, 96];
-const LED = [242, 236, 206];
-const SEALED = [236, 226, 176];          // the round headlamp's old sealed beam
-const UV_FULL = [[0, 1], [1, 1], [1, 0], [0, 0]];
-
-// ── Primitives ── As courier-2076.mjs.
-const r6 = (x) => (Math.round(x * 1e6) / 1e6) || 0;
-const P = (f, g, h) => [r6(f), r6(g), r6(h)];
-const mean = (vs) => { const s = [0, 0, 0]; for (const v of vs) { s[0] += v[0]; s[1] += v[1]; s[2] += v[2]; } return s.map((x) => x / vs.length); };
-function newell(pts) {
-  let nx = 0, ny = 0, nz = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const l = Math.hypot(nx, ny, nz) || 1;
-  return [nx / l, ny / l, nz / l];
-}
-// The box's six shades, blended by which way a face points: roof 1.00, underside 0.42, left 0.72,
-// right 0.62, front 0.80, back 0.55. An axis-aligned face gets exactly the box's number.
-const shadeOf = ([x, y, z]) => r6(x * x * (x > 0 ? 0.80 : 0.55) + y * y * (y > 0 ? 0.62 : 0.72) + z * z * (z > 0 ? 1.00 : 0.42));
-const tags = (o) => {
-  const t = {};
-  for (const k of ['minDetail', 'when', 'whenNot']) if (o[k] != null) t[k] = o[k];
-  return t;
-};
-// A convex solid from its faces: each face wound outward from the solid's centre, shaded by its normal.
-// `o.face(i)` may override a face's role, tint, pk, uv and paint.
-function solid(name, polys, o = {}) {
-  const uniq = new Map();
-  for (const p of polys) for (const v of p) uniq.set(v.join(','), v);
-  const cen = mean([...uniq.values()]).map(r6);
-  const faces = polys.map((p, i) => {
-    const fo = (o.face && o.face(i)) || {};
-    let pts = p.map((v) => P(v[0], v[1], v[2]));
-    let uv = fo.uv || null;
-    let n = newell(pts);
-    const c = mean(pts);
-    if (n[0] * (c[0] - cen[0]) + n[1] * (c[1] - cen[1]) + n[2] * (c[2] - cen[2]) < 0) {
-      pts = pts.slice().reverse(); if (uv) uv = uv.slice().reverse(); n = n.map((x) => -x);
-    }
-    const f = { role: fo.role || o.role || 'body', sh: shadeOf(n), p: pts, cen };
-    const tint = fo.tint || o.tint, pk = fo.pk || o.pk;
-    if (tint) { f.tint = tint; if (pk) f.pk = pk; }
-    if (uv) { f.uv = uv; f.art = fo.art || 'truckcab'; }
-    // A paint slot (params.paints) for its surface; `none` keeps a face out of its solid's slot.
-    const paint = fo.paint || o.paint;
-    if (paint && paint !== 'none') f.paint = paint;
-    return f;
-  });
-  return { kind: 'poly', name, faces, ...tags(o) };
-}
-// Rings of equal length, skinned in order and capped at both ends.
-function loft(name, rings, o = {}) {
-  const polys = [], n = rings[0].length;
-  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) {
-    const j = (k + 1) % n;
-    polys.push([rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]]);
-  }
-  polys.push(rings[0].slice(), rings[rings.length - 1].slice());
-  return solid(name, polys, o);
-}
-// An upright n-gon puck, and an n-gon tube along f.
-const ngon = (n, fn) => Array.from({ length: n }, (_, k) => fn(Math.cos((k + 0.5) / n * Math.PI * 2), Math.sin((k + 0.5) / n * Math.PI * 2)));
-const puck = (name, f, g, r, z0, z1, o = {}, n = 10) =>
-  loft(name, [z0, z1].map((z) => ngon(n, (c, s) => [f + c * r, g + s * r, z])), o);
-const tubeF = (name, f0, f1, g, h, r, o = {}, n = 8) =>
-  loft(name, [f0, f1].map((f) => ngon(n, (c, s) => [f, g + c * r, h + s * r])), o);
-// A plain box, the native part the old builder's boxes ported to.
-const box = (name, f0, f1, w, z0, z1, o = {}) => {
-  const b = { kind: 'box', name, f: [r6(f0), r6(f1)], w: r6(w), z: [r6(z0), r6(z1)] };
-  if (o.g) b.g = r6(o.g);
-  if (o.role && o.role !== 'body') b.role = o.role;
-  if (o.tint) { b.tint = o.tint; if (o.pk) b.pk = o.pk; }
-  if (o.paint) b.paint = o.paint;
-  return { ...b, ...tags(o) };
-};
-// Single two-sided sheets (no `cen`) in one part, as the old builder's polys were.
-const sheets = (name, list, o = {}) => ({ kind: 'poly', name, faces: list.map((pts) => {
-  const f = { role: o.role || 'body', sh: o.sh ?? 0.9, p: pts.map((v) => P(v[0], v[1], v[2])) };
-  if (o.tint) { f.tint = o.tint; if (o.pk) f.pk = o.pk; }
-  if (o.paint) f.paint = o.paint;
-  return f;
-}), ...tags(o) });
-const sheet = (name, pts, o = {}) => sheets(name, [pts], o);
-const LR = [-1, 1];
-const fine = { minDetail: 1 };
-
-// ── The cab ── The Courier 2076's two solids, cut down to a cab-over: a lower body from the cab back to
-// a short nose, and a glass cabin whose screen stands steeper than the Courier's because there is no
-// bonnet in front of it. The waist is where a fitting expects the old cab's beltline.
-const FLOOR = 0.030, CHAMF = 0.044, BELT = 0.116;
-// The booth's flashes test each face's centre (faceWearsTrim), so the flank is cut in two at BAND and
-// sliced along its length: one face per side would take a stripe whole or not at all.
-const BAND = 0.099;
-const SEC = (f, top, w, wb) => { const b = Math.min(BAND, top - 0.004); return [[f, -wb, FLOOR], [f, wb, FLOOR], [f, w, CHAMF], [f, w, b], [f, w, top], [f, -w, top], [f, -w, b], [f, -w, CHAMF]]; };
-// The stations: the rear quarter, the door's back edge (CAB1 - 0.112, the door art's panel is just
-// forward of it), the door's middle, the screen's foot, then the nose drops away.
-const DOOR_B = CAB1 - 0.112, DOOR_F = CAB1 - 0.012;
-const NOSE = [[0.236, BELT, W, 0.124], [DOOR_B, BELT, W, 0.124], [0.340, BELT, W, 0.124], [DOOR_F, BELT, W, 0.124],
-  [0.403, 0.110, W, 0.124], [0.412, 0.101, W - 0.004, 0.120], [0.418, 0.093, W - 0.014, 0.106]];
-// Faces by ring pair and edge (see SEC): edge 2, 3 the right flank, 5, 6 the left, 1 and 7 the
-// chamfers. Ring pair 0 is the rear quarter, 2 and 3 the door.
-const RINGS = NOSE.length;               // ring pairs: CAB0 to NOSE[0], then along NOSE
-const lowerPaint = (i) => {
-  if (i >= RINGS * 8) return null;                                // the caps
-  const pair = (i / 8) | 0, e = i % 8;
-  if (e === 1 || e === 7) return { role: 'strut', paint: 'carbon' };   // the rocker
-  if ((pair === 2 || pair === 3) && (e === 5 || e === 6)) return { paint: 'donor' };   // the port door, off a Courier
-  if ((pair === 0 || pair === 1) && (e === 2 || e === 3)) return { paint: 'primer' };  // the starboard quarter, never finished
-  if (pair >= 4 && e === 4) return { paint: 'primer' };           // the nose top, filled and sanded
-  return null;
-};
-const lower = loft('lower body', [SEC(CAB0, BELT, W, 0.124), ...NOSE.map(([f, top, w, wb]) => SEC(f, top, w, wb))],
-  { paint: 'body', face: lowerPaint });
-// The nose's height at f, for what sits on it.
-const bonnetAt = (f) => {
-  for (let i = 0; i < NOSE.length - 1; i++) {
-    const [fa, ha] = NOSE[i], [fb, hb] = NOSE[i + 1];
-    if (f >= fa && f <= fb) return ha + (hb - ha) * (f - fa) / (fb - fa);
-  }
-  return BELT;
-};
-const SILL = 0.134;                                        // the side glass's bottom edge
-// The cabin: its flanks lean in from the waist (WS) to the roof (WT), so a side is one plane.
-const WS = 0.134, WT = 0.106, ROOF = HI;
-const gAt = (h) => WS - (WS - WT) * (h - BELT) / (ROOF - BELT);
-const SCR0 = 0.390, SCR1 = 0.318;                          // the screen's foot and head, fore-aft: about 56 degrees
-const HDR = ROOF - 0.020;                                  // the top of the glass
-const RBACK = CAB0 + 0.002, RTOP = 0.204, RLIP = CAB0 + 0.026;   // the roof falls away aft to the back
-const scrF = (h) => SCR0 - (SCR0 - SCR1) * (h - BELT) / (ROOF - BELT);
-const cabV = {
-  bR: (s) => [RBACK, s * WS, BELT], bF: (s) => [SCR0, s * WS, BELT],
-  tF: (s) => [SCR1, s * WT, ROOF], tB: (s) => [RLIP, s * WT, ROOF], rT: (s) => [RBACK, s * gAt(RTOP), RTOP],
-  sR: (s) => [RBACK, s * gAt(SILL), SILL], sF: (s) => [scrF(SILL), s * gAt(SILL), SILL],
-  // The screen's head: a cab-over's screen is most of its face, so a band of body runs across above it.
-  hF: (s) => [scrF(HDR), s * gAt(HDR), HDR],
-};
-// Face 1 is the glass, 2 the header over it, and 3 and 4 the roof and the lip down to the back, both
-// primer: the roof was the first panel to go.
-const cabin = solid('cabin', [
-  [cabV.bR(-1), cabV.bR(1), cabV.bF(1), cabV.bF(-1)],                         // floor (hidden)
-  [cabV.bF(-1), cabV.bF(1), cabV.hF(1), cabV.hF(-1)],                         // the screen
-  [cabV.hF(-1), cabV.hF(1), cabV.tF(1), cabV.tF(-1)],                         // the header
-  [cabV.tF(-1), cabV.tF(1), cabV.tB(1), cabV.tB(-1)],                         // roof
-  [cabV.tB(-1), cabV.tB(1), cabV.rT(1), cabV.rT(-1)],                         // the lip down to the back
-  [cabV.rT(-1), cabV.rT(1), cabV.bR(1), cabV.bR(-1)],                         // back
-  ...LR.flatMap((s) => [
-    [cabV.bR(s), cabV.bF(s), cabV.sF(s), cabV.sR(s)],                         // flank, the strip under the glass
-    [cabV.sR(s), cabV.sF(s), cabV.hF(s), cabV.tF(s), cabV.tB(s), cabV.rT(s)], // flank, the glass line up
-  ]),
-], { paint: 'body', face: (i) => (i === 1 ? { role: 'glass', tint: GLASS, uv: UV_FULL, paint: 'none' } : i === 3 || i === 4 ? { paint: 'primer' } : null) });
-
-// Side glass: two panes a side, proud of the flank by a hair, in the flank's own plane.
-const out = (s, f, h, d) => [f, s * (gAt(h) + d), h];
-function pane(name, s, fA, fB, h0, h1, tint = [50, 74, 92]) {
-  const fa = (f, h) => Math.min(f, scrF(h) - 0.012);
-  const ring = (d) => [out(s, fA, h0, d), out(s, fa(fB, h0), h0, d), out(s, fa(fB, h1), h1, d), out(s, fA, h1, d)];
-  return loft(name, [ring(0.0006), ring(0.0034)], { role: 'glass', tint, ...fine });
-}
-const glassSide = LR.flatMap((s) => [pane('door glass', s, DOOR_B + 0.006, 0.40, SILL, HDR - 0.004),
-  // The port quarter light is a sheet of something that isn't glass, a shade lighter and duller.
-  pane('quarter glass', s, 0.194, 0.274, SILL, HDR - 0.008, s < 0 ? [92, 104, 108] : [50, 74, 92])]);
-
-// ── Tape ── Strips laid on a surface: `at(u, v)` is a point on it, and a strip runs from (u0, v0) to
-// (u1, v1) with half-width `hw`. Tape is a fixed paint, so it never takes the booth's colour.
-function strip(at, u0, v0, u1, v1, hw) {
-  const du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv) || 1, nu = -dv / l * hw, nv = du / l * hw;
-  return [at(u0 + nu, v0 + nv), at(u1 + nu, v1 + nv), at(u1 - nu, v1 - nv), at(u0 - nu, v0 - nv)];
-}
-// The screen's outward normal in (f, h), and a point on it at fraction t up and g across.
-const SN = (() => { const df = SCR1 - SCR0, dh = ROOF - BELT, l = Math.hypot(df, dh); return [dh / l, -df / l]; })();
-const scrHW = (t) => WS - (WS - WT) * t;
-const onScreen = (d) => (g, t) => [SCR0 + (SCR1 - SCR0) * t + SN[0] * d, g, BELT + (ROOF - BELT) * t + SN[1] * d];
-const onQuarter = (s, d) => (f, h) => out(s, f, h, d);
-// The screen was replaced as two flat panes, so a carbon mullion runs up the middle of it.
-const tHdr = (HDR - BELT) / (ROOF - BELT);
-const mullion = sheets('screen mullion', [[onScreen(0.0012)(-0.0028, 0), onScreen(0.0012)(0.0028, 0), onScreen(0.0012)(0.0028, tHdr), onScreen(0.0012)(-0.0028, tHdr)]], { role: 'strut', paint: 'carbon', sh: 0.7 });
-const tape = [
-  // Across a crack low in the screen's passenger half: one long strip and a short one over it.
-  sheets('screen tape', [strip(onScreen(0.0016), 0.020, 0.10, 0.098, 0.34, 0.0045), strip(onScreen(0.0018), 0.052, 0.30, 0.090, 0.16, 0.0042)], { paint: 'tape', sh: 0.92, ...fine }),
-  // An X over the starboard quarter light, and a strip along the port door glass's back edge.
-  sheets('quarter tape', [strip(onQuarter(1, 0.0040), 0.200, 0.140, 0.268, 0.198, 0.0045), strip(onQuarter(1, 0.0042), 0.200, 0.198, 0.268, 0.140, 0.0045)], { paint: 'tape', sh: 0.62, ...fine }),
-  sheets('door tape', [strip(onQuarter(-1, 0.0040), DOOR_B + 0.010, SILL + 0.004, DOOR_B + 0.010, 0.206, 0.0042)], { paint: 'tape', sh: 0.72, ...fine }),
+// ── The cab ── Flat screens, a flat roof and hardly a curve in it.
+const SILL = 0.092, BELT = 0.262, GLASS0 = 0.278, GLASS1 = 0.398, BACK = 0.200;
+//            H      F       bow    W       rF     B      rB
+const keys = [[0.086, 0.4680, 0.006, 0.1370, 0.018, BACK, 0.010], [0.104, 0.4720, 0.006, 0.1400, 0.020, BACK, 0.010], [BELT, 0.4740, 0.006, 0.1400, 0.022, BACK, 0.010],
+  [0.278, 0.4690, 0.006, 0.1390, 0.022, BACK, 0.010], [0.398, 0.4430, 0.007, 0.1310, 0.022, BACK, 0.012], [0.414, 0.4390, 0.007, 0.1300, 0.022, BACK, 0.012], [0.440, 0.4260, 0.008, 0.1270, 0.024, BACK, 0.014]];
+const KT = K.table(keys), pillar = (H) => { const [F, bow, , rF] = KT(H); return F - bow - rF; };
+const rows = [SILL, 0.100, 0.112, 0.140, 0.170, 0.200, 0.230, BELT - 0.008, BELT, 0.270, GLASS0, 0.302, 0.326, 0.350, 0.374, GLASS1, 0.408, 0.418, 0.430, 0.440];
+const cab = K.cabShell({ keys, rows, roof: { r: 0.013, crown: 0.003, n: 2 }, nFront: 6, nCorner: 4, nRear: 2,
+  sides: [(H) => pillar(H) - 0.007, () => 0.3840, () => 0.3380, () => 0.2920, () => 0.2800, () => 0.2380] });
+const G = cab.G, C = cab.col, R = (H) => rows.indexOf(H);
+const [rB, r0, r1] = [R(BELT), R(GLASS0), R(GLASS1)];
+const s = (i) => C.side + i;   // 0 the pillar's back edge, 1 the door glass's front, 2 the middle, 3 its back, 4..5 the quarter light
+const screen = [r0, r1, 0, C.corner + 3], door = [r0, r1, s(1), s(3)], quarter = [r0, r1 - 1, s(4), s(5)], backGlass = [r0 + 1, r1 - 1, C.back + 1, C.end];
+const holes = [screen, door, quarter, backGlass];
+const cabParts = [
+  ...G.around('cab', 0, cab.roofRow, 0, C.end, holes, { ...BODY, ...FINE }), G.patch('cab roof', cab.roofRow, G.nr - 1, 0, C.end, { ...PRIMER, ...FINE }),
+  G.patch('cab (far)', 0, r0, 0, C.end, { ...BODY, far: 5 })[1], G.patch('cab head (far)', r1, G.nr - 1, 0, C.end, { ...PRIMER, far: 5 })[1],
+  G.patch('cab side (far)', r0, r1, s(3), C.end, { ...BODY, far: 5 })[1],
+  ...K.pane(G, 'windscreen', ...screen, { art: 'truckcab', far: 5 }), ...K.pane(G, 'door glass', ...door, { far: 5 }), ...K.pane(G, 'quarter light', ...quarter, {}), ...K.pane(G, 'back glass', ...backGlass, {}),
+  G.patch('pillar', r0, r1, C.corner + 3, s(1), { ...IRON, lift: 0.0010, ...FINE }),
+  G.patch('b-post', r0, r1, s(3), s(4), { ...IRON, lift: 0.0010, ...FINE }),
+  // a drip rail along the roof's edge, a weld seam at the waist, and the sill's angle iron
+  G.bead('drip rail', range(0, C.rear, 14).map((c) => [cab.roofRow - 0.3, c]), 0.0022, { ...IRON, sides: 5, lift: 0.0012 }),
+  G.ribbon('waist strap', range(C.corner + 2, C.rear, 8).map((c) => [rB + 0.4, c]), 0.0070, 0.0016, { ...IRON }),
+  G.ribbon('sill iron', range(C.corner + 1, C.rear, 8).map((c) => [0.55, c]), 0.0110, 0.0016, { ...IRON }),
+  ...K.rivets('sill bolt', range(s(1), C.rear - 0.3, 7).map((c) => G.at(0.55, c, 0.0016)), [0, 1, 0], 0.0019, { bright: 1 }),
+  // the door's shut line and hinges
+  G.ribbon('door shut line', [...range(rB + 0.2, 1.3, 6).map((r) => [r, s(1) - 0.6]), ...range(s(1) - 0.6, s(3) + 0.5, 5).map((c) => [1.3, c]), ...range(1.3, rB + 0.2, 6).map((r) => [r, s(3) + 0.5])], 0.0022, 0.0006, { paint: 'dark' }),
+  ...[0.128, 0.226].flatMap((H) => [K.lathe('door hinge', [0.3905, 0.1420, H], [0, 0, 1], [[0, 0.0028], [0.014, 0.0028]], { sides: 7, ...IRON, ...FINE }), K.bar('hinge strap', [0.3650, 0.3900], [0.1402, 0.1420], [H + 0.003, H + 0.011], RUST)]),
+  K.grab('door handle', [[0.3000, 0.1400, 0.2360], [0.3015, 0.1442, 0.2360], [0.3225, 0.1442, 0.2360], [0.3240, 0.1400, 0.2360]], 0.0020),
+  K.grab('grab rail', [[0.2860, 0.1385, 0.200], [0.2855, 0.1465, 0.207], [0.2855, 0.1440, 0.372], [0.2860, 0.1340, 0.380]], 0.0026, { ...IRON }),
 ];
-
-// The waist band (one strip a side, so its top doesn't plate the nose), the rocker light line (out
-// for its forward third, where a dead strip is) and the nose bar.
-const trim = [
-  ...LR.map((s) => box('waist band', CAB0 + 0.004, 0.398, 0.0025, BELT - 0.010, BELT + 0.002, { role: 'window', tint: CHROME, pk: 'bright', g: s * (W + 0.0005) })),
-  box('rocker light', CAB0 + 0.010, 0.330, W + 0.001, 0.040, 0.044, { role: 'window', tint: ACCENT, pk: 'glow', ...fine }),
-  box('dead rocker light', 0.330, 0.404, W + 0.001, 0.040, 0.044, { role: 'strut', paint: 'carbon', ...fine }),
-  // Roof edge pinstripe over the screen head, and the marker lamps along it (truck.geom.markF/markZ).
-  // Two of the five are out.
-  box('roof pinstripe', SCR1 - 0.010, SCR1 + 0.002, WT, ROOF - 0.003, ROOF + 0.002, { role: 'window', tint: CHROME, pk: 'bright', ...fine }),
-  ...[-2, -1, 0, 1, 2].map((i) => box('marker lamp', SCR1 - 0.008, SCR1, 0.008, ROOF + 0.002, ROOF + 0.007,
-    i === -1 || i === 2 ? { role: 'strut', paint: 'rust', g: i * W * 0.34, ...fine } : { role: 'window', tint: AMBER, g: i * W * 0.34, ...fine })),
+// What's different on each side.
+const rightSide = [
+  G.patch('primer quarter', 2, rB - 1, s(4) - 1, C.rear, { ...PRIMER, lift: 0.0012, ...FINE }),
+  G.patch('nose corner patch', 2, 4, C.corner + 1, s(0), { ...RUST, lift: 0.0018, ...FINE }), ...K.rivets('patch rivet', [[2.3, C.corner + 1.3], [2.3, s(0) - 0.3], [3.7, C.corner + 1.3], [3.7, s(0) - 0.3]].map(([r, c]) => G.at(r, c, 0.0018)), [0.5, 1, 0], 0.0017),
+  G.ribbon('quarter tape', [[r0 + 0.1, s(4) + 0.05], [r1 - 1.1, s(5) - 0.05]], 0.0060, 0.0018, TAPE), G.ribbon('quarter tape', [[r1 - 1.1, s(4) + 0.05], [r0 + 0.1, s(5) - 0.05]], 0.0060, 0.0024, TAPE),
+  // the crack in the screen, and the tape over it
+  ...[[[r0 + 0.2, 2.2], [r0 + 1.9, 4.6]], [[r0 + 1.9, 4.6], [r0 + 2.4, 6.9]], [[r0 + 1.9, 4.6], [r1 - 0.4, 5.0]], [[r0 + 1.9, 4.6], [r0 + 3.0, 2.6]]].map((p) => G.ribbon('screen crack', p, 0.0011, 0.0008, { role: 'window', tint: [206, 220, 226] })),
+  G.ribbon('screen tape', range(0, 1, 4).map((t) => [r0 + 0.5 + t * 3.0, 3.0 + t * 3.4]), 0.0064, 0.0016, TAPE), G.ribbon('screen tape', range(0, 1, 4).map((t) => [r0 + 3.2 - t * 2.4, 3.6 + t * 2.2]), 0.0064, 0.0022, TAPE),
+  ...K.mirrors(0.4250, 0.1380, 0.1660, 0.284, 0.372, { paint: 'rust', arm: 'iron', w: 0.0140 }),
 ];
-const MARK_F = SCR1 - 0.004, MARK_Z = ROOF + 0.0045;
-
-// Lamps at the old stations (truck.geom): an LED bar on the port side as the Courier has, and on the
-// starboard side a round sealed beam in a chrome bezel, taped in.
-const NOSE_FACE = NOSE[NOSE.length - 1][0];
-const lamps = [
-  box('headlamp', L.lampF - 0.003, L.lampF + 0.005, 0.020, L.lampMidZ - 0.007, L.lampMidZ + 0.007, { role: 'window', tint: LED, g: -L.lampG }),
-  box('lamp brow', L.lampF - 0.004, L.lampF + 0.004, 0.022, L.lampMidZ + 0.007, L.lampMidZ + 0.010, { role: 'window', tint: CHROME, pk: 'bright', g: -L.lampG, ...fine }),
-  // Standing on the nose face (f 0.418) rather than through it: a chrome ring cut by a body panel is
-  // what the painter's sort gets wrong (truckNoseSliceSmoke).
-  tubeF('round headlamp bezel', NOSE_FACE + 0.0004, NOSE_FACE + 0.0054, L.lampG - 0.004, L.lampMidZ, 0.0115, { role: 'window', tint: CHROME, pk: 'bright' }, 10),
-  tubeF('round headlamp', NOSE_FACE + 0.0054, NOSE_FACE + 0.0070, L.lampG - 0.004, L.lampMidZ, 0.0088, { role: 'window', tint: SEALED }, 10),
-  sheets('lamp tape', [strip((g, h) => [NOSE_FACE + 0.0074, g, h], L.lampG - 0.020, L.lampMidZ + 0.012, L.lampG + 0.010, L.lampMidZ - 0.012, 0.0035)], { paint: 'tape', sh: 0.8, ...fine }),
-];
-
-// ── The sun-ring badge on the nose face ── A disc in a ring with eight rays, in the booth's bright
-// (brass on the factory paint). Screwed on below the lamps, where a ram plate would cover it.
-const BADGE_F = 0.4186, BADGE_H = 0.062;
-const ringPt = (r, a) => [BADGE_F, r * Math.cos(a), BADGE_H + r * Math.sin(a)];
-const RN = 16, step = (k) => (k / RN) * Math.PI * 2;
-const badge = [
-  sheets('sun ring', Array.from({ length: RN }, (_, k) => [ringPt(0.0150, step(k)), ringPt(0.0150, step(k + 1)), ringPt(0.0112, step(k + 1)), ringPt(0.0112, step(k))]),
-    { role: 'window', tint: CHROME, pk: 'bright', sh: 0.82 }),
-  sheets('sun disc', [Array.from({ length: 10 }, (_, k) => ringPt(0.0068, (k / 10) * Math.PI * 2))], { role: 'window', tint: CHROME, pk: 'bright', sh: 0.88, ...fine }),
-  sheets('sun rays', Array.from({ length: 8 }, (_, k) => {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 8, d = 0.0018;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const at = (r, w) => [BADGE_F, r * ca - w * sa, BADGE_H + r * sa + w * ca];
-    return [at(0.0166, -d), at(0.0166, d), at(0.0218, 0)];
-  }), { role: 'window', tint: CHROME, pk: 'bright', sh: 0.82, ...fine }),
-];
-
-// ── The stacks ── Two, at the cab's back corners where the Courier's fins were, clamped to the corner.
-// Their foot is the frame and their tip glows in the booth's glow (amber on the factory paint). The
-// stack fittings wrap them at STACK_F, up to STACK_TOP.
-const STACK_F = CAB0 - 0.001, STACK_G = 0.132, STACK_R = 0.0095, STACK_TOP = ROOF + 0.060;
-const stacks = LR.flatMap((s) => [
-  puck('stack', STACK_F, s * STACK_G, STACK_R, 0.064, STACK_TOP - 0.008, { role: 'gear', paint: 'exhaust' }, 8),
-  puck('stack tip', STACK_F, s * STACK_G, STACK_R * 1.05, STACK_TOP - 0.008, STACK_TOP, { role: 'window', tint: ACCENT, pk: 'glow' }, 8),
-  // A slotted heat shield over the hot middle, and the two clamps to the cab corner.
-  puck('heat shield', STACK_F, s * STACK_G, STACK_R * 1.15, 0.150, 0.214, { role: 'strut', paint: 'rust', ...fine }, 8),
-  ...[0.136, 0.226].map((h) => box('stack clamp', STACK_F, CAB0 + 0.008, 0.004, h, h + 0.006, { role: 'strut', g: s * (STACK_G - 0.004), ...fine })),
+const leftSide = port([
+  // the Courier's door, in its own pearl, on rivets instead of hinges that fit
+  G.patch('donor door', 1, rB - 1, s(1), s(3), { paint: 'donor', role: 'body', lift: 0.0016, ...FINE }), G.patch('donor door head', rB - 1, r0, s(1), s(3), { paint: 'donor', role: 'body', lift: 0.0016, ...FINE }),
+  G.ribbon('donor line', [[4.3, s(1)], [4.3, s(3)]], 0.0040, 0.0024, { paint: 'gilt', role: 'body' }),
+  ...K.rivets('door rivet', range(1.4, rB - 1.4, 5).flatMap((r) => [[r, s(1) + 0.08], [r, s(3) - 0.08]]).map(([r, c]) => G.at(r, c, 0.0016)), [0, 1, 0], 0.0018, { bright: 1 }),
+  G.patch('quarter patch', 2, 4, s(4) + 0, s(5) + 1, { ...RUST, lift: 0.0016, ...FINE }), ...K.rivets('patch rivet', [[2.3, s(4) + 0.2], [2.3, s(5) + 0.6], [3.7, s(4) + 0.2], [3.7, s(5) + 0.6]].map(([r, c]) => G.at(r, c, 0.0016)), [0, 1, 0], 0.0017),
+  G.ribbon('door tape', [[r0 + 0.2, s(3) + 0.02], [r1 - 0.3, s(3) + 0.02]], 0.0060, 0.0020, TAPE),
+  ...K.camera(0.4180, 0.1340, 0.1620, 0.3300, { cap: 'donor', paint: 'iron' }),
 ]);
 
-// Mirrors: a camera pod on the port side, as the Courier has; on the starboard side an old flat
-// mirror on a bent arm.
-const mirrors = [
-  box('camera arm', CAB1 - 0.026, CAB1 - 0.018, 0.010, 0.144, 0.148, { role: 'strut', g: -(W + 0.008), ...fine }),
-  loft('camera pod', [CAB1 - 0.034, CAB1 - 0.008].map((f) => [[f, -(W + 0.014), 0.140], [f, -(W + 0.026), 0.140], [f, -(W + 0.026), 0.156], [f, -(W + 0.014), 0.156]]), { role: 'strut', paint: 'carbon' }),
-  box('camera lens', CAB1 - 0.036, CAB1 - 0.033, 0.004, 0.144, 0.152, { role: 'glass', tint: [30, 40, 60], g: -(W + 0.020), ...fine }),
-  box('mirror arm', CAB1 - 0.030, CAB1 - 0.024, 0.012, 0.150, 0.154, { role: 'strut', g: W + 0.010, ...fine }),
-  box('mirror stay', CAB1 - 0.030, CAB1 - 0.024, 0.0025, 0.118, 0.152, { role: 'strut', g: W + 0.020, ...fine }),
-  box('mirror back', CAB1 - 0.034, CAB1 - 0.026, 0.008, 0.140, 0.182, { role: 'strut', paint: 'rust', g: W + 0.026 }),
-  box('mirror', CAB1 - 0.036, CAB1 - 0.034, 0.0065, 0.142, 0.180, { role: 'glass', tint: [120, 140, 150], g: W + 0.026, ...fine }),
+// ── The snout ── A box on the front with the cooler in it: a cage of bars, one gone and one bent.
+const SN = 0.5120, gb = range(-0.0560, 0.0560, 8);
+const snout = [
+  K.rbox('snout', [0.4600, SN], [-0.0800, 0.0800], [0.1040, 0.2420], 0.0150, { seg: 3, hold: 1, ...BODY, ...FINE }), K.rbox('snout (far)', [0.4600, SN], [-0.0800, 0.0800], [0.1040, 0.2420], 0.010, { ...BODY, ...K.FAR }),
+  K.rbox('cooler', [SN - 0.004, SN + 0.0012], [-0.0630, 0.0630], [0.1220, 0.2060], 0.0010, { role: 'strut', paint: 'dark', ...FINE }),
+  ...range(0.1280, 0.2000, 9).map((H) => K.bar('cooler fin', [SN + 0.0010, SN + 0.0018], [-0.0610, 0.0610], [H - 0.0009, H + 0.0009], { paint: 'steel' })),
+  K.pipe('grille frame', [[SN + 0.002, -0.0630, 0.1220], [SN + 0.002, 0.0630, 0.1220], [SN + 0.002, 0.0630, 0.2060], [SN + 0.002, -0.0630, 0.2060], [SN + 0.002, -0.0630, 0.1215]], 0.0032, { sides: 6, ...IRON, ...FINE }),
+  // The bars stand clear of the frame and the fins: a bright part never shares a slice of f with the panel behind it.
+  ...gb.map((g, i) => i !== 2 && K.pipe('grille bar', i === 6 ? [[SN + 0.0095, g, 0.1220], [SN + 0.0145, g - 0.0060, 0.1580], [SN + 0.0095, g - 0.0010, 0.2060]] : [[SN + 0.0095, g, 0.1220], [SN + 0.0095, g, 0.2060]], 0.0027, { sides: 6, bright: 1, ...FINE })),
+  // louvres and two catches in its lid, and a strap that holds it shut
+  K.mirror('snout lid', [
+    ...range(0.4780, 0.5000, 3).map((f) => K.bar('lid louvre', [f, f + 0.0034], [0.0180, 0.0600], [0.2410, 0.2440], { paint: 'dark' })),
+    K.rbox('lid catch', [0.5060, 0.5135], [0.0640, 0.0720], [0.2160, 0.2340], 0.0012, { bright: 1, ...FINE }),
+    ...range(0.1160, 0.2300, 4).map((H) => K.lathe('snout rivet', [0.4860, 0.0800, H], [0, 1, 0], [[0, 0.0018], [0.0013, 0.0014], [0.0018, 0.0001]], { sides: 6, paint: 'steel', caps: false, ...FINE })),
+  ]),
+  K.skin('lid strap', [[0.4680, 0.2480], [0.4900, 0.2440], [0.5060, 0.2425], [SN + 0.0012, 0.2340], [SN + 0.0016, 0.2120]].map(([f, H]) => [[f, -0.0060, H], [f, 0.0060, H]]), { dir: [1, 0, 1], paint: 'strap', role: 'strut', ...FINE }), K.bar('strap buckle', [SN + 0.001, SN + 0.0036], [-0.0080, 0.0080], [0.2200, 0.2300], { bright: 1 }),
+];
+// The sun-ring badge, screwed over the cooler, in the booth's brightwork.
+const bf = SN + 0.0076, bH = 0.1640;
+const badge = [
+  K.lathe('sun ring', [bf, 0, bH], [1, 0, 0], [[-0.0010, 0.0200], [0.0016, 0.0196], [0.0016, 0.0158], [-0.0010, 0.0154]], { sides: 20, bright: 1, caps: false, ...FINE }),
+  K.lathe('sun disc', [bf, 0, bH], [1, 0, 0], [[-0.0004, 0.0100], [0.0020, 0.0088], [0.0034, 0.0044], [0.0036, 0.0001]], { sides: 14, bright: 1, caps: false, ...FINE }),
+  ...range(0, 7, 7).map((k) => { const a = k / 8 * 2 * Math.PI + Math.PI / 8, u = [0, Math.cos(a), Math.sin(a)], t = [0, -Math.sin(a), Math.cos(a)], p = (r, w, d) => [bf + d, u[1] * r + t[1] * w, bH + u[2] * r + t[2] * w]; return K.skin('sun ray', [[p(0.0210, -0.0030, 0), p(0.0210, 0, 0.0014), p(0.0210, 0.0030, 0)], [p(0.0300, -0.0002, 0), p(0.0300, 0, 0.0004), p(0.0300, 0.0002, 0)]], { dir: [1, 0, 0], bright: 1, ...FINE }); }),
 ];
 
-// Door shut lines either side of each door, and a row of rivets either side of the port door, which
-// was hung by somebody with a rivet gun rather than hinges that fit.
-const seams = LR.flatMap((s) => [DOOR_B, DOOR_F].map((f) =>
-  // Stopping under the waist band, which a panel's plane mustn't cut (truckNoseSliceSmoke).
-  box('door shut line', f - 0.0015, f + 0.0015, 0.0015, CHAMF, BELT - 0.011, { role: 'strut', g: s * (W + 0.0005), ...fine })));
-const rivets = [DOOR_B + 0.004, DOOR_F - 0.004].flatMap((f) => [0.054, 0.068, 0.082, 0.096, 0.108].map((h) =>
-  box('rivet', f - 0.0012, f + 0.0012, 0.0008, h, h + 0.0024, { role: 'window', tint: CHROME, pk: 'bright', g: -(W + 0.0008), ...fine })));
-const handles = LR.map((s) => box('door handle', CAB1 - 0.030, CAB1 - 0.014, 0.0012, 0.104, 0.108, { role: 'window', tint: CHROME, pk: 'bright', g: s * (W + 0.0004), ...fine }));
-
-// Patch plates riveted over rot: low on the nose's corners and under the starboard quarter.
-const patches = [
-  box('patch plate', 0.392, 0.410, 0.0012, 0.046, 0.068, { paint: 'rust', g: W + 0.0010 }),
-  box('patch plate', 0.200, 0.236, 0.0012, 0.046, 0.062, { paint: 'rust', g: W + 0.0010 }),
-  box('patch plate', 0.248, 0.276, 0.0012, 0.050, 0.070, { paint: 'primer', g: -(W + 0.0010) }),
-  ...[[0.394, 0.050], [0.408, 0.050], [0.394, 0.064], [0.408, 0.064], [0.203, 0.049], [0.233, 0.049], [0.203, 0.059], [0.233, 0.059]].map(([f, h]) =>
-    box('patch rivet', f - 0.0012, f + 0.0012, 0.0008, h - 0.0012, h + 0.0012, { role: 'window', tint: CHROME, pk: 'bright', g: W + 0.0020, ...fine })),
+// ── The lamps ── A round sealed beam on the right with tape across it; whatever fitted on the left.
+const LG = 0.1080, LH = 0.1520, LF = 0.4900;
+const lamps = [
+  ...K.roundLamp(LF, LG, LH, 0.0175, { shell: 'iron', tint: [252, 232, 176] }),
+  K.skin('lamp tape', range(-1, 1, 4).map((t) => [[LF + 0.0045, LG + t * 0.0200 - 0.0022, LH + t * 0.0150 + 0.0028], [LF + 0.0045, LG + t * 0.0200 + 0.0022, LH + t * 0.0150 - 0.0028]]), { dir: [1, 0, 0], ...TAPE, ...FINE }),
+  K.rbox('lamp unit', [LF - 0.0200, LF + 0.0010], [-LG - 0.0220, -LG + 0.0220], [LH - 0.0150, LH + 0.0150], 0.0030, { ...IRON, ...FINE }),
+  ...[-1, 0, 1].map((k) => K.rbox('headlamp', [LF - 0.001, LF + 0.0024], [-LG + k * 0.0138 - 0.0058, -LG + k * 0.0138 + 0.0058], [LH - 0.0110, LH + 0.0110], 0.0020, { role: 'window', tint: LED })),
+  K.mirror('lamp fittings', [
+    K.bar('lamp bracket', [0.4600, LF - 0.012], [LG - 0.0060, LG + 0.0060], [LH - 0.0220, LH - 0.0150], RUST),
+    K.rbox('indicator', [0.4680, 0.4745], [LG - 0.0120, LG + 0.0120], [0.1900, 0.2020], 0.0016, { role: 'window', tint: AMBER, ...FINE }),
+  ]),
 ];
 
-// ── The fleet number, 4471 ── Stencilled high on both quarters in seven-segment strokes, read left to
-// right from either side: standing at the starboard flank the nose is on your right, so the digits run
-// forward; on the port flank they run aft.
-const SEG = { 4: 'bcfg', 7: 'abc', 1: 'bc' };
-const DIG_W = 0.0130, DIG_H = 0.0240, DIG_T = 0.0030, DIG_GAP = 0.0058, DIG_Z = 0.078;   // the top stroke clears the waist band
-function digit(name, s, u0, ch) {
-  // u runs along the flank in reading order, v up; a stroke is a box a hair proud of the flank.
-  const parts = [];
-  const along = (u) => (s > 0 ? u : -u);
-  const seg = (ua, ub, va, vb) => {
-    const f0 = along(ua), f1 = along(ub);
-    parts.push(box(name, Math.min(f0, f1), Math.max(f0, f1), 0.0007, DIG_Z + va, DIG_Z + vb, { paint: 'stencil', g: s * (W + 0.0007), ...fine }));
-  };
-  const w = DIG_W, h = DIG_H, t = DIG_T, m = h / 2;
-  for (const c of SEG[ch]) {
-    if (c === 'a') seg(u0, u0 + w, h - t, h);
-    if (c === 'b') seg(u0 + w - t, u0 + w, m, h);
-    if (c === 'c') seg(u0 + w - t, u0 + w, 0, m);
-    if (c === 'f') seg(u0, u0 + t, m, h);
-    if (c === 'g') seg(u0, u0 + w, m - t / 2, m + t / 2);
-  }
-  return parts;
-}
-const NUM = '4471';
-const numberParts = LR.flatMap((s) => {
-  // Starboard: u is f, from the aft end. Port: u is -f, from the forward end.
-  const f0 = 0.198, len = NUM.length * DIG_W + (NUM.length - 1) * DIG_GAP;
-  const u0 = s > 0 ? f0 : -(f0 + len);
-  return [...NUM].flatMap((ch, i) => digit('fleet number', s, u0 + i * (DIG_W + DIG_GAP), ch));
-});
-
-// ── The lift pads ── Three a side under the floor: a puck, a lit emitter ring (out when parked), a
-// trim band, and an arm up into the frame for the aft pair. They don't match: the port middle pad is a
-// vintage spare in primer with an older tube in it, and the starboard front one hangs low on a bent
-// arm. truck.pods gets one row each.
-const PAD_G = 0.104, PAD_Z0 = 0.016, PAD_Z1 = 0.034;
-const PADS = [[0.366, 0.036], [0.226, 0.034], [0.062, 0.040]];
-const pads = [], padRows = [];
-for (const s of LR) for (const [i, [f, r]] of PADS.entries()) {
-  const g = s * PAD_G, spare = s < 0 && i === 1, sag = s > 0 && i === 0 ? 0.004 : 0;
-  const rr = spare ? r * 0.88 : r;
-  padRows.push([f, g, rr, false, 0.024]);
-  pads.push(puck('lift pad', f, g, rr * 0.92, PAD_Z0 + 0.004 - sag, PAD_Z1 - sag, { role: 'gear', paint: spare ? 'primer' : 'gunmetal' }, spare ? 8 : 10));
-  pads.push(puck('emitter ring', f, g, rr, PAD_Z0 - sag, PAD_Z0 + 0.006 - sag, { role: 'window', tint: spare ? OLD_GLOW : GLOW, whenNot: 'parked', ...fine }, spare ? 8 : 12));
-  if (!spare) pads.push(puck('pad trim', f, g, rr * 0.95, PAD_Z1 - 0.004 - sag, PAD_Z1 - 0.001 - sag, { role: 'window', tint: CHROME, pk: 'bright', ...fine }, 12));
-  if (f < CAB0 || sag) pads.push(box('pad arm', f - 0.010, f + 0.010, 0.008, PAD_Z1 - sag, 0.050, { role: 'strut', g: g * 0.85 }));
-}
-
-// ── The chassis ── The old Barrow's numbers: rails, deck plate, fifth wheel (the pin), tail lamps.
-const chassis = [
-  ...LR.map((s) => box('frame rail', FRAME0 - 0.01, CAB1 - 0.02, 0.016, 0.028, 0.072, { role: 'strut', g: s * W * 0.62 })),
-  box('deck plate', FRAME0, CAB0 + 0.02, W * 0.80, 0.050, 0.070),
-  box('fifth wheel', PIN0, PIN1, W * 0.62, 0.070, 0.082, { role: 'strut' }),
-  // A lit ring on the bare fifth wheel; a hitched box sits down over it.
-  box('coupling ring', (PIN0 + PIN1) / 2 - 0.022, (PIN0 + PIN1) / 2 + 0.022, 0.022, 0.082, 0.085, { role: 'window', tint: ACCENT, pk: 'glow', whenNot: 'trailer', ...fine }),
-  // The tail lamps: a bar on the port side, and an old round one on the starboard side.
-  box('tail lamp', FRAME0 - 0.012, FRAME0 - 0.004, 0.016, 0.052, 0.070, { role: 'window', tint: RED, g: -W * 0.66 }),
-  tubeF('round tail lamp', FRAME0 - 0.010, FRAME0 - 0.003, W * 0.66, 0.061, 0.0085, { role: 'window', tint: [214, 74, 52] }, 8),
-  box('plate light', FRAME0 - 0.011, FRAME0 - 0.004, W * 0.30, 0.074, 0.080, { role: 'window', tint: [230, 210, 140], ...fine }),
-  // Twin thrusters under the fifth wheel, nozzle aft. The starboard one is blanked with a plate.
-  ...LR.map((s) => tubeF('thruster', FRAME0 - 0.008, FRAME0 + 0.030, s * 0.050, 0.044, 0.015, { role: 'gear', paint: 'exhaust', ...fine })),
-  tubeF('thruster nozzle', FRAME0 - 0.010, FRAME0 - 0.007, -0.050, 0.044, 0.0115, { role: 'window', tint: [140, 160, 255], ...fine }),
-  tubeF('thruster core', FRAME0 - 0.0115, FRAME0 - 0.0098, -0.050, 0.044, 0.0065, { role: 'window', tint: GLOW, ...fine }),
-  box('thruster blank', FRAME0 - 0.0115, FRAME0 - 0.0080, 0.014, 0.030, 0.058, { paint: 'primer', g: 0.050, ...fine }),
+// ── The bumper ── A length of channel, bull bars welded to it, a winch between them.
+const front = [
+  K.beam('bumper', [[0.5060, 0.0440], [0.5290, 0.0440], [0.5310, 0.0470], [0.5310, 0.0850], [0.5290, 0.0880], [0.5060, 0.0880]], [-0.1380, -0.1200, -0.1000, 0, 0.1000, 0.1200, 0.1380], (g) => Math.max(0, Math.abs(g) - 0.1) * 0.55, { ...RUST }),
+  K.mirror('bull bar', [
+    K.pipe('bull bar', K.spline([[0.5260, 0.0880, 0.0700], [0.5380, 0.0880, 0.1000], [0.5380, 0.0860, 0.1760], [0.5320, 0.0740, 0.2020], [0.5320, 0, 0.2060]], 4), 0.0046, { sides: 7, ...IRON, ...FINE }),
+    K.pipe('bull rail', [[0.5380, 0.0880, 0.1260], [0.5380, 0, 0.1260]], 0.0036, { sides: 6, ...IRON, ...FINE }),
+    K.pipe('bull stay', [[0.5320, 0.0780, 0.1960], [0.5060, 0.0720, 0.2060]], 0.0032, { sides: 6, ...IRON, ...FINE }),
+    K.pipe('tow eye', range(0, 1, 10).map((t) => [0.5350 + 0.0080 * Math.cos(t * 2 * Math.PI), 0.1120, 0.0560 + 0.0100 * Math.sin(t * 2 * Math.PI)]), 0.0030, { sides: 6, paint: 'strap', caps: false, ...FINE }),
+    ...[0.0540, 0.0780].map((H) => K.lathe('bumper bolt', [0.5310, 0.0980, H], [1, 0, 0], [[0, 0.0032], [0.0024, 0.0028]], { sides: 6, bright: 1, ...FINE })),
+    K.rbox('winch cheek', [0.5260, 0.5440], [0.0340, 0.0400], [0.0880, 0.1120], 0.0016, { ...IRON, ...FINE }),
+  ]),
+  K.lathe('winch drum', [0.5360, -0.0340, 0.1000], [0, 1, 0], [[0, 0.0092], [0.0060, 0.0092], [0.0062, 0.0074], [0.0618, 0.0074], [0.0620, 0.0092], [0.0680, 0.0092]], { sides: 12, paint: 'steel', ...FINE }),
+  ...range(-0.0240, 0.0240, 12).map((g) => K.lathe('winch cable', [0.5360, g - 0.0018, 0.1000], [0, 1, 0], [[0, 0.0076], [0.0018, 0.0088], [0.0036, 0.0076]], { sides: 9, paint: 'dark', caps: false, ...FINE })),
+  K.pipe('winch hook', [[0.5450, 0.0120, 0.0960], [0.5450, 0.0120, 0.0720], [0.5430, 0.0100, 0.0640], [0.5410, 0.0060, 0.0600], [0.5410, 0.0020, 0.0640]], [0.0014, 0.0016, 0.0026, 0.0026, 0.0014], { sides: 6, paint: 'strap', ...FINE }),
 ];
 
-// ── What a bobtail carries ── A stake bed on the bare deck with odd crates on it, chained down.
-const BED0 = FRAME0 + 0.006, BED1 = CAB0 - 0.006, BED_Z = 0.082, BED_W = W * 0.80;
-const STAKE_F = [BED0 + 0.004, 0.064, 0.118, BED1 - 0.004];
-const cargoParts = [
-  ...LR.flatMap((s) => STAKE_F.map((f) => box('bed stake', f - 0.003, f + 0.003, 0.003, 0.070, 0.112, { role: 'strut', g: s * (BED_W - 0.003) }))),
-  ...LR.map((s) => box('bed rail', BED0, BED1, 0.003, 0.104, 0.110, { role: 'strut', g: s * (BED_W - 0.003), ...fine })),
-  // A wooden crate, a green ammunition box with a small crate on it, and a drum stood on end.
-  box('crate', 0.016, 0.074, 0.040, BED_Z, 0.130, { paint: 'crate', g: -0.044 }),
-  ...[0.030, 0.060].map((f) => box('crate batten', f - 0.003, f + 0.003, 0.0405, BED_Z + 0.004, 0.126, { paint: 'crate', g: -0.044, ...fine })),
-  box('ammo box', 0.086, 0.160, 0.052, BED_Z, 0.118, { paint: 'ammo', g: 0.018 }),
-  box('ammo box lid', 0.084, 0.162, 0.054, 0.114, 0.120, { paint: 'ammo', g: 0.018, ...fine }),
-  box('small crate', 0.100, 0.140, 0.026, 0.120, 0.146, { paint: 'crate', g: -0.002 }),
-  puck('drum', 0.040, 0.058, 0.022, BED_Z, 0.136, { paint: 'drum' }, 10),
-  puck('drum hoop', 0.040, 0.058, 0.0226, 0.108, 0.112, { role: 'strut', ...fine }, 10),
-  // The chains: over each load and down to the bed's edges.
-  ...[[0.046, 0.131, 0.084], [0.124, 0.147, 0.072], [0.040, 0.137, 0.022]].map(([f, h, w]) =>
-    box('chain', f - 0.002, f + 0.002, w, h, h + 0.003, { role: 'strut', g: f === 0.040 ? 0.058 : f === 0.124 ? 0.006 : -0.020 })),
-  ...LR.flatMap((s) => [0.046, 0.124].map((f) => box('chain drop', f - 0.0015, f + 0.0015, 0.0015, BED_Z, 0.128, { role: 'strut', g: s * (BED_W - 0.006), ...fine }))),
-].map((p) => ({ ...p, whenNot: 'trailer' }));
-
-// ── The spare pod on the roof ── A whole lifter, laid flat and strapped into a low cradle on the
-// roof's back half, behind where the roof kit bolts. Its ring is dead. The cage's middle bar clears it.
-const POD_F = 0.250, POD_G = 0, POD_R = 0.026;
-const roofPod = [
-  ...[POD_F - 0.022, POD_F + 0.022].map((f) => box('pod cradle', f - 0.003, f + 0.003, 0.040, ROOF, ROOF + 0.009, { role: 'strut' })),
-  ...LR.map((s) => box('cradle rail', POD_F - 0.030, POD_F + 0.030, 0.003, ROOF, ROOF + 0.005, { role: 'strut', g: s * 0.037, ...fine })),
-  puck('spare pod', POD_F, POD_G, POD_R, ROOF + 0.007, ROOF + 0.022, { role: 'gear', paint: 'gunmetal' }, 10),
-  puck('spare pod ring', POD_F, POD_G, POD_R * 1.03, ROOF + 0.008, ROOF + 0.012, { role: 'strut', paint: 'rust', ...fine }, 12),
-  ...[POD_F - 0.010, POD_F + 0.010].map((f) => box('pod strap', f - 0.003, f + 0.003, POD_R + 0.004, ROOF + 0.022, ROOF + 0.025, { paint: 'strap' })),
-  ...LR.flatMap((s) => [POD_F - 0.010, POD_F + 0.010].map((f) => box('strap end', f - 0.003, f + 0.003, 0.0012, ROOF + 0.004, ROOF + 0.023, { paint: 'strap', g: s * (POD_R + 0.004), ...fine }))),
+// ── The roof ── Marker lamps with two of the five out, and a spare pod strapped into a cradle.
+const ROOF = 0.4560, PF = 0.2700;
+const roof = [
+  ...[-2, -1, 0, 1, 2].flatMap((i) => K.marker([0.4150 - 0.002 * i * i, i * 0.0470, 0.4490], [0.5, 0, 1], 0.0050, i === -1 || i === 2 ? [62, 48, 38] : AMBER)),
+  K.mirror('pod cradle', [
+    K.pipe('cradle rail', [[PF - 0.0480, 0.0420, ROOF - 0.002], [PF - 0.0480, 0.0420, ROOF + 0.0090], [PF + 0.0480, 0.0420, ROOF + 0.0090], [PF + 0.0480, 0.0420, ROOF - 0.002]], 0.0028, { sides: 6, ...IRON, ...FINE }),
+  ]),
+  ...[-0.026, 0.026].map((d) => K.bar('cradle bar', [PF + d - 0.0030, PF + d + 0.0030], [-0.0420, 0.0420], [ROOF + 0.0060, ROOF + 0.0110], IRON)),
+  K.lathe('spare pod', [PF, 0, ROOF + 0.0100], [0, 0, 1], [[0, 0.0330], [0.0030, 0.0380], [0.0100, 0.0380], [0.0120, 0.0350], [0.0220, 0.0350], [0.0240, 0.0380], [0.0300, 0.0380], [0.0320, 0.0340], [0.0310, 0.0270], [0.0240, 0.0250], [0.0230, 0.0001]], { sides: 18, paint: 'pod', ...FINE }),
+  K.lathe('spare pod hub', [PF, 0, ROOF + 0.0100], [0, 0, 1], [[0.0220, 0.0090], [0.0320, 0.0080], [0.0350, 0.0001]], { sides: 10, ...RUST, caps: false, ...FINE }),
+  ...range(0, 7, 7).map((i) => { const a = i / 8 * 2 * Math.PI, u = [Math.cos(a), Math.sin(a)], t = [-u[1], u[0]], p = (r, k, H) => [PF + u[0] * r + t[0] * k, u[1] * r + t[1] * k, ROOF + 0.0100 + H]; return K.skin('spare vane', [[p(0.0080, -0.002, 0.0240), p(0.0080, 0.002, 0.0300)], [p(0.0255, 0, 0.0250), p(0.0255, 0.0090, 0.0300)]], { dir: [0, 0, 1], paint: 'steel', role: 'strut', ...FINE }); }),
+  ...[-0.0130, 0.0130].map((d) => K.skin('pod strap', [[-0.0440, 0.0090], [-0.0390, 0.0300], [-0.0340, 0.0440], [0.0340, 0.0440], [0.0390, 0.0300], [0.0440, 0.0090]].map(([g, H]) => [[PF + d - 0.0040, g, ROOF + H], [PF + d + 0.0040, g, ROOF + H]]), { from: [PF + d, 0, ROOF], paint: 'strap', role: 'strut', ...FINE })),
+  // a jerry can and a bedroll beside it, roped on
+  K.rbox('jerry can', [0.3380, 0.3720], [-0.0980, -0.0620], [ROOF - 0.002, ROOF + 0.0260], 0.0050, { seg: 2, paint: 'ammo', role: 'body', ...FINE }), K.bar('can handle', [0.3460, 0.3640], [-0.0830, -0.0770], [ROOF + 0.0260, ROOF + 0.0310], { paint: 'ammo' }),
+  K.lathe('bedroll', [0.2360, 0.0800, ROOF + 0.0110], [1, 0, 0], [[0, 0.0090], [0.0020, 0.0130], [0.0880, 0.0130], [0.0900, 0.0090]], { sides: 12, paint: 'canvas', ...FINE }), ...[0.2540, 0.3080].map((f) => K.lathe('bedroll strap', [f, 0.0800, ROOF + 0.0110], [1, 0, 0], [[-0.0024, 0.0136], [0.0024, 0.0136]], { sides: 12, paint: 'strap', caps: false, ...FINE })),
 ];
 
-// ── Adornments ── What makes it a truck somebody kept running rather than one somebody bought.
-const adorn = [
-  // A carbon intake low on the nose with slats standing proud of it; one is missing and one is bent.
-  box('nose intake', 0.4175, 0.4195, 0.074, 0.034, 0.050, { role: 'strut', paint: 'carbon' }),
-  ...[-2, -1, 1, 2].map((i) => box('intake slat', 0.4195, 0.4210, 0.0022, 0.035, 0.049, { role: 'window', tint: CHROME, pk: 'bright', g: i * 0.029, ...fine })),
-  sheet('bent slat', [[0.4210, 0.0065, 0.035], [0.4210, 0.0105, 0.035], [0.4225, -0.0045, 0.049], [0.4225, -0.0085, 0.049]], { role: 'window', tint: CHROME, pk: 'bright', sh: 0.8, ...fine }),
-  // A carbon A-pillar along each side of the screen, proud of the flank.
-  ...LR.map((s) => sheet('a-pillar', [
-    [SCR0, s * (WS + 0.0008), BELT], [SCR0 - 0.014, s * (WS + 0.0008), BELT],
-    [SCR1 - 0.012, s * (WT + 0.0008), ROOF - 0.002], [SCR1, s * (WT + 0.0008), ROOF - 0.002]], { role: 'strut', sh: 0.66, paint: 'carbon', ...fine })),
-  // Half a red light line across the cab's back: the starboard half is dead. A hitched box hides it.
-  box('tail light line', RBACK - 0.002, RBACK + 0.001, gAt(0.190) * 0.46, 0.186, 0.192, { role: 'window', tint: [214, 60, 48], g: -gAt(0.190) * 0.46, ...fine }),
-  box('dead light line', RBACK - 0.002, RBACK + 0.001, gAt(0.190) * 0.46, 0.186, 0.192, { role: 'strut', paint: 'carbon', g: gAt(0.190) * 0.46, ...fine }),
-  // A pad fairing a side, under the rocker; the port one is gone, so its bolts show.
-  box('pad fairing', PADS[0][0] - 0.046, PADS[0][0] + 0.046, 0.008, 0.026, FLOOR + 0.004, { role: 'strut', paint: 'carbon', g: 0.128, ...fine }),
-  ...[-0.030, 0, 0.030].map((d) => box('fairing bolt', PADS[0][0] + d - 0.002, PADS[0][0] + d + 0.002, 0.002, FLOOR, FLOOR + 0.003, { role: 'strut', g: -0.124, ...fine })),
-  // A grab handle beside each door, for climbing into a cab-over.
-  ...LR.map((s) => box('grab handle', DOOR_B - 0.010, DOOR_B - 0.006, 0.002, 0.118, 0.196, { role: 'window', tint: CHROME, pk: 'bright', g: s * (gAt(0.150) + 0.004), ...fine })),
-  // A step under each door.
-  ...LR.map((s) => box('step', 0.330, 0.372, 0.008, 0.030, 0.034, { role: 'strut', g: s * (W - 0.004), ...fine })),
+// ── Below the sill ── A tank and a tool box, a wing on one side only at the front, checker plate over the rears.
+const PODS = [[0.4020, 0.0980, 0.0400], [0.1290, 0.0980, 0.0380], [0.0470, 0.0980, 0.0380]], P0 = toH(0.016), P1 = 0.072;
+const wingAt = (paint) => K.wing('front wing', [[0.4600, 0.0520], [0.4560, 0.0780], [0.4380, 0.0940], [0.4020, 0.0990], [0.3700, 0.0950], [0.3500, 0.0780], [0.3460, 0.0520]], [0.0720, 0.1400], { crown: 0.002, skirt: 0.014, n: 3, paint, far: 4 });
+const rear = K.wing('rear wing', [[0.1790, 0.0620], [0.1760, 0.0880], [0.1600, 0.1020], [0.1290, 0.1060], [0.0880, 0.1060], [0.0470, 0.1060], [0.0230, 0.1000], [0.0110, 0.0860], [0.0085, 0.0620]], [0.0740, 0.1400], { crown: 0.001, skirt: 0.012, n: 3, paint: 'rust', far: 4 });
+const gear = [
+  K.mirror('running gear', [
+    ...PODS.flatMap(([f, g, r], i) => [...K.liftPod(f, g, r, P0, P1, { under: i > 0 ? 1 : 0, ribs: 12, emit: [150, 224, 250] }), ...K.podArm(f, g, r, P1, W * 0.42, 1)]),
+    ...rear.parts, ...K.rivets('wing bolt', range(3, rear.G.nr - 4, 6).map((r) => rear.G.at(r, rear.G.nc - 2, 0.0004)), [0, 1, 0.3], 0.0020, { bright: 1 }),
+    ...K.step('step', 0.2960, 0.3440, 0.1100, 0.1440, 0.0620, { ribs: 5, paint: 'iron' }), ...[0.2990, 0.3410].map((f) => K.bar('step hanger', [f - 0.0020, f + 0.0020], [0.1330, 0.1370], [0.0620, 0.0930], IRON)),
+    K.rbox('cab floor pan', [BACK + 0.004, 0.4600], [0, 0.1330], [0.0840, 0.0940], 0.003, { role: 'strut', paint: 'frame' }),
+  ]),
+  ...wingAt('primer').parts,
+  ...K.tank('tank', 0.1980, 0.2860, 0.1040, 0.0640, 0.0300, { paint: 'drum' }),
+  // the left has a tool box where the other tank was, with a padlock on it, and a bare stay where the wing bolted
+  ...port([
+    K.rbox('tool box', [0.2000, 0.2840], [0.0740, 0.1380], [0.0340, 0.0880], 0.0040, { hold: 1, ...IRON, ...FINE }), K.rbox('tool box lid', [0.2020, 0.2820], [0.1370, 0.1396], [0.0400, 0.0820], 0.0020, { ...RUST, ...FINE }),
+    K.rbox('padlock', [0.2370, 0.2470], [0.1392, 0.1430], [0.0720, 0.0820], 0.0014, { paint: 'gilt', role: 'body', ...FINE }), K.pipe('padlock shackle', [[0.2385, 0.1410, 0.0815], [0.2390, 0.1410, 0.0870], [0.2450, 0.1410, 0.0870], [0.2455, 0.1410, 0.0815]], 0.0010, { sides: 5, bright: 1, ...FINE }),
+    K.pipe('wing stay', [[0.4020, 0.0700, 0.0920], [0.4020, 0.1180, 0.0960], [0.4020, 0.1300, 0.0920]], 0.0026, { sides: 6, ...RUST, ...FINE }), K.pipe('wing stay', [[0.4440, 0.0900, 0.0900], [0.4480, 0.1220, 0.0860]], 0.0026, { sides: 6, ...RUST, ...FINE }),
+  ]),
 ];
 
-// ── Fittings ── From scripts/shapes/truck-fittings.mjs, off this body's anchors. The stock Barrow's,
-// moved where this body differs: the screen guards onto the raked screen, the mascot onto the nose
-// ledge ahead of it, the roof kit forward of the spare pod (one roof fitting at a time, so they only
-// have to clear the body), the stack kit onto the two stacks. The halos are this file's own, on the pads.
-const SD = 0.010;
-const BEACON_F = 0.290, MASCOT_F = 0.405;
-const A = {
-  ...vintageAnchors(T, []),
-  scrW: 1,
-  scrP: (t, gf) => [SCR0 + (SCR1 - SCR0) * t + SN[0] * SD, gf * scrHW(t), BELT + (ROOF - BELT) * t + SN[1] * SD],
-  mascot: [MASCOT_F, bonnetAt(MASCOT_F)],
-  roofZ: ROOF,
-  lightBarF: SCR1 - 0.012, beaconF: BEACON_F, totemF: BEACON_F + 0.002, aerialF: BEACON_F + 0.004,
-  // The cage and the parapet: front first, as vintageAnchors gives them. The cans stand ahead of the
-  // front bar and the tarp aft of the back bar, so the pod lies between them under the middle bar.
-  cage: [0.278, 0.220], parapet: [0.278, 0.220],
-  stacks: LR.map((s) => s * STACK_G), stackF: STACK_F, stackTop: STACK_TOP,
-};
-// Six places are plenty in a file someone may read; the sums leave sixteen.
-const tidy = (v, k) => (typeof v === 'number' ? (k === 'tint' ? v : r6(v)) : Array.isArray(v) ? v.map((x) => tidy(x, k))
-  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([kk, x]) => [kk, tidy(x, kk === 'tint' ? 'tint' : k)])) : v);
-const kit = truckFittingParts(A).filter((p) => p.when !== 'fit_hl').map((p) => tidy(p));
-// Lifter halos: a lit plate on each tractor pad.
-const halos = padRows.map(([f, g, r]) => box('Lifter Halos', f - r - 0.004, f + r + 0.004, r + 0.004, PAD_Z1, PAD_Z1 + 0.003, { role: 'window', tint: ACCENT, pk: 'glow', g, when: 'fit_hl' }));
+// ── Stacks ── Two at the cab's back corners, rusted, their mouths still hot.
+const STACK = CAB0 + 0.0030, SG = 0.1200, MTOP = 0.5360;
+const stacks = K.mirror('stacks', [
+  ...K.stack(STACK, SG, 0.112, MTOP, 0.0098, { paint: 'exhaust', guard: 'rust', g0: 0.22, g1: 0.60 }),
+  K.lathe('stack tip', [STACK, SG, MTOP], [0, 0, 1], [[-0.0100, 0.0102], [0.0004, 0.0108]], { sides: 14, glow: 1, caps: false, ...FINE }),
+  ...[0.204, 0.394].map((H) => K.bar('stack clamp', [STACK, BACK + 0.004], [SG - 0.0100, SG + 0.0060], [H, H + 0.0070], IRON)),
+]);
 
-const tractor = [lower, cabin, ...glassSide, mullion, ...tape, ...trim, ...lamps, ...badge, ...stacks, ...mirrors, ...seams, ...rivets, ...handles,
-  ...patches, ...numberParts, ...pads, ...chassis, ...roofPod, ...adorn, ...cargoParts];
-const trailer = BASE.parts.find((p) => p.name === 'trailer');
-const doc = {
-  id: 'truck_scrapper_2076',
-  kind: 'mesh',
-  params: {
-    name: 'Krell Barrow 2076',
-    note: 'The Barrow after the Mule (docs/proposals/hover-rigs.md): the Courier 2076 cut down to a cab-over and worn. Written by scripts/shapes/concepts/barrow-2076.mjs from mesh_truck_scrapper.json; edit that, not this. '
-      + 'Same channels as the stock file: trailer (+t), parked (~p), fit_<code> (^code).',
-    // Surfaces (gl/solids.js `tex`). The body follows the booth's base colour and flash; the rest are
-    // the panels and parts that came off other trucks, and stay what they are.
-    paints: {
-      body: { rgb: [138, 74, 42], livery: 'base', tex: 'paint', note: 'the body: the booth colour' },
-      primer: { rgb: [118, 118, 110], livery: 'fixed', mat: 'matte', tex: 'paint', note: 'the roof, the starboard quarter, the nose top, the spare pad' },
-      donor: { rgb: [226, 220, 206], livery: 'fixed', mat: 'pearl', tex: 'flake', note: 'the port door, off a Courier 2076' },
-      carbon: { rgb: [30, 32, 36], livery: 'fixed', mat: 'satin', tex: 'carbon', note: 'rocker, intake, pillars, camera pod, dead lights' },
-      gunmetal: { rgb: [58, 62, 70], livery: 'fixed', mat: 'steel', tex: 'cast', note: 'the lift pads and the spare' },
-      exhaust: { rgb: [92, 84, 76], livery: 'fixed', mat: 'exhaust', tex: 'brushed', note: 'the stacks and thrusters' },
-      rust: { rgb: [112, 64, 40], livery: 'fixed', mat: 'matte', tex: 'cast', note: 'patch plates, heat shields, the mirror, dead lamps' },
-      tape: { rgb: [170, 172, 166], livery: 'fixed', mat: 'satin', tex: 'fabric', note: 'tape' },
-      stencil: { rgb: [228, 222, 204], livery: 'fixed', mat: 'matte', tex: 'paint', note: 'the fleet number' },
-      strap: { rgb: [206, 122, 40], livery: 'fixed', mat: 'matte', tex: 'fabric', note: 'the spare pod\'s straps' },
-      crate: { rgb: [128, 96, 60], livery: 'fixed', mat: 'matte', tex: 'wood', note: 'crates' },
-      ammo: { rgb: [74, 88, 60], livery: 'fixed', mat: 'satin', tex: 'paint', note: 'the green box' },
-      drum: { rgb: [46, 72, 112], livery: 'fixed', mat: 'satin', tex: 'paint', note: 'the drum' },
-    },
-    partIds: true,
-    truck: { ...T, stacks: A.stacks, geom: { ...L, markF: MARK_F, markZ: MARK_Z }, beacon: [BEACON_F, ROOF + 0.034],
-      pods: [...padRows, ...T.pods.filter((q) => q[3])] },
-    parts: [
-      { kind: 'group', name: 'tractor', parts: tractor },
-      { kind: 'group', name: 'fittings', parts: [...kit, ...halos] },
-      trailer,
-    ],
+// ── Behind the cab ── The deck, and a stake bed of odd freight when there's no box on it.
+const chassis = K.chassis(T, { fore: 0.450, deckW: 0.60, lampW: 0.028, tread: false });
+const B0 = F0 + 0.004, B1 = CAB0 - 0.008, BZ = toH(0.0835), BW = W * 0.86, D = { whenNot: 'trailer' };
+const plank = (f0, f1, g0, g1, H0, H1, paint = 'crate') => K.bar('crate', [f0, f1], [g0, g1], [H0, H1], { paint, ...D });
+// A slatted crate: boards on the faces, posts at the corners.
+const crate = (f0, f1, g0, g1, H0, H1) => [
+  K.bar('crate core', [f0 + 0.002, f1 - 0.002], [g0 + 0.002, g1 - 0.002], [H0, H1 - 0.002], { paint: 'dark', ...D }),
+  ...range(0, 3, 3).flatMap((i) => { const h = (H1 - H0) / 4, a = H0 + i * h + 0.0008, b = a + h - 0.0018; return [plank(f0, f1, g1 - 0.003, g1, a, b), plank(f0, f1, g0, g0 + 0.003, a, b), plank(f0, f0 + 0.003, g0, g1, a, b), plank(f1 - 0.003, f1, g0, g1, a, b)]; }),
+  ...range(0, 3, 3).map((i) => { const w = (g1 - g0) / 4; return plank(f0, f1, g0 + i * w + 0.0006, g0 + (i + 1) * w - 0.0006, H1 - 0.003, H1); }),
+  ...[f0, f1].flatMap((f) => [g0, g1].map((g) => plank(f - 0.0026, f + 0.0026, g - 0.0026, g + 0.0026, H0, H1 + 0.001, 'plank'))),
+];
+const bed = [
+  ...range(0, 5, 5).map((i) => { const w = 2 * BW / 6, g = -BW + i * w; return K.bar('bed board', [B0, B1], [g + 0.0008, g + w - 0.0008], [BZ, BZ + 0.005], { paint: 'plank', ...D }); }),
+  K.mirror('stakes', [...range(B0 + 0.004, B1 - 0.004, 4).map((f) => K.bar('bed stake', [f - 0.003, f + 0.003], [BW - 0.004, BW + 0.002], [BZ - 0.010, BZ + 0.056], { ...IRON, ...D })), ...[0.026, 0.046].map((d) => K.bar('bed rail', [B0, B1], [BW - 0.001, BW + 0.003], [BZ + d - 0.004, BZ + d + 0.004], { paint: 'plank', ...D }))]),
+  ...crate(0.0180, 0.0760, -0.0960, -0.0180, BZ + 0.005, BZ + 0.0720), ...crate(0.1080, 0.1540, -0.0860, -0.0340, BZ + 0.005, BZ + 0.0480),
+  K.rbox('ammo box', [0.0960, 0.1600], [-0.0160, 0.0560], [BZ + 0.005, BZ + 0.0480], 0.0030, { paint: 'ammo', role: 'body', ...FINE, ...D }), K.rbox('ammo box lid', [0.0945, 0.1615], [-0.0175, 0.0575], [BZ + 0.0440, BZ + 0.0520], 0.0020, { paint: 'ammo', role: 'body', ...FINE, ...D }),
+  ...[0.0, 0.040].map((g) => K.bar('box clasp', [0.0930, 0.0946], [g - 0.003, g + 0.003], [BZ + 0.0380, BZ + 0.0480], { bright: 1, ...D })),
+  K.lathe('drum', [0.0440, 0.0560, BZ + 0.005], [0, 0, 1], [[0, 0.0280], [0.0020, 0.0290], [0.0240, 0.0290], [0.0260, 0.0304], [0.0280, 0.0290], [0.0520, 0.0290], [0.0540, 0.0304], [0.0560, 0.0290], [0.0780, 0.0290], [0.0800, 0.0296], [0.0800, 0.0270], [0.0770, 0.0268], [0.0770, 0.0001]], { sides: 16, paint: 'drum', role: 'body', ...FINE, ...D }),
+  ...[[0.0470, 0.0790], [0.1300, 0.0560]].map(([f, h]) => K.pipe('chain', [[f, -BW, BZ + 0.046], [f, -0.0940, BZ + h], [f, 0.0560, BZ + h * 0.98 + (f < 0.1 ? 0.012 : -0.001)], [f, BW, BZ + 0.046]], 0.0020, { sides: 4, bright: 1, ...FINE, ...D })),
+];
+const pack = [
+  ...K.airLines(0.176, 0.150, 0.262, [-0.046, -0.030, 0.040]),
+  K.mirror('cab back', [K.rbox('work lamp', [0.1890, 0.2000], [0.0700, 0.0900], [0.4080, 0.4240], 0.0020, { ...IRON, ...FINE }), K.bar('work lamp lens', [0.1880, 0.1896], [0.0720, 0.0880], [0.4100, 0.4220], { role: 'window', tint: LED })]),
+  // half a light line across the back: the other half is dead
+  K.bar('tail light line', [0.1965, 0.1995], [-0.1000, -0.0040], [0.2480, 0.2530], { role: 'window', tint: [226, 60, 40] }), K.bar('dead light line', [0.1965, 0.1995], [0.0040, 0.1000], [0.2480, 0.2530], { paint: 'dark' }),
+];
+const hang = [
+  K.mirror('wipers', K.wiper(G, [r0 + 0.1, 0.9], [r0 + 1.5, 4.2], [[r0 + 0.3, 5.2], [r0 + 2.7, 3.2]])),
+  K.bar('screen post', [0.4560, 0.4720], [-0.0040, 0.0040], [0.2760, 0.2800], IRON), G.ribbon('screen post', [[r0, 0], [r1, 0]], 0.0100, 0.0016, { ...IRON }),
+  ...K.sideLetters('fleet number', '4471', [0.2480, 0.2060], 0.1418, 0.0185, { paint: 'stencil' }),
+];
+const inside = [
+  ...K.cabInside({ back: BACK + 0.004, dash: 0.424, W: 0.130, floor: 0.108, belt: 0.268, roof: 0.434, seatF: 0.326, gSeat: 0.062, wheel: 0.396, screens: 1, tier: 1 }),
+  K.mirror('lining', K.lining(cab, rB, cab.roofRow + 2, holes)),
+];
+
+K.writeEdition('scrapper', {
+  script: 'barrow-2076.mjs', name: 'Krell Barrow 2076',
+  note: 'The Barrow after the Mule (docs/proposals/hover-rigs.md): a snub cab-over with a door off a Courier, a taped lamp and a spare pod on the roof.',
+  // The cab follows the booth's base colour and flash, primer its trim colour; the rest are fixed.
+  paints: {
+    body: { rgb: [138, 74, 42], livery: 'base', tex: 'paint', note: 'the body: the booth colour' },
+    primer: { rgb: [143, 142, 134], livery: 'trim', tex: 'paint', note: 'the roof, the right quarter and wing: the booth trim colour (primer at the factory)' },
+    donor: { rgb: [226, 220, 206], livery: 'fixed', mat: 'pearl', tex: 'flake', note: 'the left door and camera, off a Courier 2076' },
+    gilt: { rgb: [201, 162, 58], livery: 'fixed', mat: 'satin', note: 'the line on that door, and the padlock' },
+    iron: { rgb: [62, 60, 58], livery: 'fixed', mat: 'steel', tex: 'cast', note: 'bull bars, straps, brackets, the grab rails' },
+    exhaust: { rgb: [104, 84, 68], livery: 'fixed', mat: 'exhaust', tex: 'brushed', note: 'the stacks' },
+    rust: { rgb: [112, 64, 40], livery: 'fixed', mat: 'matte', tex: 'cast', note: 'patch plates, bumper, rear wings, the mirror' },
+    tape: { rgb: [176, 178, 172], livery: 'fixed', mat: 'satin', tex: 'fabric', note: 'tape' },
+    stencil: { rgb: [228, 222, 204], livery: 'fixed', mat: 'matte', tex: 'paint', note: 'the fleet number' },
+    strap: { rgb: [206, 122, 40], livery: 'fixed', mat: 'matte', tex: 'fabric', note: 'straps, tow eyes and the winch hook' },
+    canvas: { rgb: [116, 112, 84], livery: 'fixed', mat: 'matte', tex: 'fabric', note: 'the bedroll' },
+    crate: { rgb: [150, 114, 72], livery: 'fixed', mat: 'matte', tex: 'wood', note: 'crates' },
+    plank: { rgb: [112, 88, 62], livery: 'fixed', mat: 'matte', tex: 'wood', note: 'the stake bed' },
+    ammo: { rgb: [74, 88, 60], livery: 'fixed', mat: 'satin', tex: 'paint', note: 'the green box and the jerry can' },
+    drum: { rgb: [46, 72, 112], livery: 'fixed', mat: 'satin', tex: 'paint', note: 'the drum and the tank off something else' },
+    cabseat: { rgb: [112, 78, 52], livery: 'fixed', mat: 'matte', tex: 'fabric', note: 'the cab through the glass: worn cloth' },
   },
-};
-const v = validateMesh(doc.params, doc.id);
-if (v.errors.length) { console.log('ERRORS', v.errors.slice(0, 12)); process.exit(1); }
-writeFileSync(new URL('../../../content/vehicle_models/mesh_truck_scrapper_2076.json', import.meta.url), formatMesh(doc));
-// The stock file names its edition.
-if (BASE.variants?.['2076'] !== 'truck_scrapper_2076') {
-  BASE_DOC.params = { ...BASE, variants: { ...(BASE.variants || {}), 2076: 'truck_scrapper_2076' } };
-  writeFileSync(BASE_URL, formatMesh(BASE_DOC));
-}
-const n1 = compileMesh(doc.params, { detail: 1 }).faces.length, n0 = compileMesh(doc.params, { detail: 0 }).faces.length;
-console.log('mesh_truck_scrapper_2076.json:', n1, 'faces near,', n0, 'far (every state)');
+  tractor: [K.mirror('cab', cabParts), rightSide, leftSide, snout, badge, lamps, front, roof, gear, stacks, hang, chassis, bed, pack, inside],
+  truck: { beacon: [0.3600, toh(ROOF) + 0.034], door: { f0: 0.3020, f1: 0.3740, z0: 0.0790, z1: 0.1420, g: 0.1420 } },
+  geom: { nose0: 0.45, nose1: 0.512, lampF: LF, lampG: LG, lampMidZ: toh(LH), markF: 0.4150, markZ: toh(0.4540) },
+  pods: PODS, halo: P1 + 0.001,
+  screen: { G, at: screen },
+  anchors: {
+    barF: 0.5400, nose0: 0.440, mascot: [0.4960, toh(0.2450)], roofZ: toh(ROOF), lightBarF: 0.3960, beaconF: 0.3600, totemF: 0.3600, aerialF: 0.3560,
+    cage: [0.3560, 0.2160], parapet: [0.3560, 0.2160], stackF: STACK, stackTop: toh(MTOP), stacks: [-SG, SG],
+  },
+  trailer: {},
+});

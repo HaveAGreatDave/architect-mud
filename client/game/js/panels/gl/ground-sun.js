@@ -27,6 +27,7 @@ import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './grou
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { CLOUD_SHADOW_GLSL, CLOUD_SHADOW_UNIFORMS, bindCloudShadow } from './cloudshadow.js';
+import { lampGlsl, LAMP_GROUND_UNIFORMS, bindLampGround } from './lamp-ground.js';   // the night on the ground: a lamp fills a moon shadow in
 
 // `lift` is how far over the ground it lies, in tiles: windshield.js SHADOW_EPS, the top of that ladder. `soft` widens the
 // sun's half degree a little, for a haze it always shines through. `cell` is the sheet's own grid on ground with a relief, in
@@ -78,6 +79,8 @@ uniform vec4 uAir;       // the floor's haze (hz, hazeMax), the night's dim, and
 uniform vec3 uHor, uFogCol, uFog;
 uniform vec2 uFogH;
 uniform vec3 uFwd;       // the ground way the camera looks, and its place along it
+uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
+${lampGlsl('ground', 'moon')}
 ${PROP_SHADOW_GLSL}
 ${FIG_SHADOW_GLSL}
 ${CLOUD_SHADOW_GLSL}
@@ -123,6 +126,7 @@ void main() {
   if (s < 0.01) discard;
   if (uDark.w > 0.5) { float w = max(fwidth(s), 0.02); s = smoothstep(0.5 - w, 0.5 + w, s); }
   a *= s;
+  if (uLampK.w > 0.5) a *= lampMoon(vP.xy, lampGround(vP.xy, 0.0, 1.0));   // a street lamp fills in the moon's shadow
   // no hard shadow under a cloud (as the hulls: the cloud's own darkness tops out at 0.4)
   if (uCloudOn > 0.0) a *= 1.0 - min(1.0, cloudShadow(vP) * 2.5);
   // nor on open water, which shows the sky and not the sun; it ends where the floor ends the land
@@ -166,12 +170,12 @@ export function sunMapK(M, soft = GROUND_SUN.soft) {
   return [1, M.texel, (M.bias || 0) * 1.5, SUN_RAD * soft * tx / Math.max(1e-6, dz)];
 }
 
-const UNITS = { uSunT: 0, uSunNT: 1, prop: 2, fig: 3, cloud: 4, uLut0: 5, uLut1: 6, gz: 7 };
+const UNITS = { uSunT: 0, uSunNT: 1, prop: 2, fig: 3, cloud: 4, uLut0: 5, uLut1: 6, gz: 7, lamp: 8 };
 export function createGroundSunLayer(gl) {
   const prog = layerProgram(gl, VERT, FRAG, 'groundsun'), vao = gl.createVertexArray();
   const loc = {};
   for (const k of ['uViewProj', 'uBox', 'uCells', 'uWcV', 'uGZOn', 'uLift', 'uSunT', 'uSunVP', 'uSunK', 'uSunNT', 'uSunNVP', 'uSunNK', 'uDark', 'uLut0', 'uLut1', 'uMh', 'uR', 'uCwarp', 'uWc', 'uEyeP', 'uReach', 'uAir', 'uHor', 'uFogCol',
-    'uFog', 'uFogH', 'uFwd', ...PROP_SHADOW_UNIFORMS, ...FIG_SHADOW_UNIFORMS, ...CLOUD_SHADOW_UNIFORMS]) loc[k] = gl.getUniformLocation(prog, k);
+    'uFog', 'uFogH', 'uFwd', ...LAMP_GROUND_UNIFORMS, ...PROP_SHADOW_UNIFORMS, ...FIG_SHADOW_UNIFORMS, ...CLOUD_SHADOW_UNIFORMS]) loc[k] = gl.getUniformLocation(prog, k);
   loc.gzTex = gl.getUniformLocation(prog, 'uGZTex'); loc.gzRect = gl.getUniformLocation(prog, 'uGZRect'); loc.gzK = gl.getUniformLocation(prog, 'uGZK');
   let gzTex = null, gzTag = null;
 
@@ -194,6 +198,7 @@ export function createGroundSunLayer(gl) {
     gl.uniform4fv(loc.uSunNK, sunMapK(SN));
     bindPropShadow(gl, loc, UNITS.prop, opts.prop || null);
     bindFigShadow(gl, loc, UNITS.fig, opts.fig || null);
+    bindLampGround(gl, loc, UNITS.lamp, s.lampGround);
     bindCloudShadow(gl, loc, UNITS.cloud, opts.cloud || null, 'ground');
     gl.uniform4f(loc.uDark, k, opts.prop ? opts.prop.ground : 0, opts.fig ? opts.fig.ground : 0, s.toon > 0 ? 1 : 0);
     const T = slopes ? gz.height : null;

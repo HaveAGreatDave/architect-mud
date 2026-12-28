@@ -162,7 +162,7 @@ let labStamps = {};
 //   __labLock('zone_solenne_apt_b', { open: true })       and when somebody opens the door; { lock: false } is no lock
 //   __labHack('zone_solenne_apt_b', { skill: 6, difficulty: 5 })   the bypass, on the door's hologram
 function lockList(id, spec) {
-  return Object.entries(labLocks[id] || {}).map(([to, k]) => { const o = (spec.openings || []).find((x) => x.to === to && x.dir); return o ? { to, dir: o.dir, door: 'lab_' + to, noun: 'hololock', lock: true, open: false, locked: true, yours: false, pass: false, hack: true, ...k } : null; }).filter(Boolean);
+  return Object.entries(labLocks[id] || {}).map(([to, k]) => { const o = (spec.openings || []).find((x) => x.to === to && x.dir); return o ? { to, dir: o.dir, ...(o.kind === 'stairwell' ? { stairs: true } : {}), door: 'lab_' + to, noun: 'hololock', lock: true, open: false, locked: true, yours: false, pass: false, hack: true, ...k } : null; }).filter(Boolean);
 }
 window.__labLock = (to, k = {}) => {
   const id = $('zone').value;
@@ -231,7 +231,7 @@ window.__snap = async (name, { at, yaw, pitch } = {}) => {
     s.freeCam.rebase(r.gx + px - (s.gx + v.x), r.gy + py - (s.gy + v.y));
   }
   if (yaw !== undefined || pitch !== undefined) { const v = s.freeCam.view(); s.freeCam.aimAt(yaw ?? v.yaw, pitch ?? v.pitch); }
-  const cv = [...s.root.querySelectorAll('canvas')].filter((c) => c.width > 4).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const cv = [...s.root.querySelectorAll('canvas')].filter((c) => c.width > 4 && !c.closest('.fl-under')).sort((a, b) => b.width * b.height - a.width * a.height)[0];   // (never the game under a room's opening)
   const url = await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(cv.toDataURL('image/jpeg', 0.92)))));
   return (await fetch('/api/shot?name=' + name, { method: 'POST', body: await (await fetch(url)).blob() })).json();
 };

@@ -171,7 +171,10 @@ const AUTO_WATCHDOG_MS = 3000;
 // An elevator hop is a ride, not a step, and the car takes up to 5s to climb (see
 // travelMs in plugins/elevator). The ordinary watchdog would fire mid-flight and
 // re-press the button on a moving car, so a ride gets its own generous window.
-const AUTO_RIDE_WATCHDOG_MS = 12000;
+const AUTO_RIDE_WATCHDOG_MS = 25000;
+// The car is shared (plugins/elevator), so it may be on another floor, or stop for somebody on the way. The server says
+// so ('elevator_wait': the button's pressed, you'll be stepped in when it comes), and the hop waits this long for it.
+const AUTO_LIFT_WAIT_MS = 45000;
 // The elevator hop currently in flight: we've pressed `floor <n>` and are waiting
 // for the server's `elevator_doors` before sending `out`. Null whenever we're
 // walking normally.
@@ -411,6 +414,16 @@ export function notifyElevatorDoors({ floor, zone } = {}) {
   // Back on the ordinary confirmation path: `out` is a real move onto the floor,
   // so notifyAutoWalkArrival paces the hop after it.
   armAutoWalkWatchdog();
+}
+
+// The lift we're about to step into isn't here yet: the hop stands, and the server takes it when the doors open.
+export function notifyElevatorWait({ car } = {}) {
+  if (!isAutoWalking() || autoPendingTarget == null || car !== autoPendingTarget) return;
+  armAutoWalkWatchdog(AUTO_LIFT_WAIT_MS);
+}
+// The car has set off with us in it. It may be stopping for somebody else first, so each leg of the ride gets its own time.
+export function notifyElevatorRide({ ms } = {}) {
+  if (autoElevatorRide) armAutoWalkWatchdog(AUTO_RIDE_WATCHDOG_MS + (Number(ms) || 0));
 }
 
 export function startAutoWalk() {

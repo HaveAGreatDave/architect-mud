@@ -486,8 +486,8 @@ specified, and a ratio-of-a-ratio compounds into numbers nobody can author.
 ```
 
 Small `op2` numbers go a long way, because the index compounds through the operator below it.
-Each operator is another oscillator per voice against a 32-voice pool, so a stack on a cue that
-fires thirty layers at once is not free — see the voice budget below.
+Each operator is another oscillator per voice and counts against the budget, so a stack on a cue that
+fires thirty layers at once isn't free: see the voice budget below.
 
 ### Echo
 
@@ -575,8 +575,8 @@ The Audio tab can import Amiga/ProTracker `.mod` modules (Songs tab → Import M
 
 ## Voice budget
 
-The engine runs a shared 32-voice pool across all asset types. A whole cue is one voice however many layers it has; a song takes one per channel it's sounding. When all voices are busy, incoming sounds steal the lowest-priority oldest voice. If the incoming sound's priority is lower than all active voices, it is dropped silently.
+The engine has 64 slots for one-shots and 40 for loops, and a budget of 36 units of work across both (16 on a phone). A whole cue is one voice however many layers it has, but it costs what its layers cost; a song takes one voice per channel it's sounding. With no room, an incoming sound steals from the one that matters least, by priority and how loud it is where you are. If nothing matters less, it's dropped.
 
-Stealing a synth one-shot frees its slot but doesn't cut it short: its release was scheduled when it started, so it plays out underneath the cue that took its place.
+A stolen one-shot is cut in 30 ms. A loop with no room sleeps, and comes back when there is some. The whole of it is in [systems-procedural-audio.md](systems-procedural-audio.md#the-voice-pool).
 
 Priority scale: `1` (background ambience) → `10` (critical UI). Songs default to `5`, SFX default to `5`, ambient defaults to `1`.

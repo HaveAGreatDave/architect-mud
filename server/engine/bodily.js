@@ -10,6 +10,7 @@ import { query } from '../models/db.js';
 import { world } from './world.js';
 import { setEpisodeHandler } from './effects.js';
 import { sendToZone } from './messaging.js';
+import { emit } from './events.js';
 
 // How much load consuming food/drink adds. Scales with restore value. Tuned so
 // that, with no passive decay, steady eating/drinking builds a genuine urge:
@@ -62,6 +63,7 @@ export function stainZone(zoneId, type) {
   zone.stains[type] = (zone.stains[type] || 0) + 1;
   // Stains are ephemeral (registry-excluded, wiped by dailyMaintenance) and read
   // live from world.zones — RAM is the source of truth, so no DB write.
+  emit('zone.stainsChanged', { zoneId });
 }
 
 // AIR TAINT — a smell with no stain under it.

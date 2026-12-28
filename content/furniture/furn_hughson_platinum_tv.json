@@ -7,8 +7,25 @@
       "screen",
       "big screen"
     ],
-    "stands_screen": true,
-    "stands_room": "zone_hughson_platinum_box"
+    "look": {
+      "arche": "screen",
+      "dims": [
+        3.2,
+        0.08,
+        1.8
+      ],
+      "form": "flat"
+    },
+    "spot": {
+      "at": [
+        4.94,
+        3.9
+      ],
+      "turn": -90,
+      "y": 1.75
+    },
+    "stands_room": "zone_hughson_platinum_box",
+    "stands_screen": true
   },
   "id": "furn_hughson_platinum_tv",
   "name": "the big screen",

@@ -567,6 +567,37 @@ body(skaters[8], 'skater missing his head', null, BUD);
   check('each fan is in his seat\'s group, and every number is finite', inGroup && fin);
   check('some of them are the visitors\' fans', (() => { let n = 0; for (let k = 0; k < total; k++) if (fi.data[k * C.INST + 7] < 0) n++; return n > total * 0.03 && n < total * 0.2; })());
   // the near stands are hidden from the broadcast cameras; the vertical one sees the whole ring
+  // Who's left out of the picture (edgesOf, inEdges): nobody any part of whom is in it, from the seat the split was made for
+  // and from anywhere edgesHold says it still stands for, turned, tipped, walked and zoomed a little. Checked by projecting
+  // the fan himself, feet to raised hands.
+  {
+    let sd = 7, seen = 0, missed = 0, let_in = 0, held = 0;
+    const rnd = () => ((sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), w = 1896, h = 900, views = 60;
+    const E = new Float32Array(19), N = new Float32Array(19), cam = createRinkCamera(W);
+    const look = (seat) => { cam.seat = { mode: 'free', ...seat }; const { C: q } = cam.update(w, h, 0); return { vp: matrices(q).viewProj, eye: [q.x, q.y, q.z] }; };
+    const some = seats.filter((_, i) => i % 5 === 0);
+    for (let k = 0; k < views; k++) {
+      const at = { eye: [20 + rnd() * 160, 86 + rnd() * 45, 3 + rnd() * 30], yaw: rnd() * 2 * Math.PI, pitch: rnd() - 0.4, fov: 40 + rnd() * 105 }, V = look(at);
+      C.edgesOf(V.vp, V.eye, E);
+      for (const s of some) if (C.inEdges(E, s.x, s.y, s.z + C.FAN_CULL.mid)) let_in++;
+      for (let j = 0; j < 4; j++) {
+        const U = j ? look({ eye: at.eye.map((v) => v + (rnd() - 0.5) * 2), yaw: at.yaw + (rnd() - 0.5) * 0.3, pitch: at.pitch + (rnd() - 0.5) * 0.3, fov: at.fov * (1 + (rnd() - 0.5) * 0.1) }) : V, m = U.vp;
+        C.edgesOf(U.vp, U.eye, N);
+        if (!C.edgesHold(E, N)) continue;
+        held++;
+        for (const s of some) {
+          const shown = [0, 1.5, 3, 4.5, 6.4].some((z) => [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([dx, dy]) => {
+            const x = s.x + dx, y = s.y + dy, zz = s.z + z, cw = m[3] * x + m[7] * y + m[11] * zz + m[15];
+            return cw > 0.05 && Math.abs(m[0] * x + m[4] * y + m[8] * zz + m[12]) <= cw && Math.abs(m[1] * x + m[5] * y + m[9] * zz + m[13]) <= cw;
+          }));
+          if (!shown) continue;
+          seen++; if (!C.inEdges(E, s.x, s.y, s.z + C.FAN_CULL.mid)) missed++;
+        }
+      }
+    }
+    check('nobody in the picture is left out of the crowd', seen > 20000 && missed === 0 && held > views, `${missed} of ${seen} missed over ${held} pictures`);
+    check('and most of the bowl behind you is', let_in / views / some.length < 0.6, `${(100 * let_in / views / some.length).toFixed(0)}% drawn`);
+  }
   const hid = (view, x, y, z) => { const h = C.hideFor(view); return h[0] * x + h[1] * y + h[2] * z + h[3] > 0; };
   check('the broadcast view hides the near stands and not the far', hid('broadcast', 100, -20, 10) && !hid('broadcast', 100, 120, 10) && !hid('broadcast', -20, 40, 10));
   check('the vertical view draws the stands all the way round', !hid('vertical', -20, 40, 10) && !hid('vertical', 220, 40, 10) && !hid('vertical', 100, -20, 10));

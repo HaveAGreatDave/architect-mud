@@ -55,7 +55,7 @@ Flagged onto fitting zones (the `zones.flags.airfield_id` pattern):
 | The Echelon — Helipad | `echelon_helipad` | `zone_echelon_exterior` (897,898) | charter only · VTOL-only |
 | Buzzard Field | `buzzard_field` | `zone_the_reach_870_1958` (910,986) | charter only · **lawless** · dust strip |
 | **Solenne Sky Pad** | `af_solenne` | `zone_district_914_908` (915,908) | **private** — residents only · charge/hydrogen/jet · **VTOL-only** |
-| **Stacked Deck** | `af_stackeddeck` | `zone_seam_914_908` (913,908) | public VTOL parking, free · a carousel under the roof pad, ticket per craft · charge · **VTOL-only** |
+| **Stacked Deck** | `af_stackeddeck` | `zone_seam_914_908` (913,908) | public VTOL parking, free · a carousel under the roof pad, ticket per craft · charge · **VTOL-only** · the roof is walked, and its display flies, parks, brings up and services (`scripts/content/carpark-roofs.mjs`) |
 | **Higher Purchase** | `af_dealer_marrow` | `zone_district_912_919` (912,919) | the Brakk dealership: buy · hire · charge · **VTOL-only**, and only Brakk's hover cars and bikes (`flags.dealer_maker`, [vtol-dealership.md](proposals/vtol-dealership.md)) |
 | **The Carriage House** | `af_dealer_carriage` | `zone_district_912_908` (912,908) | the Castellan dealership: buy · hire · charge · **VTOL-only**, and only Castellan's ([carriage-house.md](proposals/carriage-house.md)) |
 | **Strike Price** | `af_dealer_halcyon` | `zone_district_898_909` (898,909) | the Corvane dealership: buy · hire · charge · **VTOL-only**, and only Corvane's hover cars and bikes (`flags.dealer_maker`, [corvane-dealership.md](proposals/corvane-dealership.md)) |
@@ -943,7 +943,9 @@ The same in every aircraft (cockpit.js `onKeyDown`):
 | --- | --- |
 | W / S | The stick forward and back. W pushes the nose down, so a helicopter or the Merlin tips forward and goes; S pulls. |
 | A / D | The stick left and right. |
-| R / F | The throttle up and down; a helicopter's collective, so up and down. Shift or Alt moves one side's levers on a twin. |
+| R / F | The throttle up and down; a helicopter's collective, so up and down. Shift or Alt moves one side's levers on a twin. A hover car or bike let down with F lands itself ([the settle](proposals/road-vtol.md#how-the-four-work-as-built)). |
+| H | Gets you out: one press on the ground, moving or not, and held for 0.7 s in the air ([one key](proposals/skydiving.md#one-key-h)). |
+| Y, − | Flaps down and up (H and Y until 2026-12-28; = is down as well). |
 | Q / E, X / C, comma / period | The pedals (yaw). |
 | ← → ↓ | Hold to look left, right and behind; ↑ is ahead. |
 | Z, the mouse wheel | Zoom from the seat: Z held is 2.8x, the wheel steps 1x to 4x. A focal multiplier, so the cabin and the world zoom together. In the chase view the wheel still moves the camera. |
@@ -1063,7 +1065,8 @@ banner with its COOLANT button read the server's temp, not one derived from rpm)
 are one-shot per-tick events. Utility verbs: `preflight`, `hover` (VTOL), `spot`
 (aerial spotting → wrecks/AA on the ground), `chart` (dead-reckoning + nearest
 field + fuel range), `squawk` (transponder; running dark evades cameras but is a
-crime), and `eject`/`bail` (parachute-gated — a pilot bailing dooms the craft).
+crime), and `eject`/`bail`: in the air you're outside the craft with its height and speed,
+falling, and a parachute is flown down from there ([skydiving.md](proposals/skydiving.md)).
 
 **The field is a row, not a tile** (2026-08-02). Twelve `airfield_*` zone flags became
 the `airfields` table, one row per field, authored under `content/airfields/`. A tile
@@ -1461,7 +1464,7 @@ from the arrivals hall south to check-in.
 one of the field's buildings carries `flags.hangar_ramp` naming the ramp: the hangars' interiors
 (which also carry `hangar_interior`), and without `hangar_interior` the tower, all seven terminal
 rooms and the utility rooms under them. So `fieldFor` resolves the field in all of them, and with it
-the whole card floor: `hangar` opens it, Launch and Maintain board you on the hangar floor, and buy
+the whole card floor: `hangar` opens it (in 3D, where the field has a display, on that), Launch and Maintain board you on the hangar floor, and buy
 and rent serve you where you stand. Before this the floor opened only in the hangar, on the ramp and
 in check-in, the lounge and the gate, and the tower and the arrivals hall answered `hangar` with
 "Hangars are at the airfields." `charter` books in any of them (`charterGate` accepts any room
@@ -1531,7 +1534,8 @@ has **Fly** (`hangaract launch <id>`), Refuel, Store or Roll out, and Sell or Re
   while one that came in through it is inside, goes up when an aircraft on the floor starts her engine,
   and comes down behind one rolling away down the taxiway. One put on the floor by Launch or Maintain
   stands in a shut shed until she starts up. It takes about two seconds to travel.
-- **The bench on the cockpit.** With you aboard on the hangar floor, `pushHangarBay` sends
+- **The bench on the cockpit.** (On foot, service is done on the hangar's display:
+  [depot-shell.md](reference/depot-shell.md), "Service is done on the display".) With you aboard on the hangar floor, `pushHangarBay` sends
   `service: true` (`servicedCraft`) and `hangar-bay.js` docks the bench on the cockpit's glass as the
   shell's bay (`cockpitServiceHost`, element `#hb-svc`), run by the bay controller
   (maintenance-bay.js, through `cockpitBaySeat`). The jobs are the bay's eight as far as an aircraft

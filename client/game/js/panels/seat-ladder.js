@@ -60,6 +60,14 @@ export function keepSeatRung() {
   kept = { which: b.contains(SEAT_FULL) ? 'full' : 'hide', t: performance.now() };
 }
 
+// The other half, for a view that has to close before the next one can open (a vehicle's seat, panels/board-cover.js
+// leaveSeat): keepSeatRung, close it, then this, all in one task, so the log never unfolds between the two.
+export function holdPane() {
+  if (!kept) return;
+  document.body.classList.add(kept.which === 'full' ? SEAT_FULL : SEAT_HIDE);
+  window.dispatchEvent(new Event('pane:claimed'));
+}
+
 // The log and the command box back, and big screen's layout with them unless the next seat is already up; the player's big
 // screen and the browser's fullscreen stay for the next seat (bigscreen.js). A seat that hides the
 // sidebar uses releaseSeatLadder.

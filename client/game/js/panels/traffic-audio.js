@@ -19,6 +19,7 @@
 import { TILE_M, KT_MS } from '../../../shared/world-scale.js';
 // read at call time only: engine-audio.js imports seat-audio.js, which imports this
 import { flybyCue, hoverFanOf } from './engine-audio.js';
+import { fieldCall, fieldHold, fieldIds } from '../../../shared/field-recordings.js';
 
 // ── THE ROAD VOICE ──────────────────────────────────────────────────────────
 // The same four fans as the fly-over, held well down the throttle, and the two things you only hear on
@@ -123,34 +124,44 @@ const brakeCue = (cls) => {
 };
 
 // ── HORNS ────────────────────────────────────────────────────────────────────
-// Each car has its own: the Merlin a bright two-tone, the Regent a soft three-note chord, the Wolverine a
-// low brassy blast, the Hornet a high beep it taps twice. `len` is how long it's held.
+// Real car horns (`rec`, CC0 recordings: client/shared/field-recordings.js `horn_*`), each car its own: the Merlin an
+// Alfa's two-tone, the Regent a 1930s roadster's brought down, the Wolverine a lorry's, the Hornet and the Hedgehog small
+// high ones they tap twice, the Courser a short beep, and everything else one of two saloons'. `rate` is how fast it's
+// played, so how high it is. A tap is one of the recording's own short presses; leant on, the blast is held with its
+// steady part looped (fieldHold). The `notes` are the old synth horn, which plays only until the recording has decoded.
 const HORNS = {
-  merlin:    { notes: [523, 659], wave: 'square', bright: 2.4, len: 0.35, gain: 0.13 },
-  regent:    { notes: [311, 392, 466], wave: 'sawtooth', bright: 1.6, len: 0.55, gain: 0.1 },
-  wolverine: { notes: [185, 233], wave: 'sawtooth', bright: 1.9, len: 0.65, gain: 0.15 },
-  hornet:    { notes: [880], wave: 'square', bright: 2.8, len: 0.18, gain: 0.12, taps: 2 },
-  hedgehog:  { notes: [988], wave: 'square', bright: 2.6, len: 0.14, gain: 0.1, taps: 2 },
-  courser:   { notes: [349, 440], wave: 'sawtooth', bright: 1.7, len: 0.3, gain: 0.1 },
-  car:       { notes: [440, 554], wave: 'square', bright: 2.2, len: 0.45, gain: 0.13 },
+  merlin:    { rec: ['horn_two_tone'], rate: 1.12, notes: [523, 659], wave: 'square', bright: 2.4, len: 0.35, gain: 0.13 },
+  regent:    { rec: ['horn_vintage'], rate: 0.72, lu: -2, notes: [311, 392, 466], wave: 'sawtooth', bright: 1.6, len: 0.55, gain: 0.1 },
+  wolverine: { rec: ['horn_truck'], rate: 0.82, lu: 2, notes: [185, 233], wave: 'sawtooth', bright: 1.9, len: 0.65, gain: 0.15 },
+  hornet:    { rec: ['horn_high'], rate: 1.25, notes: [880], wave: 'square', bright: 2.8, len: 0.18, gain: 0.12, taps: 2 },
+  hedgehog:  { rec: ['horn_small'], rate: 1.15, lu: -2, notes: [988], wave: 'square', bright: 2.6, len: 0.14, gain: 0.1, taps: 2 },
+  courser:   { rec: ['horn_beep'], hold: 'horn_small', rate: 1, lu: -3, notes: [349, 440], wave: 'sawtooth', bright: 1.7, len: 0.3, gain: 0.1 },
+  car:       { rec: ['horn_car', 'horn_car_b'], rate: 1, notes: [440, 554], wave: 'square', bright: 2.2, len: 0.45, gain: 0.13 },
 };
+const HORN_LUFS = -22;   // a car's length off, before the distance; `lu` is a car's own over or under it
+export const HORN_KEYS = [...new Set(Object.values(HORNS).flatMap((H) => [...H.rec, ...(H.hold ? [H.hold] : [])]))];
 export const hornOf = (cls) => HORNS[cls] || HORNS.car;
-// One press of a car's horn, `len` seconds (its own length when 0). SIREN holds every layer for the cue's
-// whole duration, so a double tap is two of these (honk).
-export function hornCue(cls, len = 0) {
-  const H = hornOf(cls), on = len > 0 ? len : H.len, n = Math.sqrt(H.notes.length);
-  return { duration: on, layers: H.notes.flatMap((f) => [
-    { waveform: H.wave, freq: f, filter: { type: 'bandpass', freq: f * H.bright, q: 0.8 }, adsr: { a: 0.01, d: 0.05, s: 0.85, r: 0.08 }, gain: H.gain / n },
-    { waveform: 'sawtooth', freq: f * 2, filter: { type: 'lowpass', freq: f * 5, q: 0.7 }, adsr: { a: 0.01, d: 0.06, s: 0.5, r: 0.08 }, gain: H.gain * 0.3 / n },
-  ]) };
+// One press of a car's horn: a tap, or held `len` seconds. `who` (any integer, off its id) picks between recordings and
+// puts it up to a third of a semitone off the next one's, so two of a kind aren't one horn twice; `take` picks the press.
+export function hornCue(cls, len = 0, who = 0, take = 0) {
+  const H = hornOf(cls), key = H.rec[Math.abs(who) % H.rec.length], rate = H.rate * (1 + ((Math.abs(who) * 37) % 41 - 20) / 1000);
+  const lufs = HORN_LUFS + (H.lu || 0), rec = len > 0 ? fieldHold(H.hold || key, lufs, { rate }) : fieldCall(key, take, lufs, { rate });
+  const on = len > 0 ? len : rec ? rec.length / rate : H.len, n = Math.sqrt(H.notes.length), alt = rec ? { alt: true } : {};
+  return { duration: on, layers: [...(rec ? [rec] : []), ...H.notes.flatMap((f) => [
+    { waveform: H.wave, freq: f, filter: { type: 'bandpass', freq: f * H.bright, q: 0.8 }, adsr: { a: 0.01, d: 0.05, s: 0.85, r: 0.08 }, gain: H.gain / n, ...alt },
+    { waveform: 'sawtooth', freq: f * 2, filter: { type: 'lowpass', freq: f * 5, q: 0.7 }, adsr: { a: 0.01, d: 0.06, s: 0.5, r: 0.08 }, gain: H.gain * 0.3 / n, ...alt },
+  ])] };
 }
-// `style`: 'tap' (its own, once, or twice for the cars that tap), 'double', or 'lean' (held on it, `len` s).
-export function honk(ae, cls, style, pos, gain = 1, len = 0) {
-  const H = hornOf(cls), lean = style === 'lean', on = lean ? Math.max(0.8, len) : H.len;
-  const taps = style === 'double' ? 2 : lean ? 1 : H.taps || 1;
+const whoOf = (id) => { let h = 7; for (const ch of String(id ?? '')) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+// `style`: 'tap' (its own, once, or twice for the cars that tap), 'double', or 'lean' (held on it, `len` s). `id` the car's.
+// The second press is timed by the engine (playSfx's `at`), not by a timer, so a double is even on a busy page.
+export function honk(ae, cls, style, pos, gain = 1, len = 0, id = '') {
+  const H = hornOf(cls), lean = style === 'lean', who = whoOf(id), taps = style === 'double' ? 2 : lean ? 1 : H.taps || 1;
+  let at = 0;
   for (let t = 0; t < taps; t++) {
-    const go = () => play(ae, hornCue(cls, on), pos, 1.5, gain);
-    if (t === 0) go(); else setTimeout(go, t * (on + 0.09) * 1000 + 60);
+    const cue = hornCue(cls, lean ? Math.max(0.8, len) : 0, who, Math.floor(Math.random() * 3));
+    play(ae, cue, pos, 1.5, gain, 4, at);
+    at += cue.duration + 0.05 + Math.random() * 0.05;
   }
 }
 
@@ -159,22 +170,25 @@ const S = { cars: new Map(), wash: new Map(), amb: 0 };
 const AMB = { from: 4, per: 0.08, near: 3 };   // honking starts at this many street cars round you, rising with each
 const PASS_M = 16, PASS_V = 6;                  // closer than this, faster than this (m/s), and it whooshes
 const WASH_MAX = 2, WASH_TILES = 8;
+const SHUT_IN = 0.3;                            // less of the street than this gets in, and only a near horn or a landing does
 
-const play = (ae, config, pos, ref = 1, gain = 1) => { try { ae.playSfx?.({ config }, gain, { position: pos, ref, rolloff: 1, maxDistance: 40 }); } catch { /* no audio */ } };
+// (`outside`: indoors the engine puts the wall in the way of all of it, and `air` dulls one a long way off)
+const play = (ae, config, pos, ref = 1, gain = 1, priority = 3, at = 0) => { try { ae.playSfx?.({ config, priority }, gain, { position: pos, ref, rolloff: 1, maxDistance: 40, outside: true, air: 1, ...(at ? { at } : {}) }); } catch { /* no audio */ } };
 const kmps = (c) => (+c.ias || 0) * KT_MS;   // a contact's speed in m/s (sky-feed.js sends knots)
 
 // The loop a contact is voiced with, as a kind (a different kind swaps the loop) and its cue, or null to
 // leave it to seat-audio's own voices. A hover car on the road is heard from nearer than it is in the air.
-export function voiceFor(c, muffled) {
+export function voiceFor(c, muffled = false) {
   if (!c || !c.street || !(c.onLane || c.held)) return null;
   const idle = !!c.held || kmps(c) < 1.5;
   return { kind: 'road:' + c.cls + (idle ? ':idle' : '') + (muffled ? ':m' : ''), layers: roadCue(c.cls, idle, muffled), ref: 0.7, hear: 14 };
 }
 
 // The one-shots and the wash loops for this frame. `rel(c)` is the contact's position in the listener's
-// frame (tiles), `posOf(c)` the one to play at; `vw` says the weather and whether you're indoors.
+// frame (tiles), `posOf(c)` the one to play at; `vw` says the weather and how much of the street gets to you
+// (`open`, 1 out in it). Shut in, the small things aren't asked for at all: no whoosh, no grit, no street honking.
 export function trafficFrame(ae, list, posOf, rel, vw, now) {
-  const muffled = !!vw.muffled, seen = new Set();
+  const muffled = (vw.open ?? 1) < SHUT_IN, seen = new Set();
   const surface = vw.weather === 'snow' ? 'snow' : vw.weather === 'rain' || vw.weather === 'storm' ? 'wet' : 'dry';
   let streetN = 0, washes = [];
   const street = [];
@@ -188,13 +202,13 @@ export function trafficFrame(ae, list, posOf, rel, vw, now) {
     if (!s) { S.cars.set(c.id, s = { r, dr: 0, arriving: c.arriving, air: c.air || 0, hop: !!c.hop, honk: c.honk || null, brake: c.brake || null, passAt: 0, at: now }); }
     const dt = Math.max(1e-3, (now - s.at) / 1000);
     // touching down, lifting off the road's far end, going up over somebody
-    if (c.street && s.arriving && !c.arriving) play(ae, TOUCHDOWN, pos, 0.8, muffled ? 0.4 : 1);
-    if (c.street && !c.arriving && !(s.air > 0) && c.air > 0) play(ae, liftCue(c.cls), pos, 0.8, muffled ? 0.4 : 1);
-    if (c.street && !s.hop && c.hop) play(ae, liftCue(c.cls, true), pos, 0.8, muffled ? 0.4 : 1);
+    if (c.street && s.arriving && !c.arriving) play(ae, TOUCHDOWN, pos, 0.8);
+    if (c.street && !c.arriving && !(s.air > 0) && c.air > 0) play(ae, liftCue(c.cls), pos, 0.8);
+    if (c.street && !s.hop && c.hop) play(ae, liftCue(c.cls, true), pos, 0.8);
     // held up: its horn, each honk once
-    if (c.honk && c.honk !== s.honk) honk(ae, c.cls, Math.random() < 0.3 ? 'double' : 'tap', pos);
+    if (c.honk && c.honk !== s.honk) honk(ae, c.cls, Math.random() < 0.3 ? 'double' : 'tap', pos, 1, 0, c.id);
     // stood on its brakes: the stop, and leaning on its horn
-    if (c.brake && c.brake !== s.brake) { play(ae, brakeCue(c.cls), pos, 1); honk(ae, c.cls, 'lean', pos, 1, 1.2); }
+    if (c.brake && c.brake !== s.brake) { play(ae, brakeCue(c.cls), pos, 1); honk(ae, c.cls, 'lean', pos, 1, 1.2, c.id); }
     // the closest it comes: a whoosh if that's near and it's going
     const dr = (r - s.r) / dt;
     if (!muffled && s.dr < -0.5 && dr >= -0.5 && s.r < PASS_M && kmps(c) > PASS_V && now - s.passAt > 2500) {
@@ -205,7 +219,7 @@ export function trafficFrame(ae, list, posOf, rel, vw, now) {
     s.dr = dr; s.r = r; s.at = now; s.arriving = c.arriving; s.air = c.air || 0; s.hop = !!c.hop; s.honk = c.honk || null; s.brake = c.brake || null;
     // on at 0.15 and off under 0.06, so one wobbling round the line doesn't stop and start
     if (c.wash > (S.wash.has('tr-wash-' + c.id) ? 0.06 : 0.15) && r < WASH_TILES * TILE_M && !muffled) washes.push([r, c]);
-    if (c.street && c.onLane) { streetN++; street.push([r, c]); }
+    if (c.street && c.onLane) { streetN++; street.push([r, c]); if (!S.horns) { S.horns = true; try { ae.preloadSamples?.(fieldIds(HORN_KEYS)); } catch { /* no audio */ } } }
   }
   for (const id of [...S.cars.keys()]) if (!seen.has(id)) S.cars.delete(id);
 
@@ -217,7 +231,7 @@ export function trafficFrame(ae, list, posOf, rel, vw, now) {
     const pos = posOf(c), g = Math.min(1, c.wash);
     if (!S.wash.has(lid)) {
       try {
-        ae.loopSound({ id: lid, category: 'ambient', priority: 1, config: washCue(surface) }, { position: pos, ref: 0.6, rolloff: 1, maxDistance: 30, whole: true, gain: g });
+        ae.loopSound({ id: lid, category: 'ambient', priority: 1, config: washCue(surface) }, { position: pos, ref: 0.6, rolloff: 1, maxDistance: 30, whole: true, gain: g, outside: true, air: 1 });
         if (ae.loopState?.(lid)) S.wash.set(lid, { surface });
       } catch { /* no audio */ }
     } else {
@@ -237,12 +251,12 @@ export function trafficFrame(ae, list, posOf, rel, vw, now) {
       const pick = (far.length ? far : street)[Math.floor(Math.random() * (far.length || street.length))];
       if (pick) {
         const [, c] = pick, u = Math.random();
-        honk(ae, c.cls, u < 0.5 ? 'tap' : u < 0.8 ? 'double' : 'lean', posOf(c), 0.75, 0.8 + Math.random() * 0.9);
+        honk(ae, c.cls, u < 0.5 ? 'tap' : u < 0.8 ? 'double' : 'lean', posOf(c), 0.75, 0.8 + Math.random() * 0.9, c.id);
         // an answer from another car
         const other = street[Math.floor(Math.random() * street.length)];
         if (other && other[1] !== c && Math.random() < 0.25) {
           const oc = other[1];
-          setTimeout(() => honk(ae, oc.cls, 'tap', posOf(oc), 0.7), 350 + Math.random() * 500);
+          setTimeout(() => honk(ae, oc.cls, 'tap', posOf(oc), 0.7, 0, oc.id), 350 + Math.random() * 500);
         }
       }
     }

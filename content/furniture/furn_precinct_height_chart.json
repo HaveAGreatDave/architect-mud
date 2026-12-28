@@ -1,0 +1,25 @@
+{
+  "description": "A height chart painted on the wall, marked off in centimetres. The paint is worn away in the middle by other people's shoulders.",
+  "flags": {
+    "aliases": "chart,height,lines",
+    "look": {
+      "arche": "prop",
+      "form": "heightchart"
+    },
+    "spot": {
+      "along": 2.5,
+      "wall": "left",
+      "y": 1.6
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_precinct_height_chart",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "height chart",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_holding"
+}

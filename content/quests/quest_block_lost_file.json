@@ -1,0 +1,47 @@
+{
+  "category": null,
+  "description": "Clive Hadley did ten days in the cells under Precinct 9 for an unpaid water bill. Then the precinct lost his file. The lock on the cells reads your record, and he hasn't got one, so it won't open for him.\n\nHe thinks the file is still in the building, in one of the filing cabinets in the bullpen upstairs, in the wrong drawer. The woman on records in the lobby is the only person who can stamp it. She works days.",
+  "fail_on": [],
+  "id": "quest_block_lost_file",
+  "meta": {},
+  "name": "Filed Under W",
+  "objectives": [
+    {
+      "count": 1,
+      "desc": "Find Clive's file in the precinct bullpen.",
+      "emotes": [
+        "{who} pulls a thin grey folder out of a drawer marked W."
+      ],
+      "id": "o_file",
+      "item_id": "item_hadley_file",
+      "spawn": true,
+      "type": "retrieve",
+      "zone": "zone_mq_precinct_bullpen"
+    },
+    {
+      "count": 1,
+      "desc": "Hand it to Philomena Stocks, on records in the lobby.",
+      "id": "o_stamp",
+      "requires": [
+        "o_file"
+      ],
+      "target": "npc_registrar",
+      "type": "talk"
+    }
+  ],
+  "penalties": {},
+  "quest_type": "standard",
+  "repeatable": 0,
+  "rewards": {
+    "credits": 60,
+    "flags": [
+      {
+        "flag": "hadley_on_file",
+        "scope": "player",
+        "value": "done"
+      }
+    ],
+    "xp": 18
+  },
+  "updated_at": "1798243200"
+}

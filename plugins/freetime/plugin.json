@@ -1,0 +1,28 @@
+{
+  "name": "freetime",
+  "version": "1.0.0",
+  "description": "What NPCs do off shift. Everybody gets a day planned off their id and the game date: blocks of several hours at home, and trips out with a few stops at real places near home (a bar, a café, the cinema, a park, the game while one's on), leaning to their favourite spots. At home they move between all the rooms of it. An author can fix hours at home with flags.home_routine and favourites with flags.haunt_zones. RAM only, no queries.",
+  "commands": [],
+  "hooks": [
+    "npc.homeward",
+    "npc.outing",
+    "npc.lingering",
+    "npc.homeroom"
+  ],
+  "events": {
+    "emits": [
+      "npc.visit"
+    ],
+    "consumes": []
+  },
+  "after": [
+    "gametable",
+    "patrons"
+  ],
+  "extensionPoints": [
+    "npc.hangouts",
+    "npc.homeroom",
+    "npcs.flags.home_routine",
+    "npcs.flags.haunt_zones"
+  ]
+}

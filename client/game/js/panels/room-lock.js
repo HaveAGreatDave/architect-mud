@@ -16,7 +16,7 @@
 // change the odds. At the `textgames` and `log` rungs the server sends `render`, and those boards open as ever.
 
 import { loadCss } from '../../../shared/dom.js';
-import { doorwaysOf, roomSees, WALL_T } from '../../../shared/room-layout.js';
+import { doorwaysOf, stairwellWaysOf, roomSees, WALL_T } from '../../../shared/room-layout.js';
 import { lockActs, DOOR_WORD } from '../../../shared/room-locks.js';
 import { buildLocks, lockHue } from './gl/room-lock.js';
 import { liftDoorBatch } from './gl/room-mesh.js';
@@ -107,10 +107,19 @@ export { lockActs };
 const stateOf = (k) => (k.open ? 'ajar' : !k.locked ? 'open' : k.pass ? 'pass' : 'shut');
 const stateWord = (k) => (k.open ? 'OPEN' : !k.locked ? (k.lock === false ? 'CLOSED' : 'UNLOCKED') : 'LOCKED');
 
+// The doors of a room you only see into, as one batch: each leaf as the server last said it stands, with its reader and
+// no hologram, and nothing that moves. The same geometry `createRoomLocks` draws, so one can take over from the other
+// with nothing to see. Null in a room with none.
+export function stillDoors(L, locks) {
+  const list = (locks || []).filter((k) => k && k.to && k.dir), geo = buildLocks(L, [...doorwaysOf(L.spec), ...stairwellWaysOf(L.spec)], list);
+  if (!geo.leaves.length && !geo.fixed.length) return null;
+  return liftDoorBatch(geo.leaves, list.map((k) => (k.open ? 0 : 1)), geo.fixed, list.map((k) => (k.locked && !k.open ? 1 : 0)));
+}
+
 /**
  * The locks of one open Stage. `project(p, w, h)` is the renderer's; `send(cmd)` types a verb.
  */
-export function createRoomLocks({ host, project, send, setBatch, glass = null }) {
+export function createRoomLocks({ host, project, send, setBatch, glass = null, stairs = null }) {
   ensureStyles();
   const layer = document.createElement('div');
   layer.className = 'rl-layer';
@@ -259,7 +268,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     L = layout;
     const list0 = fresh ? [] : list;
     list = (locks || []).filter((k) => k && k.to && k.dir);
-    const ways = doorwaysOf(L.spec);
+    const ways = [...doorwaysOf(L.spec), ...stairwellWaysOf(L.spec)];
     geo = buildLocks(L, ways, list);
     if (game && !list.some((k) => k.door === game.door)) endGame();
     const next = [];
@@ -342,7 +351,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     const i = list.findIndex((k) => k.to === to);
     if (i < 0) return 'go';
     const k = list[i];
-    if (k.glass) return 'go';   // the glass pair's own leaves stop you (room-stage.js watchSlideDoors)
+    if (k.glass || k.stairs) return 'go';   // the street door's own leaves stop you (freelook-view.js insideBlock); nobody walks through a stairs door
     if (!k.open && !k.pass) { bump(to); return 'no'; }
     if (!k.open && k.annex) { if ((shut[i] ?? 1) > GAP) { bump(to); return 'no'; } return 'go'; }
     if (!k.open) pushed[i] = performance.now() + PUSH_MS;
@@ -359,7 +368,7 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     const m = 0.9 * (L.ft || 1);
     for (let i = 0; i < list.length; i++) {
       const g = geo.panels[i], k = list[i];
-      if (!g?.local || k.glass || k.open || (shut[i] ?? 1) <= GAP) continue;
+      if (!g?.local || k.glass || k.stairs || k.open || (shut[i] ?? 1) <= GAP) continue;
       const [a, p] = g.local(to[0], to[1]);
       if (p <= -m || a < g.span[0] - 0.05 || a > g.span[1] + 0.05) continue;
       const p0 = g.local(from[0], from[1])[1];
@@ -406,8 +415,11 @@ export function createRoomLocks({ host, project, send, setBatch, glass = null })
     if (!pn || !a || game) return;
     acted = pn;
     say(pn, '');
-    // a glass pair's panel (`glass`) works the doors here on the client; there's no lock for the server to ask
-    if (pn.lock.glass) { glass?.(pn.lock.to, a); return; }
+    // Open at a building's street door (`glass`) opens its leaves for you, as F does; every other line is the lock's own
+    // verb. ⚠ They were all dropped here, so Lock, Unlock and Hack on a shop door did nothing from inside (2026-12-25)
+    if (pn.lock.glass && a.verb === 'open' && glass?.(pn.lock.to, a)) return;
+    // up or down behind the stairs door: the view takes you through it, as F does
+    if (a.verb === 'stairs' && stairs?.(a)) return;
     pn.chain = a.then ? { cmd: a.then, until: performance.now() + 3000 } : null;
     if (a.verb !== 'hack') {
       const was = stateOf(pn.lock);

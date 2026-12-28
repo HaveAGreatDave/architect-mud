@@ -1,7 +1,7 @@
 // Jail — get downed while WANTED and the resurrection grid reroutes you: an open
 // file outranks the civic queue, so your pattern is pulled off the clone facility
 // mid-print and finished in Precinct 9's own custodial vat
-// (furn_precinct_clone_vat, in the holding cell). You come up in custody, gear
+// (furn_precinct_clone_vat, at the end of the cell block). You come up in custody, gear
 // confiscated, and do
 // 1 base-minute per wanted star, scaled up by the world clock (so at 3× a 5★
 // stretch is 15 real minutes). A guard then walks you out to the lobby and hands
@@ -24,25 +24,33 @@ import { randomUUID } from 'crypto';
 import { query } from '../../server/models/db.js';
 import { world, getZone, getLivePlayer, getMinimapData, getDoorById, getZoneDoors, setDoorCache, getZoneFurniture } from '../../server/engine/world.js';
 import { resolveInventoryItem } from '../../server/engine/inventory.js';
+import { getItem } from '../../server/engine/items-cache.js';
 import { hasTag } from '../../server/engine/tags.js';
-import { getFlag, setFlag, setFlagById } from '../../server/engine/flags.js';
+import { getFlag, setFlag, setFlagById, registerConditionShape } from '../../server/engine/flags.js';
 import { skillCheck, effectiveSkill, awardSkillUse } from '../../server/engine/skills.js';
 import { on, emit } from '../../server/engine/events.js';
 import { dispatchAction, registerAction } from '../../server/engine/actions.js';
 import { registerLockType } from '../../server/engine/locks.js';
 import { getBroadcast, sendToPlayer } from '../../server/engine/messaging.js';
 import { describeZone } from '../../server/engine/commands/describe.js';
+import { recomputeEquipped } from '../../server/engine/commands/inventory.js';
 import { moveEntity } from '../../server/engine/ai-behaviour.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { gameMsToReal, realMsToGame, getTimeScale } from '../../server/engine/gametime.js';
 import { getTunable } from '../../server/engine/tunables.js';
+import { equipStarterOutfit } from '../../server/engine/gameLoop.js';
+import { initLockup, npcStage, pieceState, describeCells, seatRegulars, roll, slateBoard, chalk } from './lockup.js';
+import { initArrival, arrive, vatFree } from './arrival.js';
+import { initScratches, cmdScratch, readWall, wallBoards, describeWall } from './scratches.js';
+import { GRATE_TUNE, initGrate, cmdUnscrew, cmdCrawl, drainAlarm, washZone, washWatched, washBusy, lookIn, grateState, grateActs, describeGrate, describeDrain, atTheGrate } from './grate.js';
 
 // Global scalar on booking fines AND jail time. Default 6 (penalties are 6× the old
 // baseline); dev-editable in the Crime panel via the `crime_penalty_multiplier` tunable.
 const penaltyMult = () => Math.max(0, Number(getTunable('crime_penalty_multiplier', 6)) || 6);
 
-const CELL_ZONE = 'zone_mq_precinct_holding';   // the holding cell you wake in
+const CELL_ZONE = 'zone_mq_precinct_block';     // the cell block you wake in
+const HOLDING_ZONE = 'zone_mq_precinct_holding'; // the foot of the stair, on this side of the one locked door
 const RELEASE_ZONE = 'zone_mq_precinct_lobby';  // where the guard walks you out to
 const BUNK_ZONE = 'zone_mq_precinct_bullpen';   // where off-shift officers wait (their desks)
 const PRISON_JUMPSUIT = 'item_prison_jumpsuit'; // issued at booking (torso+legs, via its `covers` tag)
@@ -50,6 +58,12 @@ const MINUTE = 60 * 1000;
 const EVIDENCE_CAP = 50;                         // max rows in the shared locker
 const PURGE_MS = 3 * 24 * 60 * 60 * 1000;        // wipe evidence older than 3 days
 const FINE_PER_HALF_STAR = 50;                   // ₵ booking fine per half wanted-star
+const TAB_MOST = 200;                            // ₵ that can be bought onto the fine in one stay (BUY_ON_FINE)
+const PATCH_OFF = MINUTE;                        // base time off for each patch of floor cleaned
+const CAUGHT_ADDS = MINUTE;                      // base time on top for being found at the grate, a star's worth
+const TIME_OFF_SHARE = 3;                        // and the most, as one part in this many of the whole sentence
+// What booking puts on somebody besides the jumpsuit (equipStarterOutfit): the desk's, so it stays behind
+const ISSUED = ['item_underwear_male', 'item_underwear_female_top', 'item_underwear_female_bottom', 'item_basic_shoes'];
 
 // ── Conceal / search tuning ──────────────────────────────────────────────────
 // Contraband can be hidden from a search two ways: proactively (`conceal <item>`,
@@ -98,22 +112,30 @@ const releasing = new Set();    // playerIds mid-release (suppress escape detect
 // INSERT is in booking below.
 //
 // The roster is also what the minute tick counts the HUD down from, so it holds
-// playerId -> { releaseAt (epoch ms), stars } and is read once at boot, never
-// again. Every writer keeps it current: booking sets it, release / escape /
+// playerId -> { releaseAt (epoch ms), stars, handle, charge, off, tab } and is read
+// once at boot, never again. The slate in the block is written from it too. Every writer keeps it current: booking sets it, release / escape /
 // pardon clear it (all through release() or escape()), and the two writers
 // outside this plugin (reincarnatePlayer and purgePlayers, which DELETE the row
 // in their wipe lists) emit `player.wiped`, handled below.
 const imprisoned = new Map();
 let rosterReady = false;        // until boot seeds it, fall back to querying
 
-function markImprisoned(playerId, releaseAt, stars) {
-  imprisoned.set(playerId, { releaseAt: new Date(releaseAt).getTime(), stars: Number(stars) || 0 });
+// `off` is the ms of time off already given and `tab` what's been bought onto the fine (RAM only: a restart forgives it)
+function markImprisoned(playerId, releaseAt, stars, { handle = null, charge = null, off = 0 } = {}) {
+  imprisoned.set(playerId, { releaseAt: new Date(releaseAt).getTime(), stars: Number(stars) || 0, handle, charge, off: Number(off) || 0, tab: 0 });
 }
-function markFreed(playerId) { imprisoned.delete(playerId); }
+function markFreed(playerId) { if (imprisoned.delete(playerId)) chalk(); }
 function reseedRoster(rows) {
   imprisoned.clear();
-  for (const r of rows) markImprisoned(r.player_id, r.release_at, r.stars);
+  for (const r of rows) markImprisoned(r.player_id, r.release_at, r.stars, { handle: r.handle, charge: r.charge, off: r.time_off_ms });
   rosterReady = true;
+}
+// Everybody doing time, for the slate, soonest out first. A long sheet is its first charge and a count.
+function onTheRoll(now = Date.now()) {
+  return [...imprisoned].map(([id, r]) => {
+    const all = String(r.charge || 'outstanding warrants').split(', ');
+    return { name: r.handle || getLivePlayer(id)?.handle || 'unnamed', charge: all[0] + (all.length > 1 ? ` +${all.length - 1}` : ''), left: r.releaseAt - now };
+  }).sort((a, b) => a.left - b.left);
 }
 
 // ── Confiscation ─────────────────────────────────────────────────────────────
@@ -177,7 +199,7 @@ async function confiscate(playerId, handle, actor = null) {
       if (keep) { survivedIds.push(r.inv_id); continue; }            // slipped through — stays on the player
     }
     const snap = {
-      item_id: r.item_id, quantity: r.quantity, condition: r.condition,
+      id: r.inv_id, item_id: r.item_id, quantity: r.quantity, condition: r.condition,
       is_equipped: r.is_equipped, slot: r.slot, layer: r.layer,
       custom_data: cd, container_id: r.container_id,
     };
@@ -191,44 +213,37 @@ async function confiscate(playerId, handle, actor = null) {
         AND pi.id <> ALL($2::text[])`,
     [playerId, survivedIds]
   );
+  // whatever's left was in a bag the desk has now: into their hands, or it'd be inside something they haven't got
+  await query('UPDATE player_inventory SET container_id = NULL WHERE player_id = $1 AND container_id IS NOT NULL', [playerId]);
   await lockUp(contraband, handle);
   return held;
 }
 
-// Issue the prison jumpsuit and put it on. Worn on the torso; its `covers` tag
-// (see items) fills the legs from the same single garment, so a stripped prisoner
-// isn't left half-naked. Kept at release — restoreHeld() clears everything else
-// but leaves the garb in the inventory, unequipped.
-async function dressInGarb(playerId) {
-  // Insert-if-present: a booking never hinges on the garb item being seeded, so a
-  // world without item_prison_jumpsuit (e.g. the regress harness) just skips it.
-  await query(
-    `INSERT INTO player_inventory (id, player_id, item_id, quantity, is_equipped, slot, layer)
-     SELECT $1,$2,$3,1,1,'torso',2 WHERE EXISTS (SELECT 1 FROM items WHERE id=$3)`,
-    [randomUUID(), playerId, PRISON_JUMPSUIT]
-  );
-}
+// Issue the prison jumpsuit, with underwear and shoes, and put it on. Worn on the
+// torso; its `covers` tag (see items) fills the legs from the same single garment.
+// The jumpsuit is kept at release: restoreHeld() takes the rest of the issue back and
+// leaves the garb in the inventory, unequipped. Skips whatever's already on, so it's safe
+// to ask for twice, and recomputes what the room draws them in.
+const dressInGarb = (player) => equipStarterOutfit(player.id, player.biological_sex || 'male', { suit: PRISON_JUMPSUIT });
+// What a player's carrying went in or out from under them, by row: let everything
+// that remembers it forget (their weapon, their load, a scanner's reading).
+const pocketsChanged = (player) => { if (player) emit('inventory.changed', { actor: player }); };
 
-// Wipe whatever the player is carrying and restore the held snapshot. The prison
-// jumpsuit is the one exception: a released prisoner KEEPS it (Precinct 9 doesn't
-// want it back). It's unequipped on the way out so it can't fight the restored
-// clothes for the torso slot — you walk out in your own gear, carrying the garb.
+// Take back what booking issued and restore the held snapshot. Everything else they
+// have on them is theirs and stays: the jumpsuit (Precinct 9 doesn't want it back),
+// a quest item, whatever beat the search, and anything they got hold of inside. It's
+// all unequipped on the way out so it can't fight the restored clothes for a slot:
+// you walk out in your own gear, carrying the garb.
 async function restoreHeld(playerId, held) {
   const items = Array.isArray(held) ? held : [];
-  await query(
-    `DELETE FROM player_inventory WHERE player_id = $1 AND item_id <> $2`,
-    [playerId, PRISON_JUMPSUIT]
-  );
-  await query(
-    `UPDATE player_inventory SET is_equipped = 0, slot = NULL
-      WHERE player_id = $1 AND item_id = $2`,
-    [playerId, PRISON_JUMPSUIT]
-  );
+  await query('DELETE FROM player_inventory WHERE player_id = $1 AND item_id = ANY($2::text[])', [playerId, ISSUED]);
+  await query('UPDATE player_inventory SET is_equipped = 0, slot = NULL WHERE player_id = $1 AND is_equipped = 1', [playerId]);
   if (!items.length) return;
   const params = [];
   const rows = items.map((it) => {
     const b = params.length;
-    params.push(randomUUID(), playerId, it.item_id, it.quantity ?? 1, it.condition ?? 1.0,
+    // under the id it had, so what was in a bag is still in it (a sheet from before ids were kept has none)
+    params.push(it.id || randomUUID(), playerId, it.item_id, it.quantity ?? 1, it.condition ?? 1.0,
       it.is_equipped ?? 0, it.slot ?? null, it.layer ?? 1,
       JSON.stringify(it.custom_data || {}), it.container_id ?? null);
     return `(${Array.from({ length: 10 }, (_, i) => `$${b + i + 1}`).join(',')})`;
@@ -264,13 +279,12 @@ function onDutyOfficerId() {
 // Keep exactly the on-duty officer in the lobby and the rest in the bunk room.
 // Idempotent — moveEntity no-ops (and stays silent) when an officer is already
 // in place, so this is cheap to run every minute and safe against boot ordering.
-function syncShift() {
-  const bc = getBroadcast();
+function syncShift(bc = getBroadcast()) {
   if (typeof bc !== 'function') return;   // broadcast not wired yet (or headless test harness)
   const dutyId = onDutyOfficerId();
   for (const id of OFFICERS) {
     const npc = world.npcs.get(id);
-    if (!npc || npc._dead) continue;
+    if (!npc || npc._dead || npc._heldBy) continue;   // (`_heldBy`: down in the cells with somebody, lockup.js)
     const dest = id === dutyId ? RELEASE_ZONE : BUNK_ZONE;
     if (npc.zone_id !== dest) moveEntity(npc, dest, bc, query, { teleport: true });   // shift swap, not a walk
   }
@@ -305,6 +319,7 @@ async function bookIntoCell(player, { teleport = false } = {}) {
   const heldCredits = cap?.rows[0]?.credits ?? player.credits ?? 0;
   await query('UPDATE players SET credits = 0 WHERE id = $1', [player.id]).catch(() => {});
   player.credits = 0;
+  sendToPlayer(player.id, { type: 'player_update', credits: 0 });   // (the cash in the header goes with it)
 
   // Rap sheet for the booking record — read now, while surveillance still holds it.
   let charges = [];
@@ -322,7 +337,10 @@ async function bookIntoCell(player, { teleport = false } = {}) {
   ).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
 
   const held = await confiscate(player.id, player.handle, player);
-  await dressInGarb(player.id);   // stripped and re-clothed in a Precinct 9 jumpsuit
+  pocketsChanged(player);
+  // stripped and re-clothed in a Precinct 9 jumpsuit. Out of the vat, that waits until it's thrown to them (arrival.js).
+  if (teleport) await dressInGarb(player);
+  else player._vatDressing = true;   // (nothing on, and nobody's charged for it)
   // Sentence is stars base-minutes, scaled UP by the game-speed knob so a faster
   // world clock means a proportionally longer lockout (at 3× a 5★ stretch is 15
   // real minutes). release_at + the release timer both use this real duration.
@@ -332,13 +350,14 @@ async function bookIntoCell(player, { teleport = false } = {}) {
      VALUES ($1,$2,$3, NOW() + ($4 || ' milliseconds')::interval, $5,$6,$7,$8,$9)
      ON CONFLICT (player_id) DO UPDATE SET
        cell_zone=$2, release_zone=$3, release_at=NOW() + ($4 || ' milliseconds')::interval,
-       stars=$5, held_items=$6, held_credits=$7, fine=$8, charge=$9, created_at=NOW()
+       stars=$5, held_items=$6, held_credits=$7, fine=$8, charge=$9, time_off_ms=0, created_at=NOW()
      RETURNING release_at`,
     [player.id, CELL_ZONE, RELEASE_ZONE, String(ms), stars, JSON.stringify(held), heldCredits, fine, charge]
   );
   // The one INSERT, and the roster's only hard requirement. The deadline is the
   // database's own, so the HUD counts down to the same instant release_at holds.
-  markImprisoned(player.id, booked.rows[0]?.release_at ?? Date.now() + ms, stars);
+  markImprisoned(player.id, booked.rows[0]?.release_at ?? Date.now() + ms, stars, { handle: player.handle, charge });
+  chalk();
   // Jail's half of the permanent record (surveillance keeps the priors tally).
   // `jail_prisoners` is the CURRENT stint only — the row is deleted on release —
   // so a lifetime count of collars has to be kept somewhere that outlives it.
@@ -354,20 +373,16 @@ async function bookIntoCell(player, { teleport = false } = {}) {
   // world-clock scale), so the desk sergeant and booking notice don't undersell it.
   const realMins = Math.max(1, Math.round(stars * mult * getTimeScale()));
   const mins = realMins === 1 ? '1 minute' : `${realMins} minutes`;
-  // Booking record popup + keep the wanted HUD showing your stars (it decays over
-  // the sentence via the minute tick). Deferred so it lands after the render and
-  // after any HUD-zeroing (death, or WANTED_CLEAR below).
-  setTimeout(() => {
-    sendToPlayer(player.id, {
-      type: 'arrest_notice',
-      charge, stars, sentence: mins, confiscated, fine, held: heldCredits,
-    });
-    sendToPlayer(player.id, { type: 'wanted_level', stars });
-  }, 700);
+  // Keep the wanted HUD showing your stars (it decays over the sentence via the
+  // minute tick). Deferred so it lands after any HUD-zeroing (death, or
+  // WANTED_CLEAR below). The booking record comes with the officer (arrival.js).
+  setTimeout(() => { if (imprisoned.has(player.id)) sendToPlayer(player.id, { type: 'wanted_level', stars }); }, 700);
+  const info = { mins, vat: !teleport && vatFree(), notice: () => sendToPlayer(player.id, { type: 'arrest_notice', charge, stars, sentence: mins, confiscated, fine, held: heldCredits }) };
 
   const message = teleport
-    ? `<span class="clone-vat-message">The cuffs bite in and a knee folds you down, then the cold steel bench of Precinct 9's holding block. Pockets empty, a charge sheet taped to the bars. "${mins}," the desk sergeant says, not looking up. Anything the law calls contraband has been logged to evidence; you won't be seeing that again.</span>`
-    : `<span class="clone-vat-message">The dark takes you, and the grid catches you, but the print never reaches the civic hall. An open file outranks the queue: your pattern is pulled mid-decant and finished in Precinct 9's custodial vat, and you come up choking warm fluid onto the drain grate of the holding cell. Pockets empty, a charge sheet taped to the bars. The desk sergeant doesn't look up: "${mins}. Sit tight." Anything the law calls contraband has been logged to evidence; you won't be seeing that again.</span>`;
+    ? `<span class="clone-vat-message">The cuffs bite in and a knee folds you down, then a counter upstairs where they take everything you had on you, and then the stairs. You're stood in Precinct 9's cell block in an orange jumpsuit. Anything the law calls contraband has gone to evidence, and you won't be seeing that again.</span>`
+    : info.vat ? `<span class="clone-vat-message">The dark takes you, and the grid catches you, but the print never reaches the civic hall. An open file outranks the queue: your pattern is pulled mid-print and finished in Precinct 9's custodial vat. You come to under warm fluid, behind glass, looking down a row of barred cells. Everything you had on you is at the desk upstairs. Anything the law calls contraband has gone to evidence, and you won't be seeing that again.</span>`
+    : `<span class="clone-vat-message">The dark takes you, and the grid catches you, but the print never reaches the civic hall. An open file outranks the queue, and Precinct 9 has a vat of its own. By the time you're properly awake somebody has pulled you out of it, put you in an orange jumpsuit and stood you against the wall of the cell block, because there's another one going in. Everything you had on you is at the desk upstairs.</span>`;
 
   if (teleport) {
     // No death occurred, so nothing has moved them or cleared their heat — do both.
@@ -377,8 +392,9 @@ async function bookIntoCell(player, { teleport = false } = {}) {
     if (zone) sendToPlayer(player.id, { type: 'move', message: await describeZone(zone, player), zone: CELL_ZONE, minimap: getMinimapData(CELL_ZONE, 8, player) });
     try { await dispatchAction({ type: 'WANTED_CLEAR', actor: player }); } catch { /* surveillance not loaded */ }
     sendToPlayer(player.id, { type: 'output', message });
+    arrive(player, info);
   }
-  return { booked: true, zone: CELL_ZONE, message };
+  return { booked: true, zone: CELL_ZONE, message, info };
 }
 
 // ── Jailing (the respawn hook) ───────────────────────────────────────────────
@@ -394,8 +410,20 @@ async function onRespawnZone(player, killer) {
   // because the OTHER override in the game (the Ascendant cortical restore)
   // deliberately leaves a body. We took the gear off them ourselves, upstairs in
   // bookIntoCell, so there is genuinely nothing on the floor here.
-  return { zone: r.zone, message: r.message, custody: true };
+  // `skipOutfit`: they're dressed on the way out of the vat, not before (arrival.js).
+  // `jailed` is ours, read back off the winning override once they've been moved.
+  return { zone: r.zone, message: r.message, custody: true, skipOutfit: true, jailed: r.info };
 }
+// The engine has them in the block by now: play it. Another plugin's override can
+// have beaten ours to where they went; they're still booked, so they're dressed and
+// told where they are at once, with nobody to walk up to them.
+async function comeRound({ player, override }) {
+  const info = override?.jailed;
+  if (!player || !info) return;
+  if (!info.vat) { await dressInGarb(player); player._vatDressing = false; }
+  await arrive(player, info);
+}
+on('player.death', (e) => { comeRound(e).catch((err) => console.error('[jail] arrival:', err.message)); });
 
 // ── Conceal: hide contraband from a search ────────────────────────────────────
 // Proactive `conceal <item>` stashes a small contraband item (Deception check →
@@ -619,7 +647,10 @@ async function release(playerId) {
 
     const player = getLivePlayer(playerId);
     if (player) {
-      if (balRes?.rows[0]) player.credits = balRes.rows[0].credits;
+      if (balRes?.rows[0]) { player.credits = balRes.rows[0].credits; sendToPlayer(playerId, { type: 'player_update', credits: player.credits }); }
+      // back in their own clothes, as the room draws them and as the armour counts
+      pocketsChanged(player);
+      await recomputeEquipped(player).catch(() => {});
       const bc = getBroadcast();
       // The officer on duty right now walks into the cell, says their piece, and
       // walks the prisoner out. Their name is whoever's shift it is.
@@ -634,7 +665,7 @@ async function release(playerId) {
       sendToPlayer(playerId, { type: 'wanted_level', stars: 0 });
       bc?.(rec.cell_zone, {
         type: 'zone_event',
-        message: `<span class="text-yellow">${officerName} steps into the cell, keys jangling. "${player.handle}. ${line}"</span> The lock reads ${player.handle}'s file, finds it closed, and lets them through.`,
+        message: `<span class="text-yellow">${officerName} steps into the block, keys jangling. "${player.handle}. ${line}"</span> The lock on the stair reads ${player.handle}'s file, finds it closed, and lets them through.`,
       }, playerId);
       await dispatchAction({ type: 'TELEPORT', actor: player, params: { zone_id: rec.release_zone }, context: { broadcast: bc } });
       const zone = getZone(rec.release_zone);
@@ -645,8 +676,8 @@ async function release(playerId) {
       sendToPlayer(playerId, { type: 'output', message: `<span class="msg-system">Nobody asks for the jumpsuit back. You bundle it under one arm on the way out.</span>` });
       if (rec.held_credits || rec.fine) {
         const ledger = rec.fine > 0
-          ? `₵${rec.held_credits} seized, ₵${rec.fine} kept for your fine: ₵${Math.max(0, refund)} back${refund < 0 ? ` and you're ₵${-refund} in the hole` : ''}.`
-          : `₵${rec.held_credits} returned in full.`;
+          ? `₵${Math.max(0, rec.held_credits)} seized, ₵${rec.fine} kept for your fine: ₵${Math.max(0, refund)} back${refund < 0 ? ` and you're ₵${-refund} in the hole` : ''}.`
+          : `₵${Math.max(0, rec.held_credits)} returned in full.`;
         sendToPlayer(playerId, { type: 'output', message: `<span class="msg-system">A receipt is stapled to the tub: ${ledger}</span>` });
       }
     } else {
@@ -687,7 +718,8 @@ function renderRecord(rec) {
     `Remaining: ${left > 0 ? fmtRemaining(left) : 'time served: the duty officer is on their way'}`,
   ];
   if (rec.held_credits || rec.fine) {
-    lines.push(`Property:  ₵${rec.held_credits} held at the desk, ₵${rec.fine} of it kept as your fine`);
+    // (somebody booked in debt has nothing at the desk: what they owe is their balance, not cash)
+    lines.push(`Property:  ₵${Math.max(0, rec.held_credits)} held at the desk. Fine: ₵${rec.fine}`);
   }
   return { type: 'output', message: lines.join('\n') };
 }
@@ -715,26 +747,113 @@ async function readChargeSheet(args, raw, player) {
   return renderRecord(rec);
 }
 
+// read <slate> — everybody in the cells: name, charge and time left, off the same RAM the slate on the wall is chalked from.
+export function slateText() {
+  const rows = roll();
+  if (!rows.length) return 'The slate has been wiped. Nobody is in.';
+  // Each column is as wide as its longest entry: the wall has to cut a long charge short, and words don't.
+  const cols = rows.map((r) => [r.cell === '-' ? 'floor' : `cell ${r.cell}`, r.name, r.charge].map(String));
+  const wide = [0, 1, 2].map((i) => Math.max(...cols.map((c) => c[i].length)));
+  return ['[ PRECINCT 9: IN CUSTODY ]', ...rows.map((r, j) => `${cols[j].map((t, i) => t.padEnd(wide[i])).join('  ')}  ${r.left}`)].join('\n');
+}
+function readSlate(args, raw, player) {
+  const target = args.join(' ').replace(/^(the)\s+/i, '').trim().toLowerCase();
+  const slates = getZoneFurniture(player.current_zone).filter((f) => hasTag(f, 'prison_roll'));
+  const named = (f) => [f.name, ...String(f.flags?.aliases || '').split(',')].some((n) => n && String(n).toLowerCase().trim() === target);
+  if (!slates.length || (target && !slates.some(named))) return undefined;   // fall through
+  return { type: 'output', message: slateText() };
+}
+
+// ── Working it off ───────────────────────────────────────────────────────────
+// Cleaning any floor in the cell block takes time off: a base minute a patch, up to a
+// third of the whole sentence. The limit is worked out and held in the one UPDATE, so
+// two cleans at once can't pass it between them. `zone.cleaned` asks; what comes back
+// is a line on the end of the cleaning's own message.
+async function onCleaned({ player, zoneId, marks } = {}) {
+  const r = player?.id && imprisoned.get(player.id);
+  if (!r || !(marks > 0) || !inCellBlock(zoneId)) return undefined;
+  const room = `LEAST($2::bigint, FLOOR((EXTRACT(EPOCH FROM (release_at - created_at)) * 1000 + time_off_ms) / ${TIME_OFF_SHARE})::bigint - time_off_ms)`;
+  const { rows } = await query(
+    `UPDATE jail_prisoners SET release_at = release_at - (${room}) * INTERVAL '1 millisecond', time_off_ms = time_off_ms + ${room}
+      WHERE player_id = $1 AND ${room} > 0 RETURNING release_at, time_off_ms`,
+    [player.id, Math.round(realMsToGame(marks * PATCH_OFF))]
+  );
+  const now = imprisoned.get(player.id);
+  if (!now) return undefined;   // let out while we asked
+  if (!rows[0]) return '<span class="text-dim">You\'ve had all the time off that cleaning gets you. The floor is still better for it.</span>';
+  const off = Number(rows[0].time_off_ms), took = off - now.off;
+  Object.assign(now, { off, releaseAt: new Date(rows[0].release_at).getTime() });
+  scheduleRelease(player.id, now.releaseAt - Date.now());
+  chalk();
+  return `<span class="text-green">${fmtRemaining(took)} off your sentence. ${fmtRemaining(now.releaseAt - Date.now())} left.</span>`;
+}
+
+// Found at the grate (grate.js): a star's worth on top, and it's on the sheet from now on. Returns both as words.
+async function moreTime(player, why = 'tampering with a drain') {
+  const added = Math.round(realMsToGame(CAUGHT_ADDS * penaltyMult()));
+  const { rows } = await query(
+    `UPDATE jail_prisoners SET release_at = release_at + $2 * INTERVAL '1 millisecond',
+       charge = CASE WHEN POSITION($3 IN COALESCE(charge, '')) > 0 THEN charge ELSE CONCAT_WS(', ', NULLIF(charge, ''), $3::text) END
+      WHERE player_id = $1 RETURNING release_at, charge`,
+    [player.id, added, why]
+  );
+  const now = imprisoned.get(player.id);
+  if (!now || !rows[0]) return null;   // let out while we asked
+  Object.assign(now, { releaseAt: new Date(rows[0].release_at).getTime(), charge: rows[0].charge });
+  scheduleRelease(player.id, now.releaseAt - Date.now());
+  chalk();
+  return { added: fmtRemaining(added), left: fmtRemaining(now.releaseAt - Date.now()) };
+}
+
+// ── Buying inside ────────────────────────────────────────────────────────────
+// A prisoner has no cash, so what they buy goes on the fine they'll be charged at the
+// desk. Flat dialogue params: { item_id, price, full, out }, where `full` is the node to
+// go to when they've had all they can this stay and `out` for somebody not doing time.
+registerAction({
+  type: 'BUY_ON_FINE',
+  handler: async ({ actor, params = {}, context }) => {
+    const price = Math.round(Number(params.price)), r = actor?.id && imprisoned.get(actor.id);
+    if (!(price > 0) || !getItem(params.item_id)) return { type: 'error', message: 'BUY_ON_FINE requires item_id and price.' };
+    if (!r) return params.out ? { type: 'goto_node', node: params.out } : { type: 'error', message: 'not in custody' };
+    if (r.tab + price > TAB_MOST) return params.full ? { type: 'goto_node', node: params.full } : { type: 'error', message: 'tab full' };
+    r.tab += price;   // (before the await, so a second click can't slip past the limit)
+    const { rowCount } = await query('UPDATE jail_prisoners SET fine = fine + $2 WHERE player_id = $1', [actor.id, price]).catch(() => ({ rowCount: 0 }));
+    if (!rowCount) { r.tab -= price; return { type: 'error', message: 'no open record' }; }
+    return dispatchAction({ type: 'GRANT_ITEM', actor, params: { item_id: params.item_id, quantity: 1, once: false }, context });
+  },
+});
+// { in_custody: true|false } on a dialogue option: is this player doing time? Sync, off the roster.
+registerConditionShape('in_custody', (condition, player) => imprisoned.has(player?.id) === (condition.in_custody !== false));
+
 // ── Escape (any exit from the cell that isn't the guard) ─────────────────────
 async function escape(player) {
   // Claim the row first; if a release or pardon already took it, do nothing.
   const { rows } = await query('DELETE FROM jail_prisoners WHERE player_id = $1 RETURNING *', [player.id]);
   const rec = rows[0];
+  const byDrain = player._byDrain;   // through the grate in the wash block (grate.js)
+  player._byDrain = false;
   if (!rec) { markFreed(player.id); return; }
   clearTimer(player.id);
   markFreed(player.id);
   // Skipped processing — the legal gear the desk was holding gets bagged into
   // evidence too. Nothing comes back.
   await lockUp(Array.isArray(rec.held_items) ? rec.held_items : [], player.handle);
+  // ⚠ NOBODY BREAKS OUT OF A DEBT. The desk takes the whole balance, and somebody who came in owing has a balance
+  // under nought: that part follows them out.
+  if (rec.held_credits < 0) {
+    const bal = await query('UPDATE players SET credits = credits + $1 WHERE id = $2 RETURNING credits', [rec.held_credits, player.id]).catch(() => null);
+    if (bal?.rows[0]) { player.credits = bal.rows[0].credits; sendToPlayer(player.id, { type: 'player_update', credits: player.credits }); }
+  }
   // Breaking out is a fresh crime: the heat you shed on arrest comes roaring back.
-  await dispatchAction({ type: 'WANTED_RAISE', actor: player, params: { amount: rec.stars, reason: 'a jailbreak' } });
-  sendToPlayer(player.id, { type: 'output', message: `<span class="text-red">You're out, but the cell logged the breach. Your file is active again, and everything the police were holding is gone into evidence.</span>` });
-  getBroadcast()?.(rec.cell_zone, { type: 'zone_event', message: 'An alarm strobes over the empty cell: someone bypassed the lock.' }, player.id);
+  await dispatchAction({ type: 'WANTED_RAISE', actor: player, params: { amount: rec.stars, reason: 'a jailbreak', ...(byDrain ? { head_start: GRATE_TUNE.HEAD_START } : {}) } });
+  sendToPlayer(player.id, { type: 'output', message: `<span class="text-red">${byDrain ? "You're out. An alarm starts up behind you, a long way back down the pipe." : "You're out, but the cell logged the breach."} You're wanted again, and everything the police were holding has gone into evidence${rec.held_credits > 0 ? `, your ₵${rec.held_credits} included` : ''}.</span>` });
+  getBroadcast()?.(rec.cell_zone, { type: 'zone_event', message: byDrain ? "An alarm goes off over the cells. They're one short." : 'An alarm goes off over the cells. Somebody has got past the lock.' }, player.id);
+  if (byDrain) drainAlarm();
 }
 
 // The cell block is everything a prisoner may walk to WITHOUT it being a breakout:
-// the cell itself plus any room behind the same lock (the wash block, the
-// exercise room). Membership is authored on the zone as `flags.cell_block`, not
+// the block itself plus any room behind the same lock (Holding, the wash block,
+// the exercise room). Membership is authored on the zone as `flags.cell_block`, not
 // listed here, so adding another room to the block is a content change and never
 // a code one — and a room that forgets the flag fails safe as an escape, which is
 // the direction you want that mistake to break in.
@@ -802,7 +921,7 @@ const CELL_DOOR = 'door_precinct_cell';
 const adminInCell = new Set();
 
 async function secureCellDoor() {
-  const door = getDoorById(CELL_DOOR) || getZoneDoors(CELL_ZONE)[0];
+  const door = getDoorById(CELL_DOOR) || getZoneDoors(HOLDING_ZONE)[0];
   if (!door) return false;
   if (door.lock_state === 'locked' && !door.is_open) return false;   // already shut + locked
   door.lock_state = 'locked'; door.is_open = 0;
@@ -817,7 +936,7 @@ on('zone.entered', async ({ actor, zone }) => {
   if (!adminInCell.delete(actor.id)) return;   // this admin wasn't in the cell
   if (await secureCellDoor().catch(() => false)) {
     sendToPlayer(actor.id, { type: 'output', message: '<span class="text-dim">The cell detention lock re-engages behind you.</span>' });
-    getBroadcast()?.(CELL_ZONE, { type: 'zone_event', message: 'The cell detention lock slams shut with a heavy magnetic clunk.', refresh: true }, actor.id);
+    getBroadcast()?.(HOLDING_ZONE, { type: 'zone_event', message: 'The detention lock on the stair slams shut with a heavy magnetic clunk.', refresh: true }, actor.id);
   }
 });
 
@@ -830,7 +949,7 @@ on('zone.entered', async ({ actor, zone }) => {
 // The countdown is worked out from the in-memory roster, so this tick costs no
 // round trip. The only read left is the fallback for a boot whose roster read
 // failed: it retries the seed each minute until one succeeds.
-const ROSTER_SQL = 'SELECT player_id, release_at, stars FROM jail_prisoners';
+const ROSTER_SQL = 'SELECT j.player_id, j.release_at, j.stars, j.charge, j.time_off_ms, p.handle FROM jail_prisoners j LEFT JOIN players p ON p.id = j.player_id';
 
 // One HUD push per online prisoner, from the roster. Exported to the regress
 // suite through _test, which is why it returns what it sent.
@@ -929,8 +1048,29 @@ schedule('1h', () => purgeEvidence());
   }
 })().catch(e => console.error('[jail] boot restore error:', e.message));
 
+// The people in the locked cells (lockup.js): which room, whose shift it is, and an officer back to the desk after
+initLockup({ zone: CELL_ZONE, officer: () => world.npcs.get(onDutyOfficerId()), spare: () => OFFICERS.map((id) => world.npcs.get(id)), done: (bc) => syncShift(bc), prisoners: onTheRoll,
+  wash: { zone: washZone, watched: washWatched, busy: washBusy, lookIn } });
+// and how a prisoner comes in (arrival.js)
+initArrival({ zone: CELL_ZONE, inside: (id) => imprisoned.has(id), dress: dressInGarb });
+// and what they scratch on the walls (scratches.js)
+initScratches({ zone: CELL_ZONE, inside: (id) => imprisoned.has(id), busy: (p) => !!p._vatDressing });
+// and the way out through the wash block (grate.js)
+initGrate({
+  rooms: () => [...world.zones.values()].filter((z) => z.flags?.cell_block).map((z) => z.id),
+  inside: (id) => imprisoned.has(id), more: moreTime,
+  stars: async (p) => { const r = await dispatchAction({ type: 'WANTED_STARS', actor: p }).catch(() => null); return Number(r?.stars) || 0; },
+});
+// a restart in the few seconds between the vat and the jumpsuit leaves somebody with nothing on: dressed as they come back
+on('player.login', async ({ id }) => {
+  if (!imprisoned.has(id)) return;
+  const { rows } = await query('SELECT 1 FROM player_inventory WHERE player_id=$1 AND item_id=$2 LIMIT 1', [id, PRISON_JUMPSUIT]).catch(() => ({ rows: [1] }));
+  const p = getLivePlayer(id);
+  if (p && !rows.length && !p._vatDressing) dressInGarb(p);
+});
+
 // Place the duty roster once the world has loaded (the minute tick maintains it).
-setTimeout(() => { try { syncShift(); } catch (e) { console.error('[jail] shift sync error:', e.message); } }, 5000);
+setTimeout(() => { try { syncShift(); seatRegulars(); } catch (e) { console.error('[jail] shift sync error:', e.message); } }, 5000);
 
 // ── Dev routes: the prison roll + the pardon ─────────────────────────────────
 // A pardon is an early release with the fine forgiven, so it reuses release()
@@ -999,17 +1139,25 @@ export const commands = {
   concealresolve: cmdConcealResolve,
   sentence: cmdSentence,
   time: cmdSentence,
+  scratch: cmdScratch,
+  unscrew: cmdUnscrew,
+  crawl: cmdCrawl,
 };
 
 export const specializedActions = [
   { verb: 'read', requiredTag: 'charge_sheet', handler: readChargeSheet },
+  { verb: 'read', requiredTag: 'prison_roll', handler: readSlate },
+  { verb: 'read', requiredTag: 'cell_wall', handler: readWall },
 ];
 
-export const hooks = { 'player.respawnZone': onRespawnZone };
+export const hooks = { 'player.respawnZone': onRespawnZone, 'room.npcStage': (npc, zoneId) => npcStage(npc, zoneId), 'room.pieceState': (zoneId) => pieceState(zoneId) || grateState(zoneId), 'zone.describeRoom': (zone) => describeCells(zone) ?? describeDrain(zone),
+  'furniture.acts': grateActs, 'player.appearanceNotes': atTheGrate,
+  'room.boards': (zoneId) => { const a = slateBoard(zoneId), b = wallBoards(zoneId); return a || b ? { ...a, ...b } : undefined; }, 'zone.cleaned': onCleaned,
+  'furniture.describe': (f, player) => (hasTag(f, 'prison_roll') ? slateText() : describeWall(f, player) ?? describeGrate(f)) };
 
 // Exposed for the regression harness.
-export const _test = { confiscate, restoreHeld, release, escape, onRespawnZone, isContraband, onDutyOfficerId, inCellBlock, secureCellDoor, detentionAuth, CELL_DOOR, OFFICERS, CELL_ZONE, RELEASE_ZONE, BUNK_ZONE,
-  roster: imprisoned, markImprisoned, markFreed, pushCountdowns, evidencePurgeDue,
+export const _test = { confiscate, comeRound, restoreHeld, release, escape, onRespawnZone, isContraband, onDutyOfficerId, inCellBlock, secureCellDoor, detentionAuth, CELL_DOOR, OFFICERS, CELL_ZONE, HOLDING_ZONE, RELEASE_ZONE, BUNK_ZONE,
+  roster: imprisoned, reseedRoster, ROSTER_SQL, onTheRoll, onCleaned, readSlate, TAB_MOST, ISSUED, markImprisoned, markFreed, pushCountdowns, evidencePurgeDue,
   get oldestEvidenceAt() { return oldestEvidenceAt; }, set oldestEvidenceAt(v) { oldestEvidenceAt = v; } };
 
 console.log('[jail] Plugin loaded.');

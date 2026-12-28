@@ -1,0 +1,31 @@
+{
+  "description": "A cubicle with a dark red door, a hook on the back of it and a shelf for a drink.",
+  "flags": {
+    "aliases": [
+      "cubicle",
+      "stall",
+      "toilet"
+    ],
+    "look": {
+      "arche": "stall",
+      "form": "cubicle"
+    },
+    "spot": {
+      "at": [
+        -0.45,
+        0.78
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_womens_stall_three",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a cubicle",
+  "object_type": "toilet",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_womens"
+}

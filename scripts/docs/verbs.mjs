@@ -25,6 +25,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 // exists, plugins.md still names the family ("panel-fired, not typed"), so the
 // mechanism is documented even though each member isn't.
 const NOT_PLAYER_TYPED = new Set([
+  // Somebody falling: the 3-D view says where they've got to (plugins/flight/skydive.js). `bail` and `pull` are the player's.
+  'skydive',
   // The scavenging overlay asks for its picture of the ground when it opens (plugins/scavenging).
   'scavengelook',
   // A cutscene's end (plugins/scenes): the client says it's over, skipped or couldn't be drawn.

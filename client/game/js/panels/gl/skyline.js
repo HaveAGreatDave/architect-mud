@@ -105,6 +105,7 @@ export function createSkylineStrip(gl) {
       if (cells === lastCells && eye[0] === lx && eye[1] === ly && eye[2] === lz && strip) return null;
       lastCells = cells; lx = eye[0]; ly = eye[1]; lz = eye[2];
       strip = buildSkyline(cells, eye, strip, facesOf);
+      if (facesOf && facesOf.left) lastCells = null;   // some of the city isn't built yet (world.js skylineFaces): again next frame
       bytes = packSkyline(strip, bytes);
       this.put(bytes);
       return bytes;

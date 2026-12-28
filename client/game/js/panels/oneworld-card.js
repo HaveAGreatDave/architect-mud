@@ -10,7 +10,7 @@
 // left off until that piece moves over (STAGE_ONLY); it's still there to type. The card table's lines are pokerActs'.
 import { pieceActs, vendorActs } from '../../../shared/room-acts.js';
 import { ticketActs } from '../../../shared/stadium.js';
-import { roomAim, openingInside } from '../../../shared/room-layout.js';
+import { roomAim, openingInside, stairwellWaysOf, liftCallAt } from '../../../shared/room-layout.js';
 import { FT_M } from '../../../shared/world-scale.js';
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 
@@ -103,13 +103,53 @@ export function facedLock(L, locks, at, ahead, out = null) {
     const A = k.annex && L.annex && L.spec?.annex?.door, mid = A ? (A[0] + A[1]) / 2 : 0;
     const o = !A && (L.spec?.openings || []).find((q) => q.to === k.to && q.dir);
     const p = A ? [mid, k.inside ? L.annex.v0 + 0.6 : L.d - 0.6] : o && openingInside(L, o)?.at;
-    if (!p || k.glass) continue;
+    // a building's street door has a card when it's locked to you (Unlock, Hack), or when the lock is yours to work (Open,
+    // and Lock or Unlock). Anybody else's just opens on F (freelook-view.js owStreetDoorF)
+    if (!p || (k.glass && (k.open || !((k.locked && !k.pass) || (k.lock && k.yours))))) continue;
     const pu = p[0] - at[0], pv = p[1] - at[1], d = Math.hypot(pu, pv);
     if (d > reach || (d && (pu * du + pv * dv) / (d * n) < LOCK_FACING)) continue;
     if (d < score) { score = d; best = k; if (out) out.facing = d ? (pu * du + pv * dv) / (d * n) : 1; }
   }
   return best;
 }
+
+// The stairs door you're at and facing (spec.stairwell): the ways behind it, up first, or null. Judged as a lock is, from
+// just inside it. `out.facing` is how squarely you face it, as facedLock's.
+export function facedStairs(L, at, ahead, out = null) {
+  const ways = L && at && ahead ? stairwellWaysOf(L.spec) : [];
+  if (!ways.length) return null;
+  const du = ahead[0] - at[0], dv = ahead[1] - at[1], n = Math.hypot(du, dv);
+  const p = openingInside(L, ways[0])?.at;
+  if (!n || !p) return null;
+  const pu = p[0] - at[0], pv = p[1] - at[1], d = Math.hypot(pu, pv), S = L.spec, o = ways[0], c = (o.a + o.b) / 2;
+  // right up against it, which way you face is judged by the leaf on the wall and not the spot under your feet
+  const w = o.wall === 'front' ? [c, 0] : o.wall === 'back' ? [c, S.d] : o.wall === 'left' ? [-S.w / 2, c] : [S.w / 2, c];
+  const wu = w[0] - at[0], wv = w[1] - at[1], wd = Math.hypot(wu, wv) || 1, f = (wu * du + wv * dv) / (wd * n);
+  if (d > LOCK_REACH_M * ((L.ft || FT_M) / FT_M) || f < LOCK_FACING) return null;
+  if (out) out.facing = f;
+  return ways;
+}
+
+// The lift you're at on its landing and facing, by its call button or by its doors: its opening, or null. `out.facing` as
+// facedLock's. Pure.
+export function facedLift(L, at, ahead, out = null) {
+  if (!L || !at || !ahead || L.spec?.car || L.spec?.lift) return null;
+  const du = ahead[0] - at[0], dv = ahead[1] - at[1], n = Math.hypot(du, dv), k = (L.ft || FT_M) / FT_M;
+  if (!n) return null;
+  let best = null, top = LOCK_FACING;
+  for (const o of L.spec?.openings || []) {
+    if (!o.lift || !o.to || !o.wall) continue;
+    for (const a of [liftCallAt(L, o).a, (o.a + o.b) / 2]) {
+      const p = o.wall === 'front' ? [a, 0] : o.wall === 'back' ? [a, L.d] : o.wall === 'left' ? [-L.w / 2, a] : [L.w / 2, a];
+      const pu = p[0] - at[0], pv = p[1] - at[1], d = Math.hypot(pu, pv), f = d ? (pu * du + pv * dv) / (d * n) : 1;
+      if (d <= LOCK_REACH_M * k && f >= top) { top = f; best = o; if (out) out.facing = f; }
+    }
+  }
+  return best;
+}
+// Its card: the button to press, or, once it's lit, that the car's coming. Pure.
+export const liftCard = (o, lit) => (lit ? { piece: { id: 'liftcoming:' + o.to, name: 'The elevator is on its way', says: true }, acts: [] }
+  : { piece: { id: 'liftcall:' + o.to, name: 'Elevator', liftCall: o }, acts: [{ verb: 'calllift', label: 'Call the elevator', cmd: 'call lift' }] });
 
 const CSS = await loadCss(new URL('./oneworld-card.css', import.meta.url));
 
@@ -134,8 +174,8 @@ export function createOneWorldCard(root, onAct) {
       // always the last line, keyed 1 (freelook-view.js footKey takes 1 while you're sat, card or no card)
       up = all.find((a) => a.verb === 'stand') || null;
       acts = all.filter((a) => a !== up);
-      // a door's card shows even with nothing to press: its name says it
-      const k = piece && (all.length || piece.lock) ? piece.id + all.map((a) => a.verb + ':' + a.label).join() : '';
+      // a door's card shows even with nothing to press: its name says it (and a called lift's, `says`)
+      const k = piece && (all.length || piece.lock || piece.says) ? piece.id + all.map((a) => a.verb + ':' + a.label).join() : '';
       shown = k ? piece : null;
       if (k === key) return;
       // the floating brackets (oneworld-prompt.js) mark the target; the card names it and lists every line it offers

@@ -85,7 +85,40 @@ kit's `ground`, `wall` and `signRoof` for the trade, for the reasons in the note
 other `chip_shop` is the shop mesh in brick. The map icon is `bldg_chipshop.svg`, a paper cone of
 chips.
 
-## 6. What isn't built
+## 6. The dining room
+
+Built 2026-12-27 by [batter-days-upstairs.mjs](../../scripts/content/batter-days-upstairs.mjs), at the
+shop's present site on Greenside Row.
+
+`zone_batter_dining` is the floor over the shop, up a flight of stairs along the shop's west wall. It
+has the shop's logo painted on the back wall, two booths by the east windows, a table in the bay over
+the front door, two more in the middle and a dumb waiter from the prep room. You order from Gil
+downstairs. The Private door leads to the flats and doesn't open.
+
+- **The rooms fit the model.** The `chippy` arm already drew two storeys over the shop with sash
+  windows on three sides and a bay, so the room's windows stand where the arm draws them. The floor
+  above is still flats.
+- **The street door is a person's height now.** The arm drew it 1.5 m high, which didn't matter while
+  the shop was text, but the street door ignores a doorway that low (doorway-measure.js `HEAD_M`). The
+  shopfront's glass and door go up to 2.2 m, still under the awning.
+- **The shop and the prep room are walked too.** They were text only, and a stair needs a room to
+  start from. The Tables and the Cellar are still text, behind shut doors.
+- **The door at the back of the prep room** is drawn over the link to the Codfather's cutting floor,
+  and walking into it is the way through.
+- ⚠ **Left is east.** The rooms face the street (`face: 180`), so `left` in a row is the east wall.
+- ⚠ **Run it after `fish-works.mjs`**, which writes the shop's old text back.
+
+## 7. The logo
+
+David's logo is a round orange and navy badge with a scowling battered fish in a sailor's hat. The
+original is [batter-days-logo.webp](../reference/concept-art/batter-days-logo.webp) and the cut-out the
+game draws is `client/game/assets/logos/batter-days.webp`. A room shows it with a `mural` mark
+([wall-signs.md](../reference/wall-signs.md#a-picture-on-the-wall)). The shopfront still has its painted
+name and the tin fish: one building carries its name once outside.
+
+The badge says EST. 1924 and nothing in the shop's text explains the date yet.
+
+## 8. What isn't built
 
 - **Hot food goes cold.** A supper bought at two is as good at noon the next day.
 - **The fish isn't supplied.** Gil says the Codfather delivers at six; nothing moves stock between

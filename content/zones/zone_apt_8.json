@@ -40,11 +40,6 @@
           "kind": "cove",
           "trim": "#c9a24a"
         },
-        "leaves": {
-          "kind": "panel",
-          "metal": "#8a6a44",
-          "wood": "#5e3f36"
-        },
         "mirrors": [
           {
             "at": 3,

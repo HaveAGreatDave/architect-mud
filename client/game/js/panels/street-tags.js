@@ -44,12 +44,11 @@ export function createStreetTags(root, pick) {
     selfSay(text, ms) { mine = { text, until: performance.now() + ms }; return true; },
     // `here` Map token -> { n, npc }, `spots` [{ t, x, y }] absolute tiles, `eye` { x, y, z, yaw, pitch } absolute
     // tiles, `focal` px, `active` the token the card is on (or null). `foes` (plugins/streetfoes, windshield.js
-    // streetFoeSpots): [{ t, x, y, top, n, hp, hm, st, tg }], each an enemy's name, its health and a '!' while it's
-    // coming at you, over its head, seen further off than a person's name.
+    // streetFoeSpots): [{ t, x, y, top, hp, hm, st, tg }]. An enemy's name is never over its head, and its health is
+    // only while it's fighting. Out of a fight all it has is a '!' while it's coming at you, and what it shouts.
     // `self` is you seen from outside ({ x, y, z, clip }, absolute tiles) or null in first person.
     // `eye` is the camera the picture is drawn from, which in third person stands behind you; `eyeZ` your own eyes' height.
-    // `lock` the enemy the fight panel is showing: its name and health are there, so its tag keeps only what it says and
-    // the blows on it. Anybody else fighting you keeps a bare health bar.
+    // `lock` the enemy the fight panel is showing: its health is there, so it has no bar over its head as well.
     tick(here, spots, eye, focal, active, foes = null, self = null, { lock = null, eyeZ = null } = {}) {
       const W = root.clientWidth, H = root.clientHeight, keep = new Set();
       let selfShown = false;
@@ -85,16 +84,13 @@ export function createStreetTags(root, pick) {
           if (!tag) {
             tag = document.createElement('div');
             tag.className = 'st-tag st-foe';
-            tag.innerHTML = '<b class="st-say"></b><b class="st-alert">!</b><b class="st-pow"></b><span class="st-n"></span><i class="st-hp"><i></i></i>';
+            tag.innerHTML = '<b class="st-say"></b><b class="st-alert">!</b><b class="st-pow"></b><i class="st-hp"><i></i></i>';
             layer.appendChild(tag); tags.set(key, tag);
           }
-          if (tag.dataset.n !== q.n) { tag.dataset.n = q.n; tag.querySelector('.st-n').textContent = String(q.n || ''); }
           const coming = q.st === 'spotted', fighting = !!q.tg || q.st === 'engaged';
           // the '!' pops when it sees you (CSS animation, restarted by the class going on)
           tag.classList.toggle('coming', coming);
-          tag.classList.toggle('fighting', fighting);
-          tag.classList.toggle('locked', fighting && q.t === lock);
-          tag.classList.toggle('bare', fighting && q.t !== lock);
+          tag.classList.toggle('fighting', fighting && q.t !== lock);
           // what it shouted as it saw you, in a speech balloon over it while it's fresh (plugins/streetfoes CRY_MS)
           const say = tag.querySelector('.st-say');
           if ((q.cy || '') !== (say.dataset.t || '')) { say.dataset.t = q.cy || ''; say.textContent = q.cy || ''; say.classList.toggle('on', !!q.cy); }

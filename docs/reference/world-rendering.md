@@ -1949,7 +1949,8 @@ there whatever this is, and why the camera-independence check is unaffected by i
 
 `YACHT_SCOPE` is one position with two readers: `drawYacht` bolts the instrument there and
 `yachtScopeMount` stands the camera at it, so the thing you look through and the place you look from
-cannot drift apart. It is `yachtRide`'s own argument — a constant written down twice is a telescope
+cannot drift apart. (What you see once your eye is at it, and why the tube isn't in the way, is
+[glass-notes.md](glass-notes.md), "Vantages".) It is `yachtRide`'s own argument — a constant written down twice is a telescope
 you use from six feet to the left of it.
 
 ⚠ **`bearing` is a world bearing off her bow, not a local vector.** The two readers want it in

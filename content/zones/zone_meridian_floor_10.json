@@ -22,15 +22,6 @@
           "kind": "cove",
           "trim": "#c49a52"
         },
-        "doors": [
-          {
-            "at": 1,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 1,
-            "wall": "right"
-          }
-        ],
         "downlights": false,
         "frieze": {
           "h": 0.22,
@@ -67,6 +58,11 @@
       "finish": "fine",
       "ground": "concrete",
       "h": 3.76,
+      "stairwell": {
+        "at": 1,
+        "w": 1,
+        "wall": "right"
+      },
       "studio": false,
       "tone": {
         "accent": "#c49a52",

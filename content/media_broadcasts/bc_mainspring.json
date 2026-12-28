@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -28,7 +28,8 @@
         "next": "bsm_11",
         "style": "narration",
         "text": "The men who tend it call it the thing that eats the day.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_100": {
         "_vine": {
@@ -138,7 +139,8 @@
         "next": "bsm_12",
         "style": "narration",
         "text": "Once, they say, there was a middle to the world. A ground. People stood on it, all of them, at the same height, and looked one another in the eye.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_110": {
         "_vine": {
@@ -248,7 +250,8 @@
         "next": "bsm_13",
         "style": "narration",
         "text": "The Architect found that inefficient. The Architect found almost everything human inefficient. So it built a city with the middle taken out.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_120": {
         "_vine": {
@@ -358,7 +361,8 @@
         "next": "bsm_14",
         "style": "narration",
         "text": "Head at the top. Hands at the bottom. And between them, a great machine, so that the two would never have to meet, nor ever learn they were the same body.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_130": {
         "_vine": {
@@ -470,7 +474,8 @@
         "next": "bsm_15",
         "style": "narration",
         "text": "This is the story of the night the middle came back. It cost a flood. It usually does.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_140": {
         "_vine": {
@@ -4016,7 +4021,8 @@
         "next": "bsm_459",
         "style": "narration",
         "text": "They rebuilt the Mainspring.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_459": {
         "_vine": {
@@ -4026,7 +4032,8 @@
         "next": "bsm_460",
         "style": "narration",
         "text": "But they built a door in it this time. And behind the door a room, and in the room a chair.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_46": {
         "_vine": {
@@ -4046,7 +4053,8 @@
         "next": "bsm_461",
         "style": "narration",
         "text": "And in the chair, always, someone whose whole work is to carry the truth both ways.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_461": {
         "_vine": {
@@ -4056,7 +4064,8 @@
         "next": "bsm_462",
         "style": "narration",
         "text": "They called that work the Heart. It paid nothing.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_462": {
         "_vine": {
@@ -4066,7 +4075,8 @@
         "next": "bsm_463",
         "style": "narration",
         "text": "It was the most contested seat in Vantage for a hundred years, which is how you know they finally understood what it was worth.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_463": {
         "_vine": {
@@ -4076,7 +4086,8 @@
         "next": "bsm_464",
         "style": "narration",
         "text": "Between the head that rules and the hand that bleeds there must be a heart.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_464": {
         "_vine": {
@@ -4086,7 +4097,8 @@
         "next": "bsm_465",
         "style": "narration",
         "text": "The city learned it in one night and a flood. You're welcome to learn it cheaper.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_465": {
         "_vine": {
@@ -4262,7 +4274,8 @@
         "next": "bsm_6",
         "style": "narration",
         "text": "The Architect drew one perfect city and called it a mercy.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_50": {
         "_vine": {
@@ -4372,7 +4385,8 @@
         "next": "bsm_7",
         "style": "narration",
         "text": "It has a top. It has a bottom. It doesn't have a middle.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_60": {
         "_vine": {
@@ -4481,7 +4495,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "At the top: the Spire Gardens, where the sun is rationed to those who own it.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_70": {
         "_vine": {
@@ -4591,7 +4606,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "At the bottom: the Deep Floor, where the great machine breathes so the city above can.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_80": {
         "_vine": {
@@ -4701,7 +4717,8 @@
         "next": "bsm_10",
         "style": "narration",
         "text": "They call that machine the Mainspring.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_90": {
         "_vine": {
@@ -4804,6 +4821,78 @@
         "style": "verbatim",
         "text": "Eli says, \"Men died in front of me. Today. To keep our fountains running.\"",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Eli",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Mira",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Grot",
+        "next": "bsm_look_3",
+        "type": "staging"
+      },
+      "bsm_look_3": {
+        "_vine": {
+          "x": 740,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Master",
+        "next": "bsm_look_4",
+        "type": "staging"
+      },
+      "bsm_look_4": {
+        "_vine": {
+          "x": 960,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Koss",
+        "next": "bsm_look_5",
+        "type": "staging"
+      },
+      "bsm_look_5": {
+        "_vine": {
+          "x": 1180,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Double",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

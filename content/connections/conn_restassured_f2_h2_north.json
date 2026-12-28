@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "north",
   "id": "conn_restassured_f2_h2_north",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

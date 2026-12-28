@@ -60,7 +60,7 @@ export function gaitPoser(K) {
   // diagonal), run (a longer step is mostly longer in the air, as a runner's is: each foot is down for less of it, and
   // its heel comes up higher behind: the performers, in a small room, hardly raised theirs) }
   return function pose(mix, p, o = {}) {
-    const sk = o.sk ?? 1, turn = o.h || 0, dk = o.run && sk > 1 ? Math.pow(sk, -0.7) : 1, kick = o.run ? 1.3 + 1.2 * Math.max(0, sk - 1) : 1, P = newPose(), ph = ((p % 1) + 1) % 1;
+    const sk = o.sk ?? 1, turn = o.h || 0, dk = o.run && sk > 1 ? Math.pow(sk, -0.7) : 1, kick = o.run ? 1.3 + 0.4 * Math.max(0, sk - 1) : 1, P = newPose(), ph = ((p % 1) + 1) % 1;
     // the harmonics
     cs[0] = 1;
     for (let n = 1; n <= HARM; n++) { cs[2 * n - 1] = Math.cos(TAU * n * ph); cs[2 * n] = Math.sin(TAU * n * ph); }

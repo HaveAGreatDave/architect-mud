@@ -1,0 +1,31 @@
+/* The place a dissociative puts you (trip-space.js), laid over whatever 3-D view you were in. */
+.tsp { position: absolute; inset: 0; z-index: 60; overflow: hidden; background: #07080b; cursor: grab; touch-action: none; user-select: none; outline: none; }
+.tsp.tsp-in { opacity: 0; }
+.tsp.tsp-fade { transition: opacity .5s ease; }
+.tsp.tsp-slow { transition: opacity 1.6s ease; }
+.tsp.tsp-out { opacity: 0; pointer-events: none; }
+.tsp.tsp-drag { cursor: grabbing; }
+.tsp-gl, .tsp-still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tsp-still { object-fit: cover; }
+
+/* A drug with no place of its own yet: your eyes shut over the last thing you saw. */
+.tsp-shut .tsp-still { filter: blur(26px) brightness(.32) saturate(.5); transform: scale(1.12); }
+.tsp-shut::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 70% 60% at 50% 46%, transparent 10%, rgba(4, 5, 8, .86) 100%); }
+
+/* The words on things. No boxes: they're not signs, they're you knowing what something is. */
+.tsp-word { position: absolute; left: 0; top: 0; padding: 8px 10px; border: 0; background: none; color: #dfe4ea; font: 500 13px/1.2 var(--font-ui, system-ui, sans-serif);
+  letter-spacing: .04em; white-space: nowrap; cursor: pointer; opacity: 0; will-change: transform, opacity; text-shadow: 0 0 6px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .9); }
+.tsp-word:hover, .tsp-word:focus-visible { color: #fff; text-decoration: underline; text-underline-offset: 4px; outline: none; }
+.tsp-word.tsp-gate { font-style: italic; }
+
+.tsp-foot { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; pointer-events: none; }
+.tsp-foot > * { pointer-events: auto; }
+.tsp-btn { min-height: 34px; padding: 7px 14px; border: 1px solid rgba(223, 228, 234, .28); border-radius: 3px; background: rgba(8, 9, 12, .62); color: #dfe4ea;
+  font: 500 13px/1.2 var(--font-ui, system-ui, sans-serif); cursor: pointer; opacity: .62; transition: opacity .3s ease, border-color .3s ease; }
+.tsp-btn:hover, .tsp-btn:focus-visible { opacity: 1; border-color: rgba(223, 228, 234, .6); outline: none; }
+.tsp-btn.tsp-sure { opacity: 1; border-color: #d2694c; color: #ffd9cd; }
+.tsp-note { position: absolute; left: 50%; top: 14%; z-index: 2; max-width: min(560px, 86%); transform: translateX(-50%); color: #dfe4ea; text-align: center; pointer-events: none;
+  font: 400 14px/1.5 var(--font-ui, system-ui, sans-serif); text-shadow: 0 0 8px #000, 0 0 3px #000; opacity: 0; transition: opacity .8s ease; }
+.tsp-note.on { opacity: .92; }
+
+@media (pointer: coarse) { .tsp-btn { min-height: 44px; } }

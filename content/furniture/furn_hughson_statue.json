@@ -1,5 +1,5 @@
 {
-  "description": "A bronze of Sir Charles B. Hughson on a granite plinth, hat in one hand and the other raised toward the stands. The toes of his shoes are rubbed bright gold by people touching them for luck on the way in.",
+  "description": "A bronze of Sir Charles B. Hughson on a granite plinth, hat in one hand and the other up in a wave to whoever comes through the gates. The toes of his shoes are rubbed bright gold by people touching them for luck on the way in.",
   "flags": {
     "aliases": [
       "statue",
@@ -10,7 +10,32 @@
       "plinth",
       "shoes"
     ],
-    "examine_detail": "Cut into the front of the plinth: Sir Charles B. Hughson. He would not sell."
+    "examine_detail": "Cut into the front of the plinth: Sir Charles B. Hughson. He would not sell.",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.5,
+        1.4,
+        3.35
+      ],
+      "form": "bronze",
+      "inscription": [
+        "Sir Charles B. Hughson",
+        "He would not sell"
+      ],
+      "statue": {
+        "beard": true,
+        "glasses": true,
+        "hat": true
+      }
+    },
+    "spot": {
+      "at": [
+        0,
+        7
+      ],
+      "turn": 180
+    }
   },
   "id": "furn_hughson_statue",
   "name": "the statue of Sir Charles",

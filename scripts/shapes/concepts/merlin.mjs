@@ -20,7 +20,9 @@
 import { writeFileSync } from 'node:fs';
 import { R, P3, skin, loft, pod, tube, mirror, group, poly as rawPoly, quad, DEG } from '../fw-meshes/lib.mjs';
 const { formatMesh, validateMesh, compileMesh } = await import('../../../client/shared/vehicle-mesh.js');
-const { MERLIN_STATIONS, MERLIN_SIDES, MERLIN_GLASS, MERLIN_DOOR, MERLIN_DUCTS, MERLIN_GROUND_H, MERLIN_FEET, MERLIN_PUSHER, faceKs } = await import('../../../client/shared/cabin-merlin.js');
+const { MERLIN_STATIONS, MERLIN_SIDES, MERLIN_GLASS, MERLIN_DOOR, MERLIN_DUCTS, MERLIN_GROUND_H, MERLIN_LEGS, MERLIN_FEET, MERLIN_PUSHER, MERLIN_INSIDE, MERLIN_LENGTH_M, faceKs } = await import('../../../client/shared/cabin-merlin.js');
+const { makeCabin } = await import('../../../client/shared/cabin-hovercar.js');
+const { hoverCarKit, legs } = await import('./hovercar-lib.mjs');
 
 const FINE = { minDetail: 1 }, COARSE = { maxDetail: 0 };
 const poly = (name, faces, extra) => rawPoly(name, faces.map((f) => ({ role: 'nacelle', ...f })), extra);
@@ -59,20 +61,26 @@ const at = (f, a, out = 0) => skin(ST, f, a * DEG, out);
 const W = MERLIN_GLASS.windscreen, SG_ = MERLIN_GLASS.side, DR = MERLIN_DOOR;
 // The stations a run of faces starts at: a loft region's `at` names the band from that station aft.
 const bandsIn = (f0, f1) => ST.map((s) => s.f).filter((f) => f <= f1 + 1e-9 && f > f0 + 1e-9);
-const body = loft('body', MERLIN_SIDES, ST, {
+// The doorways, the doors and the legs are the class's own machinery (hovercar-lib.mjs), off the same numbers.
+const CAR = hoverCarKit(makeCabin({
+  stations: ST.map((s) => [s.f, s.rg, s.rvT, s.rvB, s.cz, s.boxy]), sides: MERLIN_SIDES, glass: MERLIN_GLASS, door: DR, inside: MERLIN_INSIDE,
+  ducts: MERLIN_DUCTS, groundH: MERLIN_GROUND_H, legs: MERLIN_LEGS, feet: MERLIN_FEET, pusher: MERLIN_PUSHER, lengthM: MERLIN_LENGTH_M,
+}), { glassTint: GLASS });
+const cut = CAR.cutDoorways([
+  // The splitter, sills and diffuser: a carbon band low down all the way round.
+  { at: ST.map((s) => s.f).filter((f) => f < 0.78 && f > -0.79), k: faceKs(234, 306), paint: 'carbon' },
+  // The windscreen and the door glass, both sides: whole faces of the loft, glazed.
+  { at: bandsIn(W.f[0], W.f[1]), k: faceKs(W.a[0], W.a[1]), role: 'glass', tint: GLASS },
+  { at: bandsIn(SG_.f[0], SG_.f[1]), k: [...faceKs(SG_.a[0], SG_.a[1]), ...faceKs(180 - SG_.a[1], 180 - SG_.a[0])], role: 'glass', tint: GLASS },
+  // The engine cover's centre panel in carbon, between the louvre banks.
+  { at: bandsIn(-0.70, -0.28), k: faceKs(81, 99), paint: 'carbon' },
+]);
+const body = loft('body', MERLIN_SIDES, cut.stations, {
   ...FINE, paint: 'hull',
   note: 'The shell. The glass is the loft\'s own faces, glazed (cabin-merlin.js). Door seams, vents, light bars and trim are separate parts laid a hair proud of it.',
   capFore: { kind: 'apex', at: [0.808, 0, -0.06], paint: 'carbon' },
   capAft: { kind: 'flat', sh: 0.5, paint: 'carbon' },
-  regions: [
-    // The splitter, sills and diffuser: a carbon band low down all the way round.
-    { at: ST.map((s) => s.f).filter((f) => f < 0.78 && f > -0.79), k: faceKs(234, 306), paint: 'carbon' },
-    // The windscreen and the door glass, both sides: whole faces of the loft, glazed.
-    { at: bandsIn(W.f[0], W.f[1]), k: faceKs(W.a[0], W.a[1]), role: 'glass', tint: GLASS },
-    { at: bandsIn(SG_.f[0], SG_.f[1]), k: [...faceKs(SG_.a[0], SG_.a[1]), ...faceKs(180 - SG_.a[1], 180 - SG_.a[0])], role: 'glass', tint: GLASS },
-    // The engine cover's centre panel in carbon, between the louvre banks.
-    { at: bandsIn(-0.70, -0.28), k: faceKs(81, 99), paint: 'carbon' },
-  ],
+  regions: cut.regions,
   shade: { base: 0.6, amp: 0.38 },
 });
 
@@ -93,13 +101,17 @@ const LR = (fn) => [0, 1].flatMap((s) => fn((a) => (s ? 180 - a : a), s ? 'left'
 // roof rails over the door glass behind it, the B-pillar and the black waist line under all the glass.
 const FR = (name, pts, r = 0.005, paint = 'frame') => tube(name, pts, r, { role: 'nacelle', paint, sh: 0.5, sides: 5, ...FINE });
 const glassFrame = [
-  FR('canopy hoop', roundF(W.f[0] - 0.004, range(W.a[0], W.a[1], 24)), 0.0055),
+  // Its hoop comes down each side onto the doors, and that part goes up with them.
+  FR('canopy hoop', roundF(W.f[0] - 0.004, range(DR.aHi, 180 - DR.aHi, 14)), 0.0055),
   FR('windscreen foot', roundF(W.f[1] + 0.004, range(W.a[0], W.a[1], 24)), 0.006),
   FR('wiper', [at(W.f[1] - 0.005, 72, 0.004), at(W.f[1] - 0.06, 88, 0.004)], 0.0028, 'frame'),
   ...LR((A, side) => [
     FR('roof rail (' + side + ')', alongF(range(SG_.f[0] - 0.01, W.f[0], 5), A(SG_.a[1]), 0.0045), 0.0055),
-    FR('waist line (' + side + ')', alongF(range(SG_.f[0] - 0.01, W.f[1] + 0.004, 12), A(SG_.a[0]), 0.004), 0.005),
-    FR('B-pillar (' + side + ')', roundF(SG_.f[0] - 0.006, range(A(SG_.a[0]), A(SG_.a[1]), 4)), 0.007),
+    ...CAR.onDoor('canopy hoop', side, range(W.a[0], DR.aHi, 6).map((a) => [W.f[0] - 0.004, a]), 0.0055, 'frame'),
+    ...CAR.onDoor('waist line', side, range(SG_.f[0] - 0.01, W.f[1] + 0.004, 12).map((f) => [f, SG_.a[0]]), 0.005, 'frame'),
+    ...CAR.onDoor('B-pillar', side, range(SG_.a[0], SG_.a[1], 4).map((a) => [SG_.f[0] - 0.006, a]), 0.007, 'frame'),
+    // The canopy's lower edge over the door: with the door up, it's the edge you duck under.
+    FR('door header (' + side + ')', alongF(range(DR.f[1], DR.f[0], 12), A(DR.aHi), 0.004), 0.0055),
     // The mirror: a blade on a stalk off the body just ahead of the canopy's foot.
     tube('mirror stalk (' + side + ')', [at(0.40, A(10), 0.004), at(0.385, A(10), 0.045)], 0.004, { role: 'nacelle', paint: 'carbon', sides: 5, ...FINE }),
   ]),
@@ -115,37 +127,19 @@ const glassFrame = [
 // ── The gull-wing doors ───────────────────────────────────────────────────────────
 // Each door's seam round its edge, hinged along the roof rail: two hinge knuckles there, a pull at the
 // front edge where your hand finds it, and the NACA duct behind the door that feeds the rear fans.
-// The hinge line: the door's top edge along the roof rail, back to front. DOOR_SWING is how far it lifts.
-const DOOR_SWING = 68;
-const GULL = 1;   // which way round the roof-rail axis lifts the door up, not into the cabin
-const DOOR_AXIS = (A) => { const a = at(DR.f[0], A(DR.aHi)), b = at(DR.f[1], A(DR.aHi)); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
-const doors = LR((A, side, sg) => {
-  const seam = (name, pts) => tube(name + ' (' + side + ')', pts, 0.0026, { role: 'nacelle', paint: 'seam', sh: 0.4, sides: 4, ...FINE });
-  return [
-    seam('door front seam', roundF(DR.f[1], range(A(DR.aLo), A(DR.aHi), 12), 0.0026)),
-    seam('door rear seam', roundF(DR.f[0], range(A(DR.aLo), A(DR.aHi), 12), 0.0026)),
-    seam('door sill seam', alongF(range(DR.f[0], DR.f[1], 10), A(DR.aLo), 0.0026)),
-    // The hinges, on the roof rail: that's what makes it a gull wing.
-    ...[DR.f[0] + 0.08, DR.f[1] - 0.08].map((f) => tube('door hinge (' + side + ')', [at(f, A(DR.aHi - 3), 0.003), at(f, A(DR.aHi + 3), 0.006)], 0.007, { role: 'nacelle', paint: 'metal', sh: 0.8, sides: 6, ...FINE })),
-    // The opening behind the door: a dark aperture, parked inside the shell while the door is shut
-    // and brought out flush as it starts to open, so the open door shows a hole and not more body.
-    poly('door aperture (' + side + ')', patch(range(DR.f[0] + 0.004, DR.f[1] - 0.004, 6), range(A(DR.aLo + 3), A(DR.aHi - 3), 6), { paint: 'interior', sh: 0.12 }, 0.0028),
-      { ...FINE, anim: { ch: 'door', slide: [0, R(-sg * 0.04), 0], span: [0.06, 0], def: 0 } }),
-    // The door itself: the skin below the waist and the glass above it, a hair proud of the body and
-    // its seams, lifted up on the hinge line along the roof rail.
-    poly('door leaf (' + side + ')', [
-      ...patch(range(DR.f[0] + 0.003, DR.f[1] - 0.003, 6), range(A(DR.aLo + 2), A(SG_.a[0]), 3), { paint: 'hull', sh: 0.62 }, 0.0034),
-      ...patch(range(Math.max(DR.f[0] + 0.003, SG_.f[0]), Math.min(DR.f[1] - 0.003, SG_.f[1]), 6), range(A(SG_.a[0]), A(Math.min(SG_.a[1], DR.aHi - 2)), 4), { role: 'glass', tint: GLASS, sh: 0.9 }, 0.0034),
-      ...patch(range(DR.f[1] - 0.012, DR.f[1] - 0.05, 1), range(A(-4), A(4), 1), { paint: 'seam', sh: 0.3 }, 0.0040),
-      ...patch(range(DR.f[1] - 0.016, DR.f[1] - 0.046, 1), range(A(-1.2), A(1.2), 1), { paint: 'led', sh: 1 }, 0.0052),
-    ], { ...FINE, anim: { ch: 'door', pivot: P3(at(DR.f[0], A(DR.aHi))), axis: P3(DOOR_AXIS(A)), ang: [0, R(GULL * sg * DOOR_SWING, 1)], def: 0 } }),
+const doors = [
+  ...CAR.doors({ extras: (A) => [
+    ...patch([DR.f[1] - 0.05, DR.f[1] - 0.012], range(A(-4), A(4), 1), { paint: 'seam', sh: 0.3 }, 0.0056),
+    ...patch([DR.f[1] - 0.046, DR.f[1] - 0.016], range(A(-1.2), A(1.2), 1), { paint: 'led', sh: 1 }, 0.0068),
+  ] }),
+  ...LR((A, side) => [
     // The NACA duct behind the door: a dark tapered mouth in the flank.
     poly('NACA duct (' + side + ')', [0, 1, 2, 3].map((i) => {
       const f0 = -0.22 - i * 0.025, f1 = f0 - 0.025, w0 = 6 + i * 4, w1 = 6 + (i + 1) * 4;
       return quad(at(f1, A(-w1 + 4), 0.003), at(f0, A(-w0 + 4), 0.003), at(f0, A(w0 + 4), 0.003), at(f1, A(w1 + 4), 0.003), { paint: 'carbon', sh: 0.22 });
     }), FINE),
-  ];
-});
+  ]),
+];
 
 // ── Lights, vents and trim on the body ──────────────────────────────────────────
 const trim = [
@@ -312,22 +306,18 @@ const thrusters = [
 ];
 
 // ── The feet: three legs with mag-lock pucks ────────────────────────────────────
-const GZ = MERLIN_GROUND_H;
-const feet = MERLIN_FEET.flatMap(([f, g], i) => [
-  tube('foot leg ' + (i + 1), [[f, g, -0.08], [f, g, GZ + 0.016]], 0.009, { role: 'gear', paint: 'metal', sides: 6, ...FINE }),
-  { kind: 'drum', name: 'mag-lock puck ' + (i + 1), f, g, r: 0.026, n: 14, z: [R(GZ), R(GZ + 0.016)], role: 'gear', paint: 'puck', sh: { base: 0.5, alt: 0.1 }, top: { sh: 0.75 }, bottom: { sh: 0.2 }, ...FINE },
-  { kind: 'drum', name: 'puck ring ' + (i + 1), f, g, r: 0.028, n: 14, z: [R(GZ + 0.004), R(GZ + 0.008)], role: 'gear', paint: 'led', sh: { base: 1 }, ...FINE },
-]);
+const feet = legs({ groundH: MERLIN_GROUND_H, legs: MERLIN_LEGS, feet: MERLIN_FEET });
 
 // ── The cabin seen through the glass ───────────────────────────────────────────
 // Two bucket seats, a dash and the yoke, for the outside view; the seated cockpit is interior-merlin.js.
-const interior = [];
+// Near you the real one is drawn in its place (windshield.js carCabin, the `cabin` channel).
+const interior = [], STAND_IN = { ...FINE, whenNot: 'cabin' };
 for (const g of [0.098, -0.098]) {
-  interior.push(poly('seat', [...boxAt([0.02, g, -0.05], [0.13, 0.11, 0.03], { paint: 'seat' }), ...boxAt([-0.06, g, 0.05], [0.03, 0.11, 0.18], { paint: 'seat' })], FINE));
+  interior.push(poly('seat', [...boxAt([0.02, g, -0.05], [0.13, 0.11, 0.03], { paint: 'seat' }), ...boxAt([-0.06, g, 0.05], [0.03, 0.11, 0.18], { paint: 'seat' })], STAND_IN));
 }
-interior.push(poly('dash', boxAt([0.30, 0, 0.06], [0.06, 0.38, 0.04], { paint: 'interior' }), FINE));
-interior.push(poly('yoke', boxAt([0.24, 0.098, 0.09], [0.012, 0.10, 0.05], { paint: 'carbon' }), FINE));
-interior.push(poly('tunnel', boxAt([0.10, 0, -0.04], [0.40, 0.06, 0.06], { paint: 'interior' }), FINE));
+interior.push(poly('dash', boxAt([0.30, 0, 0.06], [0.06, 0.38, 0.04], { paint: 'interior' }), STAND_IN));
+interior.push(poly('yoke', boxAt([0.24, 0.098, 0.09], [0.012, 0.10, 0.05], { paint: 'carbon' }), STAND_IN));
+interior.push(poly('tunnel', boxAt([0.10, 0, -0.04], [0.40, 0.06, 0.06], { paint: 'interior' }), STAND_IN));
 
 // ── The coarse body, for range ──────────────────────────────────────────────────
 const coarse = [

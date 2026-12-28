@@ -2,7 +2,7 @@
 // it needs no vehicle rows: a room that isn't a bay refuses, a bay lists, calls up, refuses a second, shows the
 // stand to the Stage as the owner's and to nobody else's room, sends it back, and empties when it's boarded.
 import { getZone } from '../../server/engine/world.js';
-import { registerStandKind, standAt, standVehicles, standTaken, _resetStands } from '../../server/engine/vehicle-stand.js';
+import { registerStandKind, standAt, standVehicles, standTaken, noteStandHand, standRepainted, _resetStands } from '../../server/engine/vehicle-stand.js';
 
 export default async function regress({ run, check, getPlayer }) {
   const p = getPlayer();
@@ -55,6 +55,13 @@ export default async function regress({ run, check, getPlayer }) {
   const listed = standVehicles(here.id, p, 'regress_kind');
   check('callup list: names what\'s kept here and brings nothing out', /Yours here/.test(r?.message || '') && standAt(here.id) === null, r?.message?.slice(0, 60));
   check('…and the display gets both lists, a look on each', listed?.mine?.length === 2 && listed.mine[0].look?.cls === 'prop' && listed.shop?.[0]?.cmd === 'buy t_one' && listed.from === 'below', JSON.stringify(listed)?.slice(0, 120));
+  noteStandHand(p.id, here.id, fleet);
+  check('…and what\'s for sale stays on it when only yours is listed again', standVehicles(here.id, p, 'regress_kind')?.shop?.[0]?.id === 't_one');
+  await run('callup 1');
+  standRepainted('vs_one', { livery: { base: '#123456' } }, 'regress_kind');
+  const wet = standVehicles(here.id, p, 'regress_kind')?.lift;
+  check('repainted while it stands out: the floor shows the new paint on the same machine', wet?.look?.livery?.base === '#123456' && wet.look.cls === 'prop', JSON.stringify(wet?.look));
+  standTaken('vs_one', 'regress_kind');
 
   // a desk (a terminal's display): `callup list` still lists, before the kind's own call; anything else is its call
   registerStandKind('regress_kind', {

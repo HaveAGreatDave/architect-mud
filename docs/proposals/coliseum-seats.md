@@ -9,7 +9,9 @@ the stands of the Charles B. Hughson Coliseum: sit in a section, see the game fr
 nobody cutting the picture, hear the park and not the booth, read what the PA says and the crowd
 does, and maybe go home with a foul ball. It's the last piece of Phase 6 of
 [deadball-glass2.md](deadball-glass2.md#watching-in-person), and the one thing
-[hughson-coliseum.md](hughson-coliseum.md#9-what-isnt-built) lists as not built.
+[hughson-coliseum.md](hughson-coliseum.md#9-what-isnt-built) lists as not built. Since 2026-12-26 seven of the
+park's rooms look on the live game through their openings, and a window or a seat door sells you a seat
+([Inside](hughson-coliseum.md#4-inside)).
 
 Read with [deadball-glass2.md](deadball-glass2.md) (the Grandstand and its director),
 [systems-broadcast.md](../systems-broadcast.md#sports--two-codes-one-pipeline) (the payloads, line

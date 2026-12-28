@@ -57,18 +57,22 @@ def pitch_feat(f0):
     return (torch.log2(f0 / 150))[:, None]
 
 
+EFFORT = 3.0        # effort.py's units reach +-this; past it nobody was recorded
+
+
 class Acoustic(nn.Module):
     def __init__(self, n_spk, d=256, layers=8):
         super().__init__()
         self.register_buffer('mean', torch.zeros(NCOND)); self.register_buffer('std', torch.ones(NCOND))
         self.phone, self.spk = nn.Embedding(len(PHONES), 96), nn.Embedding(n_spk, d)
-        self.inp = nn.Conv1d(NCOND + 96 + 1, d, 7, padding=3)
+        self.inp = nn.Conv1d(NCOND + 96 + 2, d, 7, padding=3)          # and pitch, and effort last
         self.blocks = nn.ModuleList(Block(d, dil=[1, 2, 4, 1][i % 4]) for i in range(layers))
         self.norm, self.out = nn.LayerNorm(d), nn.Linear(d, NMEL)
 
-    def forward(self, cond, phone, f0, spk):           # (B, T, C), (B, T), (B, T), (B,) or (B, d) for a blend
+    def forward(self, cond, phone, f0, spk, effort=None):   # (B, T, C), (B, T), (B, T), (B,) or (B, d) for a blend, (B, T)
         c = ((cond - self.mean) / self.std).clamp(-5, 5)
-        x = self.inp(torch.cat([torch.cat([c, self.phone(phone)], 2).transpose(1, 2), pitch_feat(f0)], 1))
+        x = self.inp(torch.cat([torch.cat([c, self.phone(phone)], 2).transpose(1, 2), pitch_feat(f0),
+                                (torch.zeros_like(f0) if effort is None else effort.clamp(-EFFORT, EFFORT))[:, None]], 1))
         x = x + (self.spk(spk) if spk.dim() == 1 else spk)[:, :, None]
         for b in self.blocks:
             x = b(x)
@@ -158,10 +162,45 @@ class MelLoss(nn.Module):
         return sum(F.l1_loss(m(a), m(b)) for m in self.ms) / len(self.ms)
 
 
+class Fine(nn.Module):
+    """L1 between log spectra fine enough to see between the harmonics, up to 6 kHz. MelLoss can't above about 1 kHz:
+    its bands are wider than the gaps, so noise in them costs it nothing, and that noise is what's heard as rasp."""
+    def __init__(self, n=2048, top=512):
+        super().__init__()
+        self.n, self.top = n, top
+        self.register_buffer('win', torch.hann_window(n), persistent=False)
+
+    def forward(self, a, b):
+        with torch.autocast('cuda', enabled=False):
+            f = lambda x: torch.log(torch.stft(x.float(), self.n, self.n // 4, window=self.win, return_complex=True)[:, 4:self.top].abs().clamp(min=3e-3))
+            return F.l1_loss(f(a), f(b))
+
+
+BANDS = (80, 1000), (1000, 2500), (2500, 5000)
+
+
+def unlike(y, f0):
+    """How far each 10 ms of y is from repeating itself one cycle of f0 later: log(1 - r) in three bands, (B, 3, T).
+    About -3 is a clear vowel's bottom band and 0 is noise. rasp.py measures the same thing after the fact."""
+    with torch.autocast('cuda', enabled=False):
+        y = y.float(); B, N = y.shape; T = N // HOP
+        Y = torch.fft.rfft(y, 2 * N); hz = torch.linspace(0, SR / 2, Y.shape[1], device=y.device)
+        z = torch.stack([torch.fft.irfft(Y * torch.sigmoid((hz - a) / (a * 0.06)) * torch.sigmoid((b - hz) / (b * 0.06)), 2 * N)[:, :N] for a, b in BANDS], 1)
+        P = SR / F.interpolate(f0[:, None, :T].float(), size=N, mode='linear', align_corners=False)[:, 0]
+        t = (torch.arange(N, device=y.device)[None] + P).clamp(max=N - 2); i = t.long(); u = (t - i)[:, None]
+        g = lambda k: z.gather(2, k[:, None].expand(-1, 3, -1))
+        w = g(i) * (1 - u) + g(i + 1) * u
+        avg = lambda q: F.avg_pool1d(q, 720, HOP, 240)[:, :, :T]
+        r = avg(z * w) / torch.sqrt(avg(z * z) * avg(w * w) + 1e-10)
+        return torch.log(1.02 - r.clamp(-0.2, 1))
+
+
 def grow(ac):
-    """An acoustic half's weights from before PHONES last grew: a phone it never had a row for was read as row 0."""
-    w = ac['phone.weight']; n = len(PHONES) - len(w)
-    return {**ac, 'phone.weight': torch.cat([w, w[:1].expand(n, -1)])} if n > 0 else ac
+    """An acoustic half's weights from an older shape: a phone it never had a row for was read as row 0, and before
+    effort (2026-12-24) it had no last input, which starts at nothing, so it says what it always said."""
+    w, i = ac['phone.weight'], ac['inp.weight']; n, m = len(PHONES) - len(w), NCOND + 96 + 2 - i.shape[1]
+    if n > 0: ac = {**ac, 'phone.weight': torch.cat([w, w[:1].expand(n, -1)])}
+    return {**ac, 'inp.weight': torch.cat([i, i.new_zeros(i.shape[0], m, i.shape[2])], 1)} if m > 0 else ac
 
 
 def count(m):

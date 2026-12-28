@@ -106,17 +106,26 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) import('/dev/c
 // time. It tears itself down when the socket is up (see net.js `game-connected`).
 runBootScreen();
 
-// The build cache (sw.js): this deploy's static files kept on the device, so the next visit loads them from disk
-// rather than asking the server about each one. Only where the server names its build (Render's commit); a local
-// server names none, and any worker left from a deployed build on this origin is taken off, so local edits always
-// show. After the page has loaded, so it never competes with the boot for the network.
+// The build cache (sw.js): the static files kept on the device, so the next visit loads them from disk rather than
+// asking the server about each one, and a deploy downloads only what it changed. Only where the server names its build
+// (Render's commit); a local server names none, and any worker left from a deployed build on this origin is taken off,
+// so local edits always show. After the page has loaded, so it never competes with the boot for the network.
+// What this page fetched before the worker was running is sent to it afterwards, or a second visit would ask about all of
+// it (sw.js keep): once the 3-D files are likely in, and again for a slow line. A browser lists 250 files unless told.
+const KEEP_AT = [20000, 60000];
+try { performance.setResourceTimingBufferSize(3000); } catch { /* the first 250, then */ }
 if ('serviceWorker' in navigator) {
-	window.addEventListener('load', () => {
+	const start = () => {
 		fetch('/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
-			if (j?.build) return navigator.serviceWorker.register('/sw.js');
+			if (j?.build) return navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => {
+				for (const ms of KEEP_AT) setTimeout(() => r.active?.postMessage({ type: 'keep', urls: performance.getEntriesByType('resource').map((e) => e.name) }), ms);
+			});
 			return navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())));
 		}).catch(() => {});
-	}, { once: true });
+	};
+	// ⚠ THE PAGE CAN HAVE LOADED BEFORE THIS LINE RUNS, and a listener added then never hears it: on a quick line the
+	// worker was never registered and nothing was kept (2026-12-27).
+	if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
 }
 
 // Between login and the first room the workspace is empty; cover it with the

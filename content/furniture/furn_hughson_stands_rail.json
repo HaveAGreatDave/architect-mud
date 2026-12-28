@@ -1,0 +1,41 @@
+{
+  "description": "A glass rail along the front of the terrace, with a bronze handrail along the top worn bright where people lean on it. Below it the rows go down to the backstop.",
+  "flags": {
+    "aliases": [
+      "rail",
+      "glass",
+      "handrail",
+      "railing",
+      "edge"
+    ],
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        21.6,
+        0.1,
+        1
+      ],
+      "form": "balustrade"
+    },
+    "spot": {
+      "at": [
+        0,
+        0.08
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_stands_rail",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the rail",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

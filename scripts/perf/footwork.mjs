@@ -11,10 +11,14 @@
 // scene with the clock stepped 16 ms a frame those are the same on every run, so a rise means the code
 // does more, not that the machine was busy.
 //
-// Two cases on Marrow (917,909), on foot, on GLASS Lite, through the real GL pass under a fake WebGL2,
+// Three cases, two of them on Marrow (917,909), on foot, on GLASS Lite, through the real GL pass under a fake WebGL2,
 // as `movecost.mjs marrow foot --gl --lite` paints them: walking north at 0.02 tiles a frame, and turning
 // in place a degree a frame for a full turn and a bit. The first 30 frames of each are settling and not
 // counted. The cases run in one process, walk first, so the turn starts with what the walk left kept.
+//
+// The third is Halcyon Fields (899,916), which has what Marrow doesn't: parks, and fountains whose water moves every
+// frame. It's crossed at a cab's speed so the parks pass through the haze. Until 2026-12-25 it wrote the water into the
+// retained arena every frame and rebuilt a park's paint at each step of its fade, and neither showed on Marrow.
 //
 // A count may rise 10% (or by its floor, for counts near zero) before the gate fails. To find what rose:
 // `movecost.mjs marrow foot --gl --lite --tally` splits the floats by layer and the loose records by kind
@@ -34,6 +38,7 @@ const SETTLE = 30;
 const CASES = [
   { key: 'marrow walk', frames: 120, speed: 0.02, turn: 0 },
   { key: 'marrow turn', frames: 400, speed: 0, turn: 1 },
+  { key: 'halcyon ride', place: 'halcyon', frames: 110, speed: 0.1, turn: 0 },
 ];
 // How far a count may rise before the gate fails: TOL of the baseline, or this many, whichever is more.
 // A rebuild of the retained arena is rare and each one is a long frame, so one more fails; so does a
@@ -102,27 +107,30 @@ installGL(() => host);
 scene.ws.RENDER_TUNE.glassLite = 1;
 const { liteStats } = await import(new URL('../../client/game/js/panels/gl/lite.js', import.meta.url).href);
 
-const [X0, Y0] = PLACES.marrow;
 // The street view on foot (freelook-view.js): a free camera at standing height, FOOT_TUNE's rings, the near plane in.
-const v0 = scene.view('marrow', 'foot', { hour: 13, heading: 0, external: true, hideOwnShip: true, deckOverhead: true, airport: 'default',
+const viewAt = (place) => scene.view(place, 'foot', { hour: 13, heading: 0, external: true, hideOwnShip: true, deckOverhead: true, airport: 'default',
   tune: { ...FOOT_TUNE }, nearMax: FOOT_NEAR, freeCam: { x: 0.3, y: 0, z: FPS_EYE, yaw: 0, pitch: 0, roll: 0, fov: 1 } });
-const frameView = (y, yaw) => ({ ...v0, mapCenter: { x: X0, y: Y0 }, heading: yaw, mapOffset: { x: 0, y: 0 }, freeCam: { ...v0.freeCam, y, yaw } });
+let place = 'marrow', v0 = viewAt(place);
+const frameView = (y, yaw) => ({ ...v0, mapCenter: { x: PLACES[place][0], y: PLACES[place][1] }, heading: yaw, mapOffset: { x: 0, y: 0 }, freeCam: { ...v0.freeCam, y, yaw } });
 
 // ⚠ A FIXED START, NOT clock.now(): smoke and steam take their phase from the clock, and a real start
 // moved their sprites and the floats written from run to run (movecost.mjs starts from the real clock).
 let tNow = 1e6;
 globalThis.performance = { ...clock, now: () => tNow };
 // Lite answers null for a tile until its chunk has loaded, which needs the event loop, and the frames below
-// never yield to it. It loads the chunks round the window's centre, which neither case moves, so the start
-// is painted until two tries in a row load nothing new.
-let lastChunks = -1, steady = 0;
-for (let k = 0; k < 40 && steady < 2; k++) {
-  scene.ws.paintWindshield('__perf', frameView(0, 0));
-  await new Promise((r) => setTimeout(r, 20));
-  const c = liteStats().chunks;
-  steady = c === lastChunks && liteStats().faceHits > 0 ? steady + 1 : 0;
-  lastChunks = c;
-}
+// never yield to it. It loads the chunks round the window's centre, which no case moves, so each place's
+// start is painted until two tries in a row load nothing new.
+const loadLite = async () => {
+  let lastChunks = -1, steady = 0;
+  for (let k = 0; k < 40 && steady < 2; k++) {
+    scene.ws.paintWindshield('__perf', frameView(0, 0));
+    await new Promise((r) => setTimeout(r, 20));
+    const c = liteStats().chunks;
+    steady = c === lastChunks && liteStats().faceHits > 0 ? steady + 1 : 0;
+    lastChunks = c;
+  }
+};
+await loadLite();
 if (!(liteStats().faceHits > 0)) { Object.assign(console, quiet); console.error('footwork: the Lite bake never loaded', JSON.stringify(liteStats())); process.exit(1); }
 
 const st = scene.ws.armKeepStats;
@@ -133,6 +141,7 @@ const t0 = tNow;
 const results = {};
 for (const c of CASES) {
   const rows = [];
+  if (c.place && c.place !== place) { place = c.place; v0 = viewAt(place); await loadLite(); }
   for (let i = 0; i < c.frames; i++) {
     tNow = t0 + i * 16;
     const T = globalThis.__solidsTally, R = globalThis.__retainTally;
@@ -190,8 +199,8 @@ for (const [key, r] of Object.entries(results)) {
 }
 if (problems.length) {
   for (const p of problems) console.error(`  ✗ ${p}`);
-  console.error(`footwork: the street on foot does more work a frame than scripts/perf/footwork.json allows (${TOL * 100}%, or a floor for small counts). `
-    + 'Find the cause with movecost.mjs marrow foot --gl --lite --tally (or --why); run footwork.mjs --write only if the rise is intended.');
+  console.error(`footwork: a frame does more work than scripts/perf/footwork.json allows (${TOL * 100}%, or a floor for small counts). `
+    + 'Find the cause with movecost.mjs <marrow|halcyon> foot --gl --lite --tally (or --why); run footwork.mjs --write only if the rise is intended.');
   process.exit(1);
 }
 console.log('✓ footwork: ' + Object.entries(results).map(([k, r]) => `${k}: ${brief(r)}`).join('; ')

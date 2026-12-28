@@ -247,7 +247,8 @@ export function layerProgramAsync(gl, vs, fs, label, bind = null) {
     ready() {
       if (state) return state > 0;
       if (!prog && !(prog = start())) return false;
-      if (ext && !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR)) return false;
+      // (a harness that paints its picture in one go sets __glWaitLate and waits for it: tools/modelshop/glbench.js runMountain)
+      if (ext && !globalThis.__glWaitLate && !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR)) return false;
       if (gl.getProgramParameter(prog, gl.LINK_STATUS)) { state = 1; return true; }
       if (!gl.isContextLost()) console.warn('[gl] ' + label + ' link:', gl.getProgramInfoLog(prog));
       state = -1;

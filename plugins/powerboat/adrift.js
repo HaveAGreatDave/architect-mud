@@ -45,9 +45,12 @@ import { TYPES } from '../../client/game/js/panels/flight-model.js';
 import { aboard, isOpenWater, berthKind, myBoats, pickBoat, zonesNear, coveredRoomAtTile, berthsNear, firstFreeBerth } from './yard.js';
 import { wetChange } from './service.js';
 import { conning, stopTextHelm } from './texthelm.js';
-import { rigs } from './index.js';
-import { parkLocked, unindexBoat } from './access.js';
-import { parkedIn } from '../../server/engine/vehicle-access.js';
+import { rigs, boatContactsNear } from './index.js';
+import { parkLocked, indexBoat, unindexBoat } from './access.js';
+import { parkedIn, leaveSeat, registerVehicleExit } from '../../server/engine/vehicle-access.js';
+import { planRunOn, waterStops, runOn, runOnLoss } from '../../server/engine/vehicle-runon.js';
+import { MPH_MS, PACE } from '../../client/shared/world-scale.js';
+import { svcState } from './helm.js';
 
 const say = (message) => ({ type: 'output', message });
 const pct = (v) => Math.max(0, Math.min(100, Math.round((v ?? 0) * 100)));
@@ -99,7 +102,7 @@ export async function overboard(player, broadcast) {
   if (!boatId) return null;
 
   if (at.speed > STEP_OFF_MPH) {
-    return { type: 'error', message: 'Not at this speed. Shut the throttle and let her come off the plane first.' };
+    return { type: 'error', message: 'Not at this speed. Shut the throttle and let her come off the plane first, or <b>bail</b>.' };
   }
   const here = zoneUnder(at.x, at.y);
   if (!here) {
@@ -140,13 +143,15 @@ export async function overboard(player, broadcast) {
          '{heading}', to_jsonb(COALESCE($6, 0)::real), true)
      WHERE id = $1`,
     [boatId, here.id, hull ?? null, fuel ?? null, nitro ?? null, heading ?? null]);
-  // Leaving her parks her: the latch goes on, and an open tile puts her in the parked index.
-  await parkLocked(boatId);
+  // Leaving her parks her: the latch goes on, and an open tile puts her in the parked index, with how she looks lying
+  // there for the street on foot to go on drawing her.
+  await parkLocked(boatId, boatContactsNear(at.x, at.y, 1).find((q) => q.id === 'boat_' + player.id));
 
   aboard.delete(player.id);
   stopTextHelm(player.id);
   rigs.delete(player.id);
-  sendToPlayer(player.id, { type: 'boat_sim_close' });
+  // On foot on the deck, or in the water beside her (vehicle-access.js)
+  leaveSeat(player, 'boat_sim_close', here.id, kind ? {} : { at: { x: at.x, y: at.y, hdg: heading || 0 }, side: 2.6 });
 
   const r = await query('SELECT * FROM boats WHERE id = $1', [boatId]);
   const boat = r.rows[0] || {};
@@ -155,8 +160,13 @@ export async function overboard(player, broadcast) {
   if (kind) {
     // Alongside. `berth_zone` is set; `home_berth` deliberately is NOT — moving in somewhere is a
     // decision with a fee on it, and tying up at a fuel float for ten minutes is not that.
-    return { type: 'emote', message: `You put a line on and step off onto the ${here.name}.\n`
-      + `<span class="text-dim">${name} lies here. Hull ${pct(boat.condition)}%, fuel ${pct(boat.fuel)}%.</span>` };
+    // ⚠ AND YOU'RE ON IT. A boat's helm never moves you, so stepping off anywhere but where you got in left you back there.
+    const said = `You put a line on and step off onto the ${here.name}.\n`
+      + `<span class="text-dim">${name} lies here. Hull ${pct(boat.condition)}%, fuel ${pct(boat.fuel)}%.</span>`;
+    if (player.current_zone === here.id) return { type: 'emote', message: said };
+    await dispatchAction({ type: 'TELEPORT', actor: player, params: { zone_id: here.id }, context: { broadcast } });
+    const deck = getZone(here.id);
+    return { type: 'move', message: said + (deck ? `\n${await describeZone(deck, player)}` : ''), zone: here.id, minimap: getMinimapData(here.id, 8, player) };
   }
 
   // And into the water. The teleport is what arms swimming: `zone.entered` does the rest.
@@ -176,6 +186,46 @@ export async function overboard(player, broadcast) {
 }
 
 // She is back in the slot: flushed, lifted, berthed in the covered room, and you are in the hall.
+// ── OUT OF HER WITH HER MOVING (`bail`, H: plugins/flight/skydive.js getOut) ─────
+//
+// You go into the water at whatever she was doing, and she runs on with the wheel loose, slows and lies where she stops,
+// or hits the bank. The row gets the resting place now, the parked index when she's stopped (vehicle-runon.js). Never a
+// break-up: that's what running her aground with somebody at the wheel is for.
+async function jumpFromBoat(player, at) {
+  const boatId = at.boatId, rig = rigs.get(player.id), c = conning.get(player.id), heading = (c ? c.s.heading : rig?.heading) || 0;
+  const seen = boatContactsNear(at.x, at.y, 1).find((q) => q.id === 'boat_' + player.id) || null;
+  const plan = planRunOn({ x: at.x, y: at.y, hdg: heading, v: at.speed * MPH_MS, pace: PACE.sea, decel: 6, blocked: waterStops });
+  const hull0 = c ? c.s.hull : rig?.hull, fuel = c ? c.fuel : rig?.fuel, nitro = c ? c.s.nitro : rig?.nitro;
+  const hull = plan.hit && hull0 != null ? Math.max(0.05, hull0 - runOnLoss(plan.hitV)) : hull0;
+  aboard.delete(player.id);
+  stopTextHelm(player.id);
+  rigs.delete(player.id);
+  svcState.delete(player.id);
+  const wrote = query(
+    `UPDATE boats SET berth_zone = COALESCE($2, berth_zone),
+       condition = COALESCE($3, condition), fuel = COALESCE($4, fuel),
+       custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object('nitro', COALESCE($5, (custom_data->>'nitro')::real, 1)::real, 'heading', $6::real, 'locked', true)
+     WHERE id = $1 RETURNING id, name, type_id, owner_id, berth_zone, custom_data`,
+    [boatId, zoneUnder(plan.x, plan.y)?.id || null, hull ?? null, fuel ?? null, nitro ?? null, heading]).then((r) => r.rows[0]);
+  runOn('boat', boatId, { plan, seen, done: async () => {
+    const b = await wrote;
+    if (!b) return;
+    indexBoat(b, seen && { ...seen, x: plan.x, y: plan.y });
+    sendToPlayer(player.id, { type: 'emote', message: `<span class="text-amber">${b.name || TYPES[b.type_id]?.name || 'Your boat'} ${plan.hit && plan.hitV > 2 ? 'hits the bank and stops' : 'slows down and drifts'} off ${getZone(b.berth_zone)?.name || 'the shore'}.</span>` });
+  } });
+  await wrote;
+}
+registerVehicleExit('boat', (player) => {
+  if (!aboard.has(player.id)) return null;
+  const at = livePosition(player.id), v = (at?.speed || 0) * MPH_MS, c = conning.get(player.id), rig = rigs.get(player.id), id = at?.boatId || aboard.get(player.id);
+  return {
+    kind: 'boat', name: rig?.name || TYPES[rig?.typeId]?.name || 'boat', moving: !!at && at.speed > STEP_OFF_MPH, x: at?.x, y: at?.y, hdg: (c ? c.s.heading : rig?.heading) || 0, v,
+    z: 0.8, side: 1.6, pace: PACE.sea, close: 'boat_sim_close',
+    step: (broadcast) => dispatchAction({ type: 'BOAT_DISEMBARK', actor: player, context: { broadcast } }),
+    go: () => jumpFromBoat(player, { ...at, boatId: id }),
+  };
+});
+
 async function intoTheShed(player, boatId, shed, broadcast) {
   const rig = rigs.get(player.id);
   const c = conning.get(player.id);

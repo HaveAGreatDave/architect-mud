@@ -46,7 +46,8 @@ export const REGENT = makeCabin({
     // The fastback's rear window, behind the firewall: seen from outside only.
     rear: { f: [-0.60, -0.36], a: [54, 126] },
   },
-  door: { f: [-0.375, 0.12], aLo: -40, aHi: 38, hinge: 'front', swing: 62 },
+  // The roof over each seat goes with its door: the car's too low to duck into without.
+  door: { f: [-0.375, 0.12], aLo: -40, aHi: 38, hinge: 'front', swing: 62, roof: { f: [-0.36, -0.13], a: 63 } },
   inside: { floorH: -0.098, bulkheadF: -0.42, seatG: 0.10, eyeF: -0.24, eyeM: 0.735 },
   // The front pair well forward, the rear pair under the haunches, all four inside the wings.
   ducts: { at: [[0.56, 0.250], [-0.60, 0.250]], rOut: 0.112, rIn: 0.097, h0: -0.128, h1: -0.030, fanH: -0.078, fanR: 0.089 },
@@ -62,7 +63,7 @@ export const REGENT = makeCabin({
       [-0.680, 0.242, 0.080, 0.372, -0.112], [-0.770, 0.228, 0.062, 0.328, -0.104], [-0.835, 0.208, 0.034, 0.268, -0.086], [-0.866, 0.196, 0.008, 0.234, -0.064],
     ],
   },
-  groundH: -0.165,
+  groundH: -0.270, legs: 0.105,
   feet: [[0.66, 0], [-0.44, 0.13], [-0.44, -0.13]],
   pusher: { f: -0.86, h: 0.006, r: 0.034 },
   lengthM: 4.9,

@@ -1,0 +1,28 @@
+{
+  "description": "A blue-painted wooden chair, chipped back to the timber on the top rail.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "middle chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2e609c",
+      "form": "chair"
+    },
+    "spot": {
+      "at": [
+        2.3,
+        4.68
+      ],
+      "turn": 0
+    }
+  },
+  "id": "furn_batter_chair_middle_2",
+  "name": "a chair at the long table",
+  "object_type": "furniture",
+  "zone_id": "zone_batter_dining"
+}

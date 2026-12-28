@@ -251,6 +251,11 @@ or `WANDER_FAR_R` (30) on a `WANDER_FAR_CHANCE` (15%) roll so that somebody does
 cross town. **Because the regions are disjoint on that one grid, the radius is also a
 region check** and needs no second source of truth — do not add one.
 
+The tiles come from [wander-pool.js](../server/engine/wander-pool.js), which files them in
+16-tile buckets and keeps the list for five minutes. Water is off it: the road search never
+crosses a tile that isn't `routable`, so an NPC that drew one searched the whole city, failed,
+and drew again on the next tick.
+
 Two things to keep if you tune this:
 
 - **The unrestricted set stays as a fallback.** An NPC standing where nothing eligible is
@@ -262,6 +267,18 @@ Two things to keep if you tune this:
 hardcoded fallback in `npcWanderTick` for NPCs with no behaviour graph. 214 of 215 shipped
 NPCs have a graph, so only Reg Naylor reaches it. Three dealers (Gita Halvard, Lenny Sorel,
 Dov Keller) carry authored `wander_zones` that can never fire for exactly this reason.
+
+---
+
+## A day off has a plan
+
+What `HAVE_LIFE` does next isn't a coin flip every tick for anybody with a home. `plugins/freetime` gives each of them a plan for the day, off their id and the date: several hours at home, then a trip out with a few stops at real places. It answers `npc.homeward` for a home block, `npc.outing` for a stop and `npc.lingering` while they're there ([README](../plugins/freetime/README.md)). The coin and the random tile above are what's left when nothing answers.
+
+A graph on disk may write a condition's ports as `yes`/`no` and a random node's as `options: [node, …]` (an even
+roll). `normalizeGraph` reads both. A step whose ports nothing reads leaves the NPC standing there for good, and
+`plugins/freetime/regress.js` fails on one.
+
+"At home" is any room of the home, not only `home_zone`: ask `isHomeOf` (`server/engine/home-rooms.js`). `AT_HOME`, `GO_HOME`, sleeping, washing and home life all do.
 
 ---
 
@@ -526,6 +543,13 @@ Every routed move — PATROL walk mode, the commutes (`GO_TO_WORK`/`GO_HOME`/`GO
 
 `ai-behaviour.js` shadows the raw import with its own wrapper ([ai-behaviour.js:254](../server/engine/ai-behaviour.js#L254)): NPCs path with `roads: true` so they commute along streets instead of cutting through buildings; enemies keep the direct BFS line.
 
+The search runs on one record per tile, made the first time a search reaches it: its neighbours'
+records and its step cost. The records are dropped when `exitsVersion()` (world.js) moves, which
+`addExitOverride`, `removeExitOverride` and `reloadZone` do, and every 60 seconds for an edit that
+nothing announces. A transient room's exits are rewired in place, so those are read again by every
+search. A new way of changing an authored zone's exits has to go through one of those three, or
+NPCs keep the old way for up to a minute.
+
 Pathfinding crosses map and interior/exterior boundaries freely — exits JSONB already encodes those connections.
 
 ---
@@ -577,4 +601,5 @@ see [scripting.md](scripting.md).
 ## Known Limitations
 
 - **World-scope flags** are blackboard-only: `SET_FLAG` with `scope: 'world'` is a no-op, and the `FLAG_SET` condition falls back to the blackboard rather than reading `world_flags`. Pending a decision on async DB writes in the tick loop.
+- **A step can be refused or taken on by a step gate** (`registerStepGate` in `engine/movement-gates.js`, the NPC twin of `registerMoveGate`). `{ block: true }` and `moveEntity` returns false, as at a locked door. `{ hold: true }` and it returns true with the entity still where it was: the gate's owner has it now, sets `_heldBy` so the tick leaves it alone, and finishes the step itself. plugins/elevator holds an NPC at a lift's doors until the car has come. A walker that counts along a path of its own, not `ai.patrolPath`, passes `opts.then` (the zone after this one), or the lift can't tell which floor it wants. Teleports don't ask.
 - **Nothing an entity does through the graph persists.** Blackboards are in-memory, and `moveEntity` never writes `zone_id` — patrol progress, self-flags, and current position are all lost on restart (boot re-places NPCs at `home_zone`).

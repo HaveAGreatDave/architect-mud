@@ -1,0 +1,9 @@
+{
+  "a": "zone_cw_lounge",
+  "b": "zone_cw_gate",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_cw_lounge_south_door",
+  "lockable": true,
+  "one_way": false
+}

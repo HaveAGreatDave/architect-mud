@@ -5,7 +5,7 @@
   "after": ["surveillance", "streetfoes"],
   "commands": ["assist", "intervene"],
   "hooks": ["npc.streetPose"],
-  "actions": { "consumes": ["WANTED_STARS", "CHARGE_CRIME"] },
+  "actions": { "consumes": ["WANTED_STARS", "CHARGE_CRIME", "LOCK_UP_NPC"] },
   "events": { "emits": [], "consumes": ["zone.entered", "crime.witnessed"] },
   "ticks": ["1s"],
   "dependencies": ["surveillance", "streetfoes"]

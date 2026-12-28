@@ -14,6 +14,8 @@
 //   haunt      for 'out': true when that place is one of their `flags.haunt_zone(s)`
 
 import { getZone, resolveLanding, buildingNameOf } from './world.js';
+import { isDwellingZone } from './zone-tags.js';
+import { isHomeOf } from './home-rooms.js';
 import { getEnvironmentState } from './environment.js';
 import { isNpcScheduledNow, getNpcStudioZone, npcNextShiftInMins } from './broadcast-bridge.js';
 import { isNpcAtWork, isNpcAsleep, isVendorWorkTime, openInPhrase } from './ai-behaviour.js';
@@ -58,8 +60,11 @@ export function npcDoingNow(npc) {
     : hasSchedule && !!isVendorWorkTime(npc, getEnvironmentState()).working;
   if (onShift && workZone && !atZone(here, workZone)) return { kind: 'to_work', ...base };
 
-  const home = npc.home_zone || null;
-  if (atZone(here, home)) return { kind: 'at_home', ...base };
+  // Home is a dwelling. Most of the cast has their post as home_zone (a shop counter, the Gardens' concourse, a
+  // duty desk), and somebody standing at one isn't at home and doesn't say so.
+  const lives = (id) => !!id && (isDwellingZone(getZone(id)) || isDwellingZone(getZone(resolveLanding(id))));
+  const home = lives(npc.home_zone) ? npc.home_zone : null;
+  if (atZone(here, home) || (home && isHomeOf(npc, here))) return { kind: 'at_home', ...base };
 
   // GO_HOME and HAVE_LIFE both walk a `patrolTarget`; a target they're standing on is a finished walk.
   const target = ai.patrolTarget && ai.patrolTarget !== here ? ai.patrolTarget : null;

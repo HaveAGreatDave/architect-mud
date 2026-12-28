@@ -30,6 +30,7 @@ const BUN = C('#d9a05c'), BUN_TOP = C('#b8743a'), FRANK = C('#9a3c1c'), MUSTARD 
 const CUTLERY = C('#b8bcc0'), KNIFE_H = C('#2a2420'), CARD_BACK = C('#a0282a'), CARD_FACE = C('#f2f0ea');
 // a paperback, a TV remote and a game controller (the home acts, actor3d.js sitBookPose and the rest)
 const BOOK_COVER = C('#7a2e2a'), BOOK_PAGES = C('#e8dfc4'), REMOTE = C('#1c1c20'), REMOTE_KEY = C('#8a8f98'), PAD_RED = C('#c0302a'), CONTROLLER = C('#2a2c33');
+const PRINT = C('#6a6c72'), KIT = C('#ff8f2e'), KIT_FOLD = C('#e87317');
 const PAD_PAPER = C('#efe9c8'), PAD_BACK = C('#6a5a44'), PEN = C('#20304a'), PEN_TIP = C('#d8d8d8');
 const MUGS = ['#e8e2d6', '#2a4a6a', '#a83a2a', '#3a3a3a', '#d8b040'].map(C);
 const SPRAY_COLS = ['#d8ff3a', '#ff3a8a', '#2a9aff', '#ff7a1a', '#1a1a20', '#f2f2ee'].map(C);
@@ -348,6 +349,14 @@ function draw(b, kind, { c, tip, end, F }, seed, wake = 1) {
     obox(b, F, [0.03, 0, 0], [0.044, 0.0003, 0.032], [CARD_FACE, CARD_FACE, CARD_BACK, CARD_FACE, CARD_FACE, CARD_FACE], MAT.SATIN);
   } else if (kind === 'deck' && F) {
     obox(b, F, [0, 0, 0], [0.044, 0.0075, 0.032], [CARD_FACE, CARD_FACE, CARD_BACK, CARD_FACE, CARD_FACE, CARD_FACE], MAT.SATIN);
+  } else if (kind === 'sheet' && F) {
+    // a page held out by its near edge: printed lines on both sides, a black bar across the top and a red stamp
+    obox(b, F, [0.12, 0, 0], [0.135, 0.0006, 0.1], PAPER, MAT.MATTE);
+    for (const y of [-0.0008, 0.0008]) {
+      obox(b, F, [0.232, y, 0], [0.01, 0.0002, 0.085], BLACK, MAT.MATTE);
+      for (let i = 0; i < 7; i++) obox(b, F, [0.2 - i * 0.022, y, -0.012 - 0.01 * ((i * 5 + seed) % 3)], [0.003, 0.0002, 0.07 - 0.01 * ((i * 5 + seed) % 3)], PRINT, MAT.MATTE);
+      obox(b, F, [0.055, y * 1.3, 0.045], [0.018, 0.0002, 0.03], PAD_RED, MAT.MATTE);
+    }
   } else if (kind === 'pad' && F) {
     obox(b, F, [0, -0.0015, 0], [0.075, 0.0025, 0.052], PAD_BACK, MAT.MATTE);
     obox(b, F, [0, 0.0025, 0], [0.074, 0.0015, 0.051], PAD_PAPER, MAT.MATTE);
@@ -535,6 +544,41 @@ export function weaponProps(b, recs) {
   return n;
 }
 
+// A folded jumpsuit thrown to somebody (the clip 'tossKit', plugins/jail/arrival.js): in the fist till the throw lets go
+// of it, then over to `body.toss` (a point in the room) in an arc, turning and coming unfolded, and gone once it's caught.
+// The shares are of the clip: it leaves the hand at the fling's middle (actor3d.js tossFling), 1.15 s in.
+const KIT_THROW = [0.479, 0.708];
+function thrownKit(b, { c, tip, end }, body) {
+  const p = body?.phase ?? 0, u = (p - KIT_THROW[0]) / (KIT_THROW[1] - KIT_THROW[0]);
+  if (u >= 1 || (u > 0 && !body.toss)) return;
+  const X0 = unit(sub(tip, end)), Y0 = unit(cross(X0, [0, 1, 0])), Z0 = cross(X0, Y0), f = Math.max(0, u);
+  const o = f > 0 ? add(lerp3(c, body.toss, f), [0, 0.28 * Math.sin(Math.PI * f), 0]) : c;
+  const a = 5.2 * f, cs = Math.cos(a), sn = Math.sin(a), F = { o, X: add(mul(X0, cs), mul(Z0, sn)), Y: Y0, Z: add(mul(Z0, cs), mul(X0, -sn)) };
+  const w = 0.135 + 0.03 * f, d = 0.09 + 0.05 * f;
+  // three folds, none of them square on the one under it
+  pad(b, F, [0, 0.03, 0.004], [w, 0.019, d], KIT);
+  pad(b, F, [-0.012, 0, -0.008], [w * 0.97, 0.02, d * 1.04], KIT_FOLD);
+  pad(b, F, [0.01, -0.03, 0.006], [w * 1.02, 0.018, d * 0.96], KIT);
+  // DETAINEE across the fold that's up, eight letters too small to read
+  for (let i = 0; i < 8; i++) obox(b, F, [(i - 3.5) * 0.021, 0.0495, 0.012], [0.0066, 0.0006, 0.0125], BLACK, MAT.CLOTH);
+  // and its legs and a sleeve coming loose behind it, each a run of soft lengths that bends as it goes
+  if (f > 0.04) for (const [z, long, ph] of [[-0.045, 1, 0], [0.05, 0.86, 1.3], [0.01, 0.55, 2.4]]) {
+    const L = 0.1 * long * Math.min(1, f * 1.7);
+    for (let i = 0, x = -w * 0.8, y = 0.006 - 0.012 * ph; i < 4; i++) {
+      const bend = 0.55 * Math.sin(ph + i * 1.1 + f * 6), hx = L * 0.62;
+      pad(b, F, [x - hx * 0.6, y, z * (1 + 0.16 * i)], [hx, 0.013, 0.042 - 0.004 * i], i % 2 ? KIT_FOLD : KIT);
+      x -= L; y += L * bend;
+    }
+  }
+}
+// A soft pad: a box with its edges rounded off and its faces a little full, for folded cloth.
+function pad(b, F, [x, y, z], [hx, hy, hz], col) {
+  const pw = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+  grid(b, 7, 14, (i, j) => {
+    const th = i / 6 * Math.PI, ph = j / 14 * Math.PI * 2, r = Math.sin(th) ** 0.45;
+    return P(F, x + r * pw(Math.sin(ph), 0.4) * hx, y + pw(Math.cos(th), 0.8) * hy, z + r * pw(Math.cos(ph), 0.4) * hz);
+  }, { col, mat: MAT.CLOTH, centre: P(F, x, y, z) });
+}
 // Into `b`: what each body holds that nothing else draws. `bodies` as room-stage.js hands figurePeople and `recs`
 // what that gave back, one for one; each record's `hold` (gl/figure-reach.js finishArms) names what's in each hand.
 export function heldProps(b, bodies, recs) {
@@ -557,6 +601,7 @@ export function heldProps(b, bodies, recs) {
       const fr = heldFrame(kind, s, handScaleOf(rec.key, s), kind === 'pill' ? 'pinch' : 'cup');
       if (!fr) continue;
       const bone = FIGURE_BONE['hand' + L], Q = (p) => onBone(rec, bone, p);
+      if (kind === 'kit') { thrownKit(b, { c: Q(fr.c), tip: Q(fr.tip), end: Q(fr.end) }, body); continue; }
       draw(b, kind, { c: Q(fr.c), tip: Q(fr.tip), end: Q(fr.end), F: fr.F ? turned(frameOnBone(rec, bone, fr.F), kind === 'phone' ? rec.hold.turn : 0) : null }, seedOf(body), rec.hold.wake ?? 1);
     }
   });

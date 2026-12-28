@@ -429,6 +429,16 @@ Where it disagrees with the canon, the canon wins:
 **The four gated orders** (Prometheans, Synthesis, Pioneers, Lucid) have no ground and no mechanics
 yet. Don't draw them until they do; a faction with art and nothing to play reads as abandoned.
 
+### Business logos
+
+A business can have a drawn logo as well as its lettering. Keep the original in `concept-art/` and the
+cut-out the game draws, on a transparent ground, in `client/game/assets/logos/`. It goes on a wall as a
+`mural` ([wall-signs.md](wall-signs.md#a-picture-on-the-wall)).
+
+| logo | business | colours |
+|---|---|---|
+| ![Batter Days Fish & Chips](concept-art/batter-days-logo.webp) | Batter Days Fish & Chips, Greenside Row | navy, orange and batter gold |
+
 ---
 
 ## 5. A prompt to start from

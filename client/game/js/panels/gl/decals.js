@@ -161,7 +161,9 @@ void main() {
   vec3 P = aPos;
   if (aPull > 0.0) {
     float fm = (uViewProj * vec4(aCen, 1.0)).w;
-    P = uEye + (aPos - uEye) * (1.0 - min(0.5, aPull / fm));
+    // The size of that depth: with more than half a sign behind the eye its centroid is too, and a negative
+    // depth pushed the half still in view back into its own wall.
+    P = uEye + (aPos - uEye) * (1.0 - min(0.5, aPull / max(abs(fm), 1e-4)));
   }
   vWorld = P;
   gl_Position = uViewProj * vec4(P, 1.0);
@@ -636,7 +638,7 @@ export function createDecalLayer(gl, o = {}) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const c = { tex: t, x: 0, y: 0, w: img.width || 1, h: img.height || 1, near: false, page: null, spill };
+    const c = { tex: t, x: 0, y: 0, w: img.width || 1, h: img.height || 1, near: false, page: null, spill, rev: img._rev | 0 };
     own.set(key, c);
     return c;
   }
@@ -675,9 +677,18 @@ export function createDecalLayer(gl, o = {}) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, at[0], at[1], gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     MINTED++;
-    const c = { tex: pg.tex, x: at[0], y: at[1], w: img.width, h: img.height, near: !smooth, page: pg };
+    const c = { tex: pg.tex, x: at[0], y: at[1], w: img.width, h: img.height, near: !smooth, page: pg, rev: img._rev | 0 };
     pg.keys.push(key); pg.stamp = frame; onPage.set(key, c);
     return c;
+  }
+  // Artwork painted over since it was sent (glass/wall-art.js raises `_rev`) goes up again into the cell
+  // it has, so nothing that points at the cell has to change. Its size never does.
+  function again(c, img) {
+    c.rev = img._rev | 0;
+    gl.bindTexture(gl.TEXTURE_2D, c.tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, c.x, c.y, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
   // Give every artwork this frame draws (`need`: key → anything with `img` and `smooth`) a cell.
   // Everything it moves or mints happens here, before a vertex is written.
@@ -692,7 +703,7 @@ export function createDecalLayer(gl, o = {}) {
     const miss = [];
     for (const [k, d] of need) {
       const c = cellOf(k), want = on && fitsPage(d.img.width, d.img.height);
-      if (c && (c.page ? want : !want || c.spill)) { if (c.page) c.page.stamp = frame; continue; }
+      if (c && (c.page ? want : !want || c.spill)) { if (c.page) c.page.stamp = frame; if ((d.img._rev | 0) !== c.rev) again(c, d.img); continue; }
       if (c) { if (c.page) onPage.delete(k); else { gl.deleteTexture(c.tex); own.delete(k); } }
       miss.push([k, d, want]);
     }

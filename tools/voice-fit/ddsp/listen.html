@@ -80,7 +80,7 @@ function render(fresh) {
   }
   $('app').dataset.n = p.n;
   $('app').innerHTML = `
-    <div class="dim">Pair ${i + 1}</div>
+    <div class="dim">Pair ${i + 1}${p.ask ? `. ${p.ask}` : ''}</div>
     <p class="text">${p.text.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</p>
     <div class="play"><button data-side="a">▶ A</button><button data-side="b">▶ B</button></div>
     <div class="pick">

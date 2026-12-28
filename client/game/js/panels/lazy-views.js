@@ -90,6 +90,18 @@ export const resumeFlightAfterLogin = ifLoaded(cockpit, 'resumeFlightAfterLogin'
 export const isCockpitHudActive = ifLoaded(cockpit, 'isCockpitHudActive', false);
 export const closeCockpit = ifLoaded(cockpit, 'closeCockpit');
 export const holdForDoors = ifLoaded(cockpit, 'holdForDoors', false);
+export const coverSeat = ifLoaded(cockpit, 'coverSeat', false);
+// Getting out of any seat into the 3-D view the server opens next (board-cover.js leaveSeat): the seat's last frame stays
+// up till that view is drawn, and it's drawn on the seat's own scene. Fetched as a seat opens, so it's in by the time you
+// get out; without it the seat just closes. `room`: into a room walked in GLASS, not a street.
+const cover = lazy('board-cover', () => import('./board-cover.js'), { glass: false });
+const seated = (open) => (...args) => { cover.load().catch(() => {}); return open(...args); };
+export function leaveSeat(close, { room = false } = {}) {
+  const m = cover.get();
+  if (!m) { close(); return; }
+  const up = () => _freelookActive() && !freelookVeiled() && (!room || (freelookInside() && freelookRoomsReady()));
+  m.leaveSeat(close, { up, coming: () => _freelookActive() || freelookComing(), ...(isFlightSimActive() ? { paint: coverSeat } : null) });
+}
 // Everything below that is ifLoaded only feeds an OPEN view (each returns at once// with no view), so none of it may download one. Only updateCockpit, openTargeting// and the open* calls mount something, so only they load. Checked against each// function's first line; add a new feed as ifLoaded unless it opens a view.
 export const updateCockpit = call(cockpit, 'updateCockpit');
 // Sent to walkable-cabin passengers whose HUD never opens, every flight tick, so
@@ -102,7 +114,7 @@ export function cabinAudio(s) {
   engineAudio.load().then((m) => m.playCabinAudio(s)).catch(() => {});
 }
 export const openTargeting = call(cockpit, 'openTargeting');
-export const openFlightSim = call(cockpit, 'openFlightSim');
+export const openFlightSim = seated(call(cockpit, 'openFlightSim'));
 export const flightSimContext = ifLoaded(cockpit, 'flightSimContext');
 export const flightSimGps = ifLoaded(cockpit, 'flightSimGps');
 export const drakeSubmerged = ifLoaded(cockpit, 'drakeSubmerged');
@@ -119,20 +131,20 @@ export const flightSimFireworks = ifLoaded(cockpit, 'flightSimFireworks');   // 
 // cab-view.js
 export const isCabActive = ifLoaded(cab, 'isCabActive', false);
 export const closeCab = ifLoaded(cab, 'closeCab');
-export const openCab = call(cab, 'openCab');
+export const openCab = seated(call(cab, 'openCab'));
 export const cabContext = ifLoaded(cab, 'cabContext');
 export const cabGalley = ifLoaded(cab, 'cabGalley');
 
 // boat-view.js
 export const isBoatActive = ifLoaded(boat, 'isBoatActive', false);
 export const closeBoat = ifLoaded(boat, 'closeBoat');
-export const openBoat = call(boat, 'openBoat');
+export const openBoat = seated(call(boat, 'openBoat'));
 export const boatSetWorld = ifLoaded(boat, 'boatSetWorld');   // boat_fuel arrives on every refuel, text rung included; a no-op with no boat view open
 
 // podracer-view.js
 export const isPodracerActive = ifLoaded(podracer, 'isPodracerActive', false);
 export const closePodracer = ifLoaded(podracer, 'closePodracer');
-export const openPodracer = call(podracer, 'openPodracer');
+export const openPodracer = seated(call(podracer, 'openPodracer'));
 export const podracerSetWorld = ifLoaded(podracer, 'podracerSetWorld');
 
 // podracer-depot.js (the racer bay's counter, and its overlay on the seat)
@@ -235,6 +247,21 @@ export function noteQuestLog(msg) {
   if (recordQuestLog(msg)) tablet.get()?.questLogChanged(msg.quest_id);
 }
 
+// Falling, and the parachute (`bail`, skydive-view.js).
+const skydive = lazy('skydive-view', () => import('./skydive-view.js'));
+export const openSkydive = call(skydive, 'openSkydive');
+export const skydiveMsg = call(skydive, 'skydiveMsg');
+export const skydivePainted = ifLoaded(skydive, 'skydivePainted', false);
+export const isSkydiveActive = ifLoaded(skydive, 'isSkydiveActive', false);
+export const skydiveHandOver = ifLoaded(skydive, 'skydiveHandOver');
+export const closeSkydive = ifLoaded(skydive, 'closeSkydive');
+// Out of any seat with it still moving: that seat's last frame stays up till the fall is drawn, on the seat's own scene.
+export function leaveSeatFalling(close) {
+  const m = cover.get();
+  if (!m) { close(); return; }
+  m.leaveSeat(close, { up: () => skydivePainted(), coming: () => isSkydiveActive(), ...(isFlightSimActive() ? { paint: coverSeat } : null) });
+}
+
 // Smaller views that core files used to import statically. None of them has
 // GLASS in its static graph, so none wires it.
 const freelook = lazy('freelook-view', () => import('./freelook-view.js'), { glass: false });
@@ -251,6 +278,14 @@ export const warmFreelookReady = ifLoaded(freelook, 'warmFreelookReady', false);
 export const freelookSetSky = ifLoaded(freelook, 'freelookSetSky');
 export const freelookSetActors = ifLoaded(freelook, 'freelookSetActors');
 export const freelookSetFoes = ifLoaded(freelook, 'freelookSetFoes');
+export const freelookHop = ifLoaded(freelook, 'freelookHop');
+export const freelookGone = ifLoaded(freelook, 'freelookGone', false);   // you go down, seen (trip-space.js), and get up
+export const freelookRise = ifLoaded(freelook, 'freelookRise');
+// The place a dissociative puts you (server/engine/dreamscape.js pushDreamSpace), over whatever view that is
+const tripPlace = lazy('trip-space', () => import('./trip-space.js'), { glass: false });
+export const openTripSpace = call(tripPlace, 'tripSpace');
+export const endTripSpace = ifLoaded(tripPlace, 'tripSpace');
+export const dropTripSpace = ifLoaded(tripPlace, 'dropTripSpace');
 export const freelookCombatBeat = ifLoaded(freelook, 'freelookCombatBeat');
 export const freelookTape = ifLoaded(freelook, 'freelookTape');
 export const freelookSetHere = ifLoaded(freelook, 'freelookSetHere');
@@ -263,15 +298,21 @@ export const freelookDoors = ifLoaded(freelook, 'freelookDoors');
 // one world (docs/proposals/one-world-interiors.md): a room the street view has drawn stays in GLASS
 export const freelookTakeRoom = ifLoaded(freelook, 'freelookTakeRoom', false);
 export const freelookInside = ifLoaded(freelook, 'freelookInside', false);
+export const freelookRejoin = ifLoaded(freelook, 'freelookRejoin');
 export const freelookLocks = ifLoaded(freelook, 'freelookLocks', false);
 export const freelookNear = ifLoaded(freelook, 'freelookNear', false);
 export const freelookRide = ifLoaded(freelook, 'freelookRide', false);
+export const freelookLift = ifLoaded(freelook, 'freelookLift', false);   // (dropped till it's loaded: room_view carries how every car stands)
+export const freelookLiftWait = ifLoaded(freelook, 'freelookLiftWait', false);
 export const freelookLockHack = ifLoaded(freelook, 'freelookLockHack', false);
 export const freelookGlass = ifLoaded(freelook, 'freelookGlass', false);
 export const freelookPeople = ifLoaded(freelook, 'freelookPeople', false);
 export const freelookPower = ifLoaded(freelook, 'freelookPower', false);
 export const freelookWalls = ifLoaded(freelook, 'freelookWalls', false);
 export const freelookVehicles = ifLoaded(freelook, 'freelookVehicles', false);
+export const freelookHangarBay = ifLoaded(freelook, 'freelookHangarBay', false);
+export const freelookSaid = ifLoaded(freelook, 'freelookSaid');
+export const freelookRink = ifLoaded(freelook, 'freelookRink', undefined);   // the game, the weather or the roof past a room's opening
 export const freelookTickets = ifLoaded(freelook, 'freelookTickets', undefined);   // a seat door's tickets (room_tickets)
 export const freelookHere = ifLoaded(freelook, 'freelookHere', false);   // the side of a flat's en-suite door (room_here)
 export const freelookPlumbing = ifLoaded(freelook, 'freelookPlumbing', false);   // the water in the room (room_plumbing)
@@ -281,10 +322,14 @@ export const freelookHeldLook = ifLoaded(freelook, 'freelookHeldLook', false);
 export const freelookVat = ifLoaded(freelook, 'freelookVat', false);
 export const freelookVatPending = ifLoaded(freelook, 'freelookVatPending', undefined);   // the pipe slide's begun: the vat's wake waits for your body
 export const freelookCanTake = ifLoaded(freelook, 'freelookCanTake', false);
-export const freelookComing = ifLoaded(freelook, 'freelookComing', false);
+// (still being fetched counts: a slow first load indoors gave up on the room after 8 s and left you looking at the
+// street outside it, 2026-12-26)
+export const freelookComing = () => { const m = freelook.get(); return m ? m.freelookComing() : !!freelook.pending(); };
 export const freelookOutlook = ifLoaded(freelook, 'freelookOutlook', undefined);   // the view out's faces inside one world (sixty-fps.md); dropped while the street view isn't loaded, and the city draws
 export const freelookVeiled = ifLoaded(freelook, 'freelookVeiled', false);
+export const freelookRideOff = ifLoaded(freelook, 'freelookRideOff');
 export const freelookRoomsReady = ifLoaded(freelook, 'freelookRoomsReady', true);
+export const freelookJumped = ifLoaded(freelook, 'freelookJumped', false);
 export const freelookMorphex = ifLoaded(freelook, 'freelookMorphex', false);
 export const freelookArrange = ifLoaded(freelook, 'freelookArrange', false);
 export const freelookSet = ifLoaded(freelook, 'freelookSet', false);

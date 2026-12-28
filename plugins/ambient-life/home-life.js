@@ -29,6 +29,7 @@
 //     just interrupted dinner.
 import { world, getZonePlayers, getZone, getZoneFurniture, doorOnLink, setDoorCache } from '../../server/engine/world.js';
 import { isDwellingZone } from '../../server/engine/zone-tags.js';
+import { isHomeOf } from '../../server/engine/home-rooms.js';
 import { sendToZone, getBroadcast } from '../../server/engine/messaging.js';
 import { isNpcScheduledNow } from '../../server/engine/broadcast-bridge.js';
 import { getEnvironmentState, getZoneTemperature } from '../../server/engine/environment.js';
@@ -544,7 +545,7 @@ function setBathDoor(door, open, zoneId, npc, line) {
   door.is_open = open ? 1 : 0;
   setDoorCache(door.id, door);
   emit('door.toggled', { zoneId: door.zone_id, targetZoneId: door.target_zone });
-  // the sound, and ROOM's leaves swing to it (plugins/roomstage lockTouched)
+  // the sound, and ROOM's leaves move to it (plugins/roomstage lockTouched)
   emit('door.sfx', { door, zoneId, actorId: null, cue: open ? 'open' : 'close' });
   if (line) sendToZone(zoneId, { type: 'zone_event', message: line.replace(/\{npc\}/g, npc.name), refresh: true });
 }
@@ -714,7 +715,7 @@ function homebodiesIn(zoneId) {
   for (const id of zone.npcs) {
     const npc = world.npcs.get(id);
     if (!npc || npc._dead) continue;
-    if (npc.home_zone !== zoneId) continue;        // this is their place, not a shift
+    if (!isHomeOf(npc, zoneId)) continue;          // this is their place, not a shift
     if (npc._combatTargetId) continue;
     if (npc.flags?.no_home_life) continue;         // the opt-out, for anyone it reads wrong on
     if (npc.flags?.animal) continue;               // a pet lives its own day (plugins/pets), not a person's evening

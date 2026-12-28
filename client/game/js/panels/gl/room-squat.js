@@ -18,6 +18,7 @@
 import { MAT, box, lin } from './ballpark-mesh.js';
 import { precipKind } from '../../../../shared/precip-look.js';
 import { FT_M } from '../../../../shared/world-scale.js';
+import { doorwaysOf } from '../../../../shared/room-layout.js';
 
 const { GLOSS, METAL, SATIN, MATTE } = MAT;
 const TAU = Math.PI * 2;
@@ -57,15 +58,23 @@ export function drawSquatDecor(K, L, dc, ctx) {
 }
 
 // ── TORN POSTERS: layers of paste-ups on a wall, ripped back, a corner or two hanging off ───────────────
+// ⚠ NEVER ACROSS A DOORWAY. A sheet that lands on one goes to the nearer side of it, or isn't pasted if there's no wall
+// there. Five rooms had them across an opening, hanging in the air, and then over the door it was given (2026-12-27).
 const WALLS = new Set(['front', 'back', 'left', 'right']);
 const SHEETS = ['#d8d0b4', '#b8a448', '#9a3a30', '#3a5a82', '#b8708a', '#e0d8c4', '#3a3632', '#b8743a', '#c8c0a8'];
 function torn(K, L, c) {
   const hu = L.w / 2, D = L.d, a = c.along;
   const [u, v, fu, fv] = c.wall === 'front' ? [a, 0, 0, 1] : c.wall === 'back' ? [a, D, 0, -1] : c.wall === 'left' ? [-hu, a, 1, 0] : [hu, a, -1, 0];
   const F = K.frame(u, v, fu, fv), r = rng(num(c.seed, 1) * 389 + 17), n = Math.round(num(c.n, 6, 1, 30)), y = num(c.y, 1.45, 0.4, 3);
+  // the wall and its doorways along the frame's own x, which runs backwards on the front and right walls
+  const across = c.wall === 'front' || c.wall === 'back', sg = c.wall === 'front' || c.wall === 'right' ? -1 : 1;
+  const span = (p, q) => (sg > 0 ? [p - a, q - a] : [a - q, a - p]), [lo, hi] = across ? span(-hu, hu) : span(0, D);
+  const ways = doorwaysOf(L.spec || {}).filter((o) => o.wall === c.wall).map((o) => span(o.a - 0.12, o.b + 0.12));
   for (let i = 0; i < n; i++) {
-    const w = 0.4 + r() * 0.35, h = w * (1.2 + r() * 0.3), x = (r() - 0.5) * 1.3, yy = y + (r() - 0.5) * 0.5, z = 0.002 + i * 0.0012;
+    const w = 0.4 + r() * 0.35, h = w * (1.2 + r() * 0.3), at = (r() - 0.5) * 1.3, over = ([p, q], s) => s + w / 2 > p + 1e-6 && s - w / 2 < q - 1e-6;
+    const way = ways.find((o) => over(o, at)), x = way ? (at < (way[0] + way[1]) / 2 ? way[0] - w / 2 : way[1] + w / 2) : at, yy = y + (r() - 0.5) * 0.5, z = 0.002 + i * 0.0012;
     const hex = pick(r, SHEETS), cut = r();
+    if (way && (x - w / 2 < lo || x + w / 2 > hi || ways.some((o) => over(o, x)))) continue;
     // the sheet, with its bottom ripped away where somebody pulled at it, the tear ragged
     const keep = cut < 0.4 ? 0.45 + r() * 0.3 : 1, bot = yy - h / 2 + h * (1 - keep);
     F.pbox(x - w / 2, x + w / 2, bot, yy + h / 2, z, z + 0.001, hex, 0.95, null, MATTE);

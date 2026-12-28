@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -81,7 +81,8 @@
         "next": "bsm_16",
         "style": "narration",
         "text": "They burned out her forge on a Tuesday.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_16": {
         "_vine": {
@@ -91,7 +92,8 @@
         "next": "bsm_17",
         "style": "narration",
         "text": "By Friday, Vonnie Sark had learned what a foreclosure notice sounds like going through a windscreen.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_17": {
         "_vine": {
@@ -326,7 +328,8 @@
         "next": "bsm_37",
         "style": "narration",
         "text": "She never got the permit.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_37": {
         "_vine": {
@@ -336,7 +339,8 @@
         "next": "bsm_38",
         "style": "narration",
         "text": "She never asked again either.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_38": {
         "_vine": {
@@ -412,7 +416,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "They said the Handoff made men equal.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_8": {
         "_vine": {
@@ -422,7 +427,8 @@
         "next": "bsm_9",
         "style": "narration",
         "text": "They lied about that too.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_9": {
         "_vine": {
@@ -435,6 +441,42 @@
         "subtext": "The Foreclosure",
         "text": "ACT 1",
         "type": "overlay"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Vonnie Sark",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "Mr. Halloran",
+        "next": "bsm_look_2",
+        "type": "staging"
+      },
+      "bsm_look_2": {
+        "_vine": {
+          "x": 520,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Preacher",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

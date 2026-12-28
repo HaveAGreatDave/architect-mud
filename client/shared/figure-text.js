@@ -33,6 +33,7 @@ const COLOURS = [
   [/\bnavy\b/, [30, 38, 72]],
   [/\bcobalt\b/, [36, 70, 160]],
   [/\bblue\b/, [48, 82, 150]],
+  [/\bdeep purple\b/, [75, 42, 114]],
   [/\bpurple\b|\bviolet\b|\bplum\b/, [96, 48, 120]],
   [/\bpink\b/, [222, 128, 160]],
   [/\bcharcoal\b/, [52, 54, 58]],
@@ -52,6 +53,7 @@ const CUTS = [
   [/\bduster\b/, 'duster'], [/\bparka\b|\banorak\b/, 'parka'], [/\braincoat\b|\bmac\b|\bslicker\b|\boilskin\b/, 'mac'],
   [/\bbomber\b|\bflight jacket\b/, 'bomber'], [/\bblazer\b|\bsport ?s? ?coat\b/, 'blazer'], [/\bsuit\b(?! of)/, 'suit'],
   [/\bbody-?warmer\b|\bgilet\b|\bpuffer vest\b|\bquilted vest\b|\bpadded vest\b|\bsleeveless (?:quilted |padded )?jacket\b/, 'gilet'],
+  [/\bstab ?vest\b|\btac(?:tical)?[- ]?vest\b/, 'stabvest'],
   [/\bhi-?vis\b|\btabard\b|\bwork ?vest\b|\bsafety vest\b/, 'workvest'],
   [/\bcoveralls?\b|\boveralls\b|\bjump ?suit\b|\bboiler ?suit\b|\bfreezer suit\b|\bflight ?suit\b/, 'coverall'],
   [/\bjacket\b|\bwindcheater\b|\bwindbreaker\b/, 'jacket'], [/\bcoat\b/, 'coat'],
@@ -102,7 +104,7 @@ const UNDER = /\b(?:bra|panties|knickers|briefs|boxers?(?: shorts)?|underwear|un
 const VESTED = /\b(?:undershirt|vest|bra|wool socks|pair of socks)\b[^.;]*\bshorts\b/;
 // What's strapped on, where the clothes say so (figure.js figureGear). The rest of it still rolls.
 const GEAR = [[/\bknee-? ?pads?\b/, { pads: true }], [/\bfingerless gloves\b/, { gloves: true }], [/\b(?:work|leather|driving|welding|rubber|wool(?:len)?|black|heavy|blue|white) gloves\b/, { gloves: 'full' }],
-  [/\btool ?belt\b|\butility belt\b|\bduty belt\b|\bpouches\b/, { belt: true, pouch: true }], [/\bbandolier\b|\bsatchel\b|\bmessenger bag\b|\bshoulder bag\b/, { strap: true }]];
+  [/\bduty belt\b/, { belt: true, pouch: true, strap: false }], [/\btool ?belt\b|\butility belt\b|\bpouches\b/, { belt: true, pouch: true }], [/\bbandolier\b|\bsatchel\b|\bmessenger bag\b|\bshoulder bag\b/, { strap: true }]];
 
 export function figureFromText(description = '', layers = null, sex = '') {
   const desc = String(description || '').toLowerCase();
@@ -119,6 +121,8 @@ export function figureFromText(description = '', layers = null, sex = '') {
     out.cut = /^(?:dress|gown|maxi|shift|knitdress)$/.test(cut) && sex === 'male' ? 'robe' : cut;
     const col = colourIn(head) || (cut === 'workvest' && /hi-?vis/.test(l) ? [222, 232, 40] : null);
     if (col) out.top = col;
+    // a stab vest shows the shirt under it: its sleeves, its collar and its tail
+    if (cut === 'stabvest') { const under = worn.find((w) => w !== l && /\bshirt\b|\bblouse\b|\btee\b|\bbase layer\b/.test(w)), sc = under && colourIn(under); if (sc) out.shirt = sc; }
     const fab = fabricIn(head);
     if (fab && fab !== 'denim') out.fabric_top = fab;
     else if (/\bdenim\b/.test(head)) out.fabric_top = 'denim';

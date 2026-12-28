@@ -25,6 +25,7 @@ import { gatherHookSync } from '../../server/engine/plugins.js';
 
 const FOOT_FRESH_MS = 5000;   // a walker who stopped reporting has left the view, or the connection has
 const FOOT_REACH = 4;         // how far from their tile a report may be: an alley can run 3 tiles (freelook)
+const FOOT_UP = 1.5;
 const RESEND_MS = 5000;       // an unchanged picture is sent again this often, so a lost one heals
 
 const watchers = new Map();   // pid -> { sig, at } of the last push
@@ -34,7 +35,7 @@ const watchers = new Map();   // pid -> { sig, at } of the last push
 let partyView = null;
 import('../party/index.js').then((m) => { partyView = m.getPartyView; }).catch(() => {});
 
-on('foot.pos', ({ playerId, x, y, hdg }) => {
+on('foot.pos', ({ playerId, x, y, hdg, z: up }) => {
   const p = getLivePlayer(playerId);
   if (!p || !p._onFoot) return;
   x = Number(x); y = Number(y);
@@ -43,7 +44,8 @@ on('foot.pos', ({ playerId, x, y, hdg }) => {
   if (!z || z.map_id !== 'map_world' || z.grid_x == null) return;
   if (Math.max(Math.abs(x - z.grid_x), Math.abs(y - z.grid_y)) > FOOT_REACH) return;   // not near where the server has them
   const h = Number(hdg);
-  p._footPos = { x, y, hdg: Number.isFinite(h) ? h : null, t: Date.now() };
+  // `z`: metres up on something they've jumped onto, no higher than a jump gets anybody (foot-jump.js JUMP.perch)
+  p._footPos = { x, y, hdg: Number.isFinite(h) ? h : null, z: up > 0 ? Math.min(FOOT_UP, Number(up)) : 0, t: Date.now() };
 });
 
 on('map.watch', ({ playerId, on: watching }) => {

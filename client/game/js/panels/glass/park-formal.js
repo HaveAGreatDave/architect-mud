@@ -172,7 +172,7 @@ export function formalParkGeom(feature, K, fo) {
   // frame and never cached; without it everything but the water is, once.
   if (jets != null) {
     // The water is self-lit day and night: lit as stone, a ribbon turned from the sun went slate grey.
-    if (feature === 'fountain') fountainWater(face, spike, jets / 1000, lod, { emis: 1 }, lit ? JET : [196 * (1 - night), 216 * (1 - 0.9 * night), 226 * (1 - 0.8 * night)]);
+    if (feature === 'fountain') fountainWaterAt(face, spike, jets, lod, night);
     else if (feature === 'forecourt') bannerCloth(face, focusOf(fo), jets / 1000, lod, teams);
     return;
   }
@@ -416,6 +416,10 @@ function bannerCloth(face, f, t, lod, teams) {
 // The rim jets arch in to the basin in a chase round the ring, each rising and falling on its own
 // beat, with slugs of water running down the arc; both bowls overflow in curtains. A pure function
 // of the clock, so every viewer sees the same water.
+// `jets` is the clock in ms. The water is self-lit, so its colour takes the night here.
+export function fountainWaterAt(face, spike, jets, lod, night) {
+  fountainWater(face, spike, jets / 1000, lod, { emis: 1 }, night > 0.3 ? [150, 196, 240] : [196 * (1 - night), 216 * (1 - 0.9 * night), 226 * (1 - 0.8 * night)]);
+}
 function fountainWater(face, spike, t, lod, o, JET) {
   const TAU = Math.PI * 2;
   for (let i = 0; i < 8; i++) {
@@ -443,10 +447,16 @@ function fountainWater(face, spike, t, lod, o, JET) {
   // faces only, which is all anybody sees of a sheet of falling water.
   const SEG = lod ? 10 : 28, BANDS = lod ? 2 : 4;
   const curtain = (rl, zl, zb, out, ph) => {
-    const pos = (a, u) => {
-      const sw = 1 + 0.12 * Math.sin(t * 2.4 + a * 3 + ph);
-      const r = rl + out * sw * u * (0.55 + 0.45 * u) + 0.0025 * Math.sin(a * 7 + t * 5.3 - u * 9 + ph);
-      return [Math.cos(a) * r, Math.sin(a) * r, zl - (zl - zb) * u * u];
+    // One edge of a ribbon at angle `a`: its points down the fall, at u = j / BANDS * reach. Its turn and its swell are the
+    // edge's own, and a band's foot is the next one's head, so each is worked out once.
+    const edge = (a, reach) => {
+      const sw = 1 + 0.12 * Math.sin(t * 2.4 + a * 3 + ph), c = Math.cos(a), s = Math.sin(a), E = [];
+      for (let j = 0; j <= BANDS; j++) {
+        const u = j / BANDS * reach;
+        const r = rl + out * sw * u * (0.55 + 0.45 * u) + 0.0025 * Math.sin(a * 7 + t * 5.3 - u * 9 + ph);
+        E.push([c * r, s * r, zl - (zl - zb) * u * u]);
+      }
+      return E;
     };
     // ⚠ RIBBONS, NOT A SKIRT: a whole ring of opaque faces is a pale dome over the bowl and the
     // stone behind it. Each ribbon is under half its slot and breaks up before it lands, at its own
@@ -456,11 +466,12 @@ function fountainWater(face, spike, t, lod, o, JET) {
       const mid = (k + 0.5) / SEG * TAU, half = TAU / SEG * (0.1 + 0.14 * rk);
       const a0 = mid - half, a1 = mid + half;
       const reach = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.9 + k * 2.3 + ph));
+      const E0 = edge(a0, reach), E1 = edge(a1, reach);
       for (let j = 0; j < BANDS; j++) {
         const u0 = j / BANDS * reach, u1 = (j + 1) / BANDS * reach;
         const streak = 0.5 + 0.5 * Math.sin(k * 2.7 + j * 1.3 + t * 3.7 + ph);
         const col = [JET[0] * (0.86 + 0.14 * streak), JET[1] * (0.9 + 0.1 * streak), JET[2]];
-        face([pos(a0, u0), pos(a1, u0), pos(a1, u1), pos(a0, u1)], col, [0, 0, zl - (zl - zb) * (u0 + u1) / 2], o);
+        face([E0[j], E1[j], E1[j + 1], E0[j + 1]], col, [0, 0, zl - (zl - zb) * (u0 + u1) / 2], o);
       }
     }
   };

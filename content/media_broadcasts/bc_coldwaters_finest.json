@@ -156,7 +156,8 @@
         "next": "bsm_23",
         "style": "narration",
         "text": "Under Basin ordinance, possession at this weight is three stars and a night in Precinct 9.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_23": {
         "_vine": {
@@ -166,7 +167,8 @@
         "next": "bsm_24",
         "style": "narration",
         "text": "The suspect's chief concern isn't the night in Precinct 9.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_24": {
         "_vine": {
@@ -359,7 +361,8 @@
         "next": "bsm_42",
         "style": "narration",
         "text": "Trooper Nadre has been at the South Gate for two years and has recovered one knife.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_42": {
         "_vine": {
@@ -369,7 +372,8 @@
         "next": "bsm_43",
         "style": "narration",
         "text": "He has recovered it repeatedly, in conversation, ever since.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_43": {
         "_vine": {
@@ -475,7 +479,8 @@
         "next": "bsm_53",
         "style": "narration",
         "text": "Three stars. Three minutes a star. In Coldwater, the sentence is served in real time, and the clock doesn't care that you're bored.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_53": {
         "_vine": {
@@ -553,7 +558,8 @@
         "next": "bsm_7",
         "style": "narration",
         "text": "Coldwater Basin. Nine-forty PM.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_60": {
         "_vine": {
@@ -563,7 +569,8 @@
         "next": "bsm_61",
         "style": "narration",
         "text": "Sergeant Ordway will be back on shift in nine hours.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_61": {
         "_vine": {
@@ -573,7 +580,8 @@
         "next": "bsm_62",
         "style": "narration",
         "text": "Coldwater's Finest. Filmed on location, with the cooperation of people who had no realistic way to decline.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_62": {
         "_vine": {
@@ -639,7 +647,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "Eleven hours into a nine-hour shift, Sergeant Ordway is looking for a man who stole a coat.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_8": {
         "_vine": {

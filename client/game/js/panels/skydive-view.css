@@ -1,0 +1,51 @@
+/* The skydive view (skydive-view.js): the readouts over the picture. Colours are the theme's. */
+.sky-root { position: relative; width: 100%; height: 100%; min-height: 320px; overflow: hidden; background: #0b1016; outline: none; }
+.sky-view, .sky-view .ws-wrap { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.sky-view .ws-frame, .sky-view .ws-label { display: none; }
+
+.sky-read { position: absolute; left: 18px; bottom: 18px; display: grid; gap: 2px; color: #f2f4ee; font-family: var(--font-mono, monospace); text-shadow: 0 1px 0 #000, 0 0 6px rgba(0, 0, 0, .8); pointer-events: none; }
+.sky-alt { font-size: 40px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sky-unit, .sky-vs { font-size: 13px; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+
+.sky-state { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; font: 700 16px/1.2 var(--font-mono, monospace); letter-spacing: .06em; color: #f2f4ee; background: rgba(8, 12, 16, .78); border: 2px solid currentColor; white-space: nowrap; pointer-events: none; }
+.sky-state[hidden] { display: none; }
+.sky-state.bad { color: #16181c; background: #ffb02e; border-color: #16181c; }
+
+.sky-keys { position: absolute; right: 18px; bottom: 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; max-width: 60%; font: 13px/1.4 var(--font-mono, monospace); color: #f2f4ee; text-shadow: 0 1px 0 #000, 0 0 6px rgba(0, 0, 0, .8); pointer-events: none; }
+.sky-keys kbd { display: inline-block; margin-right: 6px; padding: 1px 7px; font: inherit; font-weight: 700; color: #f2f4ee; background: rgba(8, 12, 16, .78); border: 1px solid rgba(242, 244, 238, .6); border-radius: 3px; text-shadow: none; }
+
+/* the pad: for a finger, so a mouse and keyboard don't see it */
+.sky-pad { display: none; position: absolute; left: 0; right: 0; bottom: 16px; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; }
+.sky-pad[hidden] { display: none !important; }
+.sky-btn { pointer-events: auto; min-width: 72px; min-height: 64px; font: 700 18px/1 var(--font-mono, monospace); color: #f2f4ee; background: rgba(8, 12, 16, .72); border: 2px solid rgba(242, 244, 238, .75); border-radius: 8px; touch-action: none; user-select: none; }
+.sky-btn:active { background: rgba(255, 176, 46, .9); color: #16181c; }
+.sky-btn:disabled { opacity: .4; }
+.sky-act { min-width: 120px; }
+@media (pointer: coarse) {
+  .sky-pad { display: flex; }
+  .sky-keys { display: none; }
+  .sky-read { left: 16px; top: 14px; bottom: auto; }
+  .sky-alt { font-size: 30px; }
+}
+
+.sky-bar { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; }
+.sky-chip { min-width: 34px; min-height: 30px; padding: 0 8px; font: 700 15px/1 var(--font-mono, monospace); color: #f2f4ee; background: rgba(8, 12, 16, .72); border: 1px solid rgba(242, 244, 238, .5); cursor: pointer; }
+.sky-chip:hover, .sky-chip.on { color: #16181c; background: #f2f4ee; }
+
+/* Big screen keeps the height, the warning and the pad: nothing in the picture says how high you are, and that's
+   what tells you when to pull. */
+body.bigscreen .sky-root > *:not(.sky-view):not(.sky-read):not(.sky-state):not(.sky-pad):not(.sky-black):not(.hud-keep) { display: none !important; }
+
+/* off a door sill: half a second, and nothing to read or steer */
+.sky-low :is(.sky-read, .sky-state, .sky-keys, .sky-pad) { display: none !important; }
+
+/* You hit the ground: the picture stops there. */
+.sky-black { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.sky-dead .sky-black { opacity: 1; }
+.sky-dead .sky-read, .sky-dead .sky-state, .sky-dead .sky-keys, .sky-dead .sky-pad, .sky-dead .sky-bar { display: none; }
+
+/* its last frame over the street while that loads */
+.sky-over { position: fixed; z-index: 40; overflow: hidden; opacity: 1; transition: opacity .35s linear; pointer-events: none; }
+.sky-over.gone { opacity: 0; }
+.sky-over .sky-read, .sky-over .sky-state, .sky-over .sky-keys, .sky-over .sky-pad, .sky-over .sky-bar { display: none; }
+@media (prefers-reduced-motion: reduce) { .sky-over { transition: none; } }

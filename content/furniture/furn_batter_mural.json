@@ -1,0 +1,17 @@
+{
+  "description": "The shop's name in fat gold letters on a navy and orange badge, with \"Est. 1924\" over the top and \"Coldwater Basin\" underneath. In the middle a scowling battered fish in a white sailor's hat jumps out of the fat.",
+  "flags": {
+    "aliases": [
+      "logo",
+      "mural",
+      "fish",
+      "sign",
+      "painting",
+      "badge"
+    ]
+  },
+  "id": "furn_batter_mural",
+  "name": "the logo on the wall",
+  "object_type": "decoration",
+  "zone_id": "zone_batter_dining"
+}

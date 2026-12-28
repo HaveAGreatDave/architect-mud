@@ -38,7 +38,9 @@ for (const sex of ['male', 'female']) {
 }
 const info = new Map(readFileSync(join(dir, '..', '..', 'speaker-info.txt'), 'utf8').split('\n').map(l => l.trim().split(/\s+/)).map(([id, , s, from]) => [id, { sex: s === 'M' ? 'male' : 'female', ...(from === 'English' ? { accent: 'rp' } : {}) }]));
 // the network reads RP's own vowels only once it knows somebody here says them
-if (v.speakers.some(id => info.get(id).accent)) { delete v.alias.ERR; delete v.alias.OWR; }
+if (v.speakers.some(id => info.get(id)?.accent)) { delete v.alias.ERR; delete v.alias.OWR; }
+// pack.py's --also: readers outside VCTK, in no list of who is who, and only ever cast by name
+for (const [i, id] of v.speakers.entries()) if (!info.has(id)) info.set(id, { sex: v.meta.f0med[i] < 165 ? 'male' : 'female' });
 const cast = v.speakers.map((id, i) => { const { sex, accent } = info.get(id); return { sex, ...(accent ? { accent } : {}), level: +(target[sex] / loud(lines[sex + (accent || '')].map(l => v.speak(l, i)), v.sr)).toFixed(3) }; });
 
 const hl = b.readUInt32LE(0), meta = JSON.parse(b.subarray(4, 4 + hl).toString());

@@ -4,18 +4,13 @@
     "aliases": "desks,desk,files,case files",
     "look": {
       "arche": "surface",
-      "dims": [
-        2.8,
-        1.6,
-        0.76
-      ],
-      "form": "desk",
+      "form": "deskbank",
       "wear": 0.8
     },
     "spot": {
       "at": [
-        0,
-        4
+        -0.25,
+        5
       ],
       "turn": 90
     }

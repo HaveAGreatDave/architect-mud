@@ -64,11 +64,30 @@ export function standAt(bayId) {
   return stands.get(bayId) || null;
 }
 
-/** The vehicles this player has in this bay, as last listed (by the counter or by `callup`). */
+// What else a kind's `list` may say of one, for the display: `away` and `go`, waiting somewhere else and the way there;
+// `where`, where she is here; `how`, how to get to her, in a sentence; `below`, put away under a pad; `move`, { label, cmd }, the verb that does or undoes that
+const HAND_KEYS = ['away', 'go', 'where', 'how', 'below', 'move'];
+/**
+ * The vehicles this player has in this bay, as last listed (by the counter or by `callup`). With no `shop`, what's for
+ * sale stays as it was last read here: a display showing it mustn't empty because something of yours was listed again.
+ */
 export function noteStandHand(playerId, bayId, list, shop = null) {
-  hands.set(playerId, { bay: bayId, list: (list || []).map((v) => ({ id: v.id, name: v.name, look: v.look || null })), shop });
+  const was = hands.get(playerId);
+  shop ||= was?.bay === bayId ? was.shop : null;
+  hands.set(playerId, { bay: bayId, list: (list || []).map((v) => ({ id: v.id, name: v.name, look: v.look || null,
+    ...Object.fromEntries(HAND_KEYS.filter((k) => v[k] != null).map((k) => [k, v[k]])) })), shop });
 }
 export const forgetStandHand = (playerId) => hands.delete(playerId);
+/**
+ * Read this player's vehicles again for the room they're in, when a verb other than `callup` moved one (a garage under
+ * the pad). Only where they've had a list already: a room nobody has asked in costs no query.
+ */
+export async function relistStandHand(player) {
+  const zone = getZone(player?.current_zone), def = zone && KINDS.get(bayKindOf(zone));
+  if (!def || hands.get(player.id)?.bay !== zone.id) return;
+  noteStandHand(player.id, zone.id, await def.list(player, zone));
+  emit('room.vehiclesChanged', { zoneId: zone.id });
+}
 
 // `settled`: it was already standing there when you came in (a car waiting on its pad), so its move is over
 export function raiseStand(bayId, ownerId, v, { settled = false } = {}) {
@@ -90,6 +109,15 @@ export function lowerStand(bayId) {
 export function standTaken(id, kind = null) {
   for (const [bay, S] of stands) {
     if (String(S.id) === String(id) && (!kind || S.kind === kind)) { stands.delete(bay); emit('room.vehiclesChanged', { zoneId: bay }); }
+  }
+}
+
+/** One of these was repainted or refitted: if it's out on a floor, everybody there sees it as it is now. */
+export function standRepainted(id, look, kind = null) {
+  for (const [bay, S] of stands) {
+    if (String(S.id) !== String(id) || (kind && S.kind !== kind)) continue;
+    S.look = { ...S.look, ...look };
+    emit('room.vehiclesChanged', { zoneId: bay });
   }
 }
 

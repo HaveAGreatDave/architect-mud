@@ -17,7 +17,7 @@
 // ⚠ AND THE SURROUND STOPS AT THE THRESHOLD, for the windowBay `door` reason: `z0` is the pavement,
 // and a frame drawn past it all round puts a lip under the ground.
 import {
-  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, bakeSignText, draw3DBoxAt, emitFlat, emitSurfaceText,
+  DETAIL_LIFT, FACE_EPS, SHAPE_SINK, bakeSignText, draw3DBoxAt, emitFlat, emitSurfaceTextAt,
   emitWire, faceYaw, glowPool, markDoorway, rgb,
 } from '../windshield.js';
 
@@ -134,8 +134,8 @@ export function drawEntrance(ctx, cam, F, W3, E, seed, night, alpha, o) {
       const tex = bakeSignText(t.label, t.ink || '#e8f4f0', night ? 1 : 0, false, true, true, { font: t.font || 'condensed' });
       if (tex) {
         const q = [[x0 + w * 0.08, tz1 - tr * 0.2], [x1 - w * 0.08, tz1 - tr * 0.2], [x1 - w * 0.08, tz0 + tr * 0.2], [x0 + w * 0.08, tz0 + tr * 0.2]]
-          .map(([u, z]) => { const [wx, wy] = F(u, yl + 0.001); return cam.proj(wx, wy, z); });
-        if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.4);
+          .map(([u, z]) => { const [wx, wy] = F(u, yl + 0.001); return [wx, wy, z]; });
+        emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.4);
       }
     }
   }

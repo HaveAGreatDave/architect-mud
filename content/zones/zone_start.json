@@ -19,7 +19,6 @@
     "is_building": true,
     "is_interior": true,
     "room": {
-      "exit_film": "first_out",
       "balcony": false,
       "d": 16,
       "decor": {
@@ -750,12 +749,13 @@
       },
       "dim": 0.1,
       "doors": {
-        "east": -4.2,
         "down": [
           6.2,
           0.9
-        ]
+        ],
+        "east": -4.2
       },
+      "exit_film": "first_out",
       "finish": "plain",
       "ground": "plant",
       "h": 8,
@@ -769,10 +769,14 @@
         "depth": 0.5,
         "step": 0.42
       },
+      "stairwell": {
+        "at": 2.59,
+        "wall": "front"
+      },
       "street_door": {
+        "keypad": true,
         "kind": "mech",
         "leaf": "#8a9096",
-        "keypad": true,
         "trim": "#3a4a4e",
         "w": 1.4
       },

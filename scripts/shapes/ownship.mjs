@@ -134,6 +134,40 @@ if (cab.length) problems.push(`the cab view collected ${cab.length} faces of a r
 const off = rigOnly(collect({ ...BASE, external: true, extYaw: 0, extPitch: 0.3, extZoom: 1 }, 0));
 if (off.length) problems.push(`glShip 0 still collected ${off.length} faces — the off switch is not an off switch`);
 
+// 5. A bike from its own saddle (seatModel 'body'): its body stays put on the screen under any pitch and bank, because
+// its controls do. A point of the bike (past the projector's near clamp), moved by the seat's map, projected and turned with the world, lands where the
+// level bike has it (the Courser's dials were left in the sky in a dive, 2026-12-24).
+{
+  const lands = (att) => {
+    collect({ ...BASE, cls: 'courser', external: false, seatModel: 'body', seatSlide: -0.031, seatEye: 0.076, nearMax: 0.01, height: 0.4, heading: 30, ...att }, 1);
+    const L = ws.bodySeatLast(); if (!L) return null;
+    const { cam, bank, H } = L, h = 30 * Math.PI / 180;
+    return [[0.3, 0, -0.18], [0.36, 0.12, -0.12], [0.3, -0.12, -0.2]].map(([f, r, u]) => {
+      const w = L.map([f * Math.sin(h) + r * Math.cos(h), -f * Math.cos(h) + r * Math.sin(h), cam.EH + u]);
+      const q = cam.proj(w[0], w[1], w[2]), x = q.sx - cam.W / 2, y = q.sy - H / 2, c = Math.cos(-bank), s = Math.sin(-bank);
+      return [cam.W / 2 + x * c - y * s, H / 2 + x * s + y * c];
+    });
+  };
+  // Where the head is turned too: with it down, the tip comes before the bank and the two don't swap.
+  const later = [], floorWas = ws.RENDER_TUNE.glFloor;
+  const room = { interior: ws.RENDER_TUNE.interior, cockpit3d: ws.RENDER_TUNE.cockpit3d };
+  // As the game has it: a tipped head is a real rotation only with the GL floor, and the room is drawn after the bank.
+  ws.RENDER_TUNE.glFloor = 1; ws.RENDER_TUNE.interior = 1; ws.RENDER_TUNE.cockpit3d = 1;
+  ws.installGLInterior(() => null);
+  for (const look of [{}, { lookYaw: 35 }, { lookPitch: -40 }, { lookYaw: -25, lookPitch: -20 }]) {
+    const want = lands({ pitch: 0.5, bank: 0, ...look });
+    if (!want) { problems.push('the bike seat never asked for its map, so its body and its controls can part'); break; }
+    for (const att of [{ pitch: -22, bank: 0 }, { pitch: 0, bank: 30 }, { pitch: -18, bank: 25 }, { pitch: 15, bank: -35 }]) {
+      const got = lands({ ...att, ...look }); later.push(ws.bodySeatLast().later);
+      const off = Math.max(...got.map((p, i) => Math.hypot(p[0] - want[i][0], p[1] - want[i][1])));
+      if (!(off < 1)) problems.push(`at pitch ${att.pitch}, bank ${att.bank}, look ${JSON.stringify(look)} the bike moves ${off.toFixed(1)} px off its own controls`);
+    }
+  }
+  ws.installGLInterior(null);
+  ws.RENDER_TUNE.glFloor = floorWas; Object.assign(ws.RENDER_TUNE, room);
+  if (later.some((x) => !x)) problems.push('the bike seat was not checked with its room drawn after the bank, which is how the game draws it');
+}
+
 ws.installGLWorld(null);
 ws.RENDER_TUNE.gl = glWas; ws.RENDER_TUNE.glShip = shipWas;
 globalThis.performance = clock;

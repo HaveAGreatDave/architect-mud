@@ -20,6 +20,7 @@ const map = Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x)
 const clock = globalThis.performance;
 let T = 1e6, got = null;
 globalThis.performance = { timeOrigin: clock.timeOrigin, now: () => T };
+ws.installGLActorMesh(true);   // as gl/install.js does: without it a person is a flat card, never a record in `fauna`
 Object.assign(ws.RENDER_TUNE, { gl: 1, glFloor: 1, actorLife: 0, pixel: 16 });
 ws.installGLWorld((cells, cam, o) => { got = { actors: (o.fauna || []).filter((q) => q.actor), bay: [...(o.bay || [])] }; return { faces: 1, canvas: globalThis.document.createElement('canvas') }; });
 

@@ -26,7 +26,7 @@ Guests can't move value to another player or leave public text that outlives the
 - shop ownership and sales
 - bounties and wagers
 - `rent`
-- graffiti, rumours, minting cards and broadcast piracy
+- graffiti, scratching a cell wall, rumours, minting cards and broadcast piracy
 
 A guest can still be handed things, so a guest played from the same browser as a full account is linked to it like any other character: see [systems-alts.md](systems-alts.md).
 

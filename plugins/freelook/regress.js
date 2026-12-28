@@ -9,6 +9,7 @@ import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { emit } from '../../server/engine/events.js';
 import { hasTag } from '../../server/engine/tags.js';
 import { commands, placedTile, tileUnder, hereFor, _test } from './index.js';
+import { roomsRound, buildingRoomsNear, streetDoorsNear } from '../roomstage/index.js';
 import { token, streetActors, streetWalkers, _resetActorTally } from '../../server/engine/street-actors.js';
 
 export default async function regress({ run, check, getPlayer }) {
@@ -235,6 +236,10 @@ export default async function regress({ run, check, getPlayer }) {
     check('street doors: a door open only for trade is drawn shut', !held());
     fd._openForTrade = false;
     check('street doors: a door opened by hand stands open', held());
+    // an unlocked door says whose lock it is, for the Lock on its card as you leave; a stranger's isn't marked
+    Object.assign(fd, { is_open: 0, lock_state: 'unlocked' });
+    const mineTo = (p) => !!_test.doorsWithLocks([{ fid: front.id }], p)[0].mine;
+    check('street doors: an unlocked door is marked for staff to lock, and not for a stranger', mineTo({ ...getPlayer(), role: 'admin' }) && !mineTo({ id: '__stranger', role: 'player' }));
     Object.assign(fd, was);
   } else check('street doors: the Embassy has a front door to test', false, 'none found');
 
@@ -253,6 +258,96 @@ export default async function regress({ run, check, getPlayer }) {
   const thresh = under.find((t) => t.id === 'zone_under_watchthresh');
   if (thresh) check('freelook under: …and its door is not a sewer tunnel', !thresh.e.includes('E'), thresh.e);
 
+  // ── A tall building's floors, by the stairs ──
+  // Its rooms go a few floors at a time. Every flight has to lead to a room the page has: the Penthouse's floor 30 wasn't
+  // sent to somebody let out of the lift at 28, so its stairs took them out of the building (2026-12-24).
+  if (getZone('zone_solenne_penthouse_3')) {
+    const p = getPlayer(), saved = p.current_zone, was = getBroadcast(), have = new Map();
+    let sends = 0;
+    setBroadcast((z, m, ex, to) => {
+      if (to !== p.id || m?.type !== 'freelook_interiors') return was?.(z, m, ex, to);
+      sends++;
+      for (const b of m.interiors) have.set(b.tile.x + ',' + b.tile.y, new Set(b.rooms.map((r) => r.zone)));
+    });
+    const enter = (zone, from) => { p.current_zone = zone; emit('zone.entered', { actor: p, zone, from, opts: {} }); };
+    const holds = (zone) => { const r = roomsRound(zone); return !!r && [...r.zones].every((id) => have.get(r.x + ',' + r.y)?.has(id)); };
+    const P = 'zone_solenne_penthouse';
+    try {
+      _test.floorsSent.delete(p.id);
+      const climb = ['zone_solenne_ph_landing', P + '_hall', P, P + '_2', P + '_3', P + '_4'], short = [];
+      climb.forEach((z, i) => { enter(z, climb[i - 1]); if (!holds(z)) short.push(z); });
+      check('floors: up the Penthouse by its stairs, the rooms two steps on are always sent', !short.length, short.join(', '));
+      const up = sends;
+      enter(P + '_3', P + '_4'); enter(P + '_4', P + '_3');
+      check('floors: …and a room you have isn\'t sent again', sends === up && up < climb.length, `${up} then ${sends}`);
+      // every tall building with a stair in it, not only this one: Corbett's first flight climbs 10.9 m, past any band
+      const bad = [];
+      let tall = 0;
+      for (const z of getAllZones()) {
+        const r = z.map_id === 'map_world' ? null : roomsRound(z.id);
+        if (!r || r.zones.size < 2) continue;
+        tall++;
+        if (![...r.zones].every((id) => buildingRoomsNear(r.x, r.y, 0, z.id).some((b) => b.rooms.some((x) => x.zone === id)))) bad.push(z.id);
+      }
+      check('floors: in every tall building, a room\'s neighbours two steps out go with it', tall > 0 && !bad.length, `${tall} rooms; ${bad.slice(0, 5).join(', ')}`);
+    } finally { setBroadcast(was); p.current_zone = saved; _test.floorsSent.delete(p.id); }
+  }
+
+  // ── A street door's lock ──
+  // Shops that open or shut together tell whoever's on foot once, with only the doors that changed. Each one used to
+  // send the whole window's list, so one pass over the shops was dozens of copies of it.
+  const doorsAt = getAllZones().filter((z) => z.map_id === 'map_world' && Number.isFinite(z.grid_x) && frontDoorOf(z)?.id)
+    .map((z) => ({ z, near: streetDoorsNear(z.grid_x, z.grid_y, 0) })).filter((q) => q.near.some((d) => d.fid === q.z.id));
+  const mid = doorsAt[0]?.z, close = mid ? doorsAt.filter((q) => Math.abs(q.z.grid_x - mid.grid_x) <= _test.RADIUS && Math.abs(q.z.grid_y - mid.grid_y) <= _test.RADIUS).slice(0, 5) : [];
+  if (close.length > 1) {
+    const got = [], was = getBroadcast(), pass = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+    await pass();   // anything an earlier check worked goes out first
+    setBroadcast((z, m, ex, to) => { if (to === me.id && m?.type === 'freelook_doors') got.push(m); else return was?.(z, m, ex, to); });
+    try {
+      _test.viewers.set(me.id, { gx: mid.grid_x, gy: mid.grid_y, foot: true });
+      for (const q of [...close, close[0]]) emit('shop.doorWorked', { door: frontDoorOf(q.z), shut: true });
+      await pass();
+      const all = streetDoorsNear(mid.grid_x, mid.grid_y, _test.RADIUS).filter((d) => close.some((q) => q.z.id === d.fid));
+      check('street doors: a whole pass over the shops is one message', got.length === 1, String(got.length));
+      check('street doors: …with every door that changed and no other', got[0]?.doors.length === all.length
+        && all.every((d) => got[0].doors.some((e) => e.gx === d.gx && e.gy === d.gy && e.edge === d.edge)), `${got[0]?.doors.length} of ${all.length}`);
+      emit('shop.doorWorked', { door: frontDoorOf(mid), shut: false });
+      await pass();
+      check('street doors: …and the next change sends again', got.length === 2 && got[1].doors.length >= 1 && got[1].doors.length < all.length, `${got.length}, ${got[1]?.doors.length}`);
+      _test.viewers.set(me.id, { gx: mid.grid_x + 500, gy: mid.grid_y, foot: true });
+      emit('shop.doorWorked', { door: frontDoorOf(mid), shut: true });
+      await pass();
+      check('street doors: somebody out of reach is told nothing', got.length === 2, String(got.length));
+    } finally { setBroadcast(was); _test.viewers.delete(me.id); }
+  }
+
+  // ── Below the street ──
+  // A sewer tile has the street's own coordinates over it, so coming out in one stood you on the road above. The view
+  // closes, and comes back by itself on a street or in a room again.
+  const sewer = getAllZones().find((z) => z.map_id === 'map_world' && z.grid_z < 0 && z.grid_x > 0);
+  const over = getAllZones().find((z) => z.map_id === 'map_world' && (z.grid_z ?? 0) === 0 && z.grid_x > 0 && !z.flags?.is_building);
+  const cellar = getAllZones().find((z) => z.map_id !== 'map_world' && z.flags?.room && roomsRound(z.id));
+  if (sewer && over && cellar) {
+    check('below: a sewer tile isn\'t the street over it', _test.footStep(sewer) === null && _test.footStep(over)?.zone === over.id);
+    const home = me.current_zone, rung = me.displayRung, was = getBroadcast(), got = [];
+    const go = async (z) => { const from = me.current_zone; me.current_zone = z.id; emit('zone.entered', { actor: me, zone: z.id, from }); for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+    setBroadcast((z, m, ex, to) => { if (to === me.id) got.push(m); });
+    try {
+      me.displayRung = 'visual'; me.current_zone = over.id;
+      _test.openOnFoot(me, over.id); got.length = 0;
+      await go(sewer);
+      check('below: going down shuts the view', got.some((m) => m.type === 'freelook_close') && !_test.viewers.has(me.id) && _test.below.has(me.id));
+      got.length = 0; await go(over);
+      check('below: and coming up opens it again', got.some((m) => m.type === 'freelook_open') && _test.viewers.get(me.id)?.foot && !_test.below.has(me.id), got.map((m) => m.type).join());
+      await go(sewer); got.length = 0; await go(cellar);
+      await new Promise((r) => setTimeout(r, 60));
+      check('below: into a room from down there opens the room', got.some((m) => m.type === 'freelook_open' && m.worldin) && !_test.below.has(me.id), got.map((m) => m.type).join());
+      _test.viewers.delete(me.id); _test.below.delete(me.id); await run('room close');
+      me.current_zone = over.id; got.length = 0; await go(sewer); await go(over);
+      check('below: somebody who had no view isn\'t given one', !got.some((m) => m.type === 'freelook_open') && !_test.below.has(me.id), got.map((m) => m.type).join());
+    } finally { _test.viewers.delete(me.id); _test.below.delete(me.id); me.current_zone = home; me.displayRung = rung; me._onFoot = false; setBroadcast(was); }
+  }
+
   // ── Other players on foot ──
   // A walker is drawn where their eye is (`_footPos`), not the middle of their tile, and the 1 s walker feed carries
   // them; the viewer never sees themselves.
@@ -265,6 +360,28 @@ export default async function regress({ run, check, getPlayer }) {
       _resetActorTally();
       const a = streetWalkers(street.grid_x, street.grid_y, 3, me.id).find((q) => q.t === token(other.id));
       check('walkers: a player on foot is sent where they stand', a && a.p === 1 && Math.abs(a.x - (street.grid_x + 0.31)) < 1e-6 && a.h === 90, JSON.stringify(a));
+      other._footPos.z = 0.6; _resetActorTally();
+      check('walkers: and how high, up on something', streetWalkers(street.grid_x, street.grid_y, 3, me.id).find((q) => q.t === token(other.id))?.z === 0.6 && a.z === undefined);
+      other._footPos.z = 0; _resetActorTally();
+      // a jump they've landed goes straight on to whoever's near on foot, by token
+      {
+        const got = [], was = getBroadcast(), hop = async (more = {}) => { got.length = 0; emit('foot.jump', { playerId: other.id, zone: null, x: street.grid_x + 0.3, y: street.grid_y, z0: 0, z1: 0, lead: 'L', run: true, fall: false, ...more }); const n = got.length; await new Promise((r) => setTimeout(r, 260)); return n; };
+        setBroadcast((z, m, ex, to) => { if (m?.type === 'foot_jump') got.push({ to, m }); else return was?.(z, m, ex, to); });
+        _test.viewers.set(me.id, { gx: street.grid_x + 2, gy: street.grid_y, foot: true }); _test.viewers.set(other.id, { gx: street.grid_x, gy: street.grid_y, foot: true });
+        try {
+          const n = await hop({ z1: 40 });
+          check('jump: sent on to a walker near, once, and not to the jumper', n === 1 && got[0].to === me.id, JSON.stringify(got));
+          check('jump: by token, never the id, with a height no jump could reach cut down', got[0]?.m.t === token(other.id) && !JSON.stringify(got).includes(other.id) && got[0].m.z1 <= 1.5 && got[0].m.run === true, JSON.stringify(got));
+          got.length = 0; for (let i = 0; i < 5; i++) emit('foot.jump', { playerId: other.id, zone: null, x: street.grid_x, y: street.grid_y });
+          check('jump: a flood of them is one', got.length === 1, String(got.length)); await new Promise((r) => setTimeout(r, 260));
+          check('jump: from nowhere near where they are, or no place at all, it isn\'t', !(await hop({ x: street.grid_x + 30 })) && !(await hop({ y: 'over there' })) && !(await hop({ x: NaN })));
+          other.posture = 'sitting'; const sat = await hop(); other.posture = 'sneaking'; const hid = await hop(); other.posture = 'standing';
+          check('jump: nor sat down, nor to somebody they\'re hidden from', !sat && !hid, `${sat} ${hid}`);
+          other._onFoot = false; const off = await hop(); other._onFoot = true; check('jump: nor off their feet', !off);
+          _test.viewers.set(me.id, { gx: street.grid_x + 25, gy: street.grid_y, foot: true }); check('jump: nor to somebody streets away', !(await hop()));
+          check('jump: one in a room is the room\'s', !(await hop({ zone: 'zone_some_room', at: [0, 1] })));
+        } finally { setBroadcast(was); _test.viewers.delete(me.id); _test.viewers.delete(other.id); }
+      }
       check('walkers: the viewer is left out', !streetWalkers(street.grid_x, street.grid_y, 3, other.id).some((q) => q.t === token(other.id)));
       other._footPos.t = Date.now() - 60_000;
       _resetActorTally();

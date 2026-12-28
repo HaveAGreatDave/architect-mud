@@ -45,6 +45,7 @@ const OWNER = {
   'helm-view.js':     { chrome: 'helm-mode.js', root: '.helm-root', why: 'helm-view paints the chase; helm-mode owns the console, the chips and closeHelm' },
   'podracer-view.js': { chrome: 'podracer-view.js', root: '.pod-root', why: 'the podracer paints and wears its own chrome, the boat arrangement' },
   'boat-view.js':     { chrome: 'boat-view.js', root: '.boat-root', why: 'the race boat paints and wears its own chrome — the cab arrangement rather than the wheelhouse split' },
+  'skydive-view.js':  { chrome: 'skydive-view.js', root: '.sky-root', why: 'falling, with no vehicle round you: the height, the warning and the pad stay' },
 };
 
 // ── 1. every seat is accounted for ──────────────────────────────────────────

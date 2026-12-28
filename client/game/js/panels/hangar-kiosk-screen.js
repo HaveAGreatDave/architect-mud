@@ -4,43 +4,17 @@
 // The colour is the light line of the make on show (client/shared/hover-cars.js `acc`), with that maker's own emblem in
 // the corner, so a one-maker showroom is in that maker's colour throughout. Anything with no maker is the hangars' cyan.
 //
-// ⚠ ONLY THE TURNTABLE MOVES, so only it is drawn each time. The rest of the page is painted on two sheets, one under
-// the model and one over it, and again only when what they say changes. The model is a thinned mesh (vehicle-lite.js)
-// without the grain and sheen that's laid on each face: the full ones are 3,400 to 6,000 faces, each a clipped fill, and
-// until 2026-12-24 one picture of a Regent held the page up for about 135 ms, two thirds of it after paint() had returned.
-import { drawHangarFloorBay, standFaces } from './aircraft3d-lazy.js';
-import { liteFaces } from './vehicle-lite.js';
+// ⚠ NOTHING ON THE PAGE MOVES, so it's painted, and sent to the GPU, only when what it says changes. The machine on the
+// turntable isn't on it: GLASS turns that itself, over the space left for it here (hangar-kiosk-craft.js, gl/kiosk-craft.js).
+// Anything that has to move belongs there, or every frame of it is a 1072 by 700 picture copied to the GPU again.
 import { hoverCraft } from '../../../shared/hover-bikes.js';
 import { HOVER_EMBLEMS } from '../../../shared/hover-car-emblems.js';
+import { paintBench } from './hangar-kiosk-bench.js';
 
 export const SCREEN_W = 1072, SCREEN_H = 700;
 const CYAN = '#29e6ff', INK = '#05080b', WHITE = '#f2f6fa', AMBER = '#ffb030', RED = '#ff6a5a';
-// the model's own canvas, and the most pixels it's rastered at: it turns, so nobody sees what's saved
-const MODEL_W = 600, MODEL_H = 390, MODEL_BUDGET = 110_000;
-// the page's scale from across the room, where the glass is a couple of hundred pixels wide
-const FAR_SCALE = 0.5;
 // where the turntable stands across the page
 const CX = 336;
-// how far each craft is zoomed so that, turning, its widest still fits the stage: a one-seater and a freighter are
-// drawn about as large as each other. 3.5 and 1.75 are paintTurntable's own distance and lens.
-const REACH_PX = 272, MAX_ZOOM = 1.95;
-// how much each craft is thinned, as a part of its reach: leant in to, with the glass filling the view, and from where you stand
-const CELL_NEAR = 1 / 30, CELL_FAR = 1 / 18;
-const MODELS = new Map();
-function modelOf(look, far) {
-  const k = look.cls + (look.armed ? '!' : '') + (look.variant || '');
-  let m = MODELS.get(k);
-  if (!m) {
-    // (at rest already, so its moving parts aren't to be posed again)
-    const faces = standFaces(look.cls, !!look.armed, look.variant || '').map((f) => (f.anim ? { ...f, anim: undefined } : f));
-    let r = 0;
-    for (const f of faces) for (const v of f.p) r = Math.max(r, Math.hypot(v[0], v[1]));
-    r = Math.min(Math.max(r, 0.1), 3);
-    MODELS.set(k, (m = { faces, r, zoom: Math.min(MAX_ZOOM, REACH_PX * Math.sqrt(3.5 * 3.5 - r * r) / (r * MODEL_H * 1.75)) }));
-  }
-  const mesh = far ? (m.far ||= liteFaces(m.faces, m.r * CELL_FAR)) : (m.near ||= liteFaces(m.faces, m.r * CELL_NEAR));
-  return { mesh, zoom: m.zoom };
-}
 // the bars, in the order they're drawn
 const BARS = [['speed', 'SPEED'], ['handling', 'HANDLING'], ['range', 'RANGE'], ['hull', 'HULL'], ['cargo', 'CARGO']];
 
@@ -60,14 +34,13 @@ const makerKey = (it) => { const k = hoverCraft(it?.look?.cls)?.maker || String(
 export function createKioskScreen() {
   askFonts();
   const canvas = document.createElement('canvas'); canvas.width = SCREEN_W; canvas.height = SCREEN_H;
-  const out = canvas.getContext('2d');
-  const sheet = () => { const c = document.createElement('canvas'); c.width = SCREEN_W; c.height = SCREEN_H; return c.getContext('2d'); };
-  const under = sheet(), over = sheet();
-  let g = under, sig = null;   // `g` is the sheet being painted
-  const model = document.createElement('canvas'); model.width = MODEL_W; model.height = MODEL_H;
-  const mg = model.getContext('2d');
+  // ⚠ KEPT IN MEMORY, NOT ON THE GPU (willReadFrequently). It's painted once and left, and a GPU canvas is wiped when the
+  // GPU is short of room, as it was while the city loaded: a black page till the next key (2026-12-27)
+  const g = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  let sig = null;
   const W = SCREEN_W, H = SCREEN_H;
   const P = { canvas, hits: [], painted: false };
+  canvas.addEventListener?.('contextrestored', () => { sig = null; });
   let acc = CYAN;
 
   const font = (px, face = TEXT, weight = 600) => { g.font = `${weight} ${px}px ${face}`; };
@@ -94,56 +67,57 @@ export function createKioskScreen() {
       g.strokeStyle = g.fillStyle; g.lineWidth = 0.6; g.stroke();
     }
   }
-  const hit = (id, x, y, w, h, label, off = false) => P.hits.push({ id, x, y, w, h, label, ...(off ? { off: true } : {}) });
+  // (`extra`: one that isn't a button, a bar you drag or a line you type in: room-hangar-kiosk.js syncKeys)
+  const hit = (id, x, y, w, h, label, off = false, extra = null) => P.hits.push({ id, x, y, w, h, label, ...(off ? { off: true } : {}), ...extra });
   function button(a, x, y, w, h, hot) {
-    const lit = hot === a.id && !a.off;
+    // (`pick`: one of two answers, filled when it's the one the next press gives)
+    const lit = hot === a.id && !a.off, main = a.pick ? lit : a.main;
     plate(x, y, w, h);
     if (a.off) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.16)'; }
-    else if (a.main) { g.fillStyle = lit ? '#ffffff' : acc; g.fill(); g.strokeStyle = '#ffffff'; }
+    else if (main) { g.fillStyle = lit && !a.pick ? '#ffffff' : acc; g.fill(); g.strokeStyle = '#ffffff'; }
     else { g.fillStyle = alpha(acc, lit ? 0.3 : 0.1); g.fill(); g.strokeStyle = alpha(acc, 0.7); }
     g.lineWidth = 2; g.stroke();
-    const col = a.off ? 'rgba(255,255,255,0.4)' : a.main ? INK : WHITE;
+    const col = a.off ? 'rgba(255,255,255,0.4)' : main ? INK : WHITE;
     if (a.price) {
-      const sub = a.off ? `${a.price} · NOT ENOUGH CREDITS` : a.price;
+      const sub = a.off ? `${a.price} · ${a.why || 'NOT ENOUGH CREDITS'}` : a.price;
       font(30, TEXT, 700); text(a.label, x + w / 2, y + h * 0.46, col, 'center');
       font(fitPx(sub, 22, w - 28, TEXT, 600), TEXT, 600); text(sub, x + w / 2, y + h * 0.82, col, 'center');
     } else { font(fitPx(a.label, 28, w - 32, TEXT, 700), TEXT, 700); text(a.label, x + w / 2, y + h / 2 + 10, col, 'center'); }
     hit(a.id, x, y, w, h, a.price ? `${a.label} ${a.price}` : a.label, a.off);
   }
 
-  /** The page as it stands: `S` is room-hangar-kiosk.js paint's. `S.far` paints it at half the size. */
-  P.paint = (S) => {
-    const it = S.item, T = S.now / 1000, dots = S.busy ? 1 + Math.floor(T * 2) % 3 : 0, k = S.far ? FAR_SCALE : 1;
-    // everything the two sheets say, which is all of it but the clock
-    const says = JSON.stringify([{ ...S, now: 0, far: 0 }, dots, faces]);
-    if (says !== sig) { sig = says; page(S, dots); }
-    if (canvas.width !== W * k) { canvas.width = W * k; canvas.height = H * k; model.width = MODEL_W * k; model.height = MODEL_H * k; }
-    out.setTransform(k, 0, 0, k, 0, 0);
-    out.drawImage(under.canvas, 0, 0);
-    // the ring's ticks go round with the turntable
-    out.save(); out.beginPath(); out.rect(0, 84, 664, 450); out.clip();
-    out.translate(CX, 446); out.scale(1, 0.27);
-    out.strokeStyle = alpha(acc, 0.8); out.lineWidth = 6; out.beginPath();
-    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2 + T * 0.6; out.moveTo(Math.cos(a) * 268, Math.sin(a) * 268); out.lineTo(Math.cos(a) * 284, Math.sin(a) * 284); }
-    out.stroke(); out.restore();
-    if (it?.look && S.ready) {
-      try {
-        mg.clearRect(0, 0, model.width, model.height);
-        drawHangarFloorBay(mg, { cls: it.look.cls, armed: !!it.look.armed, variant: it.look.variant || '', livery: it.look.livery || {},
-          w: model.width, h: model.height, flat: true, yaw: T * 0.6, elev: 0.26, budget: MODEL_BUDGET, skin: false, ...modelOf(it.look, !S.using) });
-        out.drawImage(model, CX - MODEL_W / 2, 140, MODEL_W, MODEL_H);
-      } catch { /* an empty turntable is still a display */ }
-    }
-    out.drawImage(over.canvas, 0, 0);
-    P.painted = true;
-  };
+  // the pens the service page is drawn with (hangar-kiosk-bench.js)
+  const KIT = { g, W, H, font, text, fitPx, wrap, plate, hit, alpha, INK, WHITE, AMBER, RED, TEXT, NAME };
 
-  // the two sheets: what's behind the model, then everything in front of it and beside it
+  /** The page as it stands: `S` is room-hangar-kiosk.js paint's. True when it was painted again. */
+  P.paint = (S) => {
+    const dots = S.busy || S.svc?.line?.busy ? 1 + Math.floor(S.now / 500) % 3 : 0, says = JSON.stringify([{ ...S, now: 0 }, dots, faces]);
+    if (says === sig) return false;
+    sig = says; page(S, dots);
+    return (P.painted = true);
+  };
+  /** The light line of the page as it stands, 0 to 1 a channel. */
+  P.accent = () => [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16) / 255);
+
+  // the page a sale ends on: what you bought and for how much, then where it is and the way to it
+  function receipt(R, x0, w0) {
+    const buy = R.kind === 'buy', nm = R.name.toUpperCase(), word = buy ? 'SOLD' : 'HIRED';
+    font(25, TEXT, 700);
+    const tag = g.measureText(word).width + 36;
+    plate(x0, 104, tag, 40, 9); g.fillStyle = acc; g.fill(); text(word, x0 + tag / 2, 133, INK, 'center');
+    font(fitPx(nm, 52, w0, NAME, 400), NAME, 400); text(nm, x0, 200, WHITE);
+    const facts = [R.tail, buy ? `${R.paid} paid` : R.paid?.toLowerCase()].filter(Boolean).join(' · ');
+    font(fitPx(facts, 21, w0, TEXT, 600), TEXT, 600); text(facts, x0, 232, acc);
+    g.fillStyle = alpha(acc, 0.12); g.fillRect(x0, 262, w0, 250); g.fillStyle = acc; g.fillRect(x0, 262, 4, 250);
+    font(17, TEXT, 600); text('WHERE TO FIND IT', x0 + 22, 294, 'rgba(226,234,242,0.7)');
+    font(30, TEXT, 700); const y = wrap(R.where, x0 + 22, 334, w0 - 40, 36, 3, WHITE);
+    if (R.how) { font(21, TEXT, 500); wrap(R.how, x0 + 22, y + 6, w0 - 40, 28, 4, 'rgba(226,234,242,0.9)'); }
+  }
+
   function page(S, dots) {
-    const it = S.item, key = makerKey(it || S.shop[0]);
+    const it = S.item, key = makerKey(it || S.shop[0]), V = S.svc || null, sold = !V && S.sold || null;
     acc = hoverCraft((it || S.shop[0])?.look?.cls)?.acc || CYAN;
     P.hits = [];
-    g = under;
     g.fillStyle = INK; g.fillRect(0, 0, W, H);
 
     // ── the stage: a floor of light under the one on show, and its name very large behind it ──
@@ -152,22 +126,31 @@ export function createKioskScreen() {
     r.addColorStop(0, alpha(acc, 0.24)); r.addColorStop(1, alpha(acc, 0));
     g.fillStyle = r; g.fillRect(0, 84, 680, H - 84);
     g.save(); g.beginPath(); g.rect(0, 84, 664, 450); g.clip();
-    if (it) { font(fitPx(it.name.toUpperCase(), 210, 640, NAME, 400), NAME, 400); text(it.name.toUpperCase(), cx, 268, alpha(acc, 0.09), 'center'); }
+    const ghost = (sold?.name || it?.name || '').toUpperCase();
+    if (ghost) { font(fitPx(ghost, 210, 640, NAME, 400), NAME, 400); text(ghost, cx, 268, alpha(acc, 0.09), 'center'); }
     g.translate(cx, 446); g.scale(1, 0.27);
     for (const [rad, a, lw] of [[290, 0.55, 5], [262, 0.2, 2], [205, 0.14, 2]]) { g.beginPath(); g.arc(0, 0, rad, 0, 7); g.strokeStyle = alpha(acc, a); g.lineWidth = lw; g.stroke(); }
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(a) * 268, Math.sin(a) * 268); g.lineTo(Math.cos(a) * 284, Math.sin(a) * 284); g.strokeStyle = alpha(acc, 0.8); g.lineWidth = 6; g.stroke(); }
+    // its shadow on the table
+    r = g.createRadialGradient(0, 0, 30, 0, 0, 230); r.addColorStop(0, 'rgba(0,0,0,0.75)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+    if (it) { g.fillStyle = r; g.beginPath(); g.arc(0, 0, 230, 0, 7); g.fill(); }
     g.restore();
-    g = over;
-    g.clearRect(0, 0, W, H);
 
     // ── the head: whose screen it is, and the two lists ──
     g.fillStyle = '#0c1116'; g.fillRect(0, 0, W, 84);
     g.fillStyle = acc; g.fillRect(0, 82, W, 3);
     let hx = 32;
     if (key) { emblem(key, 58, 42, 29); hx = 104; }
-    const maker = (it?.maker || S.shop[0]?.maker || '').toUpperCase();
-    font(30, NAME, 400); text(maker || S.label, hx, maker ? 44 : 53, WHITE);
-    if (maker) { font(17, TEXT, 600); text(S.label, hx, 67, alpha(acc, 0.8)); }
-    const tabs = [...(S.shop.length ? [['shop', 'FOR SALE', S.shop.length]] : []), ['mine', 'YOURS', S.mine]];
+    // at the service desk it's her name and what she is; what you have to spend is by the way back
+    const maker = (V ? V.tail || S.label : it?.maker || S.shop[0]?.maker || '').toUpperCase(), under = V ? V.type || 'SERVICE' : S.label;
+    font(fitPx(maker || S.label, 30, V ? 470 : 600, NAME, 400), NAME, 400); text(maker || S.label, hx, maker ? 44 : 53, WHITE);
+    if (maker) { font(17, TEXT, 600); text(under, hx, 67, alpha(acc, 0.8)); }
+    if (V) {
+      if (V.cash) { font(24, TEXT, 700); text(V.cash, W - 208, 51, WHITE, 'right'); }
+      plate(W - 186, 20, 154, 46, 9); g.fillStyle = alpha(acc, S.hot === 'back' ? 0.32 : 0.08); g.fill(); g.strokeStyle = S.hot === 'back' ? WHITE : alpha(acc, 0.6); g.lineWidth = 1.5; g.stroke();
+      font(21, TEXT, 700); text('BACK', W - 109, 50, WHITE, 'center'); hit('back', W - 186, 20, 154, 46, V.mixing ? 'Back to the page' : 'Back to the list');
+    }
+    const tabs = V ? [] : [...(S.shop.length ? [['shop', 'FOR SALE', S.shop.length]] : []), ['mine', 'YOURS', S.mine]];
     let tx = W - 32 - tabs.length * 176 + 10;
     for (const [id, label, n] of tabs) {
       const on = S.tab === id;
@@ -180,13 +163,13 @@ export function createKioskScreen() {
     }
 
     // ── which of them, and the way to the next ──
-    if (S.list.length > 1) {
+    if (V ? V.many : S.list.length > 1 && !sold) {
       for (const [id, x, d] of [['prev', 24, -1], ['next', 600, 1]]) {
         plate(x, 268, 52, 84, 10); g.fillStyle = alpha(acc, S.hot === id ? 0.34 : 0.1); g.fill(); g.strokeStyle = alpha(acc, 0.6); g.lineWidth = 2; g.stroke();
         g.beginPath(); g.moveTo(x + 26 - d * 9, 292); g.lineTo(x + 26 + d * 11, 310); g.lineTo(x + 26 - d * 9, 328); g.closePath(); g.fillStyle = WHITE; g.fill();
         hit(id, x, 268, 52, 84, id === 'prev' ? 'Previous' : 'Next');
       }
-      if (S.list.length <= 12) S.list.forEach((_, i) => {
+      if (!V && S.list.length <= 12) S.list.forEach((_, i) => {
         const x = cx + (i - (S.list.length - 1) / 2) * 34;
         g.fillStyle = i === S.idx ? acc : alpha(acc, 0.28); g.fillRect(x - 12, 520, 24, 5);
         hit('at:' + i, x - 16, 508, 32, 28, `Number ${i + 1}`);
@@ -195,7 +178,10 @@ export function createKioskScreen() {
 
     // ── what it is ──
     const x0 = 684, w0 = W - 32 - x0;
-    if (it) {
+    P.bottom = 0;
+    if (V) P.bottom = paintBench({ ...KIT, acc }, S);
+    else if (sold) receipt(sold, x0, w0);
+    else if (it) {
       const nm = it.name.toUpperCase(), px = fitPx(nm, 52, w0, NAME, 400);
       font(px, NAME, 400); text(nm, x0, 152, WHITE);
       const facts = S.where ? S.where : [it.seats ? `${it.seats} seat${it.seats > 1 ? 's' : ''}` : '', it.fuel ? (it.fuel === 'charge' ? 'runs on charge' : String(it.fuel).replace(/_/g, ' ')) : ''].filter(Boolean).join(' · ');
@@ -223,26 +209,34 @@ export function createKioskScreen() {
     const by = 560, bh = 78;
     g.fillStyle = 'rgba(12,17,22,0.92)'; g.fillRect(0, 542, W, H - 542);
     g.fillStyle = alpha(acc, 0.45); g.fillRect(0, 542, W, 2);
-    const line = S.busy ? S.busy + '.'.repeat(dots) : S.ask?.text || S.note?.text || '';
+    const said = V ? V.line : S.ask ? { text: S.ask.text, ask: true } : S.note, asking = V ? V.ask : !!S.ask;
+    const line = S.busy ? S.busy + '.'.repeat(dots) : said ? said.text + (said.busy ? '.'.repeat(dots) : '') : '';
     const A = S.acts;
     let bx = W - 32;
-    const widths = A.map((a) => (a.main ? (S.ask || !a.price ? 300 : 330) : a.id === 'no' ? 150 : a.price ? 280 : 220));
+    const widths = A.map((a) => (a.id === 'no' ? 150 : a.id === 'yes' || a.main ? (asking || !a.price ? 300 : V ? 290 : 330) : a.price ? (V ? 250 : 280) : V ? 200 : 220));
     for (let i = A.length - 1; i >= 0; i--) { bx -= widths[i]; button(A[i], bx, by, widths[i], bh, S.hot); bx -= 16; }
     if (line) {
-      font(fitPx(line, 28, bx - 40, TEXT, 700), TEXT, 700);
-      text(line, 32, by + 48, S.note?.bad ? RED : S.ask ? AMBER : WHITE);
+      const col = said?.bad ? RED : asking ? AMBER : WHITE, px = fitPx(line, 28, bx - 40, TEXT, 700);
+      // one that would be too small to read on one line goes on three
+      if (px >= 21) { font(px, TEXT, 700); text(line, 32, by + 48, col); } else { font(20, TEXT, 600); wrap(line, 32, by + 22, bx - 40, 25, 3, col); }
     } else if (it && !S.busy && !A.length && S.where) { font(24, TEXT, 600); text(S.where, 32, by + 47, 'rgba(226,234,242,0.8)'); }
 
     // ── the keys ──
     font(18, TEXT, 600);
     const lead = A.find((a) => a.main && !a.off), hint = !S.using ? 'Walk up and press F to use the screen'
+      : V ? (asking ? 'A D  choose   ·   ENTER  press' : 'Q E  jobs   ·   W S  move   ·   A D  change   ·   ENTER  press')
       : S.ask ? 'ENTER yes  ·  ESC no'
-        : [S.list.length > 1 ? 'A D  look through them' : '', tabs.length > 1 ? 'Q E  switch list' : '', lead ? `ENTER  ${lead.label.toLowerCase()}` : '', A.some((a) => a.id === 'rent' && !a.off) ? 'H  hire' : ''].filter(Boolean).join('   ·   ');
+        : [S.list.length > 1 && !sold ? 'A D  look through them' : '', tabs.length > 1 ? 'Q E  switch list' : '', lead ? `ENTER  ${lead.label.toLowerCase()}` : '', A.some((a) => a.id === 'rent' && !a.off) ? 'H  hire' : ''].filter(Boolean).join('   ·   ');
     text(hint, 32, 676, 'rgba(226,234,242,0.6)');
     if (S.using) {
       const lit = S.hot === 'leave';
-      text('ESC  step back', W - 32, 676, lit ? WHITE : 'rgba(226,234,242,0.75)', 'right');
-      hit('leave', W - 190, 652, 170, 40, 'Step back');
+      if (V) text(asking ? 'ESC  no' : 'ESC  back', W - 32, 676, 'rgba(226,234,242,0.75)', 'right');
+      else {   // the way out, a key you can see is one: it was a line of small print till 2026-12-28
+        const w = 214, x = W - 32 - w;
+        plate(x, 649, w, 42, 9); g.fillStyle = alpha(acc, lit ? 0.34 : 0.1); g.fill(); g.strokeStyle = lit ? WHITE : alpha(acc, 0.7); g.lineWidth = 1.5; g.stroke();
+        font(20, TEXT, 700); text(S.ask ? 'STEP BACK' : 'STEP BACK  ·  ESC', x + w / 2, 677, WHITE, 'center');
+        hit('leave', x, 649, w, 42, 'Step back from the screen');
+      }
     }
     // the glass: a sheen across it, and its lines
     r = g.createLinearGradient(0, 0, W, H);

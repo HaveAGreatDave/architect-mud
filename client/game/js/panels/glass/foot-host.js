@@ -17,13 +17,16 @@
 // the element) in the view instead, black until drawn. The worker stays warm while the page paints; the page's scene is
 // kept for keepPageMs of the worker painting, then released (disposeWindshield).
 
-import { paintWindshield, warmWindshield, disposeWindshield, RENDER_TUNE, GL_TIER } from '../windshield-lazy.js';
+import { paintWindshield, warmWindshield, disposeWindshield, RENDER_TUNE, GL_TIER, skyNowTake } from '../windshield-lazy.js';
 import { veilHold, veilPainted } from '../glass-veil.js';
-import { createPicHost, decalsOut, screenOut, slimBatch } from './room-carry.js';
+import { createPicHost, decalsOut, screenOut, slimBatch, underOut } from './room-carry.js';
 import { createCatHost, catsOut } from './room-cats.js';
 import { REMOTE_VP } from '../gl/remote-vp.js';
+import { gpuFacts } from '../gl/gpu-facts.js';
 import { STRIDE } from '../gl/ballpark-mesh.js';
 import { setLanePeople } from '../sky-feed.js';
+import { alteredNow } from '../altered-state.js';
+import { DRUG_LIVE } from '../drug-live.js';
 
 const HOSTS = new Map();   // view id → { w (Worker), ready, on, sent (key → last value sent), drop (keys that can't be posted), W, H, seq, failed }
 
@@ -36,18 +39,22 @@ function canWorker() {
   try {
     if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof HTMLCanvasElement === 'undefined'
       || typeof HTMLCanvasElement.prototype.transferControlToOffscreen !== 'function') return CAN;
-    const g = new OffscreenCanvas(1, 1).getContext('webgl2');
-    CAN = !!g;
-    g?.getExtension('WEBGL_lose_context')?.loseContext();
+    CAN = gpuFacts().offscreen;
   } catch { CAN = false; }
   return CAN;
 }
 
 // Whether this frame can be the worker's. Every camera that isn't the walker's own, the chart, and your body drawn
 // in first person keep the page.
+// The star chart is laid on by the page from its own frame's sky, so the page paints while it's up. At a telescope the
+// worker sends its frame's sky (`sky` below), so there it can go on painting.
+const chartOnPage = (st) => !!st.chartOn && !st.inside?.sat?.scope;
 export function footWorkerWanted(st) {
   if (!(RENDER_TUNE.footWorker > 0) || GL_TIER === 'phone' || !canWorker()) return false;
-  if (!st.foot || st.warm || st.chartOn) return false;
+  if (!st.foot || st.warm || chartOnPage(st)) return false;
+  // straight out of a seat, on the scene the seat was drawing (freelook-view.js pageFirst): the page has the city built, and
+  // a worker started now would be 10 to 20 s of loading screen. It starts once you're standing there, behind the page (primes)
+  if (st.pageFirst && !HOSTS.get(st.id) && !pageFirstOver(st)) return false;
   // A street opened only to walk you straight into a room (freelook_open `worldin`: a login indoors). The worker built the
   // whole street for 25 s, and then the room went up on the page, which had started nothing.
   if (st.roomNext && !st.inside && performance.now() - st.roomNext < ROOM_NEXT_MS && !(RENDER_TUNE.footWorkerInside > 0)) return false;
@@ -69,8 +76,11 @@ export function footWorkerWanted(st) {
   // walking out and its tune are plain data like the view from behind. On the page, the step out of the Clone Facility
   // froze the page 8 s (20 s on an empty shader cache) while the page compiled GLASS's programs and built a second city
   // beside the worker's, which had been painting the hall and the street all along (2026-12-21).
+  // A hangar's sales screen (freelook-view.js owKioskStart, `plain`) is only a camera leant in on a picture that's the room's
+  // already, so it stays with the worker. Until 2026-12-27 pressing F at one built the whole city again on the page, from
+  // cold: seconds of stalls, with no room in the picture, and the same again on the way out.
   if (st.photoCam || st.sceneNow || ((st.film || st.filmWant) && !(RENDER_TUNE.footWorkerFilm > 0)) || st.fightShot || st.drainShot || st.sprayShot
-    || ((st.extView || st.packCam) && !(RENDER_TUNE.footWorkerExt > 0)) || st.cineNow || st.owArrange || st.owMorph) return false;
+    || ((st.extView || st.packCam) && !(RENDER_TUNE.footWorkerExt > 0)) || st.cineNow || st.owArrange || (st.owMorph && !st.owMorph.plain)) return false;
   const h = HOSTS.get(st.id);
   if (!(h && h.failed)) return true;
   const F = FAILS.get(st.id), again = !!F && F.n <= RETRY_MS.length;
@@ -88,6 +98,16 @@ function failHost(id, h, why) {
   h.failed = String(why);
   const now = performance.now(), F = FAILS.get(id), n = F && now - F.last < FAIL_OLD ? F.n + 1 : 1;
   FAILS.set(id, { n, at: now + (RETRY_MS[n - 1] || 0), last: now });
+}
+
+// Whether a street opened on a seat's scene has had its first moments: drawn, you're off the machine (the get-off shot),
+// and FOOT_TUNE.pageFirstMs past that, so the worker's start isn't beside the shot.
+function pageFirstOver(st) {
+  const P = st.pageFirst;
+  if (!P.done || st.rideShot) { P.clear = 0; return false; }
+  const now = performance.now();
+  P.clear ||= now;
+  return now - P.clear > FOOT_TUNE.pageFirstMs;
 }
 
 // A fresh canvas in the old one's place, the same element as far as the page's CSS and lookups go.
@@ -137,7 +157,8 @@ function startHost(st) {
   const w = new Worker(new URL('./foot-worker.js', import.meta.url), { type: 'module' });
   h.w = w;
   h.post = (m, t) => { try { w.postMessage(m, t || []); } catch { /* the worker's gone */ } };
-  h.pics = createPicHost(h.post);
+  // (the ice may have a second picture on the way, one a frame the worker paints: RENDER_TUNE.footRinkAhead)
+  h.pics = createPicHost(h.post, undefined, () => (RENDER_TUNE.footRinkAhead > 0 ? h.n : null));
   w.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'ready') { h.ready = true; forwardTools(m.tools || []); }
@@ -146,6 +167,7 @@ function startHost(st) {
       // the worker's pacing, for the fps meter: [k, or 0 when not pacing, the refresh in Hz]
       if (m.pace) { window.__footPace = m.pace; window.__footPaceAt = performance.now(); }
       h.worldIn = m.ready !== false;
+      h.roomUp = m.roomUp || null;
       // since when it's been painting quick frames with its street in (footCalmFor)
       if (h.worldIn && m.gl && m.ms < CALM_MS) { if (!h.calmAt) h.calmAt = performance.now(); } else h.calmAt = 0;
       if (h.warming) { if (h.worldIn && m.gl) warmDone(h); return; }   // warmInside's hidden frames
@@ -153,9 +175,12 @@ function startHost(st) {
       // what's laid over a room on the page (names, a panel's page, a TV's buttons) is placed by the matrix of the frame
       // that's up, which is this one (gl/remote-vp.js)
       if (h.on && m.ivp) REMOTE_VP.set(st.id, m.ivp); else REMOTE_VP.delete(st.id);
+      if (h.on && m.sky) skyNowTake(m.sky);   // at a telescope: where the sky is on the frame that's up (star-chart.js)
       h.foes = m.foes || null;
+      if (m.hears) h.hears = m.hears;   // the murmuration and the sea, for the page to sound (foot-sound.js)
       if (h.on) setLanePeople(m.lane);   // the pedestrians on the zebra, for the street cars (sky-feed.js)
       if (m.scr && SCREENS) for (const k of m.scr) { const l = SCREENS.liveScreen(k); if (l) l.drawn = (l.drawn || 0) + 1; }
+      if (m.alt) DRUG_LIVE.glAt = performance.now();   // the worker drew the drug effects, so the page's CSS ones stay off
       // the worker's canvas is shown once it has drawn into it (overlayFor), with the worker still the one painting
       if (m.gl && h.on && h.ov && h.ov.style.display === 'none') h.ov.style.display = '';
       // ⚠ THE LOADING VEIL IS ON THE PAGE, the paints are in here: paintWindshield's own veilHold/veilPainted run in the
@@ -167,6 +192,8 @@ function startHost(st) {
       if (at != null && h.lat.length < 4096) h.lat.push(performance.now() - at);
       for (const k of h.sentAt.keys()) { if (k > m.seq) break; h.sentAt.delete(k); }
     }
+    // whether this worker can draw the close-up figure yet (freelook-view.js closeUpReady)
+    else if (m.type === 'figure') window.__footFigure = m.ready;
     // the worker's costliest steps and its last error, for the fps meter (fps-meter.js workerLine)
     else if (m.type === 'top') window.__footTop = { top: m.top, phases: m.phases, tape: m.tape, people: m.people, split: m.split, errN: m.errN, err: m.err, got: performance.now() };
     // the GPU dropped the worker's context: its GL pass holds the last frame and rebuilds (foot-worker.js), so this is
@@ -174,6 +201,7 @@ function startHost(st) {
     else if (m.type === 'lost') { (h.losses ||= []).push(m.what); console.warn('[foot-worker] lost the WebGL context; it rebuilds', m.what); }
     // its cat layer is a new one, so the cats' meshes are asked for again: another host is another renderer (footRoomCats)
     else if (m.type === 'catLost') h.cats = null;
+    else if (m.type === 'picGot') h.pics.got(m.id);   // (room-carry.js `stream`)
     else if (m.type === 'grabbed') { h.grabbing = false; if (m.id === h.grabId) shown(h, m.bitmap); else m.bitmap?.close?.(); }
     else if (m.type === 'failed') { failHost(st.id, h, m.why); console.error('[foot-worker] painting failed; the page paints again:', m.why); }
   };
@@ -189,7 +217,7 @@ function startHost(st) {
 // the GPU memory back. 0 disposes it at once, as before. The cost is two copies of the scene on the GPU meanwhile;
 // a phone never runs the worker (footWorkerWanted).
 const ROOM_NEXT_MS = 30000;   // the most a street waits on the room it was opened for before it's a street like any other
-export const FOOT_TUNE = { keepPageMs: 30000, overlay: 1, handBackMs: 12000, underMs: 3000, primeMs: 60000, warmInsideMs: 4000 };
+export const FOOT_TUNE = { keepPageMs: 30000, overlay: 1, handBackMs: 12000, underMs: 3000, primeMs: 60000, warmInsideMs: 4000, pageFirstMs: 1500, keepSeatMs: 3000 };
 // ── THE PAGE KEEPS THE STREET UNTIL THE WORKER CAN DRAW IT (FOOT_TUNE.primeMs, the most it waits; 0 swaps at once) ──
 // ⚠ THE FIRST WALK OUT OF A BUILDING handed the street over at once. The worker then had its modules to load, its shaders
 // to compile and the city to build: the picture stood still for 18 s and came back as a street with no buildings, which
@@ -216,8 +244,10 @@ function keepPage(h) {
   h.pageKept = FOOT_TUNE.keepPageMs > 0;
 }
 function dropPageLate(st, h, now) {
-  if (!h.pageKept || now - h.pageAt < FOOT_TUNE.keepPageMs) return;
-  h.pageKept = false;
+  // ⚠ A SEAT'S CITY GOES SOONER (st.pageFirst). It's the vehicle's, handed over so getting out showed no loading screen, and
+  // nobody's stepping back through a door to it: kept the full time it was 1.7 GB of the card beside the worker's own.
+  if (!h.pageKept || now - h.pageAt < Math.min(FOOT_TUNE.keepPageMs, st.pageFirst ? FOOT_TUNE.keepSeatMs : Infinity)) return;
+  h.pageKept = false; st.pageFirst = null;
   try { disposeWindshield(st.id); } catch { /* best effort */ }
 }
 
@@ -301,7 +331,7 @@ function warmInside(st, view) {
     return;
   }
   const roomOnly = st.workerWhy || !(RENDER_TUNE.footWorkerInside > 0);   // the room is why the page has it, not a film or the chart
-  if (!(RENDER_TUNE.footWorker > 0) || GL_TIER === 'phone' || !canWorker() || !st.foot || st.warm || st.chartOn || !st.inside || !roomOnly
+  if (!(RENDER_TUNE.footWorker > 0) || GL_TIER === 'phone' || !canWorker() || !st.foot || st.warm || chartOnPage(st) || !st.inside || !roomOnly
     || view.interiorRooms?.some((r) => r.vessel)) { INSIDE_AT.delete(st.id); return; }
   const now = performance.now();
   let ready = true;
@@ -444,14 +474,17 @@ function pageCaughtUp(st, h, view) {
 export function footWardenAlarm(msg) {
   for (const h of HOSTS.values()) { try { h.w?.postMessage({ type: 'warden', msg }); } catch { /* the worker's gone */ } }
 }
+// What the worker's paint last said is to be heard (windshield.js footHears), or null while the page is the one painting.
+export function footHeard(id) { const h = HOSTS.get(id); return h?.on ? h.hears || null : null; }
 export function footFoeSpots(st) { const h = HOSTS.get(st.id); return h?.on && !h.priming ? h.foes || [] : null; }
 export function paintFoot(st, view) {
   window.__footState = null;
+  view.altered = alteredNow();   // what you're on, worked out here for whichever thread paints (altered-state.js)
   const want = footWorkerWanted(st);
   if (want && HOSTS.get(st.id)?.failed) { toPage(st); disposeFoot(st.id); window.__footState = null; }   // its turn to try again
   if (!want) {
     const h0 = HOSTS.get(st.id);
-    const canBack = h0?.on && !h0.priming && h0.ovOn && FOOT_TUNE.handBackMs > 0 && st.foot && st.inside && !st.chartOn && !st.warm;
+    const canBack = h0?.on && !h0.priming && h0.ovOn && FOOT_TUNE.handBackMs > 0 && st.foot && st.inside && !chartOnPage(st) && !st.warm;
     if (canBack && !pageCaughtUp(st, h0, view)) {
       // not yet: the worker paints this frame too, over the page (below)
     } else {
@@ -542,12 +575,14 @@ export function paintFoot(st, view) {
 // null. ROOM_PAGE are the pieces built on the page's own GL or canvases, which no message carries: a room with one keeps
 // the page (roomPageWhy).
 export const ROOM_LIVE = ['extra', 'lockExtra', 'vendExtra', 'cookExtra', 'beastExtra', 'arrangeExtra', 'underExtra', 'machineExtra',
-  'heldExtra', 'chessExtra', 'pokerExtra', 'chemExtra', 'chemGlass', 'slotExtra', 'cachetExtra', 'cachetGlass', 'liftDoorExtra',
+  'heldExtra', 'chessExtra', 'pokerExtra', 'chemExtra', 'chemGlass', 'slotExtra', 'cachetExtra', 'cachetGlass',
   'gooExtra', 'gooGlass', 'headExtra', 'hlExtra', 'shutterExtra', 'podExtra', 'smokeExtra', 'plumbExtra', 'plumbGlass',
-  'fridgeExtra', 'shutLive', 'glowLive', 'haloLive', 'voidPrints', 'hideLive'];
+  'fridgeExtra', 'shutLive', 'glowLive', 'haloLive', 'voidPrints', 'hideLive', 'warpLive', 'warpExtra', 'craftLive'];
 // (not `bentNow`, `gantriesNow` or `vatsNow`: those are the room's own methods, which the worker's rooms have, and a
 // function can't be posted, which dropped the whole `roomLive` key for good. Nor `displayExtra`: it's a getter the worker's
-// own rooms answer, and writing to it threw, which stopped the street's worker beside Higher Purchase)
+// own rooms answer, and writing to it threw, which stopped the street's worker beside Higher Purchase. Nor `liftDoorExtra`:
+// the worker makes a lift's doors from its own rooms, room-interiors.js liftDoorsOn. Sent from here they were only as
+// good as the page's copy of the room, which the page often hasn't built while the worker paints)
 // The renderer a room's cats are posed for while the worker paints this view (freelook-view.js owCatTick), or null while
 // the page does: it makes no mesh of its own, it posts them (room-cats.js).
 export function footRoomCats(id) {
@@ -555,6 +590,13 @@ export function footRoomCats(id) {
   if (!h || !h.on || h.priming || h.warming || h.failed || !(RENDER_TUNE.footRoomCats > 0) || !(RENDER_TUNE.footRoomLive > 0)) return null;
   return h.cats || (h.cats = createCatHost(h.post));
 }
+// Whether the ice's next picture (freelook-view.js owRinkTick) would be used: not while the worker still has the last one
+// to take, or a page faster than the worker draws the arena for nothing. Always, with the page painting.
+export function footPicFree(id, canvas) {
+  const h = HOSTS.get(id);
+  return !h || !h.on || h.priming || h.failed || h.pics.free(canvas);
+}
+const rinkGoes = () => RENDER_TUNE.footRink > 0 && RENDER_TUNE.footRoomLive > 0;
 export function roomPageWhy(r) {
   if (!r) return null;
   if (r.catLive && !(RENDER_TUNE.footRoomCats > 0 && RENDER_TUNE.footRoomLive > 0)) return 'cats';
@@ -571,7 +613,7 @@ export function roomPageWhy(r) {
   if (r.meshTag?.().startsWith('|arr')) return 'its own mesh';
   if (r.morphExtra || r.morphGlass || r.morphScreen) return 'the podium';
   if (r.figSend?.page) return r.figSend.page;
-  for (const f of ROOM_LIVE) { const x = r[f]; if (x && (x.under || (Array.isArray(x) && x.some((y) => y?.under)))) return 'a rink'; }
+  for (const f of ROOM_LIVE) { const x = r[f]; if (f === 'underExtra' && rinkGoes()) continue; if (x && (x.under || (Array.isArray(x) && x.some((y) => y?.under)))) return 'a rink'; }
   return null;
 }
 function roomLiveOf(h, list) {
@@ -595,7 +637,9 @@ function roomLiveOf(h, list) {
     const V = r.vatLive;
     put('vatLive', V ? { scene: V.scene, levels: V.levels, gain: V.gain } : null);
     put('catLive', catsOut(r.catLive, h.cats));
+    put('underExtra', rinkGoes() ? underOut(r.underExtra, h.pics, was?.get('underExtra')?.v, now) : null);
     for (const f of ROOM_LIVE) {
+      if (f === 'underExtra') continue;   // (its picture is a canvas: just above)
       const v0 = r[f] ?? null, v = typeof v0 === 'function' ? null : v0, w = was?.get(f);
       if (v === null && !w) continue;
       // ⚠ THE SAME BATCH AT THE SAME `ver` IS THE SAME PART, WHATEVER IT'S WRAPPED IN. A tick that hangs a fresh
@@ -635,12 +679,17 @@ export function disposeFoot(id) {
 }
 
 // For __footPerf and the console: the worker's paint time since the last ask, and its window.__* tools.
+/** How many frames the worker's painted, for something that has to be seen to have happened (freelook-view.js goneT). */
+export function footPainted(id) { return HOSTS.get(id)?.n ?? 0; }
 // The street as the worker has it, for the loading veil (freelook-view.js veilReady): false while it's drawn from a hand
 // built with the bake still loading, or before the first hand after a start. A view the worker doesn't paint is ready.
 export function footReady(id) {
   const h = HOSTS.get(id);
   return !h || !h.on || h.priming || h.worldIn !== false;
 }
+// Whether the room you're in is whole on the worker's picture (its walls, and a vat hall's fluid), for the loading cover
+// (freelook-view.js freelookRoomsReady).
+export function footRoomUp(id, key) { const h = HOSTS.get(id); return !!h && h.on && !h.priming && h.roomUp === key; }
 // How long, in ms, the street's worker has been painting with its street in and no frame of a build (CALM_MS or more):
 // what's waited for before a shot that mustn't stutter starts (freelook-view.js owFilmTick). Infinity when the worker
 // isn't painting. A build's frames are 0.3 to 2 s; CALM_MS is well over a slow machine's ordinary frame, so a weak

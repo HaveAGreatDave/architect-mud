@@ -73,7 +73,13 @@
           0.66
         ],
         "climb": "back",
-        "w": 1.1
+        "w": 0.7
+      },
+      "stairwell": {
+        "at": 5.79,
+        "finish": "walnut",
+        "w": 0.85,
+        "wall": "left"
       },
       "studio": false,
       "tone": {

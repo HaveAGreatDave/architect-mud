@@ -20,6 +20,7 @@
 //   die     a spasm, the front legs go, then the back, the head down, the eye out (once, holds at the end)
 import { tube, blob, spike, glow, MAT, GLOW, C, add, sub, mul, norm, cross, lerp3, vlen } from './beast-kit.js';
 import { multiply } from './core/mat4.js';
+import { PD } from '../../../../shared/pd-colours.js';
 
 // ── a little matrix maths (column-major 4×4, as GL takes it) ───────────────────────────────────────────────────────
 const I4 = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
@@ -372,7 +373,8 @@ export const K9_RIG = {
 };
 
 // ── the model ──────────────────────────────────────────────────────────────────────────────────────────────────────
-const WHITE = '#d9dee6', GUN = '#1e2733', DARK = '#0e1014', NAVY = '#2a3a6a', STEEL = '#8a96a8';
+// SPECTER-PD's black and purple: black plate, purple where a shepherd's coat is marked (shoulders, brow, hackles)
+const PLATE = PD.plate, MARK = PD.purple, TRIM = PD.trim, GUN = PD.frame, DARK = '#0c0b10', STEEL = '#8a8698';
 const SATIN = MAT.SATIN, METAL = MAT.METAL, GLOSS = MAT.GLOSS;
 const on = (M, name) => { M.bone = BI[name]; return M; };
 // a blob laid along a segment's frame (X across, Y up it, Z ahead of it)
@@ -397,14 +399,14 @@ function bindModel(M) {
   const B = bind();
   // the hips: the pelvis, the hip drives, the spine's back half, the tail stub and the light bar
   on(M, 'hips');
-  blob(M, [0, 0.625, -0.31], [0.135, 0.105, 0.19], { e1: 0.45, e2: 0.5, col: (d) => C(d[1] < -0.25 ? GUN : WHITE), mat: SATIN, nu: 18, nv: 10 });
+  blob(M, [0, 0.625, -0.31], [0.135, 0.105, 0.19], { e1: 0.45, e2: 0.5, col: (d) => C(d[1] < -0.25 ? GUN : PLATE), mat: SATIN, nu: 18, nv: 10 });
   blob(M, [0, 0.53, -0.2], [0.08, 0.04, 0.12], { e1: 0.4, e2: 0.5, col: GUN, mat: SATIN, nu: 12, nv: 6 });
   for (const sd of [1, -1]) {
     tube(M, [[sd * 0.09, 0.585, -0.36], [sd * 0.17, 0.585, -0.36]], [0.055, 0.055], { ring: 12, seg: 1, col: GUN, mat: METAL });
-    blob(M, [sd * 0.172, 0.585, -0.36], [0.012, 0.046, 0.046], { col: WHITE, mat: SATIN, nu: 12, nv: 6 });
+    blob(M, [sd * 0.172, 0.585, -0.36], [0.012, 0.046, 0.046], { col: MARK, mat: SATIN, nu: 12, nv: 6 });
   }
   tube(M, [[0, 0.64, -0.2], [0, 0.64, -0.05]], [0.06, 0.06], { ring: 10, seg: 1, col: GUN, mat: METAL });
-  blob(M, [0, 0.64, -0.13], [0.07, 0.07, 0.016], { col: WHITE, mat: SATIN, nu: 12, nv: 4 });
+  blob(M, [0, 0.64, -0.13], [0.07, 0.07, 0.016], { col: PLATE, mat: SATIN, nu: 12, nv: 4 });
   tube(M, [[0, 0.66, -0.48], [0, 0.7, -0.55], [0, 0.745, -0.6]], [0.03, 0.022, 0.015], { ring: 8, col: GUN, mat: METAL });
   glow(M, [0, 0.75, -0.605], 0.013, '#ff2e3a', { halo: 0.3, light: 0 });
   spike(M, [0.05, 0.72, -0.42], [0.075, 1.0, -0.54], 0.005, { col: STEEL, mat: METAL, ring: 4 });
@@ -415,14 +417,14 @@ function bindModel(M) {
   on(M, 'barB'); glow(M, BAR(-1), [0.03, 0.014, 0.08], '#2e7bff', { halo: 0.7, light: 0.8 });
   // the chest: deep, armoured, a ram plate on its front, plates over the shoulders, the vents the hackles cover
   on(M, 'chest');
-  blob(M, [0, 0.61, 0.16], [0.165, 0.165, 0.25], { e1: 0.42, e2: 0.5, col: (d) => C(d[1] < -0.3 ? GUN : Math.abs(d[2] + 0.62) < 0.1 ? NAVY : WHITE), mat: SATIN, nu: 20, nv: 12 });
+  blob(M, [0, 0.61, 0.16], [0.165, 0.165, 0.25], { e1: 0.42, e2: 0.5, col: (d) => C(d[1] < -0.3 ? GUN : Math.abs(d[2] + 0.62) < 0.1 ? TRIM : PLATE), mat: SATIN, nu: 20, nv: 12 });
   blob(M, [0, 0.47, 0.24], [0.1, 0.07, 0.15], { e1: 0.45, e2: 0.5, col: GUN, mat: SATIN, nu: 14, nv: 8 });
   blob(M, [0, 0.56, 0.405], [0.12, 0.1, 0.03], { e1: 0.3, e2: 0.3, col: DARK, mat: SATIN, nu: 14, nv: 6 });
-  for (let i = 0; i < 3; i++) blob(M, [0, 0.525 + i * 0.035, 0.432], [0.08, 0.007, 0.008], { col: NAVY, mat: GLOSS, nu: 8, nv: 4 });
+  for (let i = 0; i < 3; i++) blob(M, [0, 0.525 + i * 0.035, 0.432], [0.08, 0.007, 0.008], { col: TRIM, mat: GLOSS, nu: 8, nv: 4 });
   tube(M, [[0, 0.64, -0.08], [0, 0.64, 0.05]], [0.06, 0.06], { ring: 10, seg: 1, col: GUN, mat: METAL });
   for (const sd of [1, -1]) {
     tube(M, [[sd * 0.1, 0.585, 0.3], [sd * 0.185, 0.585, 0.3]], [0.058, 0.058], { ring: 12, seg: 1, col: GUN, mat: METAL });
-    blob(M, [sd * 0.155, 0.7, 0.3], [0.07, 0.06, 0.12], { e1: 0.4, e2: 0.45, col: WHITE, mat: SATIN, nu: 14, nv: 8 });
+    blob(M, [sd * 0.155, 0.7, 0.3], [0.07, 0.06, 0.12], { e1: 0.4, e2: 0.45, col: MARK, mat: SATIN, nu: 14, nv: 8 });
     glow(M, [sd * 0.075, 0.776, 0.17], [0.032, 0.006, 0.1], '#ff3020', { halo: 0.15, light: 0 });
   }
   blob(M, LM, [0.035, 0.03, 0.04], { col: GUN, mat: METAL, nu: 10, nv: 6 });
@@ -430,29 +432,29 @@ function bindModel(M) {
   for (const sd of [1, -1]) {
     on(M, sd > 0 ? 'hackleL' : 'hackleR');
     const h = HACK(sd);
-    blob(M, [h[0] + sd * 0.06, h[1] + 0.008, h[2]], [0.065, 0.011, 0.135], { e1: 0.3, e2: 0.4, col: WHITE, mat: SATIN, nu: 14, nv: 6 });
-    blob(M, [h[0] + sd * 0.118, h[1] + 0.006, h[2]], [0.01, 0.012, 0.13], { e1: 0.4, e2: 0.4, col: NAVY, mat: SATIN, nu: 8, nv: 4 });
+    blob(M, [h[0] + sd * 0.06, h[1] + 0.008, h[2]], [0.065, 0.011, 0.135], { e1: 0.3, e2: 0.4, col: MARK, mat: SATIN, nu: 14, nv: 6 });
+    blob(M, [h[0] + sd * 0.118, h[1] + 0.006, h[2]], [0.01, 0.012, 0.13], { e1: 0.4, e2: 0.4, col: TRIM, mat: SATIN, nu: 8, nv: 4 });
     for (let i = 0; i < 3; i++) { const z = h[2] - 0.08 + i * 0.07; spike(M, [h[0] + sd * 0.12, h[1] + 0.008, z], [h[0] + sd * 0.155, h[1] + 0.012, z - 0.04], 0.008, { col: GUN, mat: METAL, ring: 4 }); }
   }
   // the neck: a ram of rings, pistons either side
   on(M, 'neck');
   tube(M, [NB, add(NB, mul(NECK_DIR, 0.11)), SK], [0.055, 0.05, 0.048], { ring: 10, col: GUN, mat: METAL });
-  for (const k of [0.25, 0.6]) blob(M, add(NB, mul(NECK_DIR, 0.22 * k)), [0.062, 0.03, 0.062], { axes: [[1, 0, 0], NECK_DIR, cross([1, 0, 0], NECK_DIR)], col: WHITE, mat: SATIN, nu: 12, nv: 4 });
+  for (const k of [0.25, 0.6]) blob(M, add(NB, mul(NECK_DIR, 0.22 * k)), [0.062, 0.03, 0.062], { axes: [[1, 0, 0], NECK_DIR, cross([1, 0, 0], NECK_DIR)], col: PLATE, mat: SATIN, nu: 12, nv: 4 });
   for (const sd of [1, -1]) tube(M, [add(NB, [sd * 0.065, -0.03, -0.03]), add(SK, [sd * 0.055, -0.035, -0.04])], [0.012, 0.01], { ring: 6, seg: 1, col: STEEL, mat: METAL });
   // the head: a wedge with a heavy brow, a visor across it, swept-back ears and steel teeth, all grown by HEAD_K
   const hv = M.P.length / 3, hh = M.halos.length, hl = M.lights.length;
   on(M, 'head');
-  blob(M, [0, 0.885, 0.58], [0.08, 0.07, 0.1], { e1: 0.35, e2: 0.45, col: WHITE, mat: SATIN, nu: 16, nv: 10 });
-  blob(M, [0, 0.925, 0.635], [0.088, 0.024, 0.075], { e1: 0.3, e2: 0.4, col: WHITE, mat: SATIN, nu: 14, nv: 6 });
-  blob(M, [0, 0.855, 0.74], [0.052, 0.04, 0.125], { e1: 0.35, e2: 0.5, col: (d) => C(d[1] > 0.15 ? WHITE : GUN), mat: SATIN, nu: 14, nv: 8 });
+  blob(M, [0, 0.885, 0.58], [0.08, 0.07, 0.1], { e1: 0.35, e2: 0.45, col: PLATE, mat: SATIN, nu: 16, nv: 10 });
+  blob(M, [0, 0.925, 0.635], [0.088, 0.024, 0.075], { e1: 0.3, e2: 0.4, col: MARK, mat: SATIN, nu: 14, nv: 6 });
+  blob(M, [0, 0.855, 0.74], [0.052, 0.04, 0.125], { e1: 0.35, e2: 0.5, col: (d) => C(d[1] > 0.15 ? PLATE : GUN), mat: SATIN, nu: 14, nv: 8 });
   blob(M, [0, 0.866, 0.862], [0.026, 0.02, 0.016], { col: DARK, mat: GLOSS, nu: 10, nv: 6 });
   blob(M, [0, 0.89, 0.66], [0.084, 0.022, 0.04], { e1: 0.4, e2: 0.4, col: DARK, mat: GLOSS, nu: 14, nv: 6 });
   for (const sd of [1, -1]) {
-    spike(M, [sd * 0.05, 0.93, 0.56], [sd * 0.085, 1.05, 0.48], 0.03, { col: WHITE, mat: SATIN, mid: 0.7, ring: 6 });
-    spike(M, [sd * 0.05, 0.935, 0.565], [sd * 0.08, 1.02, 0.5], 0.016, { col: NAVY, mat: SATIN, ring: 5 });
+    spike(M, [sd * 0.05, 0.93, 0.56], [sd * 0.085, 1.05, 0.48], 0.03, { col: PLATE, mat: SATIN, mid: 0.7, ring: 6 });
+    spike(M, [sd * 0.05, 0.935, 0.565], [sd * 0.08, 1.02, 0.5], 0.016, { col: TRIM, mat: SATIN, ring: 5 });
     for (let i = 0; i < 5; i++) { const z = 0.67 + i * 0.037, l = i === 4 ? 0.042 : 0.024; spike(M, [sd * 0.038, 0.83, z], [sd * 0.036, 0.83 - l, z + 0.004], i === 4 ? 0.008 : 0.005, { col: STEEL, mat: METAL, ring: 4 }); }
   }
-  on(M, 'eyeB'); glow(M, EYE_AT, [0.072, 0.012, 0.012], '#9ad8ff', { halo: 0.6, haloR: 1.8, light: 0.6 });
+  on(M, 'eyeB'); glow(M, EYE_AT, [0.072, 0.012, 0.012], PD.glow, { halo: 0.6, haloR: 1.8, light: 0.6 });
   on(M, 'eyeR'); glow(M, EYE_AT, [0.072, 0.012, 0.012], '#ff2e3a', { halo: 0.6, haloR: 1.8, light: 0.6 });
   // the jaw, its teeth, and the arcs between them when it opens
   on(M, 'jaw');
@@ -464,7 +466,7 @@ function bindModel(M) {
   // the stun lance: a housing, the rod that runs out of it, its prongs and the arc across them
   on(M, 'lance');
   tube(M, [LM, add(LM, [0, 0, 0.3])], [0.028, 0.024], { ring: 10, seg: 1, col: GUN, mat: METAL });
-  blob(M, add(LM, [0, 0, 0.16]), [0.034, 0.034, 0.09], { e1: 0.6, e2: 1, col: WHITE, mat: SATIN, nu: 12, nv: 6 });
+  blob(M, add(LM, [0, 0, 0.16]), [0.034, 0.034, 0.09], { e1: 0.6, e2: 1, col: PLATE, mat: SATIN, nu: 12, nv: 6 });
   on(M, 'lanceExt');
   tube(M, [add(LM, [0, 0, 0.12]), add(LM, [0, 0, 0.36])], [0.013, 0.013], { ring: 8, seg: 1, col: STEEL, mat: METAL });
   for (const sd of [1, -1]) spike(M, add(LM, [sd * 0.012, 0, 0.35]), add(LM, [sd * 0.02, 0, 0.405]), 0.006, { col: STEEL, mat: METAL, ring: 4 });
@@ -476,15 +478,15 @@ function bindModel(M) {
     const L = LEG[key], j = B[key].j, sd = L.sd, n = BI[key + '1'];
     M.bone = n;
     tube(M, [j.A, j.K], [0.05, 0.04], { ring: 10, seg: 1, col: GUN, mat: METAL });
-    if (L.front) along(M, j.A, j.K, j.lat, 0.4, [0.05, 0.11, 0.055], { e1: 0.45, e2: 0.5, col: WHITE, mat: SATIN, nu: 12, nv: 8 });
-    else along(M, j.A, j.K, j.lat, 0.42, [0.068, 0.15, 0.085], { e1: 0.5, e2: 0.55, col: WHITE, mat: SATIN, nu: 14, nv: 8, fwd: 0.01 });
+    if (L.front) along(M, j.A, j.K, j.lat, 0.4, [0.05, 0.11, 0.055], { e1: 0.45, e2: 0.5, col: PLATE, mat: SATIN, nu: 12, nv: 8 });
+    else along(M, j.A, j.K, j.lat, 0.42, [0.068, 0.15, 0.085], { e1: 0.5, e2: 0.55, col: PLATE, mat: SATIN, nu: 14, nv: 8, fwd: 0.01 });
     blob(M, j.K, [0.036, 0.036, 0.036], { col: GUN, mat: METAL, nu: 10, nv: 6 });
     M.bone = n + 1;
     tube(M, [j.K, j.W], [0.037, 0.03], { ring: 9, seg: 1, col: GUN, mat: METAL });
-    along(M, j.K, j.W, j.lat, 0.45, [0.03, 0.1, 0.022], { e1: 0.4, e2: 0.5, col: WHITE, mat: SATIN, nu: 10, nv: 6, fwd: L.front ? 0.018 : -0.018 });
+    along(M, j.K, j.W, j.lat, 0.45, [0.03, 0.1, 0.022], { e1: 0.4, e2: 0.5, col: PLATE, mat: SATIN, nu: 10, nv: 6, fwd: L.front ? 0.018 : -0.018 });
     if (!L.front) tube(M, [add(j.K, [sd * 0.02, 0, -0.03]), add(j.W, [sd * 0.02, 0.03, -0.025])], [0.009, 0.008], { ring: 5, seg: 1, col: STEEL, mat: METAL });
     M.bone = n + 2;
-    blob(M, j.W, [0.031, 0.031, 0.031], { col: L.front ? WHITE : GUN, mat: SATIN, nu: 10, nv: 6 });
+    blob(M, j.W, [0.031, 0.031, 0.031], { col: L.front ? PLATE : GUN, mat: SATIN, nu: 10, nv: 6 });
     tube(M, [j.W, add(j.F, [0, 0.028, 0])], [0.029, 0.025], { ring: 8, seg: 1, col: GUN, mat: METAL });
     blob(M, add(j.F, [0, 0.026, 0.022]), [0.043, 0.027, 0.056], { e1: 0.5, e2: 0.6, col: DARK, mat: SATIN, nu: 12, nv: 6 });
     for (let i = -1; i <= 1; i++) spike(M, add(j.F, [i * 0.022, 0.03, 0.06]), add(j.F, [i * 0.026, 0.004, 0.102]), 0.007, { col: STEEL, mat: METAL, ring: 4 });

@@ -18,6 +18,8 @@
 //          one file with a gap between, so a bird is one fetch and one row, not eight. `cuts`
 //          ([[start, length]] in the recording's seconds) gives them instead, each faded out.
 //   shot   one sound, trimmed to its level and faded out.
+//   horn   its short presses as slices (`cuts`), and `hold`, a blast that can be held for any length: the attack as it
+//          was recorded, then a loop out of its steady part (loop points where the wave matches itself, crossfaded).
 //
 // Everything comes out mono, 22,050 Hz, 48 kbps MP3, levelled (beds to an RMS, calls and shots to a
 // peak). `snes_bits: 0`, so the sampler plays it as it is. Slices and loop points are measured by
@@ -39,7 +41,7 @@ const RATE = 22050, KBPS = 48;
 export const SOURCES = [
   // weather
   { key: 'rain_light',   user: 'soundrecorder7', id: 167034, title: 'Light Rain', kind: 'bed', len: 18, rms: -24 },
-  { key: 'rain_heavy',   user: 'jmbphilmes', id: 200272, title: 'Rain heavy 2 (rural)', kind: 'bed', len: 22, rms: -20 },
+  { key: 'rain_heavy',   user: 'jmbphilmes', id: 200272, title: 'Rain heavy 2 (rural)', kind: 'bed', len: 22, rms: -20, tame: true },
   { key: 'rain_indoor',  user: 'samesamesame', id: 242889, title: 'Rain from Indoors - Perfect loop', kind: 'bed', len: 20, rms: -24 },
   { key: 'rain_thunder', user: 'FlatHill', id: 237729, title: 'Rain and Thunder 4', kind: 'bed', len: 30, rms: -21, steady: false },
   { key: 'thunder_a',    user: 'lennyboy', id: 244053, title: 'Thunder.ogg', kind: 'shot', max: 9 },
@@ -55,29 +57,29 @@ export const SOURCES = [
   { key: 'blizzard',     user: 'cobratronik', id: 117136, title: 'Wind__Artic__Cold.wav', kind: 'bed', len: 24, rms: -21 },
   { key: 'hail',         user: 'MLaudio', id: 521375, title: 'hail_rain.wav', kind: 'bed', len: 14, rms: -22 },
   // wind by strength: a breeze, the gusts, a hard wind and a gale, and the gusts as one-shots
-  { key: 'wind_breeze', user: 'FunWithSound', id: 390740, title: 'Wind 2.mp3', kind: 'bed', len: 20, rms: -26 },
+  { key: 'wind_breeze', user: 'FunWithSound', id: 390740, title: 'Wind 2.mp3', kind: 'bed', len: 20, rms: -26, tame: true },
   { key: 'leaves', user: 'Anya_Media', id: 523389, title: 'Forest, close up of trees rustling in the wind.wav', kind: 'bed', len: 20, rms: -26 },
-  { key: 'wind_gusty', user: 'BudJillett', id: 109485, title: 'Wind-Gusts-late-autumn.wav', kind: 'bed', len: 24, rms: -23, steady: false },
+  { key: 'wind_gusty', user: 'BudJillett', id: 109485, title: 'Wind-Gusts-late-autumn.wav', kind: 'bed', len: 24, rms: -23, steady: false, tame: true },
   { key: 'wind_strong', user: 'DBlover', id: 405601, title: 'Howling Wind Ambience', kind: 'bed', len: 24, rms: -21 },
   { key: 'wind_gale', user: 'LanDub', id: 181935, title: 'Gale Wind.wav', kind: 'bed', len: 24, rms: -19, steady: false },
   { key: 'gusts', user: 'SamsterBirdies', id: 565140, title: 'Heavy gusts of wind', kind: 'calls', n: 4, max: 4, gap: 0.4 },
   // more rain
-  { key: 'rain_drizzle', user: 'FenrirFangs', id: 231687, title: 'rain 1.wav', kind: 'bed', len: 20, rms: -26 },
+  { key: 'rain_drizzle', user: 'FenrirFangs', id: 231687, title: 'rain 1.wav', kind: 'bed', len: 20, rms: -26, tame: true },
   { key: 'rain_street', user: 'BonnyOrbit', id: 380651, title: 'Light rain on street.wav', kind: 'bed', len: 20, rms: -24 },
   { key: 'rain_awning', user: '1888software', id: 554577, title: 'rain-on-canvas-awning.wav', kind: 'bed', len: 18, rms: -24 },
-  { key: 'rain_yards', user: 'conleec', id: 149240, title: 'AMB_Ext_Rain_Residential_002.wav', kind: 'bed', len: 22, rms: -22 },
+  { key: 'rain_yards', user: 'conleec', id: 149240, title: 'AMB_Ext_Rain_Residential_002.wav', kind: 'bed', len: 22, rms: -22, tame: true },
   { key: 'rain_windy', user: 'Syphon64', id: 135162, title: 'Hard Rain Strong Winds', kind: 'bed', len: 24, rms: -20, steady: false },
   { key: 'wet_traffic', user: 'Pfannkuchn', id: 258163, title: 'Passing cars on wet cobblestone street, light rain, city', kind: 'bed', len: 24, rms: -25, steady: false },
   // the streets and the city
   { key: 'street_quiet', user: 'Oper8', id: 241135, title: 'Small quiet street ambience', kind: 'bed', len: 24, rms: -27 },
-  { key: 'street_people', user: 'WhiteNoiseSleeper', id: 725605, title: 'People Ambience In The Old Town', kind: 'bed', len: 24, rms: -26 },
+  { key: 'street_people', user: 'WhiteNoiseSleeper', id: 725605, title: 'People Ambience In The Old Town', kind: 'bed', len: 24, rms: -26, tame: true },
   { key: 'city_day', user: 'davidco80', id: 164213, title: 'Morning Ambience city', kind: 'bed', len: 26, rms: -25 },
   { key: 'city_night', user: 'Soundkrampf', id: 237329, title: 'Night city atmosphere', kind: 'bed', len: 26, rms: -27 },
   { key: 'city_roof', user: 'Dr. Macak', id: 252690, title: 'NightCity-1.wav', kind: 'bed', len: 26, rms: -26 },
   // the morning: the dawn chorus over the first cars, and a market putting its stalls up
   { key: 'city_dawn', user: 'Refrain', id: 267448, title: 'Dawn in the city (Olivais Sul), Lisbon.wav', kind: 'bed', len: 26, rms: -27 },
   { key: 'city_morning', user: 'Kinoton', id: 420630, title: 'Morning City Bird Atmosphere', kind: 'bed', len: 26, rms: -26 },
-  { key: 'market_setup', user: 'civic6', id: 452858, title: 'City sound - early saturday morning, setting up a farmers market', kind: 'bed', len: 26, rms: -27, steady: false },
+  { key: 'market_setup', user: 'civic6', id: 452858, title: 'City sound - early saturday morning, setting up a farmers market', kind: 'bed', len: 26, rms: -27, steady: false, tame: true },
   // the day: a busy street from a balcony, and the pavement on one
   { key: 'city_busy', user: 'HarmonicMess', id: 825862, title: 'Busy Street No People - Turin', kind: 'bed', len: 26, rms: -25 },
   { key: 'street_busy', user: 'Federico_Casazza', id: 538952, title: 'Moderate Busy Street', kind: 'bed', len: 26, rms: -25 },
@@ -85,7 +87,7 @@ export const SOURCES = [
   { key: 'surf_beach',   user: 'szegvari', id: 530699, title: 'Water wave Beach Field-recording 200815_0036.wav', kind: 'bed', len: 18, rms: -21, steady: false },
   { key: 'surf_rocks',   user: 'amholma', id: 376801, title: 'Crashing Waves into Rocks 2', kind: 'bed', len: 28, rms: -20, steady: false },
   { key: 'harbour_lap',  user: 'DangerLaef', id: 692542, title: 'Water_Lapping_Windy_Day_Gore_Creek_2.wav', kind: 'bed', len: 18, rms: -23 },
-  { key: 'ocean',        user: 'Noted451', id: 531015, title: 'Ocean Waves.wav', kind: 'bed', len: 28, rms: -21, steady: false },
+  { key: 'ocean',        user: 'Noted451', id: 531015, title: 'Ocean Waves.wav', kind: 'bed', len: 28, rms: -21, steady: false, tame: true },
   // the rest of the surf ladder (field-audio.js SURF_LADDER): a glassy sea to a storm, and the quay's slap
   { key: 'lap_soft',     user: 'plantmonkey', id: 459813, title: 'Waves on a sand bar', kind: 'bed', len: 20, rms: -28 },
   { key: 'wavelets',     user: 'Profispiesser', id: 550915, title: 'BGSaSc Water Beach Ocean Waves Constant Splashing Rocks Many Small Waves Greece 16', kind: 'bed', len: 22, rms: -24 },
@@ -263,6 +265,15 @@ export const SOURCES = [
   // the original Wilhelm scream (Sunset Editorial reel S38-01, released CC0 by Craig Smith from the USC archive), cut
   // by qubodup: a rare death cry, kept rare so it stays a joke
   { key: 'voice_wilhelm', user: 'qubodup', id: 813308, title: 'Wilhelm Scream', kind: 'shot', max: 1.5 },
+  // car horns (client/game/js/panels/traffic-audio.js): `cuts` are its short presses, `hold` a blast's [start, steady from, steady to]
+  { key: 'horn_car', user: 'keweldog', id: 182474, title: 'car horn.wav', kind: 'horn', cuts: [[1.23, 0.34], [1.63, 0.42]], hold: [1.63, 1.75, 2.4] },
+  { key: 'horn_car_b', user: 'DeVern', id: 349922, title: 'Car Horn Honk.wav', kind: 'horn', cuts: [[0.01, 0.26], [1.47, 0.2], [1.73, 0.26]], hold: [2.53, 2.6, 2.9] },
+  { key: 'horn_two_tone', user: 'boedie', id: 457425, title: 'boedie_alfa_romeo_MiTo_honking_car_horn.wav', kind: 'horn', cuts: [[1.15, 0.4], [4.53, 0.34]], hold: [1.15, 1.2, 1.41] },
+  { key: 'horn_vintage', user: 'SpliceSound', id: 828939, title: '1933 Austin 10 Clifton Roadster horn', kind: 'horn', cuts: [[0.79, 0.45], [7.69, 0.5]], hold: [1.67, 1.85, 2.35] },
+  { key: 'horn_truck', user: 'ikbenraar', id: 570603, title: 'Truck_horns.aif', kind: 'horn', cuts: [[1.11, 0.34], [8.61, 0.24]], hold: [1.45, 3.4, 4.6] },
+  { key: 'horn_small', user: 'tm1000', id: 94868, title: 'small horn.wav', kind: 'horn', cuts: [[0.21, 0.36], [1.11, 0.42], [2.41, 0.4]], hold: [1.11, 1.19, 1.44] },
+  { key: 'horn_high', user: 'FartMuffin', id: 721413, title: 'Honk Honk High Pitched Car Horn', kind: 'horn', cuts: [[0.05, 0.24], [0.47, 0.22]], hold: [0.05, 0.1, 0.22] },
+  { key: 'horn_beep', user: 'MicktheMicGuy', id: 434878, title: 'Car Honking', kind: 'horn', cuts: [[0, 0.17], [0.235, 0.17]] },
 ];
 export const pageOf = (s) => `https://freesound.org/people/${s.user}/sounds/${s.id}/`;
 export const sampleId = (key) => `smp_field_${key}`;
@@ -371,6 +382,28 @@ function loopBody(x, s, len, xf) {
   return B;
 }
 
+// A CLICK IN A BED IS A BANG EVERY TIME ROUND. A knocked microphone or one drop on it can stand 36 dB over the wind it's
+// in: heard once a loop, and hard enough to push the master limiter down on everything else playing (wind_breeze did both
+// till 2026-12-27). So whatever stands more than TAME dB over a loop's own level is turned down to it, over a few
+// milliseconds either side, round the loop's join as well. Asked for by a source (`tame: true`), since a slap of water on a
+// quay stands as far over its bed and is what the recording's for.
+const TAME = 16;
+function tame(B, rate) {
+  let e = 0;
+  for (const v of B) e += v * v;
+  const n = B.length, top = Math.sqrt(e / n) * Math.pow(10, TAME / 20), w = Math.round(0.004 * rate);
+  if (peakOf(B) <= top) return B;
+  const need = new Float32Array(n).fill(1);
+  for (let i = 0; i < n; i++) if (Math.abs(B[i]) > top) { const g = top / Math.abs(B[i]); for (let k = -w; k <= w; k++) { const j = (i + k + n) % n; if (g < need[j]) need[j] = g; } }
+  // the running mean of the least gain asked for near by: never over what's needed, and no corner in it
+  let sum = 0;
+  for (let k = -w; k <= w; k++) sum += need[(k + n) % n];
+  const g = new Float32Array(n);
+  for (let i = 0; i < n; i++) { g[i] = sum / (2 * w + 1); sum += need[(i + w + 1) % n] - need[(i - w + n) % n]; }
+  for (let i = 0; i < n; i++) B[i] *= g[i];
+  return B;
+}
+
 // the calls: runs of level within `floor` dB of the loudest, merged across short gaps
 function findCalls(x, rate, { n = 6, max = 2.5, gap = 0.12, floor = 22, min = 0.06 } = {}) {
   const hop = 0.01, env = envelope(x, rate, hop);
@@ -396,6 +429,29 @@ function fadeEdges(x, rate, inS = 0.01, outS = 0.04) {
   for (let i = 0; i < a && i < x.length; i++) x[i] *= i / a;
   for (let i = 0; i < b && i < x.length; i++) x[x.length - 1 - i] *= i / b;
   return x;
+}
+
+// A held note's sustain loop: out of the steady stretch [from, to] seconds of `x`, the pair of points where the wave
+// best matches itself, as far apart as they'll go, with the end crossfaded into what leads up to the start. Hands
+// back the blast from `s0` to the loop's end, the loop once more after it (a decoder's delay can't open the seam), and
+// where the loop is in it, in samples.
+function sustain(x, rate, s0, from, to) {
+  const w = Math.round(0.02 * rate), xf = Math.min(Math.round(0.06 * rate), Math.round((to - from) * rate * 0.3)), a0 = Math.round(from * rate) + xf, z = Math.round(to * rate), step = 3;
+  let best = -9, A = a0, Bz = z;
+  for (let a = a0; a < a0 + Math.round(0.012 * rate); a += step) for (let b = Math.round(a + (z - a) * 0.6); b < z; b += 1) {
+    let xy = 0, xx = 0, yy = 0;
+    for (let k = -w; k < w; k += step) { const p = x[a + k], q = x[b + k]; xy += p * q; xx += p * p; yy += q * q; }
+    const c = xy / Math.sqrt(xx * yy + 1e-12) + 0.06 * ((b - a) / (z - a0));   // (longer is better, if it matches as well)
+    if (c > best) { best = c; A = a; Bz = b; }
+  }
+  const i0 = Math.max(0, Math.round(s0 * rate)), pad = Math.round(0.25 * rate), out = new Float32Array(Bz - i0 + pad);
+  out.set(x.subarray(i0, Bz));
+  // (the two halves match, so the fade is linear: an equal-power one would bulge)
+  for (let k = 0; k < xf; k++) { const t = (k + 1) / xf; out[Bz - i0 - xf + k] = x[Bz - xf + k] * (1 - t) + x[A - xf + k] * t; }
+  const L = Bz - A;
+  for (let k = 0; k < pad; k++) out[Bz - i0 + k] = out[A - i0 + (k % L)];
+  for (let k = 0; k < 40; k++) out[k] *= k / 40;
+  return { seg: out, a: A - i0, b: Bz - i0 };
 }
 
 // trim a one-shot to where its level is within 40 dB of its peak, `max` seconds at most
@@ -456,6 +512,7 @@ async function buildOne(s) {
     const [w0, wl] = pickWindow(x, RATE, s.len + 1.5 + 0.1, s.steady);
     const len = Math.min(want, wl - xf - 4);
     const B = loopBody(x, w0, len, xf);
+    if (s.tame) tame(B, RATE);
     scale(B, Math.pow(10, ((s.rms ?? -22) - rmsDb(B)) / 20));
     const pk = peakOf(B); if (pk > 0.89) scale(B, 0.89 / pk);
     out = new Float32Array(pad + len + pad);
@@ -485,6 +542,15 @@ async function buildOne(s) {
     let p = gap; for (const seg of parts) { out.set(seg, p); p += seg.length + gap; }
     scale(out, 0.89 / (peakOf(out) || 1));
     meta = { slices };
+  } else if (s.kind === 'horn') {
+    const gap = Math.round(0.25 * RATE), parts = [], slices = [];
+    let at = gap;
+    for (const [t, d] of s.cuts) { const seg = fadeEdges(x.slice(Math.max(0, Math.round(t * RATE)), Math.round((t + d) * RATE)), RATE, 0.003, 0.05); parts.push(seg); slices.push([at / RATE, seg.length / RATE]); at += seg.length + gap; }
+    meta = { slices };
+    if (s.hold) { const h = sustain(x, RATE, ...s.hold); parts.push(h.seg); meta.hold = [at / RATE, (at + h.a) / RATE, (at + h.b) / RATE]; at += h.seg.length + gap; }
+    out = new Float32Array(at);
+    let p = gap; for (const seg of parts) { out.set(seg, p); p += seg.length + gap; }
+    scale(out, 0.89 / (peakOf(out) || 1));
   } else {
     out = trimShot(x, RATE, s.max ?? 6);
     scale(out, 0.89 / (peakOf(out) || 1));
@@ -504,6 +570,11 @@ async function buildOne(s) {
     const s0 = r3(a + dly);
     return [s0, r3(b), r1(momentaryMax(back.subarray(Math.round(s0 * RATE), Math.round((s0 + b) * RATE)), RATE))];
   });
+  // ⚠ To the sample, not the millisecond: the two ends are matched on the wave, and a horn's goes round in half of one.
+  if (meta.hold) { meta.hold = meta.hold.map((t) => +(t + dly).toFixed(6)); 
+    // (its loudness as it's held, a second and a half of it: a loop can be shorter than the meter's window)
+    const a = Math.round(meta.hold[1] * RATE), n = Math.round(meta.hold[2] * RATE) - a, held = new Float32Array(Math.round(1.5 * RATE)).map((_, i) => back[a + (i % n)]);
+    meta.hold.push(r1(integrated(held, RATE))); }
   // a slice 10 LU under the loudest is a distant bird or the room, and levelled up it's mostly hiss
   if (meta.slices?.length > 1) { const top = Math.max(...meta.slices.map((s) => s[2])); meta.slices = meta.slices.filter((s) => s[2] >= top - 10); }
   return { mp3, meta, dur: r3(back.length / RATE), dly };
@@ -543,7 +614,8 @@ async function build(only = null) {
 //
 // The field recordings SIREN plays as \`sample\` layers: CC0 recordings from Freesound, credited in
 // docs/reference/bibliography.md. \`loop\` is a bed's loop [start, end] and \`slices\` a recording's
-// separate calls as [start, length], both in seconds of the decoded file.
+// separate calls as [start, length], both in seconds of the decoded file. \`hold\` is a blast that can be held: where it
+// starts, its loop's two ends, and how loud the loop is.
 
 export const FIELD = ${JSON.stringify(table, null, 1).replace(/\n\s+(?=[\d\]])/g, ' ')};
 
@@ -563,6 +635,13 @@ export function fieldCall(key, seed = 0, target = -16, extra = {}) {
   if (!f?.slices?.length) return null;
   const s = f.slices[((Math.floor(seed) % f.slices.length) + f.slices.length) % f.slices.length];
   return { sample: f.id, offset: s[0], length: s[1], gain: +dbGain(s[2], target).toFixed(3), adsr: { a: 0.004, d: 0, s: 1, r: 0.05 }, ...extra };
+}
+
+// A held note off a recording that was cut with a hold (a car horn leant on): the attack as recorded, then its steady part looped
+// for as long as the cue holds. Null for a recording without one.
+export function fieldHold(key, target = -16, extra = {}) {
+  const h = FIELD[key]?.hold;
+  return h ? { sample: FIELD[key].id, offset: h[0], loop: [h[1], h[2]], gain: +dbGain(h[3], target).toFixed(3), adsr: { a: 0.004, d: 0, s: 1, r: 0.07 }, ...extra } : null;
 }
 
 // Every sample id, for AudioEngine.preloadSamples.

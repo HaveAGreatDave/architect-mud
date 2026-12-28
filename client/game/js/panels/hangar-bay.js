@@ -13,6 +13,7 @@
 // to floor.
 import { setAreaPane } from '../render.js';
 import { sendCmdSilent } from '../net.js';
+import { keyText, pressed } from '../../../shared/keybinds.js';
 import { fuelName, fuelList, fmtFuel } from '../../../shared/fuels.js';
 import { drawHangarFloorBay, drawPaintBooth, MODEL_SCALE, meshIdFor, meshParams } from './aircraft3d.js';
 import { paintVehicleCard, paintSlotCard, cardStyleFor, cardSeed, ensureCardStyles, barTone } from './vehicle-card.js';
@@ -21,7 +22,8 @@ import { suppressWeatherFx } from './weather-fx.js';
 import { drawWireframe3D, drawKnob, drawPerfRadar, themeColor, rgbTriplet } from './wireframe-plane.js';
 import { openColorPicker, closeColorPicker } from './color-picker.js';
 import { compactHidePanel } from '../../../shared/compact-view.js';
-import { liveriesFor } from '../../../shared/livery-sets.js';
+import { armedOf, LOOK_KEYS, CABIN_KEYS, TUNE_KEYS, hex2, prettySlot, slotRgb, partSlots, looksOf, wearLook, hullVerdict, PERF_LABELS, STOCK_AXES,
+  computeAxesClient, paintsetCmd, tunesetCmd, plateText, plateDefaultOf } from './hangar-bench.js';
 import { shellProfileFor } from '../../../shared/interior-shell.js';
 import { loadWindshield, isLoaded as windshieldLoaded, paintWindshield, disposeWindshield, glWorldInstalled, RENDER_TUNE } from './windshield-lazy.js';
 import { ensureDepotStyles, headHtml, jobsHtml, groupsHtml, partsHtml, statsHtml, mountBay, setBayOpen, bayHtml, leaveHtml, bayChipHtml,
@@ -370,7 +372,7 @@ function inspectScreen() {
         <button class="hb-walk-btn" data-walk="dn" tabindex="-1">▼</button>
       </div>` : '';
   // Walk right up to the cockpit and this lights → tap/Enter to climb in (first-person embark).
-  const boardPrompt = (walk && !c.wreck) ? `<div class="hb-board" id="hb-board" data-act="embark" data-id="${esc(c.id)}" data-tail="${esc(c.tail)}">✈ BOARD</div>` : '';
+  const boardPrompt = (walk && !c.wreck) ? `<div class="hb-board" id="hb-board" data-act="embark" data-id="${esc(c.id)}" data-tail="${esc(c.tail)}">✈ BOARD (${esc(keyText('foot.ride'))})</div>` : '';
   return `
     <div class="hb-floor">
       <canvas id="hb-inspect" class="hb-scene hb-inspect" tabindex="0"></canvas>
@@ -398,7 +400,7 @@ window.addEventListener('keydown', (e) => {
   if (WALK_KEYS.has(k)) {
     if (k === ' ' && !inspectKeys.has(' ')) startInspectHop();   // Space = a quick hop on the leading edge, not a held climb
     inspectKeys.add(k); e.preventDefault();
-  } else if (k === 'enter' || k === 'f') { const b = document.getElementById('hb-board'); if (b?.classList.contains('near')) { b.click(); e.preventDefault(); } }   // board when you've walked up to her
+  } else if (k === 'enter' || pressed(e, 'foot.ride')) { const b = document.getElementById('hb-board'); if (b?.classList.contains('near')) { b.click(); e.preventDefault(); } }   // board when you've walked up to her
 });
 // Space = a little hop: a quick upward bob that arcs back to eye level under gravity (NOT the
 // continuous climb e/QE gives). Lives as a transient offset on B.inspect.hop, layered onto cam.z
@@ -527,8 +529,8 @@ function swatchRow(label, field) {
 }
 // The dash nameplate: left blank it reads the cabin trim's own name (Quackhawk Down) or the class default.
 function plateRow(c, cat) {
-  if (!(cat.plateDefault || {})[c.class]) return '';
-  const trimName = ((cat.cabinTrims || {})[c.class] || []).find(t => t.id === B.work.itrim)?.plate || cat.plateDefault[c.class];
+  const trimName = plateDefaultOf(c, cat, B.work);
+  if (trimName == null) return '';
   return `<label class="hb-ctl"><span>Nameplate</span><input data-plate-field maxlength="${cat.plateMax || 16}" placeholder="${esc(trimName)}" value="${esc(B.work.plate || '')}"></label>`;
 }
 function selectRow(label, field, opts) {
@@ -544,28 +546,8 @@ function selectRow(label, field, opts) {
 //     each its own swatch. Nothing here knows which model it is; the list is the file's paint slots.
 //   CABIN — trim, colour, upholstery and the dash nameplate.
 // Picking only changes the preview on the stage; nothing is charged until Apply.
-const LOOK_KEYS = ['base', 'trim', 'accent', 'pattern', 'finish', 'cabin', 'uphol'];
-const hex2 = (c) => '#' + c.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('');
-const curCraftMesh = () => { const c = curCraft(); return c ? meshParams(meshIdFor(c.class, c.class === 'heli' && c.hardpoints > 0)) : null; };
-// A slot's colour as the model shows it now: the scheme picked in the work copy over the file's paint.
-function slotRgb(mesh, slot, variant) {
-  const sch = (variant && variant !== 'stock' && mesh?.schemes?.[variant]) || {};
-  return (sch[slot] || mesh?.paints?.[slot] || {}).rgb || [128, 128, 128];
-}
+const curCraftMesh = () => { const c = curCraft(); return c ? meshParams(meshIdFor(c.class, armedOf(c))) : null; };
 function partRgbHex(slot) { return hex2(slotRgb(curCraftMesh(), slot, B.work?.variant)); }
-// A scheme's band: up to six distinct colours, in the order the file lists them.
-function meshBand(mesh, variant) {
-  const out = [];
-  for (const k of Object.keys(mesh?.paints || {})) {
-    if (/^(lens|lamp|pupil|eye|grille|gun|chrome|flag)/.test(k)) continue;
-    const h = hex2(slotRgb(mesh, k, variant));
-    if (!out.some(o => colourDist(o, h) < 40)) out.push(h);
-    if (out.length >= 6) break;
-  }
-  return out;
-}
-function colourDist(a, b) { const p = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); }
-const prettySlot = (k) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
 function lookCard(attrs, band, name, tag, on, extra = '') {
   const stripes = band.map((h, i) => `<i style="background:${esc(h)};--i:${i}"></i>`).join('');
   return `<button class="hb-look${on ? ' on' : ''}" ${attrs}>
@@ -589,33 +571,10 @@ function paintTabHtml(c, cat, dirty, pt = 'schemes') {
   const noParts = !W.parts || !Object.keys(W.parts).length;
   let panel;
   if (pt === 'schemes') {
-    const cards = [];
-    const specials = ((cat.trims || {})[c.liveryModel || c.class] || (cat.trims || {})[c.class] || []);
-    const special = (v) => specials.find(t => t.id === v && t.id !== 'stock' && /special/i.test(t.label));
-    const star = '<span class="hb-look-star">★</span>';
-    // A factory edition that a livery set wears gets that set's card and no card of its own, or the
-    // booth shows it twice. Every authored set counts, locked ones too, so a locked set's edition
-    // doesn't come back free as a bare edition card.
-    const setVariants = new Set(liveriesFor('aircraft', c.liveryModel || c.class).map(s => s.exterior?.variant).filter(Boolean));
-    if (mesh && specials.length) for (const t of specials) {
-      if (setVariants.has(t.id)) continue;
-      const [name, sub] = t.label.split(' · ');
-      cards.push(lookCard(`data-variant="${esc(t.id)}"`, meshBand(mesh, t.id), name,
-        t.id === 'stock' ? 'the original' : sub || 'factory edition', (W.variant || 'stock') === t.id && W.pattern === 'bare' && noParts, special(t.id) ? star : ''));
-    }
-    // The livery sets this pilot has unlocked for the class (content/liveries/). A card only tries
-    // the set on, so the booth shows it; Apply paints it for the respray fee. A set on the factory
-    // pattern wears the mesh file's own scheme, so its band is that scheme's colours.
-    for (const st of (c.sets || [])) {
-      const sp = special(st.look.variant);
-      const band = mesh && st.look.pattern === 'factory' ? meshBand(mesh, st.look.variant)
-        : [st.look.base, st.look.trim, st.look.pattern === 'jazz' && st.look.accent].filter(Boolean);   // only jazz paints the accent
-      cards.push(lookCard(`data-set="${esc(st.id)}"`, band, st.name, st.factory ? 'factory' : sp ? 'special edition' : 'livery set',
-        LOOK_KEYS.every(k => st.look[k] == null || W[k] === st.look[k]) && (W.variant || 'stock') === (st.look.variant || 'stock'), sp ? star : ''));
-    }
-    const mine = (c.schemes || []).map(sc => `<span class="hb-look-wrap">${lookCard(`data-scheme-load="${esc(sc.name)}"`,
-      [sc.base, sc.trim, sc.accent, ...Object.values(sc.parts || {})].filter(Boolean).filter((h, i, a) => a.findIndex(x => colourDist(x, h) < 30) === i).slice(0, 6),
-      sc.name, 'yours', false)}<button class="hb-look-del" data-scheme-del="${esc(sc.name)}" aria-label="Delete scheme ${esc(sc.name)}">✕</button></span>`);
+    const star = '<span class="hb-look-star">★</span>', L = looksOf(c, cat, W, mesh);
+    // A card only tries the look on, so the booth shows it; Apply paints it for the respray fee.
+    const cards = L.cards.map(q => lookCard(`data-${q.kind}="${esc(q.id)}"`, q.band, q.name, q.tag, q.on, q.star ? star : ''));
+    const mine = L.mine.map(q => `<span class="hb-look-wrap">${lookCard(`data-scheme-load="${esc(q.id)}"`, q.band, q.name, q.tag, q.on)}<button class="hb-look-del" data-scheme-del="${esc(q.id)}" aria-label="Delete scheme ${esc(q.id)}">✕</button></span>`);
     panel = `
       <div class="hb-looks">${cards.join('')}</div>
       <div class="hb-section">YOUR SCHEMES</div>
@@ -623,7 +582,7 @@ function paintTabHtml(c, cat, dirty, pt = 'schemes') {
       <div class="hb-scheme-save"><input id="hb-scheme-name" placeholder="name this look" maxlength="16"><button class="hb-btn" data-act="scheme-save"${dirty ? ' disabled title="Apply your paint first"' : ''}>Save current look</button></div>
       ${applyRow}`;
   } else if (pt === 'paint') {
-    const slots = Object.keys(mesh?.paints || {}).filter(k => !/^(lens|lamp|pupil)/.test(k));
+    const slots = partSlots(mesh);
     const parts = slots.map(k => {
       const own = (W.parts || {})[k], hex = own || partRgbHex(k);
       return `<span class="hb-part${own ? ' own' : ''}"><button type="button" class="hb-cp-swatch" data-cp="part:${esc(k)}" title="${esc(prettySlot(k))}"><i style="background:${esc(hex)}"></i><em>${esc(prettySlot(k))}</em></button>${own ? `<button class="hb-part-x" data-part-reset="${esc(k)}" aria-label="Back to the scheme's colour">↺</button>` : ''}</span>`;
@@ -653,11 +612,7 @@ function paintTabHtml(c, cat, dirty, pt = 'schemes') {
 function hullTabHtml(c) {
   const pct = Math.max(0, Math.min(100, c.hullPct));
   const col = pct < 25 ? '#ff6b6b' : pct < 55 ? '#ffb26b' : pct < 90 ? 'var(--yellow)' : 'var(--hb-atm-accent)';
-  const verdict = pct >= 98 ? 'Factory-tight. Nothing on the docket.'
-    : pct >= 80 ? 'Cosmetic scuffing and a few popped rivets. Flies fine.'
-    : pct >= 55 ? 'Working cracks in the skin. She rattles above cruise.'
-    : pct >= 25 ? 'Structural. Something is going to let go.'
-    : 'Held together by paint and optimism.';
+  const verdict = hullVerdict(pct);
   const gauge = `<div class="hb-hull-gauge">
       <div class="hb-hull-num" style="color:${col}">${pct}<small>%</small></div>
       <div class="hb-hull-track"><i style="width:${pct}%;background:${col};color:${col}"></i>
@@ -766,43 +721,9 @@ function fuelTabHtml(c) {
 
 // ── Tuning: continuous dials + a live performance graph ───────────────────────
 // The five perf axes, in radar-ring order. The axis
-// math below (computeAxesClient) mirrors state.perfAxes/computeStats so the graph
+// math (hangar-bench.js computeAxesClient) mirrors state.perfAxes/computeStats so the graph
 // morphs instantly as you drag, before the server round-trip. On Apply the server
 // recomputes authoritatively and re-pushes, so any drift self-corrects.
-const PERF_LABELS = [
-  { id: 'speed', label: 'SPEED', desc: 'Cruise speed vs. stock, coarser pitch and more boost push this up; a leaner mixture trims it back a little.' },
-  { id: 'economy', label: 'ECON', desc: 'Fuel burn vs. stock, a leaner mixture stretches your range; boost and a heavy load both drink more.' },
-  { id: 'range', label: 'RANGE' },
-  { id: 'cool', label: 'COOL', desc: 'Heat margin vs. stock, rich mixture and boost both run hotter; an intercooler kit tempers it.' },
-  { id: 'agility', label: 'AGILITY' },
-];
-const TUNE_KEYS = ['mixture', 'pitch', 'boost', 'cg'];
-function computeStatsClient(c, tune) {
-  const b = c.perfBase || { cruise: 1, burn: 1, maxTOW: 300, pace: 1 };
-  const mix = tune.mixture || 0, pitch = tune.pitch || 0, boost = tune.boost || 0;
-  const loadFrac = (c.cargoNow || 0) / (b.maxTOW || 300);
-  const cool = (c.kitsInstalled || []).includes('kit_intercooler') ? 0.6 : 1;
-  return {
-    burn: b.burn * (1 - mix * 0.12 + boost * 0.06) * (1 + loadFrac * 0.5),
-    cruise: b.cruise * b.pace * (1 + pitch * 0.12 + boost * 0.10 - mix * 0.03),
-    heatBias: (mix * 13 + Math.abs(boost) * 11) * cool,
-  };
-}
-function computeAxesClient(c, tune) {
-  const cur = computeStatsClient(c, tune), stk = computeStatsClient(c, {});
-  const cl = v => Math.max(2, Math.min(100, Math.round(v)));
-  const rng = s => s.cruise / s.burn;
-  const cg = tune.cg || 0, pitch = tune.pitch || 0, loadFrac = (c.cargoNow || 0) / ((c.perfBase?.maxTOW) || 300);
-  return {
-    speed: cl(50 + (cur.cruise / stk.cruise - 1) * 300),
-    economy: cl(50 + (stk.burn / cur.burn - 1) * 300),
-    range: cl(50 + (rng(cur) / rng(stk) - 1) * 260),
-    cool: cl(50 - cur.heatBias * 1.6),
-    agility: cl(50 + cg * 16 - pitch * 8 - loadFrac * 22),
-  };
-}
-const STOCK_AXES = { speed: 50, economy: 50, range: 50, cool: 50, agility: 50 };
-
 // Init/keep the working tune copy the dials write into, keyed to the selected craft.
 function ensureTuneWork(c) {
   if (!B.tune || B.tuneFor !== c.id) { B.tune = { ...(c.tune || {}) }; B.tuneFor = c.id; }
@@ -987,7 +908,6 @@ const boothOn = () => (B.boothPick ?? (B.benchTab === 'paint' || B.benchTab === 
 // (windshield.js paintWindshield) with the work copy's cabin trim, nameplate and cabin colour. The
 // cockpit is geometry only GLASS 2 draws, so with WebGL or 3-D interiors off the view says so.
 const SEAT_ID = 'hb-seat';
-const armedOf = (c) => c.class === 'heli' && c.hardpoints > 0;
 const hasCabin = (c) => !!(c && !c.wreck && shellProfileFor(c.class, armedOf(c)));
 const seatOn = () => boothOn() && B.boothView === 'int' && hasCabin(curCraft());
 const seatDrawable = () => windshieldLoaded() && glWorldInstalled() && RENDER_TUNE.gl && RENDER_TUNE.interior && RENDER_TUNE.cockpit3d;
@@ -1094,7 +1014,6 @@ function benchParts(c) {
 }
 // The open job's groups (its old tabs) and its page, once the job is settled. `pickGroup(list)`
 // says which group is open: the bay's controller on the cockpit, the bench's own `B.sub` in the pane.
-const CABIN_KEYS = ['cabin', 'uphol', 'itrim', 'plate'];
 function benchGroups(c, tab) {
   if (tab === 'perf') return [{ id: 'tuning', label: 'Tuning' }, ...((c.kitCatalog || []).length ? [{ id: 'kits', label: 'Kits' }] : [])];
   if (tab === 'paint') return [{ id: 'schemes', label: 'Schemes' }, { id: 'paint', label: 'Paint' }];
@@ -1382,14 +1301,13 @@ function wire() {
     // reply is the authority on whether the pour actually happened.
     if (act === 'loadhopper') { sendCmdSilent(`loadhopper ${B.selId} ${e.currentTarget.getAttribute('data-can')}`); refetch(); return; }
     if (act === 'tune-apply') {
-      const t = B.tune || {}; const f = (v) => (v || 0).toFixed(2);
-      sendCmdSilent(`tuneset ${B.selId} ${f(t.mixture)} ${f(t.pitch)} ${f(t.boost)} ${f(t.cg)}`);
+      sendCmdSilent(tunesetCmd(B.selId, B.tune || {}));
       // Drop the working copy so the server's re-push reseeds it from the committed tune.
       B.tune = null; B.tuneFor = null;
       return;
     }
     if (act === 'tune-reset') { B.tune = { mixture: 0, pitch: 0, boost: 0, cg: 0 }; paintTuning(); return; }
-    if (act === 'paint-apply') { const c = (B.data.craft || []).find(x => x.id === B.selId); if (c) sendCmdSilent(`paintset ${c.id} ${B.work.base} ${B.work.trim} ${B.work.pattern} ${B.work.finish} ${B.work.cabin} ${B.work.uphol} ${B.work.decal || 'none'} ${B.work.accent || '#c22b8c'} ${B.work.ground || '#eee7d6'} ${B.work.variant || 'stock'} ${B.work.itrim || 'stock'} ${(B.work.plate || '').trim().replace(/ +/g, '_') || '-'} ${Object.entries(B.work.parts || {}).map(([k, v]) => k + ':' + v).join(',') || '-'}`); return; }
+    if (act === 'paint-apply') { const c = (B.data.craft || []).find(x => x.id === B.selId); if (c) sendCmdSilent(paintsetCmd(c.id, B.work)); return; }
     if (act === 'stage-mode') { B.boothPick = !boothOn(); render(); return; }
     if (act === 'parts-clear') { B.work.parts = {}; render(); return; }
     if (act === 'paint-revert') { const c = (B.data.craft || []).find(x => x.id === B.selId); if (c) { B.work = { ...c.livery }; render(); } return; }
@@ -1397,29 +1315,16 @@ function wire() {
   });
   on('[data-cp]', 'click', (e) => { e.stopPropagation(); openColorPopover(e.currentTarget.getAttribute('data-cp'), e.currentTarget); });
   on('[data-plate-field]', 'input', (e) => {
-    const chars = B.data?.catalog?.plateChars || 'ABCDEFGHIKLMNOPQRSTUVW ';
-    const el = e.currentTarget, v = [...el.value.toUpperCase()].filter(ch => chars.includes(ch)).join('');
+    const el = e.currentTarget, v = plateText(el.value, B.data?.catalog);
     if (v !== el.value) el.value = v;
     B.work.plate = v;
   });
   on('[data-sel-field]', 'change', (e) => { B.work[e.currentTarget.getAttribute('data-sel-field')] = e.currentTarget.value; render(); });
-  // A factory edition is the mesh file's own paint, so it shows bare (no pattern over it) and drops
-  // any per-part colours; the cabin follows it when the model has a cabin of that name.
-  on('[data-variant]', 'click', (e) => {
-    const v = e.currentTarget.getAttribute('data-variant');
-    const cab = ((B.data.catalog?.cabinTrims || {})[curCraft()?.class] || []).some(t => t.id === v);
-    B.work = { ...B.work, variant: v, pattern: 'bare', parts: {}, ...(cab ? { itrim: v } : {}) }; render();
-  });
+  const wear = (kind, attr) => (e) => { const c = curCraft(); if (c) { B.work = wearLook(B.work, c, B.data.catalog || {}, kind, e.currentTarget.getAttribute(attr)); render(); } };
+  on('[data-variant]', 'click', wear('variant', 'data-variant'));
   on('[data-part-reset]', 'click', (e) => { const k = e.currentTarget.getAttribute('data-part-reset'); const p = { ...(B.work.parts || {}) }; delete p[k]; B.work.parts = p; render(); });
-  const selCard = () => (B.data.craft || []).find(x => x.id === B.selId);
-  on('[data-set]', 'click', (e) => {
-    const st = (selCard()?.sets || []).find(x => x.id === e.currentTarget.getAttribute('data-set'));
-    if (st) { B.work = { ...B.work, parts: {}, ...st.look }; render(); }
-  });
-  on('[data-scheme-load]', 'click', (e) => {
-    const sc = (selCard()?.schemes || []).find(x => x.name === e.currentTarget.getAttribute('data-scheme-load'));
-    if (sc) { B.work = { ...B.work, parts: {}, ...(sc.look || sc) }; delete B.work.name; delete B.work.look; render(); }
-  });
+  on('[data-set]', 'click', wear('set', 'data-set'));
+  on('[data-scheme-load]', 'click', wear('mine', 'data-scheme-load'));
   on('[data-scheme-del]', 'click', (e) => sendCmdSilent(`scheme ${B.selId} delete ${e.currentTarget.getAttribute('data-scheme-del')}`));
   on('[data-knob]', 'pointerdown', startKnobDrag);
   on('[data-kit]', 'click', (e) => sendCmdSilent(`installkit ${B.selId} ${e.currentTarget.getAttribute('data-kit')}`));

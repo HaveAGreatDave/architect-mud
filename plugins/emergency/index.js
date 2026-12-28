@@ -169,12 +169,15 @@ const ARBITER_BEHAVIOUR_GRAPH = {
 
 // ── ESP helpers ───────────────────────────────────────────────────────────────
 
+// It's out in the street, so the client's walls take their share of it (`outside: 'loud'`, audio-engine.js setOutside):
+// indoors it's dulled and well down, and back to all of it out on a balcony. Both gains are 1 for that reason.
 function sirenDef() {
-  return getAmbientDefByName('amb_emergency_siren');
+  const d = getAmbientDefByName('amb_emergency_siren');
+  return d && { ...d, config: { ...d.config, outside: 'loud' } };
 }
 
 const SIREN_GAIN_OUTDOOR = 1.0;
-const SIREN_GAIN_INDOOR  = 1 / 3; // 3× quieter through walls
+const SIREN_GAIN_INDOOR  = 1.0;
 
 async function loadStreetlightZones() {
   espZones = new Set();

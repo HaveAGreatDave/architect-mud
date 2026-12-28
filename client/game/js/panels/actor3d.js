@@ -22,12 +22,15 @@ import { poleSolver, POLE } from './actor-pole.js';
 import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
 import { momentClips } from './actor-moments.js';
+import { rideClips } from './actor-rides.js';
 import { mocapClips, setMocap, MOCAP } from './actor-mocap.js';
 import { dancer, danceReader } from './actor-dance.js';
 import { MOCAP_DANCES } from './mocap-dances.js';
 import { footLock } from './actor-footlock.js';
 import { turner } from './actor-turn.js';
 import { seater, attituder } from './actor-seat.js';
+import { stander } from './actor-stand.js';
+import { leapClips, HOP_END } from './actor-jump.js';
 import { CLIP_EDITS } from './actor-clip-edits.js';
 import { layClip, smearsAt } from '../../../shared/clip-layers.js';
 import { strikeMarks, strikeEdit } from './fight-strike.js';
@@ -148,7 +151,7 @@ const LEG_ONLY = Uint8Array.from(BONES, ([name]) => (name === 'pelvis' || /^(thi
 const fkLegs = (P) => fk(P, LEG_ONLY);
 const { plant, replant, aimFoot, ankleAt, legTo, footTo, LEG, BALL } = planter({ fk: fkLegs, B, BONES, REST, setR, zeroR, DEG });
 // a planted foot held while a change of clip settles (gl/room-people.js, after its inertializer)
-export const actorFootLock = footLock({ fk: fkLegs, B, replant, LEG, sole: figureSole(), toe: BONES[B.toeL], ankle: REST[B.footL][1] });
+export const actorFootLock = footLock({ fk: fkLegs, B, replant, LEG, sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
 // the feet stepped round in a turn on the spot (actor-turn.js): gl/room-people.js lays it on after the lock
 export const actorTurnFeet = turner({ fk: fkLegs, B, replant });
 
@@ -446,9 +449,10 @@ const IDLE_FEET = { R: { x: -0.085, z: -0.01, turn: 7 }, L: { x: 0.12, z: 0.06, 
 function idlePose(p, planted = true) {
   const P = newPose();
   const s1 = Math.sin(TAU * p), s2 = Math.sin(2 * TAU * p + 0.7);
-  setR(P, 'pelvis', 1 * DEG, 3 * DEG, -3.5 * DEG + 0.8 * DEG * s1);
-  if (planted) plant(P, IDLE_FEET, { weight: 0.28 + 0.03 * s1, dx: 0.004 * s1 });
-  setR(P, 'spine', -1 * DEG + 0.8 * DEG * s1, -2 * DEG, 2.5 * DEG);
+  setR(P, 'pelvis', 1 * DEG, 3 * DEG, -4.2 * DEG + 0.8 * DEG * s1);
+  // the leg that's holding them up straight, or near it, and the hips over the middle of the foot rather than its ball
+  if (planted) plant(P, IDLE_FEET, { weight: 0.24 + 0.03 * s1, dx: 0.004 * s1, dz: -0.02, give: 0.9988, soft: 0.003 });
+  setR(P, 'spine', -1 * DEG + 0.8 * DEG * s1, -2 * DEG, 3.1 * DEG);
   setR(P, 'chest', 1.2 * DEG * Math.cos(TAU * p), -1 * DEG, 1.5 * DEG);
   setR(P, 'neck', 0, 8 * DEG * s1, 0);
   setR(P, 'head', 2 * DEG + 2 * DEG * s2, 16 * DEG * s1 + 5 * DEG * s2, -2 * DEG);
@@ -838,7 +842,8 @@ function cheerPose(p) {
   const w = Math.sin(2 * TAU * p);
   P.root[1] = 0.03 * Math.max(0, w);
   setR(P, 'uarmR', -0.25, 0, -2.6 + 0.25 * w); setR(P, 'uarmL', -0.25, 0, 2.6 - 0.25 * w);
-  setR(P, 'farmR', 0, 0, -0.35); setR(P, 'farmL', 0, 0, 0.35);
+  // (the elbows bend as the arms come down and drive straight as they go up: held still, the arms went up and down as sticks)
+  setR(P, 'farmR', -0.42 - 0.3 * w, 0, -0.12); setR(P, 'farmL', -0.42 - 0.3 * w, 0, 0.12);
   setR(P, 'head', -10 * DEG, 0, 0);
   return P;
 }
@@ -878,6 +883,9 @@ function mirrored(P) {
 }
 // How much of a gesture is on at phase p: on over the first fifth of a slot, off over the last.
 const held = (p, a = 0.1, b = 0.8) => smooth(a, a + 0.14, p) * (1 - smooth(b, b + 0.14, p));
+// The last thing done in a slot, off by its end: held() takes 0.14 to let go, so a `b` past 0.86 was still on when the
+// clip came round again and the arm snapped home.
+const heldOut = (p, a) => smooth(a, a + 0.12, p) * (1 - smooth(0.9, 1, p));
 
 // ── Standing about in a room, one at a time for a slot each: gl/room-people.js picks (ACTOR_IDLES). ──
 // Weight over on the other foot, and back.
@@ -1360,8 +1368,7 @@ const toRight = (fn) => (p) => { const Q = fn(p); return seatLegs(takeArms(mirro
 function sitMugPose(p) {
   const P = sitting(-4, 'ankles'), lift = held(p, 0.18, 0.36) + held(p, 0.62, 0.78);
   armTo(P, 'L', 'lapL', 'claspL', 0.7);
-  armTo(P, 'R', 'claspR');
-  handToMouth(P, lift);
+  restToMouth(P, 'claspR', 'claspR', 0, lift);
   setR(P, 'head', (-6 * lift + 3) * DEG, 10 * DEG * Math.sin(TAU * p) * (1 - lift), 0);
   return P;
 }
@@ -1369,9 +1376,8 @@ function sitMugPose(p) {
 function sitCanPose(p) {
   const P = sitting(-8), lift = held(p, 0.3, 0.46);
   armTo(P, 'L', 'lapL');
-  armTo(P, 'R', 'lapR', 'leanR', 0.5);
-  handToMouth(P, lift);
-  setR(P, 'handR', -18 * DEG * lift, 0, 6 * DEG);
+  restToMouth(P, 'lapR', 'leanR', 0.5, lift);
+  setR(P, 'handR', -18 * DEG * lift, 0, 0);
   setR(P, 'head', (-12 * lift + 3) * DEG, 12 * DEG * Math.sin(TAU * p) * (1 - lift), 0);
   return P;
 }
@@ -1398,7 +1404,7 @@ function sitRemotePose(p) {
 // Playing a game: the pad in both hands, leaning in at the screen, thumbs going, a jolt when something happens.
 // `mood` is +1 for a win, -1 for a loss, 0 for playing on.
 const gamePose = (mood = 0, turn = 0) => (p) => {
-  const P = sitting(mood < 0 ? -12 : 18, mood ? 'rest' : 'tuck'), th = Math.sin(TAU * p * 11), jolt = bump(p, 0.45, 0.03), end = held(p, 0.55, 0.9);
+  const P = sitting(mood < 0 ? -12 : 18, mood ? 'rest' : 'tuck'), th = Math.sin(TAU * p * 11), jolt = bump(p, 0.45, 0.03), end = held(p, 0.55, 0.86);
   if (turn) turnLeft(P, turn * end);
   armTo(P, 'L', 'leanL', 'claspL', 0.7); armTo(P, 'R', 'leanR', 'claspR', 0.7);
   setR(P, 'uarmL', -14 * DEG, 0, 0); setR(P, 'uarmR', -14 * DEG, 0, 0);
@@ -1422,9 +1428,8 @@ function sitCheersPose(p) {
   const P = sitting(4), up = held(p, 0.12, 0.42), clink = bump(p, 0.32, 0.025), drink = held(p, 0.55, 0.78);
   turnLeft(P, 0.8 * (1 - drink));
   armTo(P, 'L', 'lapL');
-  armTo(P, 'R', 'lapR', 'leanR', 0.5);
+  restToMouth(P, 'lapR', 'leanR', 0.5, drink);
   setR(P, 'uarmR', (-48 * up) * DEG, 26 * DEG * up, -0.25 * up); setR(P, 'farmR', (30 * up + 6 * clink) * DEG, 0, 0);
-  handToMouth(P, drink);
   setR(P, 'head', (-10 * drink) * DEG, 0, 0);
   return P;
 }
@@ -1452,6 +1457,13 @@ function takeArms(P, Q, bones = UPPER_BONES) {
 function arm(P, side, f, tw, ab, el, wr = -8, wz = 0) {
   zeroR(P, 'uarm' + side); zeroR(P, 'farm' + side); zeroR(P, 'hand' + side);
   setR(P, 'uarm' + side, f * DEG, tw * DEG, ab); setR(P, 'farm' + side, el * DEG, 0, 0); setR(P, 'hand' + side, wr * DEG, 0, wz * DEG);
+}
+// The right hand from where it rests to the mouth: `k` of the way from between two of ARM_AT's places (`kb` between
+// them) to handToMouth's end. (handToMouth sets the whole arm, and setR adds: laid over an arm already resting on the
+// knee, the two elbows summed to 200 degrees and the mug was held by a forearm folded back through its own arm.)
+function restToMouth(P, a, b, kb, k) {
+  const m = ARM_AT.mouthR, v = ARM_AT[a].map((x, i) => { const r = x + (ARM_AT[b][i] - x) * kb; return r + (m[i] - r) * k; });
+  arm(P, 'R', v[0], v[1], v[2], v[3], v[4], v[5]);
 }
 // The hands loosely on the belly, as listenPose holds them at the belt.
 function onBelly(P, side) { if (side === 'R') arm(P, 'R', -10.4, 59.7, -0.171, -68.5, -10); else arm(P, 'L', -15.2, -64.4, 0.168, -63.3, -10); }
@@ -1528,7 +1540,7 @@ function sitLinePose(p) {
   // the left hand up to the face while they're down; after, to the nose
   const k = Math.max(down, pinch);
   setR(P, 'uarmL', (-38 - 40 * k) * DEG, (-26 - 40 * k) * DEG, 0.1 - 0.5 * k);
-  setR(P, 'farmL', (-72 - 40 * k) * DEG, 0, 0);
+  setR(P, 'farmL', (-60 - 24 * k) * DEG, 0, 0);
   setR(P, 'chest', (10 * down - 6 * back) * DEG, 0, 0);
   setR(P, 'neck', (22 * down - 14 * back) * DEG, 0, 0);
   setR(P, 'head', (26 * down - 22 * back) * DEG, 4 * DEG * back * Math.sin(6 * TAU * p), 4 * DEG * back);
@@ -1550,8 +1562,8 @@ function sitPillPose(p) {
   const glass = smooth(0.58, 0.68, p) * (1 - smooth(0.82, 0.92, p)), gulp = smooth(0.66, 0.72, p) * (1 - smooth(0.8, 0.86, p));
   const P = sitting(6 + 10 * reach);
   armTo(P, 'L', 'lapL', 'leanL', 0.4);
-  if (reach > 0.01) arm(P, 'R', -40 * reach - 16, 24, -0.1, -74 * reach - 30 * (1 - reach), -8);
-  else handToMouth(P, Math.max(pill, glass));
+  // (from the lap to the dish and from there to the mouth in one move: it jumped between the two in a frame)
+  { const m = ARM_AT.mouthR, d = [-56, 24, -0.1, -74, -8, 0], up = Math.max(pill, glass), v = ARM_AT.lapR.map((x, i) => { const r = mixN(x, d[i], reach); return mixN(r, m[i], up); }); arm(P, 'R', v[0], v[1], v[2], v[3], v[4], v[5]); }
   setR(P, 'neck', (-8 * tip - 8 * gulp + 8 * reach) * DEG, 0, 0);
   setR(P, 'head', (-18 * tip - 16 * gulp + 14 * reach + 3) * DEG, 0, 0);
   return P;
@@ -1721,6 +1733,38 @@ function sprawlPose(p) {
   return P;
 }
 
+// AWAY (plugins/trip): the body somebody on a dissociative leaves behind, eyes half open and nobody behind them.
+// On the floor, over on the side they went down on: knees part bent and not quite together, the under arm out along the
+// floor, the top hand open in front of the hips, the cheek down. Slack, never curled up as a sleeper is.
+function goneSidePose(p) {
+  const P = lying(p, 2);
+  for (const [s, f, k] of [['L', -46, 70], ['R', -24, 38]]) { setR(P, 'thigh' + s, f * DEG, 0, 0); setR(P, 'shin' + s, k * DEG, 0, 0); }
+  setR(P, 'spine', 10 * DEG, 0, 0); setR(P, 'chest', 4 * DEG, 0, 0);
+  arm(P, 'R', -118, 30, 0.02, -34, 2); arm(P, 'L', -34, -26, -0.05, -48, 4);
+  setR(P, 'neck', 4 * DEG, 0, -5 * DEG); setR(P, 'head', -2 * DEG, 5 * DEG, -7 * DEG);
+  return onSide(P, 24, 16);
+}
+// On a bed or a sofa, as they were lying: flat, the hands open beside them, the face to the ceiling.
+function goneBackPose(p) {
+  const P = lying(p, 2);
+  arm(P, 'L', -4, 30, 0.34, -16, 6); arm(P, 'R', -2, -34, -0.42, -12, 6);
+  setR(P, 'thighL', -8 * DEG, 0, 7 * DEG); setR(P, 'shinL', 14 * DEG, 0, 0);
+  setR(P, 'neck', 0, -6 * DEG, 0); setR(P, 'head', -4 * DEG, -12 * DEG, -5 * DEG);
+  return P;
+}
+// In a chair: the head gone down and a little over, the back let go, the hands open on the thighs.
+function sitGonePose(p) {
+  const P = sitting(6), b = Math.sin(2 * TAU * p);
+  armTo(P, 'L', 'lapL'); armTo(P, 'R', 'lapR');
+  setR(P, 'spine', 7 * DEG, 0, 3 * DEG); setR(P, 'chest', 8 * DEG + 1.4 * DEG * b, 0, 3 * DEG);
+  setR(P, 'neck', 25 * DEG, 0, 5 * DEG); setR(P, 'head', 22 * DEG, -5 * DEG, 8 * DEG);
+  return P;
+}
+
+// A lying pose with the quarter turn that lays it down in it, for a body on the floor with no bed's frame to put it there.
+// Its clip's face says `laid`, and gl/room-people.js rests the lowest of the skin on the floor instead of the soles.
+const laidDown = (fn) => (p) => { const P = fn(p); setR(P, 'pelvis', -Math.PI / 2, 0, 0); return P; };
+
 // Sunbathing on a towel (plugins/beach): on the back, one arm over the eyes, a knee up that comes down and goes
 // up again now and then, the other hand on the belly.
 function sunbathePose(p) {
@@ -1782,7 +1826,7 @@ function pourPose(p) {
 }
 // Shaking a cocktail: the tin up by the right shoulder in both hands, shaken hard, then down over the bar to strain.
 function shakeTinPose(p) {
-  const P = stance(p), k = held(p, 0.06, 0.7), s = k * Math.sin(9 * TAU * p), strain = held(p, 0.8, 0.92) * (1 - k);
+  const P = stance(p), k = held(p, 0.06, 0.7), s = k * Math.sin(9 * TAU * p), strain = heldOut(p, 0.76) * (1 - k);
   arm(P, 'R', -20 - 80 * k - 30 * strain + 10 * s, 30 * k + 16 * strain, -0.14 - 0.24 * k, -40 - 78 * k - 20 * strain + 16 * s, -10, -60 * strain);
   arm(P, 'L', -20 - 78 * k - 24 * strain + 10 * s, -72 * k - 16 * strain, 0.02, -40 - 84 * k - 16 * strain + 16 * s, -14);
   setR(P, 'chest', 3 * DEG * s, 10 * DEG * k, 0); setR(P, 'head', (4 + 14 * strain) * DEG, -6 * DEG * k, 3 * DEG * s);
@@ -1869,6 +1913,19 @@ function showerPose(p) {
   return P;
 }
 // At the sink: both hands low in front, rubbing.
+// Behind bars (plugins/jail lockup.js): the weight on one hip, a hand round a bar either side, one a bit higher than the
+// other, looking down the gangway one way and then the other. The bars are 25 cm apart and 37 cm ahead of where he's
+// stood (`flags.lockup` `bars`), 9.5 cm to his left and 15.5 to his right, and a palm closes 3 cm outside its bar. With
+// his weight on one hip these land 12.5 cm to the left and 19 to the right. ⚠ Any nearer his middle, and `reach` finds
+// an arm with the elbow stuck out and the palm turned up.
+const BAR_L = [0.155, 0.05, 0.3], BAR_R = [-0.155, -0.03, 0.35];
+function holdBarsPose(p) {
+  const P = hipPose(p), a = held(p, 0.06, 0.4), b = held(p, 0.56, 0.84), turn = a - 0.8 * b;
+  reachTo(P, 'stand', 'L', BAR_L); reachTo(P, 'stand', 'R', BAR_R);
+  setR(P, 'chest', 5 * DEG, 0, 0);
+  setR(P, 'neck', 2 * DEG, 14 * DEG * turn, 0); setR(P, 'head', 5 * DEG, 22 * DEG * turn, 3 * DEG);
+  return P;
+}
 function washPose(p) {
   const P = stance(p), r = Math.sin(5 * TAU * p);
   setR(P, 'chest', 10 * DEG, 0, 0);
@@ -2360,7 +2417,7 @@ function chantPose(p) {
 // them, the shoulders going, and straightening up now and then to wipe an eye.
 const pointLaughK = (p) => held(p, 0.06, 0.66);
 function pointLaughPose(p) {
-  const P = stance(p, false), k = pointLaughK(p), sh = Math.sin(14 * TAU * p) * k, wipe = held(p, 0.72, 0.9);
+  const P = stance(p, false), k = pointLaughK(p), sh = Math.sin(14 * TAU * p) * k, wipe = heldOut(p, 0.72);
   setR(P, 'pelvis', 10 * DEG * k, -6 * DEG, 2 * DEG);
   plant(P, { R: { x: -0.12, z: -0.04, turn: 12 }, L: { x: 0.12, z: 0.1, turn: 8 } }, { weight: 0.62, sink: 0.05 * k + 0.01, dz: -0.04 * k });
   setR(P, 'spine', (14 * k + 2 * sh) * DEG, 0, 3 * DEG); setR(P, 'chest', (10 * k + 3 * sh) * DEG, -6 * DEG, 0);
@@ -2383,8 +2440,9 @@ function canoodlePose(p) {
 }
 // Arms round each other's shoulders, singing: the right arm up and over a neighbour's shoulder, the drink held up
 // in the left, the whole body swaying from foot to foot over eight beats, the head back on the long notes.
+const swayBelt = (p) => held(p, 0.4, 0.58) + heldOut(p, 0.78);
 function swaySingPose(p) {
-  const P = stance(p, false), s = Math.sin(2 * TAU * p), belt = held(p, 0.4, 0.58) + held(p, 0.86, 0.95);
+  const P = stance(p, false), s = Math.sin(2 * TAU * p), belt = swayBelt(p);
   setR(P, 'pelvis', 1 * DEG, 0, 4 * DEG * s);
   plant(P, { R: { x: -0.13, z: 0.0, turn: 10 }, L: { x: 0.13, z: 0.02, turn: 12 } }, { weight: 0.5 + 0.26 * s, sink: 0.015, dx: 0.02 * s });
   setR(P, 'spine', 0, 0, -3 * DEG * s); setR(P, 'chest', -3 * DEG * belt, 0, -4 * DEG * s);
@@ -2479,8 +2537,8 @@ function knockPose(p) {
 }
 // A fold: the cards flicked face down toward the middle with the back of the hand.
 function sitMuckPose(p) {
-  const P = sitting(10), w = held(p, 0.05, 0.3), f = held(p, 0.28, 0.62);
-  arm(P, 'R', -2 - 84 * w - 16 * f, 0, -0.07 - 0.06 * w, -12 - 50 * w + 46 * f, -8 + 24 * f);
+  const P = sitting(10), f = held(p, 0.28, 0.62), w = Math.max(held(p, 0.05, 0.3), f);   // (up until the flick's done: let down first, the elbow snapped past straight)
+  arm(P, 'R', -2 - 84 * w - 16 * f, 0, -0.07 - 0.06 * w, -12 - 50 * w + 44 * f, -8 + 24 * f);
   arm(P, 'L', -12, -40, 0.12, -40, -8);
   setR(P, 'chest', (4 + 6 * f) * DEG, 6 * DEG * w, 0); setR(P, 'head', 6 * DEG, -8 * DEG * f, 0);
   return P;
@@ -2879,8 +2937,10 @@ function tipChestPose(p) {
     arm(P, side, v[0], v[1], v[2], v[3], v[4], v[5]);
   }
   // the right hand pressing it in at the breastbone, then to the mouth and out
-  if (press > 0 || kiss > 0) {
-    const c = ARM_AT.collarR, m = ARM_AT.mouthR, k = kiss, v = c.map((x, i) => mixN(x, m[i], k));
+  // (eased onto and off the cupped arm, or it jumped there in a frame)
+  const onR = smooth(0.52, 0.6, p) * (1 - smooth(0.9, 0.99, p));
+  if (onR > 0) {
+    const c = ARM_AT.collarR, m = ARM_AT.mouthR, r = hang.R.map((x, i) => mixN(x, cup('R')[i], squeeze)), v = c.map((x, i) => mixN(r[i], mixN(x, m[i], kiss), onR));
     const out = smooth(0.84, 0.9, p) * (1 - smooth(0.9, 0.96, p));
     arm(P, 'R', v[0] - 18 * out, v[1] - 40 * out, v[2], v[3] + 90 * out, v[4], v[5]);
   }
@@ -2990,7 +3050,9 @@ const ARM_REST = [-10, 0, -0.1, -12];
 function armKeys(P, sd, p, keys, wr = -10) {
   const s = sd === 'R' ? 1 : -1;
   let [f, tw, ab, el] = ARM_REST;
-  for (const [a, b, kf, kt, ka, ke] of keys) {
+  // (in the order they start, whichever way round a clip lists them: one listed late was skipped until its turn came
+  // and then jumped in whole)
+  for (const [a, b, kf, kt, ka, ke] of [...keys].sort((x, y) => x[0] - y[0])) {
     const k = smooth(a, b, p);
     if (!k) break;
     f = mixN(f, kf, k); tw = mixN(tw, s * kt, k); ab = mixN(ab, s * ka, k); el = mixN(el, ke, k);
@@ -4153,6 +4215,19 @@ function diePose(p) {
   return lerpPose(A, L, fall);
 }
 
+// Going away (plugins/trip): nobody's hit them, the strings are cut. The head goes first, then the knees fold and they
+// sink over them, and the last of it is a slow roll onto the side, the head down after the shoulder. It ends as
+// goneFloor lies, the head behind where they stood.
+function slumpDownPose(p) {
+  const nod = smooth(0, 0.22, p), fold = smooth(0.1, 0.56, p), over = smooth(0.46, 0.95, p);
+  const slack = (side) => (side === 'L' ? [-4, 0, 0.12, -14, 2] : [-4, 0, -0.12, -14, 2]);
+  const A = guard(0.45, { sink: 0.05 + 0.40 * fold, lean: -8 * (1 - nod) + 20 * nod + 12 * fold, twist: 14 * fold, weight: 0.42 + 0.1 * fold, armL: slack('L'), armR: slack('R') });
+  setR(A, 'neck', 12 * DEG * nod, 0, 4 * DEG * nod); setR(A, 'head', 16 * DEG * nod, 0, 8 * DEG * nod);
+  return lerpPose(A, laidDown(goneSidePose)(0), over);
+}
+// Coming round and getting up: the same way back, slower, the push off the floor first and the head last.
+const getUpPose = (p) => slumpDownPose(1 - (0.12 * p + 0.88 * smooth(0.04, 1, p)));
+
 // The guard by what's in your hand (paper-doll.js weaponGuard): a gun up at what you're facing, a blade or a club held
 // ready. Each is the fist guard's feet and rock with the arms put where that weapon wants them, so the attacks and the
 // flinch blend out of it as they do out of the fists. The weapon itself isn't in the hand yet; the hands hold its shape.
@@ -4520,6 +4595,9 @@ function slumShiverPose(p) {
 
 // The crowd's run is ROOM's run gait (actor-gait.js RUN_GAIT), baked: set once the gaits are built, below.
 let runGait = null;
+// and its jump the close-up figure's (actor-jump.js), which hangs in the air by its hips (`airs`)
+let leaps = null;
+const hopClip = (name, i) => { const at = (p) => Math.min(0.999, p / HOP_END); return { name, frames: 16, dur: 0.95, fn: (p) => leaps[i].fn(at(p)), airs: (p) => leaps[i].face(at(p)).hang }; };
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
 // its phase follows the distance walked (see actorStrideM), so it is never read as a clock.
 // The standing clips are slow, so they bake few frames; the shader blends between neighbours.
@@ -4542,7 +4620,9 @@ const CLIPS = [
   { name: 'leanWall', frames: 16, dur: 6.0, fn: leanWallPose },
   { name: 'walkSmoke', frames: 16 * WALK_SMOKE_STRIDES, dur: 1.10 * WALK_SMOKE_STRIDES, fn: walkSmokePose, walk: true, of: 'walk', n: WALK_SMOKE_STRIDES },
   // Out cold on the ground: somebody the vehicle you're in has knocked flying (windshield.js streetRag) lands in it.
-  { name: 'sprawl', frames: 8, dur: 9, fn: sprawlPose },
+  // ⚠ Laid down here: the room's `sprawl` is put on its bed by placeOf, and nothing does that for the street's. Without
+  // it they stood in the road with their arms out, which is how it shipped.
+  { name: 'sprawl', frames: 8, dur: 9, fn: laidDown(sprawlPose) },
   // At the beach (plugins/beach, windshield.js drawBeachProps): on a towel in the sun, and out in the water.
   { name: 'sunbathe', frames: 12, dur: 14, fn: sunbathePose },
   { name: 'swim', frames: 24, dur: 1.6, fn: swimPose },
@@ -4615,6 +4695,8 @@ const CLIPS = [
   // and the close-up figure take the same steps; it leaves the floor between them (`fly`) and is stood on its own floor,
   // not its lowest sole (`lifts`, clipAir). Its phase is the distance run, as the walk's is.
   { name: 'run', frames: 24, dur: 0.62, fn: (p) => runGait.fn(p), walk: true, fly: true, lifts: true },
+  // Another player's jump, standing and off a run (jump-seen.js hopDraw), played by how far through it they are.
+  hopClip('hop', 0), hopClip('hopRun', 1),
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -4669,11 +4751,19 @@ const ROOM_CLIPS = [
   { name: 'sleepSide', dur: 9, fn: sleepSidePose, face: () => ({ shut: 1 }) },
   { name: 'sleepBack', dur: 9, fn: sleepBackPose, face: () => ({ shut: 1, open: 0.12 }) },
   { name: 'sprawl', dur: 9, fn: sprawlPose, face: () => ({ shut: 1, open: 0.22 }) },
+  // away (plugins/trip): the lids half down and staying there, the jaw a little loose
+  { name: 'goneSide', dur: 11, fn: goneSidePose, face: () => ({ shut: 0.5, open: 0.16 }) }, { name: 'goneBack', dur: 11, fn: goneBackPose, face: () => ({ shut: 0.45, open: 0.14 }) },
+  { name: 'sitGone', dur: 11, fn: sitGonePose, face: () => ({ shut: 0.6, open: 0.16 }) },
+  { name: 'slumpDown', dur: 2.6, fn: slumpDownPose, face: (p) => ({ laid: 1, shut: 0.5 * smooth(0, 0.3, p), open: 0.16 * smooth(0.1, 0.5, p) }) },
+  { name: 'getUp', dur: 3.6, fn: getUpPose, face: (p) => ({ laid: 1, shut: 0.5 * (1 - smooth(0.3, 0.9, p)), open: 0.16 * (1 - smooth(0.2, 0.7, p)) }) },
+  // the same three on the bare floor or the pavement, laid down by the clip (laidDown): away, out cold, asleep
+  { name: 'goneFloor', dur: 11, fn: laidDown(goneSidePose), face: () => ({ laid: 1, shut: 0.5, open: 0.16 }) }, { name: 'outFloor', dur: 9, fn: laidDown(sprawlPose), face: () => ({ laid: 1, shut: 1, open: 0.22 }) },
+  { name: 'sleepFloor', dur: 9, fn: laidDown(sleepSidePose), face: () => ({ laid: 1, shut: 1 }) },
   { name: 'wipe', dur: 6, fn: wipePose }, { name: 'guitar', dur: 8, fn: guitarPose }, { name: 'polish', dur: 6, fn: polishPose }, { name: 'stir', dur: 5, fn: stirPose },
   // behind a bar
   { name: 'pour', dur: 6, fn: pourPose }, { name: 'shakeTin', dur: 5, fn: shakeTinPose }, { name: 'tapPull', dur: 6, fn: tapPullPose },
   { name: 'checkBottle', dur: 6, fn: checkBottlePose }, { name: 'slideGlass', dur: 4, fn: slideGlassPose },
-  { name: 'rummage', dur: 7, fn: rummagePose }, { name: 'wash', dur: 5, fn: washPose }, { name: 'counter', dur: 10, fn: counterPose },
+  { name: 'rummage', dur: 7, fn: rummagePose }, { name: 'wash', dur: 5, fn: washPose }, { name: 'counter', dur: 10, fn: counterPose }, { name: 'holdBars', dur: 12, fn: holdBarsPose },
   { name: 'fridgeOpen', dur: 1.6, fn: fridgeOpenPose, once: true }, { name: 'fridgeOpenR', dur: 1.6, fn: (p) => mirrored(fridgeOpenPose(p)), once: true },
   { name: 'fridgeLook', dur: 7, fn: fridgeLookPose }, { name: 'fridgeLookR', dur: 7, fn: (p) => mirrored(fridgeLookPose(p)) },
   { name: 'shower', dur: 8, fn: showerPose, face: (p) => ({ shut: held(p, 0.04, 0.4) }) },
@@ -4746,7 +4836,7 @@ const ROOM_CLIPS = [
   { name: 'chant', dur: 4 * DANCE_BEAT, fn: chantPose, face: (p) => ({ open: 0.4 * onBeat(p, 4, 6) }) },
   { name: 'pointLaugh', dur: 5, fn: pointLaughPose, face: (p) => ({ open: 0.45 * pointLaughK(p) * (0.7 + 0.3 * Math.sin(14 * TAU * p)), shut: 0.5 * pointLaughK(p) }) },
   { name: 'canoodle', dur: 9, fn: canoodlePose, face: () => ({ shut: 0.5 }) },
-  { name: 'swaySing', dur: 8 * DANCE_BEAT, fn: swaySingPose, face: (p) => ({ open: 0.2 + 0.25 * (held(p, 0.4, 0.58) + held(p, 0.86, 0.95)), round: 0.3 }) },
+  { name: 'swaySing', dur: 8 * DANCE_BEAT, fn: swaySingPose, face: (p) => ({ open: 0.2 + 0.25 * swayBelt(p), round: 0.3 }) },
   { name: 'reach', dur: 3, fn: reachPose }, { name: 'sitReach', dur: 3, fn: sitOf(reachPose, 18) },
   { name: 'stare', dur: 8, fn: starePose }, { name: 'sitStare', dur: 8, fn: sitStarePose },
   { name: 'wink', dur: 2, fn: winkPose, face: (p) => ({ shut: winkK(p) }) }, { name: 'sitWink', dur: 2, fn: sitOf(winkPose), face: (p) => ({ shut: winkK(p) }) },
@@ -4755,6 +4845,7 @@ const ROOM_CLIPS = [
   { name: 'retch', dur: 4.2, fn: retchPose, once: true, face: (p) => ({ open: 0.6 * retchHeave(p), shut: 0.6 * retchK(p) }) },
   { name: 'sitRetch', dur: 4.2, fn: sitOf(retchPose, 20), once: true, face: (p) => ({ open: 0.6 * retchHeave(p), shut: 0.6 * retchK(p) }) },
   { name: 'sway', dur: 3.6, fn: drunkSwayPose, face: () => ({ shut: 0.35 }) }, { name: 'sitSway', dur: 3.6, fn: sitOf(drunkSwayPose), face: () => ({ shut: 0.35 }) },
+  { name: 'tossKit', dur: 2.4, fn: tossPose, once: true }, { name: 'giveSheet', dur: 1, fn: holdOutPose, once: true },
   { name: 'toss', dur: 2.4, fn: tossPose, once: true }, { name: 'sitToss', dur: 2.4, fn: sitOf(tossPose), once: true },
   // at a card table
   { name: 'knock', dur: 7, fn: knockPose },
@@ -4807,6 +4898,8 @@ function hitStepPose(p) {
   return P;
 }
 ROOM_CLIPS.push({ name: 'hitStep', dur: 1.5, fn: hitStepPose, once: true });
+// a jump, standing and off a run (actor-jump.js): played by how far through it you are, never by the clock
+ROOM_CLIPS.push(...(leaps = leapClips({ newPose, setR, arm, plant, mirrored, B, DEG })));
 // What somebody does with nothing to do, as [clip, how often]: gl/room-people.js gives them one for each
 // slot of ten seconds or so, off their id and the clock.
 export const ACTOR_IDLES = {
@@ -4839,6 +4932,8 @@ export const ACTOR_IDLES = {
   out: [['sprawl', 1]],
   // asleep or out cold in a chair, with nowhere to lie
   sitSleep: [['sitDoze', 1]], sitOut: [['sitSlump', 1]],
+  // their mind somewhere else (plugins/trip): on a bed, and in a chair. On the floor it's goneSide, told (oneworld-people.js)
+  away: [['goneBack', 1]], sitAway: [['sitGone', 1]],
   // at work: behind a bar, behind a shop counter, on guard; and somebody living rough
   bar: [['wipe', 2.5], ['polish', 2.5], ['pour', 2], ['tapPull', 1.5], ['shakeTin', 1.2], ['checkBottle', 0.8], ['slideGlass', 0.8], ['counter', 2], ['idle', 1.5], ['wait', 1], ['idleLook', 1], ['count', 0.5]],
   shop: [['counter', 3], ['idle', 2], ['tidy', 2], ['count', 1.5], ['write', 1.5], ['wait', 1.5], ['idleWatch', 1], ['idleLook', 1], ['idleBehind', 1]],
@@ -4926,12 +5021,16 @@ function wideKnees(P) {
 export const actorSeatMove = seater({ fk: fkLegs, B, plant, replant, newPose, armTo, feet: IDLE_FEET, sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
 // How somebody's sat (actor-seat.js ATTITUDES): their own legs, hips and lean laid on a seated clip's pose
 export const actorSitAttitude = attituder({ fk: fkLegs, B, replant, seatLeg, arm, armTo, rest: () => sitting(-4), sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
+// How somebody's stood (actor-stand.js STANCES): their own feet, hips and shoulders under a standing clip's arms
+export const actorStand = stander({ fk, B, plant, clipPose: (name, p) => { const c = ROOM_CLIPS.find((q) => q.name === name) || CLIPS.find((q) => q.name === name); return c ? { P: c.fn(p), mocap: !!c.mocap || /^idleMocap/.test(name) } : null; } });
 // ROOM's gaits (actor-gait.js): walks solved by IK from where the feet go, each with its own stride
 ROOM_CLIPS.push(...gaitClips({ newPose, setR, zeroR, fk: fkLegs, B, BONES, REST, bump, smooth, TAU, DEG, aimFoot }));
 // panic, and more to idle at (actor-moods.js); its seated ones are already sitOf's, so they get their Wide below
 ROOM_CLIPS.push(...moodClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET, poses: { pockets: pocketsPose, wait: waitPose } }));
 // moments through the day (actor-moments.js, client/shared/npc-day.js): gl/room-people.js plays one in an idle slot
 ROOM_CLIPS.push(...momentClips({ stance, arm, setR, held, bump, smooth, TAU, DEG, sitOf, plant, feet: IDLE_FEET }));
+// on and off a hover bike, in and out of a hover car, and the fall and the parachute (actor-rides.js)
+ROOM_CLIPS.push(...rideClips({ newPose, stance, arm, setR, zeroR, fk, B, plant, legTo, footTo, ankleAt, smooth, bump, TAU, DEG }));
 // motion-captured clips (actor-mocap.js, baked by scripts/mocap/bake.mjs): always there by name, and on, played in place of
 // the plain idle and every hand-written gait that has a captured one. __mocap(false) in the console turns that off (the
 // crowd's baked run stays the captured one).
@@ -5082,7 +5181,7 @@ const AIR_N = 64;
 function clipAir(clip, ph) {
   if (!clip.airT) {
     const SOLE = figureSole().map(([z, y]) => [y - REST[B.footL][1], z]), BALL = BONES[B.toeL][2], T = new Float64Array(AIR_N + 1);
-    for (let i = 0; i < AIR_N; i++) {
+    for (let i = 0; i < AIR_N + (clip.hang ? 1 : 0); i++) {
       const W = fk(clip.fn(i / AIR_N));
       let lo = Infinity;
       for (const [f, t] of [[B.footL, B.toeL], [B.footR, B.toeR]]) for (const [y, z] of SOLE) {
@@ -5091,9 +5190,10 @@ function clipAir(clip, ph) {
       }
       T[i] = lo;
     }
-    const floor = Math.min(...T.subarray(0, AIR_N));
+    // (`hang`: posed in a frame of its own, a diver or somebody half on to a bike, so the clip's zero is the floor)
+    const floor = clip.hang ? 0 : Math.min(...T.subarray(0, AIR_N));
     for (let i = 0; i < AIR_N; i++) T[i] -= floor;
-    T[AIR_N] = T[0];
+    if (!clip.hang) T[AIR_N] = T[0];   // (one that plays once ends where it ends)
     clip.airT = T;
   }
   const x = (((ph % 1) + 1) % 1) * AIR_N, i = Math.floor(x), u = x - i;
@@ -5144,6 +5244,13 @@ export function actorStrideM(name = 'walk', dir = 0, sk = 1) {
   const k = c.dirFn && !c.fixedStride ? strideK(sk, c) : 1;
   if (!offAhead(dir) && k === 1) return c.stride;
   return c.dirFn ? dirRoot(c, offAhead(dir) ? dir : 0, k).stride : c.stride * gaitDir(dir).k;
+}
+// Where in a walk clip's cycle each foot comes down, { L, R } in cycles, going `dir` at the stride scale `sk`: a captured
+// gait's own (actor-mocap.js), and a hand-written one's by its rule, the right foot at 0 and the left half way round. Your
+// footsteps are sounded on these (foot-gait.js).
+export function actorStrikes(name = 'walk', dir = 0, sk = 1) {
+  const c = ROOM_CLIPS.find((x) => x.name === name && x.walk);
+  return c?.strikes ? c.strikes(offAhead(dir) ? dir : 0, strideK(sk, c)) : { L: 0.5, R: 0 };
 }
 // The speed a walk clip goes at as authored, metres a second: its stride over its cycle. A walker going slower takes
 // shorter steps, faster longer (gl/room-people.js, STRIDE_K).
@@ -5250,6 +5357,7 @@ function bakeFrame(J) {
   // silhouette after the first stands on the first one's ground, so the heads fit it too.
   // (a run's in the air between steps: it stands that much over it, clipAir)
   if (clip.lifts) minY -= clipAir(clip, ph);
+  if (clip.airs) minY *= 1 - clip.airs(ph);
   if (J.ownGround) J.ground[J.F] = minY; else minY = J.ground[J.F];
   const idle = clip.name === 'idle';
   for (let v = 0; v < nv; v++) { const y = (P[v * 3 + 1] -= minY); if (idle && y > J.top) J.top = y; }

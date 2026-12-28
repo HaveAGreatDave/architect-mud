@@ -554,3 +554,17 @@ habit), so what GLASS shows and what they say are one habit.
 chitchat comes from server/engine/slum-talk.js instead of their personality's pool: about seventy
 general lines, day and night pools, twelve lines for each habit weighted to a third of the draw,
 and two made-up lines in every draw (a want, what's in the way, a shrug), so the bag never runs dry.
+
+## The ground and the clutter (built 2026-12-26)
+
+**The paving gives out into the mud.** The dirt streets are the same mud as the ground beside
+them, with ruts, puddles, stones and weeds. Paving that meets it is cracked into slabs, and the
+nearer the mud the fewer are left; the lanes and walkways coming in from Coldwater sink, tilt and
+break up at their ends, with mud carried back up the wheel tracks.
+
+**What lies about is built from its parts**: slatted crates with something in them, pallets, dented
+drums, tyres, beds, trolleys, blocks, bundles, scrap and weeds, on the dirt streets, in the camps and
+down the alleys. A camp's hearth is a drum with holes knocked round its foot, and they glow at night.
+A tent's awning sags, and its canvas has seams, creases and a dirty hem. None of it carries words.
+
+How both work, and the traps, are in [glass-notes.md](../reference/glass-notes.md#where-the-slums-paving-gives-out-render_tuneslumground).

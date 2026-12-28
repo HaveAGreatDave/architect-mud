@@ -199,6 +199,10 @@
           "next": "fish"
         },
         {
+          "label": "What's upstairs?",
+          "next": "upstairs"
+        },
+        {
           "label": "Didn't you used to be on Ironside Street?",
           "next": "moved"
         },
@@ -216,6 +220,15 @@
         "first": "The man behind the counter shakes a basket, hooks it on the side of the fryer and wipes his hands on the tea towel.\n\n\"Gil. Batter Days.\" He nods at the board. \"Fish, chips, sausage, peas. Scraps are a credit if you're skint. What can I get you?\"",
         "known": "\"Back again.\" He is already reaching for the paper. \"Supper?\""
       }
+    },
+    "upstairs": {
+      "options": [
+        {
+          "label": "Back up.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Tables.\" He points the tongs at the stairs. \"Take your supper up, it's warmer than out there. Keep the windows shut or you'll be sharing it with a gull.\""
     }
   },
   "faction": null,
@@ -227,6 +240,8 @@
       "a paper hat folded flat in his back pocket, unworn"
     ],
     "personality": "vendor",
+    "post": "furn_batter_counter",
+    "post_gap": 0.45,
     "trade": "cook"
   },
   "home_activities": [],

@@ -338,7 +338,12 @@ function pickFrame(pool, tokens) {
   for (const f of order) { const r = resolveFrame(Array.isArray(f) ? f : [f], tokens); if (r) return r; }
   return null;
 }
-const firstName = (npc) => String(npc?.name || 'someone').split(' ')[0];
+// What somebody's called in a line: their first name, but "Detention Officer Kohl" is Kohl, and a name that opens with a
+// word nobody would call them by (The Chorus, Dr Sable Kesh, Old Kessler) is said whole.
+export function firstName(npc) {
+  const n = String(npc?.name || 'someone').replace(/^(?:\w+ )?Officer (?=\w)/, '');
+  return /^(?:The|Dr\.?|Old) /.test(n) ? n : n.split(' ')[0];
+}
 function personalise(line, speaker, other, third) {
   return line.replace(/\{(me|you|third)\}/g, (m, k) =>
     k === 'me' ? firstName(speaker) : k === 'you' ? firstName(other) : firstName(third || other));

@@ -1,10 +1,11 @@
-import { world } from './world.js';
+import { world, bodyZoneOf } from './world.js';
 import { playerFigure, lookOfPlayer } from '../../client/shared/player-figure.js';
 import { token } from '../../client/shared/person-token.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 import { gatherHookSync } from './plugins.js';
 import { DIR_OFFSET } from './directions.js';
 import { loafCode } from '../../client/shared/slum-life.js';
+import { bodyRest } from './dreamscape.js';
 
 /**
  * STREET ACTORS — who is standing on the open world grid, right now.
@@ -105,20 +106,24 @@ function tally() {
     // Airborne players are drawn as aircraft by the contact pass; they are not pedestrians.
     // (This is the same exemption reconcileZoneMembership makes, for the same reason.)
     if (!p || p.posture === 'flying') continue;
-    const z = surfaceTile(world.zones.get(p.current_zone));
+    // ⚠ THE BODY'S ZONE, NOT THE MIND'S. Somebody dreaming or away on a dissociative has their `current_zone` in a room
+    // only they're in, and on that they dropped out of the street altogether while the text said they lay there.
+    const bz = bodyZoneOf(p), z = surfaceTile(world.zones.get(bz));
     if (!z) continue;
+    const rest = bodyRest(p, bz);   // on the pavement: out cold, asleep, or away in their head
     // Somebody walking GLASS on foot is where their eye is (`_footPos`, plugins/aerialmap from freelook-view.js footPos),
     // to the centimetre and facing their way, not the middle of the tile the server keeps them on. `p` marks them a
     // player so the view stands them exactly there and leaves the street's own wandering to the NPCs.
     const fp = p._onFoot ? p._footPos : null;
-    const live = fp && now - fp.t < FOOT_FRESH_MS && Math.max(Math.abs(fp.x - z.grid_x), Math.abs(fp.y - z.grid_y)) <= FOOT_REACH;
+    // (somebody down stays where they dropped: their view has stopped saying where they are)
+    const live = fp && (rest || now - fp.t < FOOT_FRESH_MS) && Math.max(Math.abs(fp.x - z.grid_x), Math.abs(fp.y - z.grid_y)) <= FOOT_REACH;
     // Somebody playing in text who has set off along the street (plugins/pacing `_transit`, docs/proposals/foot-transit.md)
     // is sent at the tile they're walking to, with `d` the ms left, so the view walks them there and they arrive as the
     // server lands the step. They're still in the tile they left until then, as far as anything else is concerned.
     const tr = !live && p._transit && p._transit.from === p.current_zone ? p._transit : null;
     const off = tr && DIR_OFFSET[tr.dir], d = off && (off[0] || off[1]) ? Math.max(0, tr.t0 + tr.dur - now) : 0;
     const x = live ? fp.x : z.grid_x + (d ? off[0] : 0), y = live ? fp.y : z.grid_y + (d ? off[1] : 0);
-    out.push({ id: pid, t: token(pid), x, y, h: live && Number.isFinite(fp.hdg) ? fp.hdg : null, p: 1, d: d || null,
+    out.push({ id: pid, t: token(pid), x, y, z: live && fp.z > 0 ? fp.z : 0, h: live && Number.isFinite(fp.hdg) ? fp.hdg : null, p: 1, d: d || null, ...(rest ? { b: { k: 'down', w: rest } } : {}),
       f: p.biological_sex === 'female', g: p.biological_sex ? playerFigure(lookOfPlayer(p)) : null });
   }
   _tally = out; _tallyAt = now;
@@ -146,7 +151,7 @@ export function streetActors(cx, cy, radius, excludeId = null) {
     if (a.g) o.g = a.g;
     if (a.b) o.b = a.b;
     if (a.l) o.l = a.l;
-    if (a.p) { o.p = 1; if (a.h != null) o.h = Math.round(a.h); if (a.d) o.d = a.d; }
+    if (a.p) { o.p = 1; if (a.h != null) o.h = Math.round(a.h); if (a.d) o.d = a.d; if (a.z) o.z = a.z; }
     // somebody minding a spot (a street dealer's `post`) takes each viewer their own way: a stare for a stranger, a nod
     // for somebody they know. Asked per viewer, only for the few on a post.
     if (a.b && a.b.k === 'post' && excludeId) {

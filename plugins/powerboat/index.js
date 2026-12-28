@@ -21,6 +21,7 @@
 import { registerAction } from '../../server/engine/actions.js';
 import { on } from '../../server/engine/events.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
+import { leaveSeat } from '../../server/engine/vehicle-access.js';
 import { query } from '../../server/models/db.js';
 import { hurtInWreck, wreckSeverity, wreckLines } from './breakup.js';
 import { cmdBoat, cmdBoats, cmdBerth, cmdRefit, boatEmbark, boatDisembark, aboard, berthKind, berthsNear, recoverAboard, deskQuote } from './yard.js';
@@ -260,7 +261,7 @@ registerAction({
     // six wired-to-nothing bugs in this feature, and the only one on the way OUT.
     // ⚠ SENT EVEN WHEN THE DISEMBARK DECLINED, deliberately: the pane is the client's and the one
     // thing worse than closing it early is leaving somebody in it.
-    sendToPlayer(actor.id, { type: 'boat_sim_close' });
+    if (out) leaveSeat(actor, 'boat_sim_close', actor.current_zone); else sendToPlayer(actor.id, { type: 'boat_sim_close' });
     return out;
   },
 });

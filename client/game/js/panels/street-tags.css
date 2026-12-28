@@ -8,10 +8,11 @@
 }
 .st-tag.npc { color: #f2d98a; }
 .st-tag:hover, .st-tag.on { background: rgba(30, 34, 42, 0.88); border-color: rgba(242, 217, 138, 0.7); }
-/* An enemy's tag (plugins/streetfoes): its name, a health bar, and a '!' that pops when it sees you. */
-.st-tag.st-foe { pointer-events: none; color: #f0c8c0; border-color: rgba(216, 50, 31, 0.45); text-align: center; padding-bottom: 3px; }
-.st-tag.st-foe.fighting { color: #fff; background: rgba(90, 14, 10, 0.78); border-color: rgba(255, 90, 60, 0.85); }
-.st-foe .st-hp { display: block; height: 3px; margin-top: 2px; background: rgba(255, 255, 255, 0.15); }
+/* An enemy's tag (plugins/streetfoes): a '!' that pops when it sees you, and a health bar only while it's fighting.
+   No name, and no bar on the locked one, whose health is on the fight panel. */
+.st-tag.st-foe { pointer-events: none; background: none; border-color: transparent; padding-bottom: 3px; }
+.st-foe .st-hp { display: none; width: 46px; height: 5px; margin-top: 2px; background: #111; border: 1px solid #111; }
+.st-foe.fighting .st-hp { display: block; }
 .st-foe .st-hp > i { display: block; height: 100%; width: 100%; background: #d8321f; transition: width 0.25s; }
 .st-foe .st-alert { display: none; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
   font: 900 22px/1 Bungee, "Arial Black", Impact, sans-serif; color: #ffd23a; -webkit-text-stroke: 2px #120f0c; paint-order: stroke; }
@@ -40,9 +41,4 @@
 
 /* No names in the prologue, the In-Between to the Collapse (html[data-intro], environment.js setEnvUnreal),
    until you wake in the Clone Facility. Speech balloons and a foe's health bar stay. */
-html[data-intro] .st-tag:not(.st-foe):not(.st-self),
-html[data-intro] .st-tag.st-foe .st-n { display: none; }
-/* in a fight: the locked enemy's name and health are on the panel, and the others keep a bare health bar */
-.st-tag.st-foe.locked, .st-tag.st-foe.bare { background: none; border-color: transparent; box-shadow: none; }
-.st-foe.locked .st-n, .st-foe.bare .st-n, .st-foe.locked .st-hp { display: none; }
-.st-foe.bare .st-hp { width: 46px; height: 5px; background: #111; border: 1px solid #111; }
+html[data-intro] .st-tag:not(.st-foe):not(.st-self) { display: none; }

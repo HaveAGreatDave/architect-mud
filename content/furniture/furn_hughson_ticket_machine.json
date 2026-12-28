@@ -1,5 +1,5 @@
 {
-  "description": "A green enamel kiosk in the aisle behind home plate, the Coliseum crest on its hood. Its screen shows the park from above with every section priced. A handwritten card taped beside it says the box office is for show.",
+  "description": "A green enamel kiosk behind the seats, the Coliseum crest on its hood. Its screen shows the park from above with every section priced. A handwritten card taped beside it says it's quicker than the window.",
   "flags": {
     "aliases": [
       "ticket machine",
@@ -11,6 +11,23 @@
     "interactions": [
       "use"
     ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.86,
+        0.72,
+        1.85
+      ],
+      "form": "packs",
+      "label": "Tickets"
+    },
+    "spot": {
+      "at": [
+        4.4,
+        8.6
+      ],
+      "turn": 0
+    },
     "ticket_machine": true
   },
   "id": "furn_hughson_ticket_machine",

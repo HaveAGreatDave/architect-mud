@@ -1,0 +1,15 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_filed_spoon",
+  "name": "filed-down spoon",
+  "tags": {
+    "contraband": true,
+    "description": "A canteen spoon with the end of its handle rubbed flat on a cell floor. It fits the slot of a screw if you lean on it.",
+    "misc": true,
+    "screw_tool": true
+  },
+  "type": "misc",
+  "value": 2,
+  "weight": 40
+}

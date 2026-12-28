@@ -1,0 +1,39 @@
+{
+  "description": "A plank bench down the middle of the room, polished by eight clubs' worth of trousers.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "benches",
+      "seat"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        3.2,
+        0.5,
+        0.5
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        -2.4,
+        3.6
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_clubhouse_bench_one",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the long bench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_clubhouse"
+}

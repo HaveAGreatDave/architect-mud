@@ -132,9 +132,19 @@ the desk opens the dealer's counter.
 
 **The showroom computer** stands beside the sales desk (`flags.room.kiosk`, a pedestal with a glass screen). From across
 the room it goes through every car the dealer sells or hires, turning, one at a time. Press F at it and you lean in until
-the glass fills the view, as at the In Between's podium: A and D look through them, BUY and HIRE ask first and then send
-`buy <type>` or `rent <type>`, YOURS lists your own cars here with SERVICE, and Esc steps you back. The desk's own key
-goes to it too. Only the turntable is drawn for each picture, from a mesh thinned for the screen (vehicle-lite.js) and with no
+you can read it, with the whole glass and some wall round it in view: A and D look through them, BUY and HIRE ask first and then send
+`buy <type>` or `rent <type>`, and YOURS lists your own cars here with SERVICE. The desk's own key
+goes to it too. The lean has a lens of its own, so the mouse wheel's zoom doesn't add to it, and it's back to normal when you leave.
+
+**A sale ends on a page of its own**: SOLD (or HIRED), her name, tail and what you paid, where she is and how to get to her,
+with DONE and TO THE LIFT. The kind's `list` says the way (`how` and `go`). The pad has the one you've just bought standing on
+it, in place of any other of yours (`lastBought` in flight/acquisition.js). Cover is offered in the log only: it was a popup
+until 2026-12-28, which came up over the glass and left the keys in the command box.
+
+**Leaving always works**: Esc, F, or the STEP BACK key on every page, wherever the keys last were, and Esc leaves the screen
+before it leaves big-screen mode.
+
+Only the turntable is drawn for each picture, from a mesh thinned for the screen (vehicle-lite.js) and with no
 surface detail on it; the rest of the page is kept until it changes. The full models took up to 135 ms a picture, which is
 what slowed the showrooms until 2026-12-24. The page is painted on a canvas (hangar-kiosk-screen.js) and drawn on the glass as part of the room, so
 whatever is in front of it covers it; until 2026-12-22 it was a web page bent over the picture, which showed through. It's the hangar's display (room-hangar-kiosk.js) on the flight

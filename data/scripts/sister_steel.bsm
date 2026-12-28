@@ -9,9 +9,9 @@
 @titlecard sister_steel_title
 
 ::cast
-VONNIE | Vonnie Sark | the sister
-HALLORAN | Mr. Halloran | the company man
-PREACHER | The Preacher | the man with the van
+VONNIE | Vonnie Sark | the sister | female
+HALLORAN | Mr. Halloran | the company man | male
+PREACHER | The Preacher | the man with the van | male
 ::endcast
 
 ::asset sister_steel_title

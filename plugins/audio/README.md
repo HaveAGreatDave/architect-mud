@@ -52,10 +52,18 @@ street and a market putting its stalls up, with shutters going up more often. Th
 05:00, is the far city, a rooftop and a quiet street. A bed changes on the next weather beat after
 the hour turns. In the wet the city plays one bed whatever the hour: cars going past on a wet road.
 
+Off the city's streets it's the land's own bed (`LAND_BEDS`): `wasteland`, `forest`, `outdoors` and `coast`, each by day, dusk
+and night, and without its insects in winter (`landBedKeyFor`). Rain or snow falling on open ground is all you'd hear of it, so
+in the wet there's no land bed. A theme in neither list has none.
+
+`outsideBedsFor(zoneId)` is what a player there should have playing. A zone change sends one `audio_stop` with the ids that
+aren't wanted (`scope: 'beds'`, `ids`), then the beds that are. Indoors a bed goes out with two levels, `gain` and `full`, since
+one zone can be a room and its balcony ([the outside, from indoors](../../docs/systems-procedural-audio.md#the-outside-from-indoors)).
+
 Every bed is `whole` (`config.whole`): one gain node takes the server's `audio_loop_gain` and the
 one-shots go through it too, so a bed heard through a wall drips through the wall as well. A whole
-bed starts silent, so always send the loop gain after the ambience. Levels were set at the master in
-the game's own mix: rain about -32 dBFS at full rate, a storm about -26, the city about -36.
+bed starts silent, so always send the loop gain after the ambience. As rendered, rain is about -9 LUFS,
+the city -18 and the land -23.
 
 ## The industrial ambient bed — what counts as a power device
 

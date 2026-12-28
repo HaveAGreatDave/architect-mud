@@ -1,4 +1,4 @@
-import { doorwaysOf } from '../../../../shared/room-layout.js';
+import { doorwaysOf, stairsOf, wellBoxes } from '../../../../shared/room-layout.js';
 import { messageSeenAt, roomSealed } from '../../../../shared/self-look.js';
 // WHICH ROOMS ARE IN THE WORLD THIS FRAME, AND HOW MUCH OF EACH (docs/proposals/one-world-interiors.md).
 //
@@ -136,6 +136,10 @@ export function entryJoined(entries, rooms, eye, reach = ENTRY_JOIN) {
 
 // `rooms`: [{ key, gx, gy, M, box: [x0, y0, x1, y1, z0, z1] (its bounds in absolute tiles), parts(lod) }].
 // `eye`: [x, y, z] in absolute tiles. Returns [{ room, lod, dist }], nearest first.
+// ⚠ INSIDE, YOUR OWN STOREY COMES FIRST. The rooms over and under you are nearer than the end of your own hall, and by
+// distance alone they took the caps' places (Tunstall Buildings' halls, 2026-12-27).
+const JUST_OVER = 0.25;   // tiles, about 4.5 m: the room at the top of the flight you're at
+const offStorey = (b, z) => (z < b[4] || z > b[5] ? 1 : 0);
 export function pickInteriors(rooms, eye, tune = INTERIOR_TUNE) {
   const out = [];
   for (const room of rooms || []) {
@@ -148,13 +152,42 @@ export function pickInteriors(rooms, eye, tune = INTERIOR_TUNE) {
     if (!mine && tune.homeOnly && !pri) continue;
     // your own building's rooms are always in reach (you can see down its hall); another's, only near
     if (dist > tune.mid && !(tune.home && mine)) continue;
-    out.push({ room, dist, lod: pri || (dist <= tune.near && mine) ? 0 : 1, mine, pri });
+    out.push({ room, dist, lod: pri || (dist <= tune.near && mine) ? 0 : 1, mine, pri, off: tune.home ? offStorey(b, eye[2]) : 0 });
   }
   // the rooms joined to yours, then yours, then nearest, so the caps fall on the neighbours
-  out.sort((a, b) => (b.pri - a.pri) || (b.mine - a.mine) || a.dist - b.dist);
+  out.sort((a, b) => (b.pri - a.pri) || (b.mine - a.mine) || a.off - b.off || a.dist - b.dist);
   let whole = 0;
   for (const p of out) if (p.lod === 0 && !p.pri && ++whole > tune.maxNear) p.lod = 1;
-  return out.slice(0, tune.max);
+  // ⚠ AND INSIDE, THE CAP ON ROOMS NEVER TAKES ONE JOINED TO YOURS ON YOUR STOREY, or just over or under you up a flight.
+  // On a slow frame, and on a phone, it's six rooms, which is fewer than one hall opens into: the far end of the hall went,
+  // walls, doors and all (2026-12-27). There are nine on a storey at the most.
+  return out.filter((p, i) => i < tune.max || (tune.home && p.pri && (!p.off || p.dist < JUST_OVER)));
+}
+
+// WHOSE DOORS ARE DRAWN (freelook-view.js owLockJobs), in the order they matter: the rooms joined to yours (`here`), your
+// own storey, then the nearest. `rooms` are the ones with doors. Each comes back { room, dist, card }: `card` for the
+// first `cards` of them within reach, whose holograms hang by their doors and whose leaves move, and the rest as
+// their doors stand and nothing more.
+// ⚠ EVERY ROOM GLASS DRAWS WHOLE IS IN IT, WHATEVER THE COUNT. Only the ten nearest had doors once, the floors over and
+// under you among them, so from one end of a hall the doors at the other were empty holes until you walked up
+// (2026-12-27). The gate is scripts/client/door-sight.mjs, which looks from every room of every building.
+// (`held(key)`: one that has its cards already, which it keeps a little further out)
+export const DOOR_CARDS = { max: 10, in: 1.6, out: 2 };
+const DOOR_WHOLE = INTERIOR_TUNE.near + 0.15, DOOR_ENTRY = 2;   // tiles: a little past where a room is drawn whole; and an entry room, seen through its street door from 1.8 (glass/street-doors.js DOOR_ROOM_FAR)
+export function pickDoorRooms(rooms, eye, { here = null, inside = false, held = () => false } = {}) {
+  const out = [];
+  for (const room of rooms || []) {
+    const b = room.box;
+    if (!b) continue;
+    const dist = Math.hypot(Math.max(b[0] - eye[0], 0, eye[0] - b[2]), Math.max(b[1] - eye[1], 0, eye[1] - b[3]), Math.max(b[4] - eye[2], 0, eye[2] - b[5]));
+    const pri = !!here?.has(room.key), near = dist < (held(room.key) ? DOOR_CARDS.out : DOOR_CARDS.in);
+    const entry = !inside && dist < DOOR_ENTRY && (room.L?.spec?.openings || []).some((o) => o.kind === 'front');
+    if (pri || near || entry) out.push({ room, dist, pri, near, off: offStorey(b, eye[2]), whole: pri || entry || dist < DOOR_WHOLE });
+  }
+  out.sort((a, b) => (b.pri - a.pri) || a.off - b.off || a.dist - b.dist);
+  let n = 0;
+  for (const p of out) p.card = p.near && n < DOOR_CARDS.max && !!++n;
+  return out.filter((p) => p.card || p.whole);
 }
 
 // The box a room takes up in absolute tiles, from its matrix (room-view.js roomToGlass) and layout, for pickInteriors.
@@ -226,7 +259,8 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
     // `tile` ties a room to its building's street door (gl/interiors.js drawPortals); `still` is the picture its
     // walls are painted with seen through that door (lobby-still.js), once there is one
     // (`rid`: the room itself, whatever its mesh, for gl/interiors.js to keep its last whole copy drawn while a new one goes up)
-    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), rid: lod ? null : room.key, M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
+    // (`at` and `zone`: which room it is, box or whole, and `links` the rooms its openings lead to, for roomsReached)
+    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), rid: lod ? null : room.key, at: room.key, zone: room.zone, links: room.links, M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
       tile: room.gx + ',' + room.gy, still: room.still ? room.still() : null,
       // its bounds about the window's centre, so the layer can skip a room wholly out of view (gl/interiors.js boxOut)
       box: room.box ? [room.box[0] - ox, room.box[1] - oy, room.box[2] - ox, room.box[3] - oy, room.box[4], room.box[5]] : null,
@@ -249,7 +283,11 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
       decals: !lod && room.decals && room.decals.length ? room.decals : null,
       // and a live part of it, a depot's vehicle on its stand (freelook-view.js owHoistTick), whole rooms only
       // (and a locked doorway's leaves, freelook-view.js owLockTick, and a vending machine, owVendTick)
-      extra: !lod && (room.extra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.morphScreen || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra || room.pokerExtra || room.chemExtra || room.chemGlass || room.slotExtra || room.cachetExtra || room.liftDoorExtra || room.displayExtra || room.gooExtra || room.gooGlass || room.headExtra || room.hlExtra || room.shutterExtra || room.podExtra || room.smokeExtra || room.plumbExtra || room.plumbGlass || room.fridgeExtra) ? [room.extra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphScreen, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra, room.pokerExtra, room.chemExtra, room.chemGlass, room.slotExtra, room.cachetExtra, room.cachetGlass, room.liftDoorExtra, room.displayExtra, room.gooExtra, room.gooGlass, room.headExtra, room.hlExtra, room.shutterExtra, room.podExtra, room.smokeExtra, room.plumbExtra, room.plumbGlass, room.fridgeExtra].filter(Boolean) : null,
+      extra: !lod && (room.extra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.morphScreen || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra || room.pokerExtra || room.chemExtra || room.chemGlass || room.slotExtra || room.cachetExtra || room.liftDoorExtra || room.displayExtra || room.gooExtra || room.gooGlass || room.headExtra || room.hlExtra || room.shutterExtra || room.podExtra || room.smokeExtra || room.plumbExtra || room.plumbGlass || room.fridgeExtra || room.warpExtra) ? [room.extra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphScreen, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra, room.pokerExtra, room.chemExtra, room.chemGlass, room.slotExtra, room.cachetExtra, room.cachetGlass, room.liftDoorExtra, room.displayExtra, room.gooExtra, room.gooGlass, room.headExtra, room.hlExtra, room.shutterExtra, room.podExtra, room.smokeExtra, room.plumbExtra, room.plumbGlass, room.fridgeExtra, room.warpExtra].filter(Boolean) : null,
+      // and the machine turning on its sales screen (freelook-view.js owHoistTick, gl/kiosk-craft.js), whole rooms only
+      craftLive: !lod && room.craftLive ? room.craftLive : null,
+      // and its furniture as something strong has it (freelook-view.js owWarpTick, gl/warp-glsl.js), whole rooms only
+      warp: !lod && room.warpLive ? room.warpLive : null,
       // and a vat hall's vats, live (freelook-view.js owVatTick, gl/interiors.js vatPrep), whole rooms only
       // a room with no shell, whole: the field and the floor gl/room-void.js draws for it
       headExtra: !lod && room.headExtra ? room.headExtra : null,   // (gl/interiors.js lifts the void's ceiling occluder while the Architect hangs over the room)
@@ -262,8 +300,9 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
         c: [q.c[0] + room.gx - ox, q.c[1] + room.gy - oy, q.c[2]], n: q.n, curtain: q.curtain })) : null,
       // the walls it looks out through, whole (roomOutWalls), for windshield.js apertureBlind
       outWalls: room.outWalls && room.outWalls.length ? room.outWalls.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : null,
-      // and its doorways, for gl/world.js interiorCut: undefined (never worked out) or null (a stair) is "can't tell"
-      doorQuads: room.doorQuads ? room.doorQuads.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : room.doorQuads };
+      // and its doorways, for gl/world.js interiorCut: undefined (never worked out) or null is "can't tell"
+      doorQuads: room.doorQuads ? room.doorQuads.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : room.doorQuads,
+      doorTo: room.doorTo || null };   // (which room each leads to, for windshield.js apertureFrame)
   };
   let ahead = 0;
   return picks.filter(({ room, lod: want, mine }) => roomShown(room) && !(inside && mine && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want, mine, dist }) => {
@@ -284,6 +323,9 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
 // drawPortals fills each pane from the room drawn behind it, as it does a street door. Rooms fit their model
 // (docs/reference/building-styles.md), so a room's panes are where the model's windows are.
 // Returns [{ quad: [4 points, top left first], c: [x, y, z], n: [x, y] }], `n` the unit step into the room.
+// ⚠ A ROOM AT A RINK HAS NONE, and no wall that looks out: its windows are onto the ice (room-layout.js `rink`), which
+// is drawn over whatever's behind them. Counted as ways out, they kept the street's passes on behind the ice, and its
+// rain fell in front of the Press Box's window.
 // ── THE WALLS THAT LOOK OUT (windshield.js apertureBlind) ──
 // Every wall of a room with glass or a street door in it, whole, as a quad about its building's tile centre: the
 // ways out the blind test counts. The whole wall, not the pane, because what the mesh glazes and where the spec says
@@ -293,7 +335,7 @@ export function roomOutWalls(spec, L, M) {
   if (!spec || !L) return [];
   const walls = new Set();
   const ws = Array.isArray(spec.windows) && spec.windows.length ? spec.windows : Array.isArray(spec.window) ? [{ wall: 'front' }] : [];
-  if (!spec.windowless) for (const q of ws) walls.add(q.wall || 'front');
+  if (!spec.windowless && !spec.rink) for (const q of ws) walls.add(q.wall || 'front');
   for (const w of Array.isArray(spec.glass) ? spec.glass : []) walls.add(w);
   for (const o of Array.isArray(spec.openings) ? spec.openings : []) if (o && o.kind === 'front') walls.add(o.wall || 'front');
   const hu = L.w / 2, D = L.d, H = L.h;
@@ -310,29 +352,61 @@ export function roomOutWalls(spec, L, M) {
 }
 // ── THE DOORWAYS, WHOLE (gl/world.js interiorCut) ──
 // Each doorway of the room (room-layout.js doorwaysOf, the en-suite's and the balcony's) as a quad the room's full height,
-// in the same frame as roomOutWalls: the only ways another room's glass can be seen from inside this one. Null when the
-// room has a stair or any other hole in its floor or ceiling, which the cut can't reason about.
-export function roomDoorQuads(spec, L, M) {
+// in the same frame as roomOutWalls: the only ways another room's glass can be seen from inside this one. A stair's well
+// is one too, the hole cut for it lying in the floor or the ceiling (room-layout.js wellBoxes, WELL_PAD wider all round).
+// Until 2026-12-27 a stair made the whole answer null, so a room with one drew the city behind its solid walls. Null still
+// for a hole in the floor or ceiling that isn't a stair with its place worked out, which the cut can't reason about.
+const WELL_PAD = 0.3;   // metres
+export function roomDoorQuads(spec, L, M) { const ways = roomWays(spec, L, M); return ways && ways.map((w) => w.quad); }
+/** The room each of those leads to, in the same order: null for one that stays in this room (its en-suite, its balcony). */
+export function roomDoorTo(spec, L, M) { const ways = roomWays(spec, L, M); return ways && ways.map((w) => w.to); }
+function roomWays(spec, L, M) {
   if (!spec || !L) return null;
-  if (spec.stairs || (spec.openings || []).some((o) => o && (o.kind === 'stair' || o.wall === 'floor' || o.wall === 'ceiling'))) return null;
+  const wells = stairsOf(spec);
+  if (spec.stairs || (spec.openings || []).some((o) => o && (o.kind === 'stair' || o.wall === 'floor' || o.wall === 'ceiling') && !wells.includes(o))) return null;
   const hu = L.w / 2, D = L.d, H = L.h;
   const at = (u, v, y) => {
     const p = L.world(u, v, y);
     return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
   };
-  const ds = doorwaysOf(spec).map((o) => ({ wall: o.wall || 'front', a: o.a, b: o.b }));
+  const ds = doorwaysOf(spec).map((o) => ({ wall: o.wall || 'front', a: o.a, b: o.b, to: o.to || null }));
   if (spec.annex && spec.annex.door) ds.push({ wall: 'back', a: spec.annex.door[0], b: spec.annex.door[1] });
   if (spec.balcony && spec.balcony.door) ds.push({ wall: 'front', a: spec.balcony.door[0], b: spec.balcony.door[1] });
   const out = [];
   for (const d of ds) {
     if (!Number.isFinite(d.a) || !Number.isFinite(d.b)) return null;
     const [p0, p1] = d.wall === 'back' ? [[d.a, D], [d.b, D]] : d.wall === 'left' ? [[-hu, d.a], [-hu, d.b]] : d.wall === 'right' ? [[hu, d.a], [hu, d.b]] : [[d.a, 0], [d.b, 0]];
-    out.push([at(p0[0], p0[1], H), at(p1[0], p1[1], H), at(p1[0], p1[1], 0), at(p0[0], p0[1], 0)]);
+    out.push({ to: d.to || null, quad: [at(p0[0], p0[1], H), at(p1[0], p1[1], H), at(p1[0], p1[1], 0), at(p0[0], p0[1], 0)] });
+  }
+  for (const o of wells) for (const b of wellBoxes(o)) {
+    if (!b.every(Number.isFinite)) return null;
+    const y = o.wall === 'floor' ? 0 : H, [u0, u1, v0, v1] = [b[0] - WELL_PAD, b[1] + WELL_PAD, b[2] - WELL_PAD, b[3] + WELL_PAD];
+    out.push({ to: o.to || null, quad: [at(u0, v0, y), at(u1, v0, y), at(u1, v1, y), at(u0, v1, y)] });
   }
   return out;
 }
+// ── WHICH ROOMS YOU COULD SEE FROM THIS ONE ──
+// The rooms of the frame (interiorsFrame's entries) that a walk through their openings reaches from `cur`, itself among
+// them, or null when `cur` can't say where its openings lead. The bar next door is in the frame, and its windows were
+// counted as ways out of a hall no door of which goes there (windshield.js apertureFrame, gl/world.js interiorCut).
+// ⚠ BY KEY AND BY ZONE: a lift's car is in the frame once a landing under a key of its own, and a doorway names its zone.
+// With `to`, only what's reached through the opening that leads there (roomDoorTo), never back through `cur`: the hall in
+// front of the stands was counted down the stairs behind them.
+export function roomsReached(list, cur, to = null, by = roomsBy(list)) {
+  if (!cur || !cur.links) return null;
+  const seen = new Set([cur]), todo = [];
+  const step = (keys) => { for (const k of keys || []) for (const r of by.get(k) || []) if (!seen.has(r)) { seen.add(r); todo.push(r); } };
+  step(to ? [to] : cur.links);
+  while (todo.length) step(todo.pop().links);
+  return seen;
+}
+export function roomsBy(list) {
+  const by = new Map(), add = (k, r) => { if (k != null) { const a = by.get(k); if (!a) by.set(k, [r]); else if (!a.includes(r)) a.push(r); } };
+  for (const r of list) { add(r.at, r); add(r.zone, r); }
+  return by;
+}
 export function roomPanes(spec, L, M) {
-  if (!spec || spec.windowless) return [];
+  if (!spec || spec.windowless || spec.rink) return [];
   const list = (Array.isArray(spec.windows) && spec.windows.length ? spec.windows
     : Array.isArray(spec.window) ? [{ wall: 'front', a: spec.window[0], b: spec.window[1], y0: spec.window[2], y1: spec.window[3] }] : []).slice();
   const hu = L.w / 2, D = L.d, out = [];

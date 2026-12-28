@@ -79,8 +79,8 @@ const welds = LR((A, side) => [
 // ── Flanks: three gills behind the front fan, a scoop ahead of the rear one, the charge flap ──
 const flanks = LR((A, side) => [
   poly('gills (' + side + ')', range(0.33, 0.25, 2).map((f) => quad(at(f + 0.012, A(-14), 0.0026), at(f - 0.006, A(-14), 0.0026), at(f + 0.004, A(8), 0.0026), at(f + 0.022, A(8), 0.0026), { paint: 'trim', sh: 0.9 })), FINE),
-  poly('quarter scoop (' + side + ')', patch([-0.44, -0.40, -0.36], [A(-12), A(-2), A(8)], { paint: 'duct', sh: 0.2 }, 0.003), FINE),
-  steel('quarter scoop lip (' + side + ')', roundF(-0.44, [A(-12), A(-2), A(8)], 0.005), 0.004),
+  poly('quarter scoop (' + side + ')', patch([-0.49, -0.45, -0.41], [A(-12), A(-2), A(8)], { paint: 'duct', sh: 0.2 }, 0.003), FINE),
+  steel('quarter scoop lip (' + side + ')', roundF(-0.49, [A(-12), A(-2), A(8)], 0.005), 0.004),
   poly('charge flap (' + side + ')', patch([-0.66, -0.62], [A(4), A(12)], { paint: 'seam', sh: 0.5 }, 0.0028), FINE),
 ]);
 
@@ -158,7 +158,7 @@ const doc = {
       seat: { rgb: [28, 28, 30], livery: 'fixed', mat: 'satin', tex: 'leather' },
     },
     parts: [
-      body, ...K.glassFrame({ r: 0.0065 }), ...K.mirrors(0.14, 22, 'metal'), ...K.doors({ sign: 1 }), ...nose, ...bonnet, ...welds, ...flanks, ...tail,
+      body, ...K.glassFrame({ r: 0.0065 }), ...K.mirrors(0.14, 22, 'metal'), ...K.doors(), ...nose, ...bonnet, ...welds, ...flanks, ...tail,
       ...K.jets(0.70, -0.70), K.ducts({ lip: 'metal', archLight: false, armG: 0.2, armChord: 0.22, cowl: { rise: 0.065, th: 0.024, bev: 0.014, lid: 'metal' } }), housings, ...K.feet(), ...K.cabinInside({ dashF: 0.06, dashH: 0.08, wheelR: 0.05 }),
       ...coarse,
     ],

@@ -26,7 +26,9 @@ const targets = (bus) => log(bus).filter(e => e.type === 'target');
 for (const [name, b] of Object.entries(G.buses)) {
   const s = b.slider[0], d = b.duck[0];
   check(`${name}: slider feeds the duck`, s.out.length === 1 && s.out[0].dst === d, s.out.map(e => e.dst.kind).join(','));
-  check(`${name}: the duck feeds the master`, d.out.some(e => e.dst === G.master));
+  // (the world's two go through their own compressor on the way, and never round it: pool-smoke.mjs)
+  const glued = name === 'sfx' || name === 'ambient';
+  check(`${name}: the duck feeds ${glued ? "the world's compressor" : 'the master'}`, d.out.some(e => e.dst === (glued ? G.glue : G.master)) && (!glued || !d.out.some(e => e.dst === G.master)));
 }
 for (const name of ['sfx', 'ambient', 'tv']) {
   check(`${name}: the reverb send hangs off the duck`, downstream(G.buses[name].duck[0]).has(G.reverbSend));

@@ -505,6 +505,7 @@
           }
         ]
       },
+      "dim": 0.2,
       "doors": {
         "up": [
           3.6,
@@ -514,6 +515,10 @@
       "finish": "plain",
       "ground": "concrete",
       "h": 3.2,
+      "stairwell": {
+        "at": 8.99,
+        "wall": "right"
+      },
       "studio": false,
       "tone": {
         "accent": "#e8b818",
@@ -522,8 +527,7 @@
         "wall": "#23282c"
       },
       "w": 10,
-      "windowless": true,
-      "dim": 0.2
+      "windowless": true
     },
     "terrain": "grass"
   },

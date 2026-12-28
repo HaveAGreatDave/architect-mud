@@ -34,16 +34,21 @@ export function createRoomSound() {
   // ⚠ IN 3D, AT THE GLASS. Each bed and clap is placed at the nearest opening (room-stage.js's
   // earPose), so turning your back on the window turns the rain round with you. windowMix already
   // makes it quieter across the room, so the panner only points it (rolloff 0).
+  // ⚠ IN THE ROOM'S OWN FRAME (`frame: 'room'`), metres on its plan. The street's sounds are in tiles from the window's
+  // centre, and with one listener between them each moved the other's (audio-engine.js setListenerPose).
+  // What's really out there, a bird, the surf, a flight or a clap, is `outside` as well, so the wall takes its share.
+  // The rain and the wind on the glass are the room's own: they were recorded and made as heard from indoors.
   let posed = false;
-  const where = (spot, out = 0) => (spot ? { position: [spot.at[0] + spot.out[0] * out, spot.at[1] + spot.out[1] * out, spot.at[2]], rolloff: 0, doppler: false } : {});
+  const ROOM = { frame: 'room' }, OUT = { frame: 'room', outside: true };
+  const where = (spot, out = 0) => (spot ? { ...ROOM, position: [spot.at[0] + spot.out[0] * out, spot.at[1] + spot.out[1] * out, spot.at[2]], rolloff: 0, doppler: false } : {});
   // outside the nearest opening, leaning toward where the thing really is (`dir`, a plan direction)
   const toward = (spot, dir, m = OUT_M) => {
-    if (!spot) return {};
-    if (!dir) return where(spot, m);
+    if (!spot) return { outside: true };
+    if (!dir) return { ...where(spot, m), outside: true };
     let u = spot.out[0] + 0.6 * dir[0], v = spot.out[1] + 0.6 * dir[1];
     const l = Math.hypot(u, v) || 1;
     u /= l; v /= l;
-    return { position: [spot.at[0] + u * m, spot.at[1] + v * m, spot.at[2] + 0.8], rolloff: 0, doppler: false };
+    return { ...OUT, position: [spot.at[0] + u * m, spot.at[1] + v * m, spot.at[2] + 0.8], rolloff: 0, doppler: false };
   };
   let surf = null;   // { kind, gain, pos }
 
@@ -74,7 +79,7 @@ export function createRoomSound() {
       if (g < 0.004) continue;
       try {
         const def = birdCue(S.birdCall({ voice: c.sp, intensity: 0.55 + 0.35 * c.level, size: ((c.seed >>> 3) % 100) / 100, seed: c.seed }), c.sp, c.seed);
-        if (def) A.playSfx(def, g, spot ? toward(spot, c.dir) : {});
+        if (def) A.playSfx(def, g, toward(spot, c.dir));
       } catch { /* a silent bird is better than a dead frame */ }
     }
   }
@@ -128,7 +133,7 @@ export function createRoomSound() {
       if (!flying.has(id)) {
         // in from silent and faded up, never at full level on the first sample
         A.loopSound({ id, category: 'ambient', priority: 1, config: { gain: 1, layers: flybyCue(ac, { muffled }) } },
-          { whole: true, gain: 0, position: f.pos, ...(f.vel ? { velocity: f.vel } : {}), ref: L.ref * TILE_M, rolloff: 1, maxDistance: L.hear * TILE_M * 2 });
+          { ...OUT, air: 1, whole: true, gain: 0, position: f.pos, ...(f.vel ? { velocity: f.vel } : {}), ref: L.ref * TILE_M, rolloff: 1, maxDistance: L.hear * TILE_M * 2 });
         if (A.loopState?.(id)) { A.setLoopGain(id, through, RAMP); flying.set(id, { muffled, gain: through, leaving: false }); }
       } else {
         A.moveLoop?.(id, f.pos, f.vel || undefined);
@@ -169,7 +174,7 @@ export function createRoomSound() {
     if (!layer) return;
     const spots = Array.isArray(snd.spots) ? snd.spots : [];
     const at = spots.length && world ? world(...spots[Math.floor(Math.random() * spots.length)]) : null;
-    A.playSfx({ id: 'room:bubble', category: 'ambient', priority: 1, config: { duration: layer.length || 2, layers: [layer] } }, 1, at ? { position: at, rolloff: 1, ref: 2, doppler: false } : {});
+    A.playSfx({ id: 'room:bubble', category: 'ambient', priority: 1, config: { duration: layer.length || 2, layers: [layer] } }, 1, at ? { ...ROOM, position: at, rolloff: 1, ref: 2, doppler: false } : {});
   }
 
   function later(ms, fn) { const t = setTimeout(() => { timers.delete(t); if (!stopped) fn(); }, ms); timers.add(t); }
@@ -181,9 +186,11 @@ export function createRoomSound() {
       if (!eng()?.loopSound || ear.now < nextMix) return;
       nextMix = ear.now + MIX_MS;
       const mix = windowMix(hear, ear);
-      if (ear.pose && eng().setListenerPose) { eng().setListenerPose({ ...ear.pose, vel: [0, 0, 0], metresPerUnit: 1 }); posed = true; }
+      if (ear.pose && eng().setListenerPose) { eng().setListenerPose({ ...ear.pose, vel: [0, 0, 0], metresPerUnit: 1 }, 'room'); posed = true; }
       const spot = posed ? ear.spot : null;
-      for (const id of ROOM_BEDS) setBed(id, mix[id] || 0, ear.now, spot);
+      // out on the balcony with the zone's own weather up at its open-air level (`skyBeds`, outside-beds.js), that's the
+      // rain and the wind, and the window's would be a second lot
+      for (const id of ROOM_BEDS) setBed(id, ear.out && ear.skyBeds ? 0 : mix[id] || 0, ear.now, spot);
 
       // the birds and the surf round the building
       if (outdoors) {
@@ -200,7 +207,7 @@ export function createRoomSound() {
       for (const b of hear.claps?.splice(0) || []) {
         const pan = Math.sin(b.bearing - ear.look), through = ear.annex ? 0.2 : 0.55 + 0.45 * Math.max(ear.open || 0, Math.exp(-ear.near / 5));
         // through the glass: a few metres outside the nearest opening, or panned to its bearing with no window
-        const at = spot ? where(spot, 6) : { pan };
+        const at = { ...(spot ? where(spot, 6) : { pan }), outside: 'loud' };
         later(thunderDelay(b.dist) * 1000, () => { const def = cue(b.dist < 18 ? 'room-thunder' : 'room-thunder-far'); if (def) eng()?.playSfx(def, through * (0.5 + 0.5 * Math.exp(-b.dist / 30)) * 0.6, at); });
       }
     },
@@ -217,7 +224,7 @@ export function createRoomSound() {
       if (surf) { eng()?.stopLoop?.('window:surf'); surf = null; }
       for (const id of flying.keys()) eng()?.stopLoop?.(id);
       flying.clear();
-      if (posed) { try { eng()?.setListenerPose?.(null); } catch { /* no audio */ } posed = false; }
+      if (posed) { try { eng()?.setListenerPose?.(null, 'room'); } catch { /* no audio */ } posed = false; }
     },
   };
 }

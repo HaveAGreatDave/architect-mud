@@ -55,13 +55,6 @@
             "wall": "back"
           },
           {
-            "at": -4,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 1,
-            "wall": "front"
-          },
-          {
             "at": 7.6,
             "finish": "steel",
             "label": "Service",
@@ -187,6 +180,11 @@
       "finish": "fine",
       "ground": "terrazzo",
       "h": 6,
+      "stairwell": {
+        "at": -4,
+        "w": 1,
+        "wall": "front"
+      },
       "street_door": {
         "glass": "#7f97a0",
         "kind": "swing",

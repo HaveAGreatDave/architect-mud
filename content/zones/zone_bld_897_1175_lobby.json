@@ -27,15 +27,6 @@
       "balcony": false,
       "d": 24,
       "decor": {
-        "doors": [
-          {
-            "at": -9,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 0.95,
-            "wall": "back"
-          }
-        ],
         "drops": [
           {
             "along": 2,
@@ -289,6 +280,10 @@
       "finish": "plain",
       "ground": "concrete",
       "h": 7,
+      "stairwell": {
+        "at": -9,
+        "wall": "back"
+      },
       "stand": {
         "at": [
           0,
@@ -297,6 +292,13 @@
         "face": "front",
         "from": "front",
         "kind": "aircraft",
+        "kiosk": {
+          "at": [
+            11.6,
+            8.2
+          ],
+          "face": "left"
+        },
         "len": 18,
         "wid": 18
       },

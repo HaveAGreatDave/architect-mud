@@ -51,7 +51,12 @@ onShift = true;
 const on = wornLayers(copper);
 check(/POLICE/.test(on[0]) && on[on.length - 1] === 'a plain bra and panties', 'on shift: the uniform over her own underwear');
 check(wornLayers(copper) === on, 'on shift: the same array every ask');
-check(npcFigure(copper)?.cut === 'uniform', `on shift: the figure is in uniform (${npcFigure(copper)?.cut})`);
+check(['uniform', 'stabvest'].includes(npcFigure(copper)?.cut), `on shift: the figure is in uniform (${npcFigure(copper)?.cut})`);
+{ // SPECTER-PD is black over purple (client/shared/pd-colours.js): written the other way round, the lettering's colour goes on the vest
+  const jailer = npcFigure({ id: 'npc_t_jailer', name: 'Jo Test', sex: 'male', flags: { clothing_layers: ['a black stab vest with DETENTION across it in purple', 'a deep purple uniform shirt', 'black uniform trousers and black boots', 'grey briefs'] } });
+  const purple = (c) => !!c && c[2] > c[1] * 1.5 && c[2] > 60, dark = (c) => !!c && Math.max(...c) < 60;
+  check(jailer?.cut === 'stabvest' && dark(jailer.top) && purple(jailer.shirt), `a detention officer: a black vest over purple (${jailer?.cut}, ${jailer?.top}, ${jailer?.shirt})`);
+}
 check(workLayers(barman) === barman.flags.clothing_layers, 'a barman written in his apron works in it');
 onShift = false;
 const off = offDutyLayers(barman);

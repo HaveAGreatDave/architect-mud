@@ -2,9 +2,9 @@
  * Keepalive: pings our own /health every 10 minutes so Render's free instance
  * never spins down, whether or not anyone is online.
  *
- * It never touches the database. /health is memory-only, and nothing ticks on an
- * empty world (no schedule() callback opts out of the idle gate), so Neon still
- * suspends and bills nothing for a server that's up with nobody on it.
+ * It never touches the database. /health is memory-only, and nothing that queries
+ * ticks on an empty world (the one schedule() callback outside the idle gate, next
+ * week's roads in plugins/trucking, is RAM only), so Neon still suspends and bills nothing for a server that's up with nobody on it.
  *
  * Why it isn't gated on players any more. From August 2026 it was, to save Render
  * instance hours: an empty world was left to spin down. But a spin-down isn't free.

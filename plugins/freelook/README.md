@@ -29,6 +29,11 @@ would leave a pane nobody can shut.
 
 ## Rules worth knowing
 
+**Other walkers see you jump.** `server/index.js` emits `foot.jump` when a walker lands. This plugin sends it
+straight on as `foot_jump`, by street token, to everybody with the view open within 10 tiles, and their view
+plays it on that figure (`client/game/js/panels/jump-seen.js`). It can't wait for the walkers' push, which is
+once a second. A jump in a room is `plugins/roomstage`'s.
+
 **It is a camera and nothing else.** `current_zone` is never written, the body never moves, and the
 view grants no reach. Closing hands the pane back with a `look`.
 
@@ -69,7 +74,10 @@ fifteen seconds would be the largest recurring payload in the game for no observ
 
 Walking out through the street door of a building with ROOM rooms (plugins/roomstage emits
 `roomstage.street`) opens this camera on its feet on the doorstep, facing away from the door
-([docs/proposals/building-stage.md](../../docs/proposals/building-stage.md) step 5).
+([docs/proposals/building-stage.md](../../docs/proposals/building-stage.md) step 5). A room below the street has no doorstep: going from a room into the sewers shuts
+this view (`freelook_close`), or you'd be left looking at the street overhead. It comes back by itself when
+you're next on a street or in a room, up a ladder or in cuffs. A room of a building with no 3-D of its own (a cellar, a
+roof) shuts it the same way, on `roomstage.textroom`, and the way back opens it at the stairs door you left by.
 
 **On foot the 3-D view is the authority.** Each tile the eye walks into is reported with `footstep <gx> <gy>`
 (sent silently, never typed), and the view walks on without waiting. The server follows through `cmdMove` with
@@ -79,7 +87,9 @@ since the camera's own speed is the pace. The move gates still run, and a refuse
 held quick steps silently for longer than that, so the view said "You can't go that way", pulled you back, and the
 queued step landed anyway. Every footstep is answered, and the view sends its tile again until the answer is the
 tile it's on, so a step the rate limit dropped can't leave the text map on one tile and the eye on another. A move the
-view didn't make (a typed `north`, the minimap, a GPS walk) is answered `moved`, and the view follows it.
+view didn't make (a typed `north`, the minimap, a GPS walk) is answered `moved`, and the view follows it. After a reconnect the view sends the tile
+it's on (`freelookRejoin`), because a restarted server has forgotten it and would send no more traffic, people or
+parked cars.
 
 An alley is the margin a building's model leaves in its own tile, so the view doesn't report a step onto a building's
 tile except at its front, through the middle: you'd be walked in through the wall, or refused at a shut shop and pulled
@@ -209,9 +219,22 @@ client's own and isn't sent to anybody else. Anywhere else, a vantage with no mo
 (`storey`, reckoned as roomstage's `storeyOf`) with a leash it can't step off; it never falls back to the flying camera.
 
 **A telescope proper** (`scope` on the wire: `stars`, `scope: true` in the flag, or "telescope"/"refractor"
-in its label or name) looks through a round eyepiece (`.fl-scope` in styles.css), has a long lens
-(`freeCam.setLens`: opens at about 2.6x and the wheel goes to about 45x, the look slowing with it), and draws
-the moon close up from a 2048 px face (`moon-detail.js`). Binoculars and balconies stay the plain camera.
+in its label or name) is an eyepiece in the view. What's in it is the live city from where the telescope stands, drawn
+through a longer lens; nothing in it is a picture or a painted backdrop. Binoculars and balconies stay the plain camera.
+
+- **Zoom** runs from 4x to about 43x and opens at 6x, on the wheel, W and S, or a pinch. It eases to where you sent it and
+  goes soft while it moves, and the look slows with it (`TUBE_STEP`, `TUBE_EASE` and `TUBE_TURN` in freecam.js). The number
+  in the corner is the lens times what the glass itself adds in the middle (`LENS_MID`).
+- **The glass** is `gl/scope-lens.js`, the last thing done to the finished frame: a round field with barrel distortion,
+  colour fringes and softness toward the rim, and a dark edge. It's `v.scopeLens`, plain data, so the street worker paints
+  through it too. With no WebGL2 to spare it's a plain round field.
+- **You don't see the telescope you're looking through.** Your eye is inside it, so the frame's near plane is moved out past
+  the tube, the tripod and your own body (`scopeNear`, `v.nearMin`). On an open deck it goes to the deck's edge the way you
+  look, so the rail is gone too; pointed down at the deck it comes back in. In a roofed room only the first 1.2 m goes, so a
+  wall is never seen through. V's view from behind still shows you at the telescope, on an ordinary lens.
+- **One nobody has touched** opens level, at the most skyline (`scopeFirstLook`).
+- **The moon** close up is lit from a 2048 px face with its relief (`moon-detail.js`) and drawn by the sky as its disc, so a
+  roof or a cloud covers it.
 
 ## The Under (`freelook under`)
 

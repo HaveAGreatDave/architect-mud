@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "west",
   "id": "conn_otoole_stockroom_west_st02",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

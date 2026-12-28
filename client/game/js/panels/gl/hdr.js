@@ -707,7 +707,7 @@ export function createHDRLayer(gl) {
       overOnePct: +(over / (W * H) * 100).toFixed(2) };
   }
 
-  return { bind, split, depthCopy, composite, resolve, peak, dispose, get size() { return [W, H]; }, get samples() { return samples; },
+  return { bind, split, depthCopy, composite, resolve, peak, dispose, get softDepth() { return soft ? soft.tex : null; }, get size() { return [W, H]; }, get samples() { return samples; },
     // the size the scene is drawing at: [IW, IH] before an upscaling split, [W, H] after it or without one
     get drawSize() { return bound && !splitDone ? [IW, IH] : [W, H]; },
     // The framebuffer the scene is drawing into while bound, so a pass that has to rebind it after

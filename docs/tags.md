@@ -81,7 +81,7 @@ Worked example — `hack_device`. Three unrelated call sites gate on the same ta
 [doors.js:330](../server/engine/commands/doors.js) and [atm/index.js:18](../plugins/atm/index.js) run a
 `player_inventory ⋈ items` join on `jsonb_exists(i.tags,'hack_device')`; [jail/index.js:88](../plugins/jail/index.js)
 tests `'hack_device' in tags` for contraband. Tag a new deck in content and all three light up with zero code.
-`contraband`, `fishing_rod` and `bait` work the same way. Two gotchas worth knowing: `jail`'s `isContraband`
+`contraband`, `fishing_rod`, `bait` and `screw_tool` (what `unscrew` wants in your hands: a screwdriver, or a spoon filed down) work the same way. Two gotchas worth knowing: `jail`'s `isContraband`
 also honours the plain `contraband` tag (so a courier parcel is confiscated and concealable like a weapon),
 and a `fishing_rod` should be paired with `unique` so each rod keeps its own condition — a botched reel can
 snap it ([systems-fishing.md](systems-fishing.md)).

@@ -50,6 +50,7 @@ import { GAMES_AHEAD, soldIn, ticketsOf, ticketFor, ticketById, issue, confirm, 
 import { championPieces } from './champions.js';
 import { crewStage, crewVehicles } from './crew.js';
 import { regularStage } from './regulars.js';
+import { schedule } from '../../server/engine/scheduler.js';
 
 // playerId -> { zoneId, section, seat, channelId }
 const seated = new Map();
@@ -182,6 +183,8 @@ function leave(player, quiet = false) {
   seated.delete(player.id);
   stopSportsRerun(player.id);
   emit('tablet_tv.unwatch', { playerId: player.id });
+  const r = atRink.get(player.id);
+  if (r) r.ch = null;   // still in the room past the rail: rinkTick tunes it again
   sendToPlayer(player.id, { type: 'stands_close' });
   if (!quiet) sendToPlayer(player.id, { type: 'output', message: '<span class="msg-system">You get up out of your seat.</span>' });
   return true;
@@ -287,7 +290,7 @@ async function sitOnTicket(player, id, broadcast) {
     const exit = Object.entries(here?.exits || {}).find(([, to]) => (typeof to === 'string' ? to : to?.zone || to?.to) === venue.id);
     if (!exit) return { type: 'error', message: `That's a seat in ${esc(venue.flags?.building_name || venue.name)}. You'll have to go there.` };
     const r = await cmdMove(exit[0], player, broadcast);
-    if (player.current_zone !== venue.id) return r || { type: 'error', message: "You can't get through." };
+    if (player.current_zone !== venue.id) return r || { type: 'error', message: "You're still walking. Try the ticket again in a second." };   // (no answer is the walk's cadence: a real refusal says why)
   }
   return seatOnTicket(player, venue, stands, section, t, channelId);
 }
@@ -497,6 +500,7 @@ async function buyPass(player, boxId) {
     return { type: 'error', message: `A ticket for ${name} is ₵${price}. You have ₵${player.credits | 0}.` };
   }
   passes.set(player.id, { box: boxId, channelId, until: Date.now() + PASS_MS });
+  emit('room.ticketed', { zoneId: player.current_zone });
   return { type: 'output', message: `<span class="msg-system">₵${price} for a ticket to <b>${name}</b>, good for today's game. The usher lets you through.</span>` };
 }
 
@@ -599,6 +603,9 @@ on('posture.changed', (p) => { onPosture(p).catch((e) => console.error('[stands]
 // `flags.stands_room`) opens it on the sofa, as watching the screen does.
 async function enterSuite(player, zone) {
   if (seated.get(player.id)?.zoneId === zone.id) return;
+  // a suite with its own opening on the field (`flags.room.rink`) is a room you walk about in with the game past the
+  // glass: you sit when you sit, in one of its chairs or in front of its screen
+  if (rinkSportOf(zone.id)) return;
   const screen = getZoneFurniture(zone.id).find((f) => f.flags?.stands_room);
   if (screen) { sendToPlayer(player.id, { type: 'output', message: watchScreen(player, screen).message }); return; }
   const stands = standsOf(zone), section = stands?.sections.find((c) => c.room);
@@ -632,6 +639,10 @@ on('tablet_tv.unwatch', ({ playerId }) => {
 function resendSky() {
   for (const [id, s] of seated) {
     const field = skyField(standsOf(getZone(s.zoneId))?.sport);
+    if (field) sendToPlayer(id, { type: 'stands_sky', field });
+  }
+  for (const [id, r] of atRink) {
+    const field = seated.has(id) ? null : skyField(r.sport);
     if (field) sendToPlayer(id, { type: 'stands_sky', field });
   }
 }
@@ -678,13 +689,22 @@ export const hooks = {
   'room.vehicles': (zoneId) => crewVehicles(zoneId),
   // ...and a regular in their own seat on a night they've come (regulars.js)
   'room.npcStage': (n, zoneId, pieces) => crewStage(n, zoneId, pieces) ?? regularStage(n, zoneId),
+  // THE DOORWAY INTO A BOX, for a room walked in 3-D (plugins/roomstage ticketDoorOf): shut to anybody without a pass, with
+  // the price on its hologram and a line that buys one; from inside, open. Sync and in RAM, since it's asked on a sweep.
+  'room.ticketDoor': (zoneId, to) => {
+    const box = getZone(to)?.flags?.ticketed, mine = getZone(zoneId)?.flags?.ticketed;
+    if (box === mine || (!box && !mine)) return null;
+    const stands = standsOf(getZone(box || mine)), section = stands?.sections[0];
+    if (!section) return null;
+    return { inside: !box, price: section.price | 0, live: !!liveSportsChannel(stands.sport), name: section.name || 'The box', cmd: `stands ${section.id}`, passes: (p) => hasPass(p, box) || isStaff(p) };
+  },
   // your tickets, for a seat door's card, in a room that sells them; and the game's channel, in a room at the rink
   'room.viewer': (zoneId, player) => {
     if (!player) return null;
     const out = {};
     if (sellersIn(zoneId).length) out.tickets = ticketsView(player.id);
-    const sport = rinkSportOf(zoneId), ch = sport && liveSportsChannel(sport);
-    if (ch) out.rink = { channelId: ch, sport };
+    const rink = rinkOf(rinkSportOf(zoneId), zoneId);
+    if (rink) out.rink = rink;
     return Object.keys(out).length ? out : null;
   },
 };
@@ -700,14 +720,36 @@ const rinkSportOf = (zoneId) => {
   for (const t of Object.values(z.exits)) { const s = typeof t === 'string' ? ownRink(getZone(t)) : null; if (s) return s; }
   return null;
 };
-const atRink = new Map();   // playerId -> the zone whose rink tuned them
-on('zone.entered', ({ actor, zone }) => {
-  if (!actor?.id || !world.players.has(actor.id)) return;
-  const sport = rinkSportOf(zone), ch = sport && liveSportsChannel(sport);
-  const was = atRink.get(actor.id);
-  if (was && was !== zone) { atRink.delete(actor.id); if (!ch && !seated.has(actor.id)) emit('tablet_tv.unwatch', { playerId: actor.id }); }
-  if (ch && !seated.has(actor.id)) { const again = !!was; atRink.set(actor.id, zone); if (!again) emit('tablet_tv.watch', { playerId: actor.id, channelId: ch }); }
-});
+// What a room at a rink or a field is told about it: the channel its game's on (null between games), and for a ballpark,
+// which is open to the sky, the weather's cells and whether its roof is shut. Null with nothing to tell.
+function rinkOf(sport, zoneId) {
+  const ch = sport && liveSportsChannel(sport);
+  if (sport === 'baseball') return { channelId: ch || null, sport, field: skyField(sport), roof: venueRoofOf(getZone(zoneId)?.flags?.building_name) };
+  return ch ? { channelId: ch, sport } : null;
+}
+const atRink = new Map();   // playerId -> { zone, sport, ch }: the room at the rink they're in, and the channel it tuned them to
+// (a seat keeps its own tuner, so the room's is nothing while you're in one, and rinkTick has it back when you get up)
+function atTheRink(player, zone) {
+  const sport = rinkSportOf(zone), was = atRink.get(player.id)?.ch || null;
+  const ch = (!seated.has(player.id) && sport && liveSportsChannel(sport)) || null;
+  if (sport) atRink.set(player.id, { zone, sport, ch }); else atRink.delete(player.id);
+  if (was === ch || seated.has(player.id)) return;
+  emit(ch ? 'tablet_tv.watch' : 'tablet_tv.unwatch', ch ? { playerId: player.id, channelId: ch } : { playerId: player.id });
+}
+on('zone.entered', ({ actor, zone }) => { if (actor?.id && world.players.has(actor.id)) atTheRink(actor, zone); });
 on('player.logout', ({ id }) => { if (id) atRink.delete(id); });
+// A GAME THAT STARTS, OR IS OVER, WHILE YOU'RE STANDING AT THE RAIL: the tuner follows, and the room is told so the
+// field past its opening turns to the game (`room_rink`, freelook-view.js)
+function rinkTick() {
+  for (const [id, r] of atRink) {
+    if ((liveSportsChannel(r.sport) || null) === r.ch || seated.has(id)) continue;
+    const player = world.players.get(id);
+    if (!player) { atRink.delete(id); continue; }
+    if (player.current_zone !== r.zone) continue;
+    atTheRink(player, r.zone);
+    if (!loggedPanelsSync(player)) sendToPlayer(id, { type: 'room_rink', rink: rinkOf(r.sport, r.zone) || { channelId: null, sport: r.sport } });
+  }
+}
+schedule('2s', rinkTick);
 
 export const _test = { seated, passes, buyPass, leave, chartPayload, cmdStands, watchScreen, onPosture, suiteChannels, cmdBuyTicket, sitOnTicket, sellTicket, ticketsView, sellersIn, whenOf };

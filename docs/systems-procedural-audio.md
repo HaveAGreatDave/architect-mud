@@ -807,6 +807,9 @@ the one the zone picked (the server's `audio_space`), until `setRoom(null)` hand
 later in the right ear. Room impulses are seeded from the room's name, so a room is the same
 every load.
 
+**A room by its size.** `setRoom({ w, d, h, absorb })` works a room's reverb out from its metres and how soft it is, by
+Sabine's formula, so a stairwell and a carpeted flat aren't the same `indoor`.
+
 The speech side of this (two channels, and Read Aloud ducking the TV) is in
 [systems-accessibility.md](systems-accessibility.md#speech-channels-what-a-typed-command-stops).
 
@@ -845,7 +848,7 @@ cue's build collects those params through `_dopSink`, which is null for every un
 
 **The budget.** HRTF costs a convolution per voice, so only six positioned voices get it (two
 on a coarse-pointer device) and the rest are equal-power. A positioned voice adds two nodes (the
-panner and the doppler source) and still takes a slot in the 32-voice pool. The player's
+panner and the doppler source) and still takes a slot in the [voice pool](#the-voice-pool). The player's
 choice is `spatialAudio` (the tablet's Sound page, **3D Sound**): `auto`, `hrtf` (no phone
 cap), `equalpower`, or `stereo`, which is a stereo pan and an inverse-distance gain from the same
 position, with no doppler. Mono audio turns HRTF off.
@@ -1018,18 +1021,52 @@ the mix.
 
 ## The voice pool
 
-⚠ **The pool and the tracker's channel count were the same number, and that is a bug,
-not a budget.** A tracker step allocates a voice per channel, so a 16-channel song
-could hold every slot in a 16-slot pool — and since songs and SFX both default to
-priority 5, and stealing is allowed at equal priority, a dense song and a fight spent
-the whole time evicting each other. Nothing reported it, because a stolen voice is not
-an error: it is a sound that did not happen.
+Too many sounds used to mean silence: one pool of 32 held everything, so a burst of one-shots took the rain's slot and the
+rain never came back, and a graph too heavy for the machine left gaps in all of it. `pool-smoke` holds what follows.
 
-The pool is 32. That is not an aesthetic choice — 16 was, borrowed from a console whose
-voices were hardware, and this is a pool of Web Audio node graphs whose real constraint
-is CPU. `_voiceStats()` now counts played/stolen/dropped/peak, because "is the pool big
-enough?" was not a question anybody could answer from outside a system whose failure
-mode is silence.
+- **Loops and one-shots don't share.** 40 slots for loops, 64 for one-shots. A one-shot can't take a loop's.
+- **A budget in work, not in voices.** Each layer has a cost (`COST`, measured in Chrome), and what's playing stays inside
+  36 units, 16 on a phone. Loops may have 60% of it. A cue with no room steals from whatever matters least: its priority,
+  less up to 3 for being too quiet to miss.
+- **A loop sleeps instead of dying.** One with no room, or too far off to hear, is taken down and remembered, with every
+  level and place it's given meanwhile, and comes back when there's room or it's near again.
+- **A stolen voice is cut** in 30 ms and unplugged. It used to run out its own release, still costing.
+- **The governor** (`_checkHealth`) reads the browser's own count of underruns. Bad seconds close together cut the budget by
+  a quarter, never under half, and it comes back from 8 seconds later. ⚠ It only acts when the sound is what's heavy: a
+  street being built drops buffers with six units playing, and playing less doesn't help that.
+- **The buffer learns.** A machine that runs dry in 8 separate seconds starts its next session with 20 ms of buffer, then 30.
+  Everybody else keeps the short one, which is what makes a footstep land with the foot.
+- **The world's sounds have their own compressor** (`GLUE`, on the sfx and ambient buses), so forty of them at once lean on
+  that and not on the master limiter, which took the voice and the music down with them.
+
+`_voiceStats()` says what played, was stolen, dropped, slept and woke, the load, and how many seconds ran dry.
+
+⚠ **The pool and the tracker's channel count were once the same number.** A tracker step takes a voice per channel, so a
+16-channel song could hold a 16-slot pool, and songs and SFX both default to priority 5, so a dense song and a fight evicted
+each other without a word: a stolen voice isn't an error, it's a sound that didn't happen.
+
+## The outside, from indoors
+
+The weather, the city, traffic, birds, the sea, buildings and thunder ask for `outside: true` (a send option, or on a bed's
+config) and reach their bus through two lowpasses and a gain they all share. `setOutside(open)` moves it. At 1, in the street
+or on a balcony, it does nothing. At 0, in a shut room, it takes 12 dB off all of it and cuts what's over 300 Hz at 24 dB an
+octave. `outside: 'loud'` is for a siren or a clap of thunder, which carry: 9 dB, and over 850 Hz.
+
+Who says how open it is:
+
+- **The 3-D view**, when there is one (`whereYouAre` in [foot-sound.js](../client/game/js/panels/foot-sound.js)): the doors
+  standing open and the windows, by how near you are to them. A shut room in the Clone Facility is 0.2% open, its open street
+  door 70%, the pavement 100%. A balcony, a roof or a deck is outside.
+- **The server** otherwise (`outsideFor`, sent with `audio_space`): the kind of room, and how many doors are between it and
+  the street.
+
+⚠ **One zone can be both.** A flat's balcony is the flat, so a bed goes to a room with two levels, `gain` for the room and
+`full` for the open, and [outside-beds.js](../client/game/js/outside-beds.js) moves between them by where you're standing. The
+bed is the street's, found with `streetOf` whatever doors are shut between.
+
+A positioned sound also takes `air` (its top goes with distance) and `occlusion` 0 to 1 (a building in the way), which
+`blockedOn` works out from the map. A view's own sounds can have a listener frame of their own (`opts.frame`), so a room and
+the street outside it don't move each other's.
 
 ## Combat
 
@@ -1230,7 +1267,9 @@ transport numbers each say something true — your own feet against someone else
 refusal against an open — and raising them past 1 would destroy that reading to fix
 a problem in the source material. **The three constants differ only to cancel three
 different transport gains; they are not three opinions about loudness.** Retune by
-moving the 6 dB target, never one family on its own.
+moving the 6 dB target, never one family on its own. Steps are the one exception: since 2026-12-27 they sit 1.6 dB under the
+other two, with their contact, heel and scatter moved down to between 450 Hz and 2.3 kHz, because they fire on every move. The
+lowered layers were turned up to make up for it, so every floor but lino still loses under 10 LU through a laptop, as before.
 
 ### Nothing is authored twice
 
@@ -1319,6 +1358,15 @@ the recording when it arrives. `fieldBed(key, lufs)` and `fieldCall(key, seed, l
 levelled to a target from the measured loudness; `AudioEngine.preloadSamples(ids)` fetches ahead.
 Recordings are played as they are: the SNES crush in `loadSample` doesn't touch them.
 
+Two more keys on a sample layer: `wide` (0 to 1) plays a second copy from half way round the loop on the other side, so a mono
+bed surrounds you, and `grain` (`{ every, size, rate, spread, from, to }`) plays short overlapping pieces from anywhere in the
+recording in place of a loop, so it never comes round again. With `loop` and an `offset` together, a recording plays its own
+start and then holds: that's a horn (`fieldHold`).
+
+⚠ **One click in a loop is heard for ever.** Several of the beds had one, up to 36 dB over the rest of it and a few
+milliseconds long, coming round every twenty seconds and slamming the limiter. `tame: true` on a source brings anything 16 dB
+over the loop's own level down to that. Don't put it on water: a slap on a quay stands as far out, and is the recording.
+
 **Where they play.**
 
 | Where | What | Code |
@@ -1327,6 +1375,8 @@ Recordings are played as they are: the SNES crush in `loadSample` doesn't touch 
 | A GLASS view, free look included | the nearest shore within 7 tiles, positioned on the water: the surf follows the sea state the picture draws, from a glassy lap to a storm sea, and each wave crashes as hard as it is tall (glass-notes.md, the breaking sound and the surf bed); a quay laps, then slaps the wall; each bird call is a recorded call of its species at the flock's tile | [field-audio.js](../client/game/js/panels/field-audio.js) |
 | A seat's thunder | two recorded claps added to the three it already had | [engine-audio.js](../client/game/js/panels/engine-audio.js) |
 | A room walked in GLASS | rain recorded from indoors, wind and thunder, placed at the nearest window or balcony door, with the listener turned with the camera; the birds and the surf round the building, just outside that opening and leaning toward where they are | [room-sfx.js](../client/shared/room-sfx.js), [room-sound.js](../client/game/js/panels/room-sound.js), [room-outdoors.js](../client/game/js/panels/room-outdoors.js) |
+| The city, the land, and the buildings near you | [The ambient bed](#the-ambient-bed) | [soundscape.js](../plugins/audio/soundscape.js), [street-emitters.js](../client/game/js/panels/street-emitters.js) |
+| A car's horn | eight real horns (`horn_*`), one to a class and kept by the car: a tap is the recording's own start, a long one holds its middle. The synth horn is the stand-in (`horn-smoke`) | [traffic-audio.js](../client/game/js/panels/traffic-audio.js) |
 | A pet cat in a room | 38 `cat_*` recordings: meows (hello, asking, hungry, cross, old), purrs, trills, chirps and chatter at birds, hisses and growls, grooming, snoring, claws on the floor and a post, landings and zoomies. Each clip names its own (gl/cat-clips.js `sound`): a bed under it and calls at moments, played where the cat is. Eating, drinking, lapping and the litter tray are built and wait for the bowl and the tray | [room-cat-sound.js](../client/game/js/panels/room-cat-sound.js), [cat-clips.js](../client/game/js/panels/gl/cat-clips.js) |
 | A fight | the body under each blow: punches, blunt hits, stabs and slashes, a bone snap on a head hit or a blunt crit (`combat_*`), and a body hitting the floor at a kill, all under the synth's crack, and the grunts, pain and last cries of whoever is hit (`voice_*`, `VOICES`) ([Combat](#combat)) | [combat-sfx.js](../client/shared/combat-sfx.js), `audio_sfx_proc` in [dispatch.js](../client/game/js/dispatch.js) |
 | The CPhL rink and the Grandstand | the crowd: the arena and the park loop under their beds (`crowd_arena`, `crowd_park`), and the cheer, goal, roar and boos play a cut each over their synthesis, which stands in until the recording loads. Every cut is by hand, from stretches measured clear of PA music and single voices ([systems-hockey-sound.md](systems-hockey-sound.md), K) | [hockey-sfx.js](../client/shared/hockey-sfx.js) (handed the table by [gameday-rink.js](../client/game/js/panels/gameday-rink.js)), [deadball-sfx.js](../client/shared/deadball-sfx.js) |
@@ -1334,7 +1384,7 @@ Recordings are played as they are: the SNES crush in `loadSample` doesn't touch 
 The peregrine has no CC0 recording and keeps its FM call.
 
 **A room's birds and sea.** [room-outdoors.js](../client/game/js/panels/room-outdoors.js) reads
-the map `room_outlook` already sends and finds what GLASS would: the flocks within 13 tiles by
+the map the street view already holds and finds what GLASS would: the flocks within 13 tiles by
 windshield.js's habitat rules, calling on birds.js's clock (`callsIn`), and the nearest shore within 9
 tiles. Birds keep GLASS's one-burst-then-20-seconds rule, sleep by species (`birdDaylight`) and go quiet
 in the wet. `outsideMix` in room-sfx.js sets how much gets through: less across the room, almost none in
@@ -1360,4 +1410,48 @@ its stand-ins and changes over.
 
 Walking on foot in GLASS plays your own steps (`client/shared/footstep-sfx.js`, driven from `footSteps` in `freelook-view.js`). There's one SIREN patch per surface (`fs-pave`, `fs-road`, `fs-chrome`, `fs-grate`, `fs-wood`, `fs-dirt`, `fs-grass`), and in rain `fs-wet` plays over the step, or now and then `fs-puddle` on hard ground. `surfaceOf` reads the ground from the map cell GLASS already holds: the street kit's lane is asphalt and its walkways chrome, a footbridge deck is grating, `ft: 'dust'` is dirt, and anything else goes by the cell's biome. It never queries the server.
 
-A step plays each stride, not on a timer, so the rate follows your speed. A walk is 0.75 m a stride, a run (over 2.6 m/s) 1.15 m and louder and brighter, and a crouch 0.55 m and quiet. Each take is seeded from the step count, so neighbouring steps differ. Only your own walking counts: the belt carrying you is silent. Sound Detail `off` plays none. `scripts/audio/footstep-smoke.mjs` in the audio gates holds it, and `tools/sandbox/footsteps.html` auditions every surface and gait.
+**Your steps are the feet you see.** [foot-gait.js](../client/game/js/panels/foot-gait.js) reads the drawn body's own walk: how
+far it's walked, the clip its legs are in and where in that clip each foot lands (`actorStrikes`). It asks for each step a frame
+ahead and the engine starts it on time, so in the game a step is within 2 ms of the foot at a steady 60 fps and 40 ms on a
+stuttering street. Left and right are a hair apart in place and pitch. Stop half way through a stride and the foot in the air
+comes down; land off a jump and that's its own, heavier sound. `foot-gait-smoke` measures the drawn soles against it. Until the
+body's modules have loaded, and for a view with no body, a step plays each stride of ground instead: 0.75 m at a walk, 1.15 at a
+run (over 2.6 m/s, louder and brighter), 0.55 crouched.
+
+**Low and soft.** A step is mostly a thump at 70 to 155 Hz with a dull contact over it (240 to 900 Hz) and a trace of grit. A walk
+is about -39 LUFS on hard ground and a run 5 or 6 over that (`GAIT`). The two ways to get it wrong are both on record: at a gain
+of 0.55 the city bed hid every step, and at 2.6 with bright contacts they ticked over the whole street. The contact is all a
+laptop plays of a step, so check a change through a 250 Hz high-pass as well.
+
+Each take is seeded from the step count, so neighbouring steps differ. Only your own walking counts: the belt carrying you is
+silent. Sound Detail `off` plays none. `scripts/audio/footstep-smoke.mjs` in the audio gates holds the sounds, and
+`tools/sandbox/footsteps.html` auditions every surface and gait.
+
+⚠ **A bank has to join the catalogue.** `patch()` asks `SFXCatalog` first, and until 2026-12-27 these weren't in it, so every
+step in the game was silent while the gate, which ran with no catalogue, was green. A module bank calls `addBank` when it loads.
+
+## The ambient bed
+
+**Status: built.** What a place sounds like when nothing's happening, in three layers. `ambience-smoke` and the plugin's
+`regress.js` hold it.
+
+1. **The zone's bed**, from the server ([soundscape.js](../plugins/audio/soundscape.js)). The city has one for morning, day,
+   night and rain. The open ground has them too since 2026-12-27: waste, woods, open country and coast, each by day, dusk and
+   night, and again without its insects for winter (`LAND_BEDS`, by the zone's `ambient_theme`). About 15,400 outdoor tiles had
+   nothing at all in still weather before that.
+2. **One-shots round you**: a shutter, a train, steam, a hawk, a fence creaking. A bed's `sparkle` with `scatter: { near, far, up }`
+   in metres lands each one somewhere of its own, that far off, and it stays there while you turn. `pick` plays one of its layers
+   instead of all of them.
+3. **The buildings near you** ([street-emitters.js](../client/game/js/panels/street-emitters.js)), on foot: a substation hums, a
+   laundry turns over, a bar's bass comes through its wall at night, a gutter runs in the rain, trees move in a wind. Each is one
+   quiet loop on the wall nearest you, chosen from the map cells GLASS holds by the kind of building and never by which one, so a
+   new building of a kind already sounds. Six at once at most, three on a phone. A new kind is a row in `KINDS`; `lev` brings it to
+   about -22 LUFS beside it.
+
+⚠ **The recordings carry a bed and the synth sits under them.** The city's low wash was 16 dB over every recording in it, so dawn,
+day and night were one brown noise. Measure a change with `renderSfx(def, { channels: 2 })`: the city is about -18 LUFS, the land
+-23, rain -9. No horn or siren goes in a city bed.
+
+⚠ **Check what's sent, not only what's written.** The beds were right and the street's never reached anybody, because the tile was
+dropped on the way to the lookup. `outsideBedsFor(zoneId)` is what a player gets, and the regress asks it for a real tile of each
+kind.

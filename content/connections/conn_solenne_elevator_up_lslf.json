@@ -4,6 +4,6 @@
   "blocked": false,
   "dir": "east",
   "id": "conn_solenne_elevator_up_lslf",
-  "lockable": false,
+  "lockable": true,
   "one_way": false
 }

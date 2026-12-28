@@ -23,7 +23,7 @@
 // the lot's: its letters are in glass/media-lot.js, so this arm can stay kept.
 import { faceAway,
   DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, SHAPE_SINK, bakeSignText, flatsDropped, massDropped, blinkLight, clamp, dish, draw3DBoxAt,
-  drawBarrelRoof, drawFacetDrum, drawRing, dutyPhase, emitDecoFill, emitSurfaceText, emitWire, faceYaw,
+  drawBarrelRoof, drawFacetDrum, drawRing, dutyPhase, emitDecoFill, emitSurfaceTextAt, emitWire, faceYaw,
   glowPool, latticeTower, litStyle, motionOn, nearOrMesh, rgb,
 } from '../../windshield.js';
 import { state } from '../../../state.js';
@@ -91,8 +91,8 @@ function kit(ctx, cam, F, W3, E, seed, night, alpha) {
     const tex = bakeSignText(label, ink, lit ? 1 : 0, false, true, true, { font });
     if (!tex) return;
     const dd = d + FACE_EPS * step;
-    const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => { const [wx, wy, wz] = at(side, dd, u, z); return cam.proj(wx, wy, wz); });
-    if (q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha, DETAIL_LIFT * 2, false, DETAIL_LIFT * 2.5);
+    const q = [[u0, z1], [u1, z1], [u1, z0], [u0, z0]].map(([u, z]) => at(side, dd, u, z));
+    emitSurfaceTextAt(ctx, cam, q, tex, alpha, DETAIL_LIFT * 2, DETAIL_LIFT * 2.5);
   };
   return { yaw, dn, dusk, B, wall, poly, paint, glass, at, sees, word };
 }
@@ -292,8 +292,8 @@ export const LOT_BUILDING_ARMS = {
       if (frontVis) {
         const tex = bakeSignText(m.lamp, '#180a08', 0, false, true);
         const iz0 = az0 + (az1 - az0) * 0.2, iz1 = az1 - (az1 - az0) * 0.2, iw = aw * 0.86;
-        const q = [[ax - iw, iz1], [ax + iw, iz1], [ax + iw, iz0], [ax - iw, iz0]].map(([u, z]) => { const [wx, wy] = F(u, pl + FACE_EPS); return cam.proj(wx, wy, z); });
-        if (tex && q.every((p) => p.f > 0.12)) emitSurfaceText(ctx, cam, q, tex, false, alpha * (live ? 1 : 0.55));
+        const q = [[ax - iw, iz1], [ax + iw, iz1], [ax + iw, iz0], [ax - iw, iz0]].map(([u, z]) => { const [wx, wy] = F(u, pl + FACE_EPS); return [wx, wy, z]; });
+        if (tex) emitSurfaceTextAt(ctx, cam, q, tex, alpha * (live ? 1 : 0.55));
       }
       if (live) { const [gx, gy] = F(ax, pl); glowPool(ctx, cam, gx, gy, (az0 + az1) * 0.5, '255,74,52', 11, alpha * (night ? 0.55 : 0.22)); }
     }

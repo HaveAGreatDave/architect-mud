@@ -1,0 +1,9 @@
+{
+  "a": "zone_hughson_first",
+  "b": "zone_hughson_clubhouse",
+  "blocked": false,
+  "dir": "down",
+  "id": "conn_hf_hughson_first_down",
+  "lockable": false,
+  "one_way": false
+}

@@ -1,0 +1,32 @@
+{
+  "description": "A string mop stood in a steel bucket on castors, with PRECINCT 9 painted down the handle. The water was hot this morning.",
+  "flags": {
+    "aliases": "mop,bucket,mop bucket",
+    "cleaning_tool": true,
+    "interactions": [
+      "clean"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "mopbucket",
+      "wear": 0.8
+    },
+    "spot": {
+      "at": [
+        2.6,
+        4.2
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_block_mop",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "mop and bucket",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_mq_precinct_block"
+}

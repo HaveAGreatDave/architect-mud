@@ -1,0 +1,42 @@
+{
+  "description": "The second row, on the first-base side. The regulars who keep score sit here, and there are pencil stubs under the seats.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "scorers' row",
+      "scorers row"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        6.2,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#2f5a3c"
+    },
+    "spot": {
+      "at": [
+        5.2,
+        2.6
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_seats_mid_first",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the scorers' row",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_stands"
+}

@@ -224,7 +224,9 @@ export function poleSolver(K) {
       // behind a point further off than the part is thick, the axis is outside her after all
       // and a point facing more down or up than across (the crotch, with a leg round the pole in front of it) can't say
       // the pole's inside her either
-      if (sd < 0 && (h.d > DEEP[part] || nl / nn < 0.55)) { sd = h.d; nx = h.qx / h.d; nz = h.qz / h.d; }
+      // (nor is it at her skin when it's off to the side of a point that far away: the round of a shoulder 27 cm from
+      // the pole read as 4 mm off it, by the plane it lies in)
+      if ((sd < pole.r && h.d > DEEP[part] + pole.r) || (sd < 0 && (h.d > DEEP[part] || nl / nn < 0.55))) { sd = h.d; nx = h.qx / h.d; nz = h.qz / h.d; }
       // Inside her, the nearest way out can be through the far side: with the pole deep in her ribs that's her back, and
       // pushed that way she went on through it and ended with the pole behind her. So inside, the way out is away from
       // the bone that carries the point, on the bone's own side of the pole: she backs off it the way she came on.

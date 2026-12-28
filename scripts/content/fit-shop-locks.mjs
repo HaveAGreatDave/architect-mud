@@ -1,6 +1,6 @@
 // Fit every way into a shop that keeps hours with a hololock.
 //
-//   node scripts/content/fit-shop-locks.mjs [--write]
+//   node scripts/content/fit-shop-locks.mjs [--write | --check]     (--check is the gate: red if there's a way in to fit)
 //
 // A closed shop is a locked door and nothing else (plugins/commerce/shopdoor.js): the lock drops at closing time,
 // lifts at opening time, and is the only thing that keeps anybody out. So a way in with no lock on it is a shop
@@ -17,6 +17,11 @@
 //
 // NOT SHOPS, for this: a room flagged `open_all_hours` (a rink, a tunnel somebody trades in), a boat berth, a flat
 // (its front door has its own hololock) and a pitch out in the street.
+//
+// A STORE THAT NEVER SHUTS (a dealer's showroom, whose tile carries `dealer_stock`, or an `open_all_hours` room somebody
+// trades in) still has a hololock on its street door, standing unlocked: it can be locked and hacked like any other,
+// and no closing time works it. Its room is flagged `open_all_hours`, so the last of the staff out doesn't lock it
+// either (server/engine/ai-behaviour.js).
 //
 // Idempotent: a second run finds every shop fitted and does nothing.
 
@@ -132,6 +137,32 @@ for (const shopId of [...shops].sort()) {
   }
 }
 
+// the stores that never shut: an unlocked hololock on the street door, and the flag that says so
+const maps = readDir('maps').map((m) => m.data);
+const trades = new Set(npcs.filter((n) => (n.vendor_inventory || []).length && !n.flags?.covert).map((n) => n.work_zone_id));
+report.open = [];
+for (const m of maps) {
+  const room = zones.get(m.entry_zone_id), facade = zones.get(m.parent_zone_id), dealer = !!facade?.flags?.dealer_stock;
+  if (!room?.flags?.is_interior || shops.has(room.id) || !(dealer || (room.flags.open_all_hours && trades.has(room.id)))) continue;
+  const conn = between(room.id, facade.id)[0];
+  if (!conn) continue;
+  if (dealer && !room.flags.open_all_hours) {
+    room.flags.open_all_hours = true;
+    writes.set(path.join(CONTENT_DIR, 'zones', `${room.id}.json`), room);
+  }
+  const row = doorFiles.find(({ data: d }) => d.connection_id === conn.id);
+  if (row && hasLock(row.data)) { report.hasLock.push([room.id, row.data.id]); continue; }
+  const id = row?.data.id || fresh(`door_shop_${slug(room.id)}`, doorIds);
+  const data = row?.data || {
+    connection_id: conn.id, door_type: 'basic', exit_dir: conn.dir, flags: {}, hololock_difficulty: 5,
+    hp: 1000, hp_max: 1000, id, is_locked: 0, is_open: 0, name: null, target_zone: conn.b, zone_id: conn.a,
+  };
+  data.tags = { ...(data.tags || {}), 'lock:hololock': { canHack: true, difficulty: 5 } };
+  data.lock_state = 'unlocked';
+  writes.set(row?.file || path.join(CONTENT_DIR, 'doors', `${id}.json`), data);
+  report.open.push([room.id, room.name, id]);
+}
+
 const show = (label, rows, all = true) => {
   console.log(`\n${label} (${rows.length})`);
   if (all) for (const r of rows) console.log('  ' + r.join(' | '));
@@ -139,10 +170,14 @@ const show = (label, rows, all = true) => {
 show('FITTED a new shop door', report.fitted);
 show('WROTE a connection file for it', report.linked);
 show('TAGGED an existing bare door', report.tagged);
+show('FITTED an unlocked hololock on a store that never shuts', report.open);
 show('LEFT ALONE, already locked', report.hasLock, false);
 show('NO WAY IN from the street, so nothing to lock', report.sealed);
 
-if (!WRITE) {
+if (process.argv.includes('--check')) {
+  if (writes.size) { console.log(`\n✗ ${writes.size} file(s) to write: a way into a shop has no lock on it. Run this with --write.`); process.exit(1); }
+  console.log('\n✓ every way into a shop has a lock');
+} else if (!WRITE) {
   console.log(`\nDRY RUN. ${writes.size} file(s) would be written. Re-run with --write.`);
 } else {
   for (const [file, data] of writes) fs.writeFileSync(file, canonicalJson(data));

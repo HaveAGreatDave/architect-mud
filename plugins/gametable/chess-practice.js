@@ -23,6 +23,8 @@ import { emit, on } from '../../server/engine/events.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { setPosture, getPosture } from '../../server/engine/posture.js';
 import { isNpcAsleep, isVendorWorkTime } from '../../server/engine/ai-behaviour.js';
+import { isNpcScheduledNow } from '../../server/engine/broadcast-bridge.js';
+import { gatherHookSync } from '../../server/engine/plugins.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { getRelation, relationAtLeast, adjustRelation } from '../../server/engine/relations.js';
 import { ChessGame, START_FEN, PIECE_NAMES, parseFen, typeOf, colorOf, toAlgebraic, inCheck, isAttacked, onBoard } from './games/chess.js';
@@ -34,6 +36,8 @@ const LORE_MS = [100_000, 190_000];  // between lines, while somebody's in the r
 const MAX_PLIES = 160;               // a practice game that hasn't ended by then is set up again
 const PRACTICE_PERSONA = { depth: 2, blunder: 0.08 };
 
+const INVITED_MS = 10 * 60_000;       // how long a yes stands: they're home and at the board until then
+
 const rand = ([a, b]) => a + Math.floor(Math.random() * (b - a));
 
 export function practiceOf(table) {
@@ -41,15 +45,29 @@ export function practiceOf(table) {
   return p && typeof p.npc === 'string' ? p : null;
 }
 
-// The regular, if they're here and able to play.
+// Up, awake and off shift, whether the shift is a shop's hours or a show's (its call time included).
+const freeToPlay = (npc) => !!npc && !(npc.hp != null && npc.hp <= 0) && !isNpcAsleep(npc) && !isNpcScheduledNow(npc.id)
+  && !(npc.vendor_schedule && Object.keys(npc.vendor_schedule).length && isVendorWorkTime(npc, getEnvironmentState()).working);
+
+// The regular, if they're here and able to play. A game already on is finished first, shift or no shift: its
+// clock ends it if the other side has gone.
 export function regularHere(table) {
   const p = practiceOf(table);
   if (!p) return null;
   const npc = getZoneNpcs(table.zoneId).find((n) => n.id === p.npc);
-  if (!npc || (npc.hp != null && npc.hp <= 0) || isNpcAsleep(npc)) return null;
-  if (npc.vendor_schedule && Object.keys(npc.vendor_schedule).length && isVendorWorkTime(npc, getEnvironmentState()).working) return null;
-  return npc;
+  if (npc && table.game && !table.game.isOver() && table.seatedIndex(chessBotId(npc.id)) >= 0 && !(npc.hp != null && npc.hp <= 0)) return npc;
+  return freeToPlay(npc) ? npc : null;
 }
+
+// Does the regular have somewhere else to be? `npc.homeroom` names the room of their home they'd be in now
+// (plugins/freetime), `{ zone: null }` when they'd be out of it. Nobody answering leaves them at the board.
+function wantedElsewhere(table, npc) {
+  const r = gatherHookSync('npc.homeroom', { npc })[0];
+  return !!r && r.zone !== table.zoneId;
+}
+
+// Somebody they've said yes to hasn't sat down yet.
+export const promised = (table, now = Date.now()) => [...(table._practice?.invited?.values() || [])].some((t) => t > now);
 
 const chairName = (table) => {
   const id = practiceOf(table)?.chair;
@@ -62,8 +80,7 @@ const chairName = (table) => {
 export function regularHome(table) {
   const p = practiceOf(table);
   const npc = p && world.npcs.get(p.npc);
-  if (!npc || (npc.hp != null && npc.hp <= 0) || isNpcAsleep(npc)) return null;
-  if (npc.vendor_schedule && Object.keys(npc.vendor_schedule).length && isVendorWorkTime(npc, getEnvironmentState()).working) return null;
+  if (!freeToPlay(npc)) return null;
   const home = new Set([table.zoneId, npc.home_zone, ...(Array.isArray(p.home) ? p.home : [])].filter(Boolean));
   return home.has(npc.zone_id) ? npc : null;
 }
@@ -84,7 +101,7 @@ export async function challengeRegular(table, player) {
   // just beaten by you: not again, not yet
   if ((table._practice?.sore?.get(player.id) || 0) > Date.now()) return { ok: false, line: line(npc, 'sore', "No. I don't want to play you right now.") };
   const P = table._practice ||= { game: null, nextMove: 0, nextLore: Date.now() + rand(LORE_MS), refused: new Set(), sitting: false };
-  (P.invited ||= new Map()).set(player.id, Date.now() + 10 * 60_000);
+  (P.invited ||= new Map()).set(player.id, Date.now() + INVITED_MS);
   P.refused.delete(player.id);
   // in the room: sat down in the chair opposite theirs at once
   if (player.current_zone === table.zoneId && table.seatedIndex(player.id) < 0) {
@@ -387,6 +404,12 @@ export function practiceTick(table, now = Date.now()) {
     // counted as having just spoken, so ambient-life's small talk ("Can I help you?") leaves them to the game
     if (npc._ai) npc._ai.lastSay = now;
     waitingOn(table, npc, P, now);
+    return;
+  }
+
+  // off to another room, or out: the men stay where they are until they're back
+  if (!humans.length && wantedElsewhere(table, npc)) {
+    if (P.sitting) { standUp(table, npc); P.sitting = false; }
     return;
   }
 

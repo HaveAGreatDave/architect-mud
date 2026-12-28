@@ -1,0 +1,9 @@
+{
+  "a": "zone_batter_shop",
+  "b": "zone_batter_dining",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_hf_batter_shop_up",
+  "lockable": false,
+  "one_way": false
+}

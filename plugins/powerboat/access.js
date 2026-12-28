@@ -13,25 +13,27 @@ import { TYPES } from '../../client/game/js/panels/flight-model.js';
 const nameOf = (b) => b.name || TYPES[b.type_id]?.name || 'boat';
 
 /** Put a boat row (or the fields of one) in the index where it lies. Not an open tile: dropped. */
-export function indexBoat(b) {
+export function indexBoat(b, seen = null) {
   if (!b?.id || !b.berth_zone) return;
   noteParked(b.berth_zone, {
     kind: 'boat', id: b.id, name: nameOf(b), ownerId: b.owner_id,
     locked: b.custom_data?.locked !== false, cmd: 'embark', words: ['boat', 'hull'],
+    ...(seen ? { at: { x: seen.x, y: seen.y, hdg: seen.hdg }, seen } : null),
   });
 }
 export const unindexBoat = (id) => { if (id) noteGone('boat', id); };
 
 /**
  * She's been left where she now lies: the latch goes on and the index learns the tile. One write.
- * Takes the boat id and re-reads nothing but the fields it needs, RETURNING them.
+ * Takes the boat id and re-reads nothing but the fields it needs, RETURNING them. `seen` is how she looks lying there
+ * (index.js boatContactsNear), when somebody has just stepped off her.
  */
-export async function parkLocked(boatId) {
+export async function parkLocked(boatId, seen = null) {
   const r = await query(
     `UPDATE boats SET custom_data = jsonb_set(COALESCE(custom_data, '{}'::jsonb), '{locked}', 'true'::jsonb, true)
      WHERE id = $1 RETURNING id, name, type_id, owner_id, berth_zone, custom_data`, [boatId]).catch(() => null);
   const b = r?.rows?.[0];
-  if (b) indexBoat(b); else unindexBoat(boatId);
+  if (b) indexBoat(b, seen); else unindexBoat(boatId);
   return b || null;
 }
 

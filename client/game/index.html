@@ -2641,6 +2641,9 @@
 		<!-- Deferred, so they don't hold up the parse. Deferred classic scripts and module
 		     scripts run in document order once parsing is done, so all three still run
 		     before main.js, in this order. -->
+		<!-- The 3-D renderer's files, listed by the server (server/modulegraph.js glassGraph) for the login screen to
+		     ask for all at once. Data, not code; without it they're found an import at a time. -->
+		<!--GLASSGRAPH-->
 		<script defer src="/shared/audio-engine.js"></script>
 		<!-- formant-cmudict.js (the 435 KB ORACLE lexicon) is fetched by audio-engine.js
 		     after load; until then speech uses the letter-to-sound rules. -->

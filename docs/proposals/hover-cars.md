@@ -18,7 +18,8 @@ Every hover car is the Merlin's kind of machine:
 
 - two seats side by side, 4 to 5 m long;
 - four ducted fans where the wheels would be, a pusher in the tail, three feet with mag-lock pucks;
-- flight, transition and road, with HOVER, LOCK, BOOST and PIT on the same keys (K, L, Space, U);
+- flight, transition and road, with HOVER, LOCK, BOOST and PIT on the same keys (K, L, Space, U), and
+  landing itself when you let the lever down ([the settle](road-vtol.md#how-the-four-work-as-built));
 - an aircraft row, so hangars, liveries, fuel and repair work with no new tables;
 - the same price, 18,000, and the same hire, 240 an hour.
 
@@ -78,7 +79,7 @@ lowest premium band of anything with fans.
 | Control | cut yoke with a hub screen | three-spoke wood-rim wheel | deep-dish steel wheel and a floor lever | squared wheel round one big dial |
 | Liveries | Rosso, Nero, Giallo, Bianco | Racing, Claret, Ivory, Midnight | Orange, Black, Primer, Plum | Mint, Custard, Coral, Slate |
 
-**Castellan Regent.** A low coupe, 1.13 m to the roof on its feet. The cab sits two thirds of the way
+**Castellan Regent.** A low coupe, 1.41 m to the roof on its feet. The cab sits two thirds of the way
 back behind a long bonnet with a power bulge and two rows of louvres, and the roof falls in one curve
 to a small tail. One line runs the length of the car: over the front wing, down through the door and
 up over the haunch, with the cream coachline drawn along it. The fans are inside the wings, so what
@@ -187,9 +188,9 @@ door bins, cup holders.
 
 | | Length | Width across the fans | Height on its feet | Faces near, far |
 | --- | --- | --- | --- | --- |
-| Regent | 4.90 m | 2.06 m | 1.13 m | 5,995, 258 |
-| Wolverine | 4.70 m | 2.88 m | 1.30 m | 4,128, 172 |
-| Hornet | 4.00 m | 2.44 m | 1.62 m to the roof | 3,293, 157 |
+| Regent | 4.90 m | 2.06 m | 1.41 m | 6,417, 258 |
+| Wolverine | 4.70 m | 2.88 m | 1.45 m | 4,803, 164 |
+| Hornet | 4.00 m | 2.44 m | 1.73 m to the roof | 3,993, 149 |
 
 ### Checked, and not
 
@@ -197,6 +198,35 @@ Each car's gates pass: its cockpit gate, `scripts/hover-cars.mjs`, the controls 
 and the mesh, livery, hangar, shell and ink gates. All three were looked at in the Modelshop,
 outside and from the seat. None of the three has been flown in the running game, and
 `npm run test:regress` wasn't run for this build.
+
+## Doors, and the inside seen from the street (as built, 2026-12-26)
+
+A parked car near you shows its own cockpit through the glass and the open door, and somebody getting in steps over
+the sill, lets himself down into the seat and draws the other leg in after him. All four cars were changed for it.
+
+- **The doorway is a hole.** `doorwayOf` in `cabin-hovercar.js` states it once, off the car's own `door`. The body
+  (`hovercar-lib.mjs` `cutDoorways`), the door's skin and the cockpit's lining (`interior-hovercar-kit.js`,
+  `interior-merlin.js`) are all cut to it, so a new car gets all three from its `door` row. Anything laid along the skin
+  across the edge (the waist line, a coachline, the canopy hoop) goes through `onDoor`, which hands the part inside the
+  doorway to the door.
+- **A piece of roof goes with the door** on the Regent and the Wolverine (`door.roof`), as on a Ford GT40, and the
+  Merlin's door reaches up to the edge of its canopy. With a roof 1.4 m off the ground, nobody gets a head under a
+  fixed rail without folding flat. The Hornet is tall enough not to need it.
+- **They stand higher:** 11 to 29 cm more leg, so a sill is about half a metre up. The legs lean out where you can see
+  them, and slide up into their sleeves in the air and on the road (`legs`, eased in `cockpit.js` `classAnim`).
+- **Each door has its own channel,** `doorL` and `doorR`, which follow `door` while they aren't given (`or` on a
+  part's `anim`). DOORS in the seat opens both; somebody getting in opens the one they use.
+- **The Merlin's gull wing swings 112 degrees,** up from 68, which left its edge at chest height.
+- **The cabin** is `glass/car-cabin.js`: the profile's own room, asked for once a car and put back in the mesh's frame.
+  `windshield.js` `carCabinDraw` keeps it on the GPU as three groups, the room and each door's lining, and moves them
+  with the car and its hinges. It's drawn within 0.75 tiles (13 m) of a car stood on the ground. Its light is the
+  street's, and after dark a lamp comes up while a door's open. `RENDER_TUNE.carCabin` 0 leaves it out.
+- **The glass** of such a car is laid as film each frame, so you see through it. Past that range it's the dark mirror it
+  was, with stand-in seats behind it and a dark board in the doorway (the parts that carry `whenNot: 'cabin'`).
+- **What the move is fitted to** is each car's `inside` row in `hover-cars.js`: the floor, the eye, the doorway's edge,
+  the lining and the corner a hand takes. `scripts/shapes/ride-seats.mjs` holds the row to the body and the clip to the
+  row, and fails if his head goes through the roof at any point. After changing a cabin, run the car's concept script,
+  then `npm run vehicles:bake`, then `ride-seats`.
 
 ## Names
 

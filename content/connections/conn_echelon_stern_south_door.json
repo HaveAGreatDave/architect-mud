@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_stern",
+  "b": "zone_echelon_helipad",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_stern_south_door",
+  "lockable": true,
+  "one_way": false
+}

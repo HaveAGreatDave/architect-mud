@@ -41,6 +41,7 @@ import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './grou
 import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propshadow.js';
 import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow.js';
 import { cityInkCol } from './house-style.js';
+import { lampGlsl, LAMP_GROUND_UNIFORMS, bindLampGround } from './lamp-ground.js';
 import { GROUND_BLEND, groundBlendRow } from '../../../../shared/ground-palette.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 
@@ -79,12 +80,13 @@ export const KEEP = { none: 0, walkNorth: 151, walkEast: 152, all: 255 };
 // flower bed's gravel, and the walk with its tree pit, whose way the seed picks. The formal ones lay out their own ground.
 const PARK_KEEP = [84, 88, 68, 80];
 // `raised` is whether the floor carries the cliffs (RENDER_TUNE.groundZ); where it doesn't, they're models, and bare.
-export function groundKitMask(map, n, wcx, wcy, parkVariant, tileSeed, raised) {
+// `earth`, if it's given, says which roads were never paved: the slum's dirt streets, which carry what the ground beside them does.
+export function groundKitMask(map, n, wcx, wcy, parkVariant, tileSeed, raised, earth = null) {
   const out = new Uint8Array(n * n * 2), R = (n - 1) / 2;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const c = map[y] && map[y][x], o = (y * n + x) * 2;
-    if (c && c.road && !c.bt) out[o + 1] = 3;
-    if (!c || c.bt || c.road || c.mark || c.aa || c.cur || c.wv || c.kind === 'air' || (!raised && (c.cf || c.hi))) continue;
+    const c = map[y] && map[y][x], o = (y * n + x) * 2, paved = !!(c && c.road && !(earth && earth(c)));
+    if (paved && !c.bt) out[o + 1] = 3;
+    if (!c || c.bt || paved || c.mark || c.aa || c.cur || c.wv || c.kind === 'air' || (!raised && (c.cf || c.hi))) continue;
     out[o] = KEEP.all;
     if (c.biome !== 'park') continue;
     const seed = tileSeed(wcx + x - R, wcy + y - R), v = parkVariant(seed, c.pf);
@@ -129,6 +131,8 @@ uniform vec3 uShade;     // how dark each lies on the ground: the street furnitu
 uniform vec4 uFeet[${FEET}];  // where somebody stands, and the end of the trail behind them
 uniform int uFeetN;
 uniform float uLine;     // the comic line, in pixels, and 0 for none
+uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
+out float vNight;        // the share of its day colour it keeps: the floor's own, at its root
 out vec3 vLow;
 out vec3 vTip;
 out vec3 vP;
@@ -148,6 +152,7 @@ ${GROUND_HEIGHT_GLSL}
 ${HEIGHT_FOG_GLSL}
 ${PROP_SHADOW_GLSL}
 ${FIG_SHADOW_GLSL}
+${lampGlsl('ground', 'moon')}
 vec3 roll(ivec2 c, uint k) {
   uvec3 v = uvec3(uint(c.x), uint(c.y), k) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -164,7 +169,7 @@ float sunMap(highp sampler2D m, mat4 vp, vec3 k, vec3 wp, out float cover) {
 }
 void main() {
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);   // nowhere, until it has earned a place
-  vLow = vTip = vP = vec3(0.0); vK = vE = vec4(0.0);
+  vLow = vTip = vP = vec3(0.0); vK = vE = vec4(0.0); vNight = uAir.z;
   int N = int(uSet.x);
   bool stone = uSet.w > 0.5;
   ivec2 cell = ivec2(iP.xy) * N + ivec2(aV.xy);
@@ -307,12 +312,13 @@ void main() {
   // ── the light and the air, as the floor has them ──
   vec3 root = vec3(w, hz);
   float dark = 0.0, cf = 0.0, cn = 0.0;
+  if (uLampK.w > 0.5) vNight = lampGround(w, 0.0, 1.0);
   if (uPropOn > 0.0) dark = propShadow(root) * uShade.x;
   if (uFigOn > 0.0) dark = max(dark, figShadow(root) * uShade.y);
   if (uSunK.x > 0.5) {
     float lit = sunMap(uSunT, uSunVP, uSunK, root, cf);
     if (uSunNK.x > 0.5) { float near = sunMap(uSunNT, uSunNVP, uSunNK, root, cn); lit = mix(lit, near, cn); }
-    dark = max(dark, (1.0 - lit) * uShade.z);
+    dark = max(dark, (1.0 - lit) * uShade.z * (uLampK.w > 0.5 ? lampMoon(w, vNight) : 1.0));
   }
   // What makes a tip bright is the sun on it. In the shade it falls to the ground's own colour and never under it. With
   // glGroundSun off the ground's building shadows are hulls with a longest reach (windshield.js drawBuildingShadow), so past
@@ -325,6 +331,7 @@ void main() {
 
 const FRAG = linearOut(`#version 300 es
 precision highp float;
+in float vNight;
 in vec3 vLow;
 in vec3 vTip;
 in vec3 vP;
@@ -350,8 +357,8 @@ void main() {
     float at = vE.w > 0.5 ? min(vE.x / max(fwidth(vE.x), 1e-4), vE.y) : (vE.y - abs(vE.x)) * (vE.x > 0.0 ? 0.75 : 1.3);
     c = mix(c, uInkF.rgb, (1.0 - smoothstep(vE.z - 0.5, vE.z + 0.5, at)) * min(1.0, vE.z) * uInkF.w);
   }
-  c = (c * (1.0 - vK.y) + uHorF * vK.y) * uAirF.x;
-  c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), clamp((1.0 - uAirF.x) * 1.1, 0.0, 0.85));
+  c = c * (1.0 - vK.y) * vNight + uHorF * vK.y * uAirF.x;
+  c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), clamp((1.0 - vNight) * 1.1, 0.0, 0.85));
   outColor = vec4(clamp(mix(c * vK.w, uFogColF, vK.z), 0.0, 1.0), 1.0);
 }`, 'outColor');
 
@@ -457,12 +464,12 @@ export function groundKitFeet(trails, folk, now, wcx, wcy, out = { at: new Float
 }
 
 // ── THE LAYER ─────────────────────────────────────────────────────────────────
-const UNITS = { uLut0: 0, uLut1: 1, uLut3: 2, uLut4: 3, uMask: 4, prop: 5, fig: 6, uSunT: 7, uSunNT: 8, uShoreT: 9, gz: 13 };   // valuenoise.js has 14
+const UNITS = { uLut0: 0, uLut1: 1, uLut3: 2, uLut4: 3, uMask: 4, prop: 5, fig: 6, uSunT: 7, uSunNT: 8, uShoreT: 9, lamp: 10, gz: 13 };   // valuenoise.js has 14
 export function createGroundKitLayer(gl) {
   const prog = layerProgram(gl, VERT, FRAG, 'groundkit');
   const loc = {};
   for (const k of ['uViewProj', 'uLut0', 'uLut1', 'uLut3', 'uLut4', 'uMask', 'uShoreT', 'uLandEase', 'uMh', 'uR', 'uCwarp', 'uWc', 'uKind', 'uSet', 'uEyeP', 'uUnder', 'uFwd', 'uPx', 'uWind', 'uAir', 'uHor', 'uFogCol', 'uFog', 'uFogH', 'uSunV',
-    'uFeet', 'uFeetN', 'uLine', 'uInkF', 'uGZOn', 'uSunT', 'uSunVP', 'uSunK', 'uSunNT', 'uSunNVP', 'uSunNK', 'uShade', 'uVNoise', 'uAirF', 'uHorF', 'uFogColF', ...PROP_SHADOW_UNIFORMS, ...FIG_SHADOW_UNIFORMS]) loc[k] = gl.getUniformLocation(prog, k);
+    'uFeet', 'uFeetN', 'uLine', 'uInkF', 'uGZOn', 'uSunT', 'uSunVP', 'uSunK', 'uSunNT', 'uSunNVP', 'uSunNK', 'uShade', 'uVNoise', 'uAirF', 'uHorF', 'uFogColF', ...LAMP_GROUND_UNIFORMS, ...PROP_SHADOW_UNIFORMS, ...FIG_SHADOW_UNIFORMS]) loc[k] = gl.getUniformLocation(prog, k);
   loc.gzTex = gl.getUniformLocation(prog, 'uGZTex'); loc.gzRect = gl.getUniformLocation(prog, 'uGZRect'); loc.gzK = gl.getUniformLocation(prog, 'uGZK');
   const parts = [false, true].map((stones) => {
     const m = groundKitMesh(stones), vao = gl.createVertexArray();
@@ -500,6 +507,7 @@ export function createGroundKitLayer(gl) {
     bindValueNoise(gl, loc.uVNoise);
     bindPropShadow(gl, loc, UNITS.prop, opts.prop || null);
     bindFigShadow(gl, loc, UNITS.fig, opts.fig || null);
+    bindLampGround(gl, loc, UNITS.lamp, s.lampGround);
     // The city's sun maps (context.js worldSun and nearFrame). Bound every draw, on or off.
     const S = opts.sun && opts.sun.tex ? opts.sun : null, SN = S && opts.sunN && opts.sunN.tex ? opts.sunN : null;
     tex('uSunT', S ? S.tex : null); tex('uSunNT', SN ? SN.tex : null);

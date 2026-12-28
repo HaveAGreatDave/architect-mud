@@ -1,8 +1,8 @@
 // worker.js: SIBYL off the main thread. audio-engine.js starts it the first time a line wants it.
 //
-//   out  { type: 'ready', plan, speakers: [{ id, sex, accent, f0 }], lead, rate }    once the voice is loaded and timed
+//   out  { type: 'ready', plan, speakers: [{ id, sex, accent, f0 }], lead, rate, effort }    once the voice is loaded and timed
 //        { type: 'failed', message }
-//   in   { type: 'line', id, line, mix, pitch, register, mods, due }           due: ms until its sound is wanted
+//   in   { type: 'line', id, line, mix, pitch, register, mods, whisper, due }  due: ms until its sound is wanted
 //        { type: 'cancel', id }
 //   out  { type: 'piece', id, at, audio, last }                          at: samples from the line's start
 //
@@ -56,14 +56,14 @@ async function load() {
   if (!r.ok) throw new Error(`voice.bin: ${r.status}`);
   voice = await NeuralVoice.load(await r.arrayBuffer());
   const { cast, plan, f0med } = voice.meta, { first, rate } = time();
-  postMessage({ type: 'ready', plan, speakers: cast.map((c, i) => ({ id: voice.speakers[i], sex: c.sex, accent: c.accent, f0: f0med[i] })), lead: first / 1000, rate });
+  postMessage({ type: 'ready', plan, speakers: cast.map((c, i) => ({ id: voice.speakers[i], sex: c.sex, accent: c.accent, f0: f0med[i] })), lead: first / 1000, rate, effort: voice.effort });
 }
 
 onmessage = ({ data: m }) => {
   if (m.type === 'line' && voice) {
     const cast = voice.meta.cast, w = m.mix.reduce((s, x) => s + x[1], 0);
     const gain = Math.exp(m.mix.reduce((s, [i, k]) => s + k * Math.log(cast[i].level), 0) / w);
-    jobs.set(m.id, { id: m.id, due: performance.now() + m.due, gain, pieces: voice.stream(m.line, m.mix, { pitch: m.pitch, register: m.register, mods: m.mods }) });
+    jobs.set(m.id, { id: m.id, due: performance.now() + m.due, gain, pieces: voice.stream(m.line, m.mix, { pitch: m.pitch, register: m.register, mods: m.mods, whisper: m.whisper }) });
     run();
   } else if (m.type === 'cancel') jobs.delete(m.id);
 };

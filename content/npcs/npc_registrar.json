@@ -155,6 +155,35 @@
       "options": [],
       "text": "\"Do mind the filing.\""
     },
+    "hadley_file": {
+      "actions": [
+        {
+          "action": "REMOVE_ITEM",
+          "item_id": "item_hadley_file",
+          "quantity": 1
+        }
+      ],
+      "options": [
+        {
+          "label": "He's already done his time.",
+          "next": "hadley_time"
+        },
+        {
+          "label": "I'll tell him.",
+          "next": "bye"
+        }
+      ],
+      "text": "She opens the folder and reads the first page twice. \"This was under W.\" She finds a stamp, breathes on it and uses it. \"Mr Hadley is now officially in custody. Once that's been processed, he can be released. Six to eight weeks.\""
+    },
+    "hadley_time": {
+      "options": [
+        {
+          "label": "I'll tell him.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"He has. And now we can start proving it.\" She puts the folder in a tray with a lot of other folders in it. \"Six to eight weeks.\""
+    },
     "quest_offer": {
       "options": [
         {
@@ -189,6 +218,16 @@
     },
     "root": {
       "options": [
+        {
+          "conditions": [
+            {
+              "item": "item_hadley_file",
+              "op": "has"
+            }
+          ],
+          "label": "I found this in the wrong drawer.",
+          "next": "hadley_file"
+        },
         {
           "label": "Anything I can do?",
           "next": "quest_offer"

@@ -1,0 +1,41 @@
+{
+  "description": "What is left of a row, still bolted down and still numbered. 9-1 to 9-5 are here. 9-6 is not.",
+  "flags": {
+    "aliases": [
+      "seat",
+      "seats",
+      "row",
+      "numbers"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        3.1,
+        0.62,
+        0.9
+      ],
+      "form": "gridseats",
+      "seat": "#4a5c48"
+    },
+    "spot": {
+      "at": [
+        -3.1,
+        2.2
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_nine_seats_a",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the numbered seats",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_nine"
+}

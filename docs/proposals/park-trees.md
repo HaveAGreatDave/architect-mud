@@ -1,8 +1,9 @@
 # Park trees in the wind
 
-**Status: built (parks 2026-11-28; grass, forest, city ground and the willows 2026-12-22).** Grown trees, the wind, the
-near and far levels, the comic line and the gate are in; the phone keeps the old trees. Shadows of the moving leaves and snow on the crowns are
-not done (see What's left).
+**Status: built (parks 2026-11-28; grass, forest, city ground and the willows 2026-12-22; bark and sunlit leaves 2026-12-25).**
+Grown trees, the wind, the near and far levels, the comic line, the bark, the sun through the leaves and the gate are in; the
+phone keeps the old trees. Shadows of the moving leaves
+aren't done (see What's left). Snow settles on the crowns.
 
 A park's tree used to be parkGeom's `tree` in [windshield.js](../../client/game/js/panels/windshield.js):
 a trunk, a few boughs and five to seven lumpy clumps, still. Near the eye it's now a grown broadleaf,
@@ -17,8 +18,10 @@ trunk to leaf, that the wind bends on the GPU.
 | `parkSolidsGL` and `heroTreeRec` in windshield.js | Near the eye, a park tile's faces leave its trees out (parkGeom's `hero`) and each tree goes to the bay list as a record. |
 | `grownTreesGL`, `forestStand` and `woodRec` in windshield.js | The same for the trees outside a park: a lone tree on grass or open city ground, and a forest tile's stand. |
 | `treeWind` in windshield.js | The frame's wind for the trees, on `BAY_SINK.treeWind`. |
+| `treeSun` in windshield.js | Where the sun is and how much of it there is, on the same object as the wind. |
+| [gl/core/detail/bark-families.js](../../client/game/js/panels/gl/core/detail/bark-families.js) | The four painted barks. `barkTextures` in detail.js holds them in an array of their own. |
 | [gl/context.js](../../client/game/js/panels/gl/context.js) | `uploadSolids` splits out records with `tree` set; `drawSolids` draws them after the birds. |
-| [Tree Lab](../../tools/modelshop/README.md) (`/tree-lab.html` on the Modelshop) | The trees on a lawn in a wind you set. |
+| [Tree Lab](../../tools/modelshop/README.md) (`/tree-lab.html` on the Modelshop) | The trees on a lawn in a wind and a sun you set, one kind at a time if you like. |
 | [scripts/shapes/park-trees.mjs](../../scripts/shapes/park-trees.mjs) | The gate. |
 
 ## The tree
@@ -32,7 +35,7 @@ twice the size on the branches, so the crown covers about the same sky.
 
 | Level | Vertices | Leaves | Branches | Grown in |
 |---|---|---|---|---|
-| near | 46,000 to 48,000 | about 6,400 | 200 to 240 | 30 to 60 ms |
+| near | 48,000 to 50,000 | about 6,400 | 200 to 240 | 30 to 60 ms |
 | far | about 11,000 | about 1,500 | about 35 | 5 to 7 ms |
 
 A tree stands about 5.5 m with a crown about 5.5 m across, the size of the old tree at scale 1, so
@@ -57,7 +60,7 @@ broadleaf with whips on it: a thin pole, bare spokes over the top and leaves 9 c
 - **In the wind** a whip hangs like a chain (`flex` in the pivot texture, `WHIP_ROOT`, `WHIP_LAG` and `WHIP_GIVE`): its tip goes
   further than its root and later. In a gale the longest stream about 4 m.
 
-It's 137,000 vertices near and 24,000 far, so the layer draws at most `WILLOW_NEAR_MAX` (5) near ones, the nearest.
+It's 138,000 vertices near and 24,000 far, so the layer draws at most `WILLOW_NEAR_MAX` (5) near ones, the nearest.
 
 The wild willows (`form: 'weeping'` in [flora.json](../../content/map/flora.json), mostly on marsh) are the same tree through
 `grownWeepingGL`, and past `heroTreeFar`, on a phone and with `woodTrees` 0 they're the card in `glass/flora-draw.js`, painted to
@@ -89,6 +92,56 @@ In a gale the top of a tree moves about 1.3 m.
 ⚠ **`bendPoint` and the vertex shader are one function written twice.** The terms are written into the
 GLSL from the kit's constants, and the gate checks the shader text carries them, but the code around
 them has to be changed in both places.
+
+## Bark and leaves up close
+
+`RENDER_TUNE.treeTex` (1, 0 on `PHONE_TIER`; "Bark and leaves" in the bench list) is for a tree you're standing beside. Until
+2026-12-25 its trunk was a brown tube of eight flat sides and its leaves were one green whichever way the sun was.
+
+**The wood** is one tube for every kind of tree (`woodTube` in tree-kit.js):
+
+- **The trunk is rounder and has roots.** It has 14 to 20 sides near and 8 to 10 far, and five to seven roots that stand out at
+  the ground and are gone a trunk's width up (`trunkShape`). It starts 12 cm under the ground, so there's no gap on a slope.
+- **The bark is painted**, one layer a kind: long broken ridges on the oak, lime and plane, pale skin with dark diamonds on the
+  poplar, scales on the fir and the conifer, a loose net of ridges on the willow. `BARK_OF` holds each tree's layer, scale,
+  colour, moss and how much light its leaves let through.
+- **It's lit in flat tones**: three in the sun, two in shade, with a crisp edge under Cel Shading. It takes the shadow of the crown
+  above it from the street-furniture shadow map and a building's from the city's. The comic look inks the furrows.
+- **It fades with distance by its mips**, so it doesn't shimmer.
+
+A wood vertex has no stalk and no midrib, so its bark went into those six floats and the vertex didn't grow.
+
+⚠ **A whole number of repeats goes round a branch**, or the bark is cut down one side. ⚠ **Each ring's frame is the last one's
+turned with the branch.** Flattened onto the new ring instead, it flipped where a willow's bough goes over its top. The gate checks both.
+
+**A leaf** is in the sun or it isn't. The vertex shader takes the crown as an egg (`crownEgg`), works out how much of it is between
+the leaf and the sun, and lets the leaf's own luck and the side of its bunch decide. So a crown has lit clumps and dark ones.
+
+| The leaf | What it looks like |
+|---|---|
+| in the sun, lit side to you | bright, a little warm |
+| in the sun, the sun behind it | warm yellow-green, brightest in line with the sun; much less on a needle |
+| out of the sun | dark and a little blue |
+
+How much of this there is comes from `treeSun`: all of it on a clear day, going as the sun sets, none at night, in rain or under
+cloud. With none, the leaves are exactly as they were and the bark takes the old fixed light.
+
+### What it costs
+
+Measured in the Modelshop at 1920 by 1080, on foot, over five blocks of six frames each way, turn about, with other sessions
+using the same GPU. The numbers are the medians of the pass that draws the trees:
+
+| Where | Off | On | Lowest, off / on |
+|---|---|---|---|
+| Beside an oak at 893,926 | 2.03 ms | 2.11 ms | 1.84 / 1.66 ms |
+| Under a conifer at 896,928 | 2.64 ms | 2.62 ms | 2.31 / 2.38 ms |
+| In the woodland there | 2.26 ms | 2.25 ms | 1.77 / 1.83 ms |
+| Under a willow at 906,936 | 2.46 ms | 1.62 ms | 1.42 / 1.41 ms |
+
+The difference is inside the noise everywhere (the willow's "off" median is another session's load). The shader compiles cold in
+about 0.17 s where it took 0.09, once. The bark is painted in a worker, about 0.6 s for all four; until it lands the wood is plain.
+
+`treeTex` 0 brings back the plain wood and the one green. It doesn't bring back the eight-sided trunk: the mesh is the same either way.
 
 ## Near the eye
 
@@ -132,7 +185,7 @@ Grass tiles, forest tiles and the odd tree on open city ground used to send flat
 - **A forest tile has four to six trees**, about a third of them conifers. `forestStand` places them and both
   the cards and the grown trees read it, so one hands over to the other on the same spot.
 - **The conifer** is `CONIFER` in tree-kit.js, grown by the same function as the holiday fir. It stands
-  7 to 11 m and has 48,500 vertices near and 11,400 far.
+  7 to 11 m and has 49,200 vertices near and 11,500 far.
 - **The governor thins them on the tile's seed**, as it did the cards.
 
 ⚠ **The cards weren't visible in GLASS before this.** The billboard layer adds a card's offsets in clip space,
@@ -172,7 +225,8 @@ The mirror (`noInk`) and the plain look draw the lit pass alone.
 
 - **Shadows of the moving crown.** The crown's shadow is a still disc in the street-furniture map. A
   dappled, moving shadow would need the tree layer drawn into that map.
-- **Snow and wet** on the leaves: the billboards and the ground take `snowBB`; the trees don't yet.
+- **Wet bark.** Rain takes the sun off a tree but doesn't darken or shine its wood.
+- **A lit window or a street lamp** doesn't light the bark at night.
 - **The old tree past 14 tiles** doesn't sway, but the park draw range mostly ends before that.
 - **Species.** The four variants are four crowns (`SPECIES` in tree-kit.js): an oak, a lime, a
   flat-topped plane and a poplar. They share one branching recipe. The conifer and the willow have

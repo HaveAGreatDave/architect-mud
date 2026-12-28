@@ -1,0 +1,40 @@
+{
+  "description": "A timber rack with a bat in nearly every slot, knob up, a shelf of helmets over them and a bucket of balls at the end. One slot is empty and has a strip of tape across it.",
+  "flags": {
+    "aliases": [
+      "bats",
+      "bat",
+      "rack",
+      "helmets",
+      "helmet",
+      "bucket",
+      "balls"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        2.3,
+        0.42,
+        1.5
+      ],
+      "form": "batrack"
+    },
+    "spot": {
+      "at": [
+        -7.72,
+        1.7
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_hughson_dugout_bats",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the bat rack",
+  "object_type": "decoration",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_hughson_dugout"
+}

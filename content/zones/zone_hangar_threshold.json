@@ -17,15 +17,14 @@
       "balcony": false,
       "d": 26,
       "decor": {
-        "doors": [
-          {
-            "at": 6,
-            "finish": "steel",
-            "label": "Stairs",
-            "w": 0.95,
-            "wall": "back"
-          }
-        ],
+        "ceiling": {
+          "bay": 4,
+          "gable": "#78808a",
+          "hex": "#8a929c",
+          "kind": "barrel",
+          "spring": 6.5,
+          "trim": "#4a5056"
+        },
         "drops": [
           {
             "along": 14,
@@ -102,6 +101,7 @@
         ],
         "pipes": [
           {
+            "brackets": false,
             "from": [
               -13,
               6,
@@ -113,10 +113,10 @@
               13,
               6,
               6.1
-            ],
-            "brackets": false
+            ]
           },
           {
+            "brackets": false,
             "from": [
               -13,
               13,
@@ -128,10 +128,10 @@
               13,
               13,
               6.1
-            ],
-            "brackets": false
+            ]
           },
           {
+            "brackets": false,
             "from": [
               -13,
               20,
@@ -143,8 +143,7 @@
               13,
               20,
               6.1
-            ],
-            "brackets": false
+            ]
           }
         ],
         "rug": false,
@@ -279,24 +278,16 @@
         ],
         "walls": [
           {
-            "kind": "sheet",
-            "hex": "#78808a",
-            "rib": "#8a929c",
-            "trim": "#4a5056",
             "girts": [
               2.4,
               4.8
-            ]
+            ],
+            "hex": "#78808a",
+            "kind": "sheet",
+            "rib": "#8a929c",
+            "trim": "#4a5056"
           }
-        ],
-        "ceiling": {
-          "kind": "barrel",
-          "spring": 6.5,
-          "hex": "#8a929c",
-          "trim": "#4a5056",
-          "gable": "#78808a",
-          "bay": 4
-        }
+        ]
       },
       "doors": {
         "east": -10
@@ -308,6 +299,10 @@
       ],
       "ground": "concrete",
       "h": 11,
+      "stairwell": {
+        "at": 6,
+        "wall": "back"
+      },
       "stand": {
         "at": [
           1,
@@ -315,6 +310,7 @@
         ],
         "face": "front",
         "from": "below",
+        "kind": "aircraft",
         "kiosk": {
           "at": [
             11.2,
@@ -322,9 +318,11 @@
           ],
           "face": "left"
         },
-        "kind": "aircraft",
         "len": 16,
         "wid": 16
+      },
+      "street_door": {
+        "kind": "hololock"
       },
       "studio": false,
       "tone": {

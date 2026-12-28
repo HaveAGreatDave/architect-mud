@@ -21,5 +21,5 @@ export function playThunderAt(d, opts = {}, through = 1) {
   const ae = window.AudioEngine; if (!ae?.playSample) return;
   const key = pick(d < THUNDER_NEAR_TILES ? THUNDER_NEAR : THUNDER_FAR);
   const gain = through * (0.25 + 0.6 * Math.exp(-d / 22));
-  try { ae.playSample({ id: 'smp_field_' + key, snes_bits: 0, category: 'ambient', priority: 4, config: { gain: 1 } }, { gain, ...opts }); } catch { /* no audio */ }
+  try { ae.playSample({ id: 'smp_field_' + key, snes_bits: 0, category: 'ambient', priority: 4, config: { gain: 1 } }, { gain, outside: 'loud', ...opts }); } catch { /* no audio */ }
 }

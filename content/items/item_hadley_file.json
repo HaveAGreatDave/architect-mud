@@ -1,0 +1,14 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_hadley_file",
+  "name": "grey file marked Hadley",
+  "tags": {
+    "description": "A thin grey folder with HADLEY, C. typed on the tab. Inside are a water bill for ₵41, a charge sheet for ten days, and a release form with everything filled in except the stamp.",
+    "misc": true,
+    "quest_item": true
+  },
+  "type": "misc",
+  "value": 0,
+  "weight": 60
+}

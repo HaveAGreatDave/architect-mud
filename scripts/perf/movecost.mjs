@@ -2,7 +2,11 @@
 //
 //   node scripts/perf/movecost.mjs [place] [seat] [--resend N] [--recentre] [--intern] [--frames N]
 //     [--turn deg] [--speed tiles] [--prof] [--why] [--rows] [--tune k=v,...] [--gl] [--heading deg] [--alloc]
-//     [--glhash] [--set name=value,...] [--steady-cpu file.cpuprofile]
+//     [--glhash] [--set name=value,...] [--steady-cpu file.cpuprofile] [--fly] [--cls name]
+//
+// ⚠ `--fly` IS WHAT A PLAYER HAS: the comic look on (settings.js moved everybody to it) and every dial, readout and
+// control moving. Without it a seat's cabin sits still and its ink isn't drawn, and that hid 2 to 33 ms a frame
+// until 2026-12-28. `--cls divebomber` sits the seat in another craft's cabin (SHELL_CLASS in interior-shell.js).
 //
 // `--steady-cpu <file>` writes a CPU profile of the settled frames only (from frame 30): the first frames carry seconds of
 // cold model capture and bird perches that drown a steady cost. Read it in Chrome's DevTools (Performance, load profile).
@@ -188,6 +192,13 @@ for (const kv of (opt('--tune', '') || '').split(',').filter(Boolean)) { const [
 const G = fakeView();
 const at = /^-?\d+,-?\d+$/.test(place) ? place.split(',').map(Number) : place;
 const H0 = Number(opt('--heading', 0));
+// `--fly`: the instruments of a frame i/60 s into a gentle weave.
+const FLY = args.includes('--fly'), CLS = opt('--cls', null);
+const flying = (i) => { const t = i / 60, s = Math.sin; return {
+  powered: true, engineOn: true, altOn: true, gearAnim: 1, hull: 1, vne: 200, ias: 120 + t * 2, alt: 500 + t * 9, vsi: 300 + 40 * s(t), pitch: 2 * s(t), bank: 6 * s(t * 0.7),
+  ownHdg: H0 + t * 3, rpmFrac: 0.7 + 0.02 * s(t * 2), throttle: 0.7 + 0.05 * s(t), fuel: 0.8 - t / 900, oilTemp: 0.5, stick: { x: 0.2 * s(t * 2), y: 0.1 * Math.cos(t) }, rudder: 0.1 * s(t),
+  mph: 40 + t, steer: 0.2 * s(t), gearLabel: '4', propPhase: t * 30 }; };
+if (FLY) globalThis.__houseComic = 1;
 const ROOM = opt('--room', null);
 const roomView = () => {
   if (ROOM == null) return {};
@@ -269,7 +280,7 @@ for (let i = 0; i < FRAMES; i++) {
   if (i === 30 && CPUS) await CPUS.post('Profiler.start');
   if (i === 30 && ALLOC) await ALLOC.post('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   if (i === 30 && globalThis.__solidsTally) globalThis.__solidsTally = { sig: {}, dist: {} };   // count settled frames only
-  scene.ws.paintWindshield('__perf', { ...v0, map, mapCenter: { x: X0, y: Y0 - k }, heading: H0 + i * TURN, mapOffset: seat === 'foot' ? { x: 0, y: 0 } : { x: 0.3, y }, ...fc });
+  scene.ws.paintWindshield('__perf', { ...v0, map, mapCenter: { x: X0, y: Y0 - k }, heading: H0 + i * TURN, mapOffset: seat === 'foot' ? { x: 0, y: 0 } : { x: 0.3, y }, ...(CLS ? { cls: CLS } : null), ...(FLY ? flying(i) : null), ...fc });
   const paintMs = clock.now() - w0;
   let glMs = 0, g, o;
   if (GLW) {

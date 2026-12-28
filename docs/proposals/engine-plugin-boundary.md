@@ -94,7 +94,8 @@
 > - **E1 done (gates)** — `engine/movement-gates.js`: `registerMoveGate(fn, owner)` veto chain runs before any move
 >   mutation; engine's door-lock + encumbrance laws register through it (commands/movement.js); MOVE Action implemented
 >   (dispatches cmdMove). Fixed in passing: doors used to open *before* the encumbrance veto, stranding them open.
->   Post-move reactive channel = existing `zone.entered` event (also fired by teleports); inline arrival effects
+>   `registerStepGate` is the same for `moveEntity` (NPCs and enemies), and can also hold a step for its owner to finish
+>   (plugins/elevator). Post-move reactive channel = existing `zone.entered` event (also fired by teleports); inline arrival effects
 >   (radiation, weather attrition, battle cries, followers) stay in cmdMove for now.
 > - **E2 done** — `registerInputMatcher`/`fireInputMatchers` in plugins.js; MIS multi-word verbs registered through it.
 > - **E4 done** — `registerStatusEffect` registry in effects.js; core four effects are registrations.

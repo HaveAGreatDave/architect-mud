@@ -6,7 +6,23 @@
     "interactions": [
       "examine",
       "play"
-    ]
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.9,
+        0.8,
+        1.35
+      ],
+      "form": "organ"
+    },
+    "spot": {
+      "at": [
+        -8.4,
+        6.4
+      ],
+      "turn": 180
+    }
   },
   "id": "furn_hughson_organ",
   "name": "the ballpark organ",

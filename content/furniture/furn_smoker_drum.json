@@ -4,7 +4,20 @@
     "interactions": [
       "lean"
     ],
-    "smoker": true
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        0.8,
+        0.7,
+        1.3
+      ],
+      "form": "cupboard"
+    },
+    "smoker": true,
+    "spot": {
+      "along": -4.6,
+      "wall": "back"
+    }
   },
   "hp": null,
   "hp_max": null,

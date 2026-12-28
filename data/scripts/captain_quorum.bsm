@@ -9,9 +9,9 @@
 @titlecard captain_quorum_title
 
 ::cast
-QUORUM | Captain Quorum | Chair of the Assembly
-AMENDER | The Amender | a gentleman of the third row
-CLERK | The Clerk | keeper of the minutes
+QUORUM | Captain Quorum | Chair of the Assembly | male
+AMENDER | The Amender | a gentleman of the third row | male
+CLERK | The Clerk | keeper of the minutes | female
 ::endcast
 
 ::asset captain_quorum_title

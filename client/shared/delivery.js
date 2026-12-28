@@ -9,6 +9,7 @@
 //
 // The voice side is a plain bundle of numbers that speak() applies (`opt.delivery`), so
 // audio-engine.js (a classic script) needs no import and knows no table:
+//   effort the number itself, for SIBYL, whose network takes it as an input
 //   mul    factors on deliveryFor's multiplicative keys
 //   add    amounts added to its additive keys (oq, breath)
 //   gain   the line's level, as a factor
@@ -36,6 +37,7 @@ export function voiceEffort(effort) {
   return {
     gain: 10 ** (db / 20),
     whisper: w,
+    effort: e,
     mul: {
       pitch: 2 ** ((2.5 * u - 0.8 * q) / 12),
       range: 1 + 0.15 * u - 0.3 * q,
@@ -114,7 +116,7 @@ export function voiceDelivery(d) {
   for (const k in row.add || {}) add[k] = row.add[k] * i;
   const out = { gain: 1, whisper: 0, fshift: row.fshift ? row.fshift ** i : 1, mul, add };
   if (ef) {
-    out.gain = ef.gain; out.whisper = ef.whisper;
+    out.gain = ef.gain; out.whisper = ef.whisper; out.effort = ef.effort;
     for (const k in ef.mul) out.mul[k] = (out.mul[k] ?? 1) * ef.mul[k];
     for (const k in ef.add) out.add[k] = (out.add[k] ?? 0) + ef.add[k];
   }

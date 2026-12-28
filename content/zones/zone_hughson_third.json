@@ -1,0 +1,148 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A brick passage under the third-base stands, wide enough for a crowd and lit by caged lamps. Doors go up into the seats, and each one says which. The Stands are east. West, a chain with a sign on it hangs unhooked, and past it is Section Nine. A door north goes round the outfield to the bleachers.",
+  "exits": {
+    "east": "zone_hughson_stands",
+    "north": "zone_hughsonbl_bleachers",
+    "west": "zone_hughson_nine"
+  },
+  "flags": {
+    "building_name": "Charles B. Hughson Coliseum",
+    "building_type": "ballpark",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 5,
+      "decor": {
+        "doors": [
+          {
+            "at": -1,
+            "finish": "bronze",
+            "label": "Bleachers",
+            "w": 1.8,
+            "wall": "front"
+          }
+        ],
+        "downlights": false,
+        "frieze": {
+          "h": 0.2,
+          "hex": "#1e1c1a",
+          "line": "#c49a52",
+          "y": 3.1
+        },
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -4.6,
+              2.5
+            ],
+            "cage": true,
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              0,
+              2.5
+            ],
+            "cage": true,
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              4.6,
+              2.5
+            ],
+            "cage": true,
+            "len": 1.5
+          }
+        ],
+        "walls": {
+          "hex": "#8a5a3c",
+          "kind": "brick",
+          "trim": "#1e1c1a",
+          "y1": 1.6
+        }
+      },
+      "door_w": {
+        "east": 1.8,
+        "north": 1.8,
+        "west": 1
+      },
+      "doors": {
+        "east": 0,
+        "north": -1,
+        "west": 1.2
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 3.6,
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 2.5,
+            "h": 0.4,
+            "kind": "gilt",
+            "text": "The Stands",
+            "w": 1.9,
+            "wall": "right",
+            "y": 2.75
+          },
+          {
+            "at": -1,
+            "h": 0.42,
+            "kind": "enamel",
+            "sub": "Round the outfield",
+            "text": "Bleachers",
+            "w": 2.4,
+            "wall": "front",
+            "y": 2.72
+          },
+          {
+            "at": 2.2,
+            "h": 0.42,
+            "kind": "enamel",
+            "sub": "At your own risk",
+            "text": "Section 9",
+            "tint": "#a8201e",
+            "w": 1.9,
+            "wall": "left",
+            "y": 2.75
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#e6dcc8",
+        "trim": "#3a2c1e",
+        "wall": "#cfc5b0"
+      },
+      "w": 14,
+      "windowless": true
+    },
+    "world_exit_zone": "zone_ballpark_896_920"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_hughson_third",
+  "map_id": "map_int_hughson",
+  "name": "The Coliseum — Third Base",
+  "parent_zone": "zone_ballpark_896_920"
+}

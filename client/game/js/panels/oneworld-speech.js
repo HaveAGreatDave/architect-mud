@@ -70,7 +70,7 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
     if (!d.mood && p.mood?.m) d.mood = p.mood;
     if (d.place || !eared()) return;
     const at = headOf(s.inside, d.name);
-    if (at) d.place = { position: at, ...VOICE_AT };
+    if (at) d.place = { frame: 'room', position: at, ...VOICE_AT };
   };
   const onVoice = (e) => {
     const d = e.detail, s = roomOf();
@@ -108,7 +108,7 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
       s.root.appendChild(layer); html = '';
     }
     const w = s.root.clientWidth, h = s.root.clientHeight, seen = new Set(), out = [];
-    const tags = !noTags(now), eye = tags ? eyePlan() : null;
+    const tags = !noTags(now) && !s.owMorph?.plain, eye = tags ? eyePlan() : null;   // (no names over a screen you're leant in at)
     const plan = tags && eye ? new Map(placePeople(I.room.L, I.people, I.you).map((q) => [q.p.id, q.at])) : null;
     for (const p of I.people || []) {
       if (p.id === I.you) continue;

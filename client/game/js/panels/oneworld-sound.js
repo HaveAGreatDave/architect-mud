@@ -11,11 +11,11 @@ import { createRoomWindow } from './room-window.js';
 import { createRoomSound } from './room-sound.js';
 import { createRoomOutdoors } from './room-outdoors.js';
 import { lightAt } from '../../../shared/sky-keys.js';
-import { roomYaw } from '../../../shared/room-layout.js';
+import { roomYaw, onBalcony } from '../../../shared/room-layout.js';
 
 const OUT_R = 12;   // tiles round the building the birds and the shore are looked for in
 // the map rows round [bx, by], cut from a window centred on [gx, gy], so room-outdoors.js reads it as the Stage's
-function mapRound(map, gx, gy, bx, by) {
+export function mapRound(map, gx, gy, bx, by) {
   if (!Array.isArray(map) || !map.length) return null;
   const R = (map.length - 1) / 2, ox = bx - gx, oy = by - gy, r = Math.min(OUT_R, R - Math.abs(ox), R - Math.abs(oy));
   if (r < 1) return null;
@@ -39,7 +39,7 @@ export function earOf(L, spec, at, ahead, bearing, storey, now, hour, wx) {
     else take(side * spec.w / 2, Math.max(Math.min(q.a, q.b), Math.min(Math.max(q.a, q.b), at[1] ?? m)), [side, 0]);
   }
   return {
-    now, hour, near, open: 0, out: false, annex: false, look: (bearing || 0) * Math.PI / 180 - yaw, storey, storeys: 0, wx: wx || '',
+    now, hour, near, open: 0, out: onBalcony(spec, at), skyBeds: true, annex: false, look: (bearing || 0) * Math.PI / 180 - yaw, storey, storeys: 0, wx: wx || '',
     pose: { pos: [at[0], at[1], 1.6], fwd: [fwd[0], fwd[1], 0], right: [-fwd[1], fwd[0], 0], up: [0, 0, 1] }, spot,
   };
 }

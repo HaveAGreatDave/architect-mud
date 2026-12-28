@@ -1273,6 +1273,32 @@ export default async function regress({ run, check, getPlayer }) {
     check('nothing to end means the ordinary climb-out still gets its turn',
       (await A.overboard(p3, null)) === null);
 
+    // Alongside a berth you didn't start from: you're on that deck, and the 3-D street is coming, with no text between.
+    {
+      const { query } = await import('../../server/models/db.js');
+      const { getBroadcast, setBroadcast } = await import('../../server/engine/messaging.js');
+      const { addPlayerToZone, removePlayerFromZone, setLivePlayer } = await import('../../server/engine/world.js');
+      const { aboard } = await import('./yard.js');
+      const { noteGone } = await import('../../server/engine/vehicle-access.js');
+      const id = 'boat_regress_berth', zone0 = p3.current_zone, rung = p3.displayRung, prev = getBroadcast(), sent = [];
+      const stand = (z) => { removePlayerFromZone(p3.id, p3.current_zone); p3.current_zone = z; addPlayerToZone(p3.id, z); setLivePlayer(p3.id, p3); };
+      try {
+        await query('DELETE FROM boats WHERE id = $1', [id]);
+        await query(`INSERT INTO boats (id, type_id, name, owner_id, berth_zone, custom_data) VALUES ($1, 'skiff', 'Regress Skiff', $2, 'zone_district_892_901', '{}'::jsonb)`, [id, p3.id]);
+        p3.displayRung = 'visual'; stand('zone_district_892_901');
+        aboard.set(p3.id, id);
+        rigs.set(p3.id, { boatId: id, x: 893, y: 901, heading: 90, speed: 0, hull: 1, fuel: 1, nitro: 1, at: Date.now() });
+        setBroadcast((zone, message, except, to) => { if (to === p3.id) sent.push(message); });
+        const out = await A.overboard(p3, null), shut = sent.filter((m) => m?.type === 'boat_sim_close');
+        check('stepping off at another berth puts you on it, not back where you got in', out?.type === 'move' && out.zone === 'zone_district_893_901' && p3.current_zone === 'zone_district_893_901', JSON.stringify([out?.type, out?.zone, p3.current_zone]));
+        check('…and on foot in the 3-D street, with no text between', shut.length === 1 && shut[0].view === 'street' && !aboard.has(p3.id), JSON.stringify(shut));
+        await new Promise((r) => setTimeout(r, 120));   // (the street's told a moment after)
+      } finally {
+        setBroadcast(prev); aboard.delete(p3.id); rigs.delete(p3.id); noteGone('boat', id);
+        await query('DELETE FROM boats WHERE id = $1', [id]); p3.displayRung = rung; stand(zone0);
+      }
+    }
+
     // The room line is gathered on EVERY look in the game, so the thing that matters about it is
     // what it costs to say nothing: a resolved-property read, no await, no query.
     check('a room that is not open water says nothing about boats',
@@ -1595,6 +1621,26 @@ export default async function regress({ run, check, getPlayer }) {
         await sync(a.x + 1, a.y);
         check('…and the clamp lets her go', Math.abs(rigs.get(p.id).x - (a.x + 1)) < 0.002, String(rigs.get(p.id).x));
         check('anchor: `anchor up` with nothing down says so', /isn't down/.test(await ask(['up'])));
+
+        // H with her moving (plugins/flight/skydive.js getOut): you're in the water at her speed, and she goes on without you
+        const { tick: fallTick, SKYDIVE } = await import('../flight/skydive.js'), { _runs } = await import('../../server/engine/vehicle-runon.js');
+        const { removePlayerFromZone, addPlayerToZone } = await import('../../server/engine/world.js'), { noteGone } = await import('../../server/engine/vehicle-access.js');
+        const hold = SKYDIVE.holdMs, hp = p.hp, dry = p.current_zone; SKYDIVE.holdMs = 0;
+        try {
+          p.hp = p.hp_max || 100; Y.aboard.set(p.id, id);
+          put(shallow.grid_x, shallow.grid_y, { speed: 30, heading: 90 });
+          await run('bail quiet');
+          const plan = _runs.get('boat:' + id)?.plan, row3 = (await q('SELECT berth_zone FROM boats WHERE id = $1', [id])).rows[0];
+          check('jump: out of a moving boat, the helm\'s empty and you\'re over the side', !Y.aboard.has(p.id) && !rigs.has(p.id) && !!p.skydive?.low, JSON.stringify([Y.aboard.has(p.id), rigs.has(p.id), !!p.skydive]));
+          check('jump: …and she runs on over water, her row already where she stops', !!plan && plan.x >= shallow.grid_x && Y.isOpenWater(getAllZones().find((z) => z.id === row3?.berth_zone)), JSON.stringify([plan, row3]));
+          if (p.skydive) p.skydive.by = 'server';
+          for (let i = 0; i < 30 && p.skydive; i++) await fallTick(1);
+          check('jump: …and you\'re in the water, unhurt at that speed', !p.skydive && Y.isOpenWater(getAllZones().find((z) => z.id === p.current_zone)) && p.hp > 95, `${p.current_zone} hp=${p.hp}`);
+          noteGone('boat', id);
+        } finally {
+          SKYDIVE.holdMs = hold; delete p.skydive; p.hp = hp; p.posture = 'standing';
+          removePlayerFromZone(p.id, p.current_zone); p.current_zone = dry; addPlayerToZone(p.id, dry);
+        }
       } finally {
         AN._test.seam.tap = null;
         rigs.delete(p.id);

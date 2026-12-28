@@ -12,13 +12,13 @@ import { registerDamageObserver } from '../../server/engine/damage-events.js';
 import { shockCue } from '../../client/shared/electric-sfx.js';
 import { fallCue, deathCryCue, VOICES, WILHELM_ODDS } from '../../client/shared/combat-sfx.js';
 import { getFlag, setFlag } from '../../server/engine/flags.js';
-import { propagateAudio, getWeatherLeakGain, getWeatherLeakSource, setRoomSpaceResolver } from '../../server/engine/sounds.js';
-import { getZonePrecip, getWindKph, getZoneWindKph, getZonePowerStatus, activeWeatherEvent, isIndoorZone, getGameHour } from '../../server/engine/environment.js';
+import { propagateAudio, getWeatherLeakSource, streetOf, setRoomSpaceResolver } from '../../server/engine/sounds.js';
+import { getZonePrecip, getZoneWindKph, getZonePowerStatus, activeWeatherEvent, isIndoorZone, getGameHour, getSeason } from '../../server/engine/environment.js';
 // The game's one step clock. Borrowed, never re-derived — a cadence of our own
 // would drift the moment movement speed is tuned, and the symptom would be feet
 // that no longer match the walk. `plugins/pinch` borrows it for the same reason.
 import { stepCadenceMs } from '../pacing/index.js';
-import { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, cityGainFor, cityBedKeyFor, windTierFor } from './soundscape.js';
+import { WEATHER_BEDS, CITY_BEDS, CITY_THEMES, LAND_BEDS, LAND_THEMES, cityGainFor, cityBedKeyFor, landBedKeyFor, windTierFor } from './soundscape.js';
 import { PRECIP_SEEN_RATE } from '../../client/shared/precip-look.js';
 
 // ── In-memory library cache (loaded from DB at boot, refreshed after CRUD) ──
@@ -1122,9 +1122,18 @@ export function spaceFor(zone) {
   return FLOOR_SPACE[zone?.flags?.floor] || 'room';
 }
 
+// How much of the street you hear, by the zone you're in: all of it with the sky over you, and indoors what comes
+// through the doors standing open between you and it (getWeatherLeakSource), up to an open doorway's worth. The page
+// runs every sound marked `outside` through that (AudioEngine.setOutside). A 3-D view knows better, by where in the
+// room you are and whether that's a balcony, and its own word wins while it's up.
+export function outsideFor(zoneId) {
+  if (!isIndoorZone(getZone(zoneId))) return 1;
+  return Math.round(getWeatherLeakSource(zoneId).gain * 0.5 * 100) / 100;
+}
+
 on('zone.entered', ({ actor, zone: zoneId }) => {
   if (!actor?.id) return;
-  sendToPlayer(actor.id, { type: 'audio_space', space: spaceFor(getZone(zoneId)) });
+  sendToPlayer(actor.id, { type: 'audio_space', space: spaceFor(getZone(zoneId)), outside: outsideFor(zoneId) });
 });
 
 // A cue heard from another room carries that room's reverb as well as the
@@ -1394,7 +1403,7 @@ function knownWeatherAmbientIds() {
   }
   if (!eventRoutes.get(WEATHER_AMBIENT_EVENTS.rain)?.some((r) => r.ambient_id)) for (const k of ['drizzle', 'rain', 'rain_heavy']) ids.add(WEATHER_AMBIENT_FALLBACK[k].id);
   for (const k of ['wind_breeze', 'wind', 'wind_strong', 'wind_gale']) ids.add(WEATHER_AMBIENT_FALLBACK[k].id);
-  for (const d of Object.values(CITY_BEDS)) ids.add(d.id);
+  for (const d of [...Object.values(CITY_BEDS), ...Object.values(LAND_BEDS)]) ids.add(d.id);
   return ids;
 }
 
@@ -1424,12 +1433,19 @@ function gainBucket(g)       { return Math.round(g * 100) / 100; } // avoid re-s
 
 // The city bed for the street a zone hears outdoors (its own tile, or the one its weather leaks in
 // from): wet when it's raining there, otherwise the morning, day or night bed for the hour, and
-// quieter at night. null off the city's streets.
-const CITY_GAIN = 0.85;
+// quieter at night. Off the city's streets it's the land's own (the waste, the woods, open ground, the coast), by the hour
+// and with no insects in winter; rain or snow falling on it is all you'd hear of it, so then there's none.
+const CITY_GAIN = 0.85, LAND_GAIN = 0.85;
 function cityBedFor(outdoorZoneId, wet) {
-  const z = outdoorZoneId ? getZone(outdoorZoneId) : null;
-  if (!z || !CITY_THEMES.has(z.ambient_theme)) return null;
+  let z = outdoorZoneId ? getZone(outdoorZoneId) : null;
+  // a building's own plot can be themed as the inside of it: then it's the street its door is on that's heard
+  if (z && !CITY_THEMES.has(z.ambient_theme) && !LAND_THEMES.has(z.ambient_theme)) z = getZone(z.flags?.world_exit_zone);
+  if (!z) return null;
   const hour = getGameHour();
+  if (!CITY_THEMES.has(z.ambient_theme)) {
+    const def = wet ? null : LAND_BEDS[landBedKeyFor(z.ambient_theme, hour, getSeason())];
+    return def ? { def, gain: LAND_GAIN } : null;
+  }
   return { def: wet ? CITY_BEDS.city_wet : CITY_BEDS[cityBedKeyFor(hour)], gain: CITY_GAIN * cityGainFor(hour) };
 }
 
@@ -1445,7 +1461,21 @@ function desiredBedsFor({ zoneId, precipType, active, precipRate, windKph }, pre
   };
 }
 
-const zoneBeds = new Map(); // zoneId -> { precip, wind, city: {id,gain}|null }
+// THE OUTSIDE, FROM INDOORS: the street tile it's heard from, and how much of it gets in to the zone itself (0 behind
+// shut doors). A bed is sent to a room with both levels, `gain` what's heard in it and `full` what's heard in the open,
+// because one zone can be both: a flat and its balcony. The page picks by where you're standing
+// (client/game/js/outside-beds.js), and a bed at 0 costs it nothing.
+function outsideHeard(zoneId) {
+  const { outdoorZoneId, gain } = getWeatherLeakSource(zoneId);
+  return { tile: outdoorZoneId || streetOf(zoneId), gain };
+}
+function weatherAt(tile) {
+  const { precipType, precipRate } = tile ? getZonePrecip(tile) : { precipType: 'none', precipRate: 0 };
+  return { zoneId: tile, precipType, precipRate, active: precipRate > 0 && precipType !== 'none', windKph: tile ? getZoneWindKph(tile) : 0 };
+}
+const levelOf = (id, bed, ramp) => ({ type: 'audio_loop_gain', id, gain: bed.gain, ramp, ...(bed.full != null ? { full: bed.full } : {}) });
+
+const zoneBeds = new Map(); // zoneId -> { precip, wind, city: {id,gain,full}|null }
 
 // Reconcile one slot for a zone: start / stop / ride-gain only on a real change.
 function reconcileZoneSlot(zoneId, trackers, slot, desired) {
@@ -1455,12 +1485,12 @@ function reconcileZoneSlot(zoneId, trackers, slot, desired) {
     if (cur) sendToZone(zoneId, { type: 'audio_stop', scope: 'ambience', id: cur.id });
     if (desired) {
       sendToZone(zoneId, { type: 'audio_ambience', def: desired.def });
-      sendToZone(zoneId, { type: 'audio_loop_gain', id: desiredId, gain: desired.gain, ramp: 0.4 });
+      sendToZone(zoneId, levelOf(desiredId, desired, 0.4));
     }
-    trackers[slot] = desiredId ? { id: desiredId, gain: gainBucket(desired.gain) } : null;
+    trackers[slot] = desiredId ? { id: desiredId, gain: gainBucket(desired.gain), full: gainBucket(desired.full ?? 0) } : null;
   } else if (desiredId) {
-    const gb = gainBucket(desired.gain);
-    if (gb !== cur.gain) { sendToZone(zoneId, { type: 'audio_loop_gain', id: desiredId, gain: desired.gain, ramp: 2.0 }); cur.gain = gb; }
+    const gb = gainBucket(desired.gain), fb = gainBucket(desired.full ?? 0);
+    if (gb !== cur.gain || fb !== cur.full) { sendToZone(zoneId, levelOf(desiredId, desired, 2.0)); cur.gain = gb; cur.full = fb; }
   }
 }
 
@@ -1468,13 +1498,12 @@ on('weather.zoneAmbience', (payload) => {
   const zoneId = payload.zoneId;
   const trackers = zoneBeds.get(zoneId) || { precip: null, wind: null, city: null };
   const indoor = indoorZoneId(zoneId);
-  const desired = desiredBedsFor(payload, trackers.precip?.id, indoor ? getWeatherLeakSource(zoneId).outdoorZoneId : zoneId, trackers.wind?.id);
-  if (indoor) {
-    const leak = getWeatherLeakGain(zoneId);
-    if (desired.precip) desired.precip.gain *= leak;
-    if (desired.wind)   desired.wind.gain   *= leak;
-    if (desired.city)   desired.city.gain   *= leak;
-    if (desired.city && desired.city.gain < 0.02) desired.city = null;
+  // indoors the weather is the street's, not the room's own (a room is off the map, and would get the day's)
+  const heard = indoor ? outsideHeard(zoneId) : null;
+  const wx = heard ? weatherAt(heard.tile) : payload;
+  const desired = desiredBedsFor(wx, trackers.precip?.id, heard ? heard.tile : zoneId, trackers.wind?.id);
+  if (heard) {
+    for (const bed of Object.values(desired)) if (bed) { bed.full = bed.gain; bed.gain *= heard.gain; }
   } else if (payload.muffled && desired.precip) {
     desired.precip.gain *= Math.pow(MUFFLE_GAIN_MULT, payload.muffleHops || 1);
   }
@@ -1505,32 +1534,34 @@ on('weather.thunder', ({ zoneId }) => {
 // sound of a rainbow. The route exists so a bed can be given one later without
 // touching this file.
 const WEATHER_EVENT_ROUTES = { ion_storm: 'weather.event.ion', acid_rain: 'weather.event.acid', rainbow: 'weather.event.rainbow', double_rainbow: 'weather.event.rainbow', triple_rainbow: 'weather.event.rainbow' };
+// (`whole`: its level is on all of it. Without that audio_loop_gain only reached the first layer, and the hiss and the
+// spatters over it played as loud in a shut flat as in the street.)
 const WEATHER_EVENT_FALLBACK = {
   // Electrical hum + high crackle, with random arcing zaps (sparkle one-shots).
-  ion_storm: { id: 'wx_ev_ion', name: 'wx_ev_ion', category: 'ambient', priority: 3, config: { gain: 0.6,
+  ion_storm: { id: 'wx_ev_ion', name: 'wx_ev_ion', category: 'ambient', priority: 3, config: { gain: 1, outside: true, whole: true,
     layers: [
-      { waveform: 'sawtooth', freq: 58, filter: { type: 'lowpass', freq: 380, q: 0.7 }, tremolo: { rate: 0.5, depth: 0.4 }, adsr: { a: 2, d: 0, s: 1, r: 2 }, gain: 0.22 },
-      { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2600, q: 1.3 }, tremolo: { rate: 7, depth: 0.7 }, adsr: { a: 1.5, d: 0, s: 1, r: 1.5 }, gain: 0.18 },
+      { waveform: 'sawtooth', freq: 58, filter: { type: 'lowpass', freq: 380, q: 0.7 }, tremolo: { rate: 0.5, depth: 0.4 }, adsr: { a: 2, d: 0, s: 1, r: 2 }, gain: 0.6 },
+      { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2600, q: 1.3 }, tremolo: { rate: 7, depth: 0.7 }, adsr: { a: 1.5, d: 0, s: 1, r: 1.5 }, gain: 0.3 },
     ],
     sparkle: [
-      { everyMin: 1.5, everyMax: 5, prob: 0.85, gain: 0.4, duration: 0.16, layers: [
+      { everyMin: 1.5, everyMax: 5, prob: 0.85, gain: 0.66, scatter: { near: 10, far: 60, up: 25 }, duration: 0.16, layers: [
         { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 3500, q: 0.7 }, adsr: { a: 0.001, d: 0.05, s: 0.2, r: 0.1 }, gain: 0.5 },
         { waveform: 'square', freq: 1900, pitchBend: { to: 380, time: 0.14 }, adsr: { a: 0.001, d: 0.04, s: 0.1, r: 0.08 }, gain: 0.18 },
       ] },
     ],
   } },
   // Caustic hiss/sizzle — high, corrosive filtered noise.
-  acid_rain: { id: 'wx_ev_acid', name: 'wx_ev_acid', category: 'ambient', priority: 3, config: { gain: 0.5,
+  acid_rain: { id: 'wx_ev_acid', name: 'wx_ev_acid', category: 'ambient', priority: 3, config: { gain: 1, outside: true, whole: true,
     layers: [
-      { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 2800, q: 0.7 }, adsr: { a: 1.5, d: 0, s: 1, r: 1.5 }, gain: 0.34 },
-      { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 5200, q: 1.4 }, tremolo: { rate: 3, depth: 0.3 }, adsr: { a: 1.5, d: 0, s: 0.7, r: 1.5 }, gain: 0.2 },
+      { waveform: 'noise', noiseMix: 1, filter: { type: 'highpass', freq: 2800, q: 0.7 }, adsr: { a: 1.5, d: 0, s: 1, r: 1.5 }, gain: 0.5 },
+      { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 5200, q: 1.4 }, tremolo: { rate: 3, depth: 0.3 }, adsr: { a: 1.5, d: 0, s: 0.7, r: 1.5 }, gain: 0.33 },
     ],
     // The bed alone is a flat hiss. These are the individual spatters — a drop
     // finding metal and going to work on it — and they're what makes the sound
     // read as corrosive rather than as static. Faster and quieter than the ion
     // zaps: acid is constant and everywhere, lightning is an event.
     sparkle: [
-      { everyMin: 0.6, everyMax: 2.2, prob: 0.9, gain: 0.3, duration: 0.3, layers: [
+      { everyMin: 0.6, everyMax: 2.2, prob: 0.9, gain: 0.5, scatter: { near: 2, far: 14 }, duration: 0.3, layers: [
         { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 4200, q: 2.2 }, adsr: { a: 0.01, d: 0.12, s: 0.3, r: 0.18 }, gain: 0.42 },
         { waveform: 'sawtooth', freq: 240, pitchBend: { to: 90, time: 0.28 }, filter: { type: 'lowpass', freq: 900, q: 0.8 }, adsr: { a: 0.02, d: 0.1, s: 0.2, r: 0.16 }, gain: 0.12 },
       ] },
@@ -1574,52 +1605,45 @@ function reconcileWeatherEventBed(type, phase) {
 function eventGainFor(zoneId, phase) {
   return weatherEventGain(phase) * (zoneId ? getWeatherLeakSource(zoneId).gain : 1);
 }
+const eventLevel = (id, zoneId, phase, ramp) => levelOf(id, { gain: eventGainFor(zoneId, phase), ...(zoneId && indoorZoneId(zoneId) ? { full: weatherEventGain(phase) } : {}) }, ramp);
 function levelWeatherEventBed(id, phase, ramp) {
   for (const p of getAllLivePlayers()) {
-    if (p?.id && p.current_zone) sendToPlayer(p.id, { type: 'audio_loop_gain', id, gain: eventGainFor(p.current_zone, phase), ramp });
+    if (p?.id && p.current_zone) sendToPlayer(p.id, eventLevel(id, p.current_zone, phase, ramp));
   }
 }
 
 on('weather.event', ({ type, phase }) => reconcileWeatherEventBed(type, phase));
 
-// Top up a single player on zone entry: clear any weather beds, then start the
-// ones their new tile warrants at the right reactive gains — muffled indoors.
-function reconcilePlayerWeatherAmbient(playerId, zoneId) {
-  if (!playerId || !zoneId) return;
+// What somebody in `zoneId` should have playing off the street: [{ def, gain, full? }], `full` indoors only.
+export function outsideBedsFor(zoneId) {
   // Sample weather from the outdoor tile that actually leaks into this zone —
   // never the interior zone itself (it's off map_world, so getZonePrecip on it
   // falls back to the map-wide roll and every building would hear rain that's
   // only falling somewhere else on the map) and never the global precip type.
-  const { outdoorZoneId, gain: mult } = getWeatherLeakSource(zoneId);
-  const desired = [];
-  const { precipType, precipRate } = outdoorZoneId ? getZonePrecip(outdoorZoneId) : { precipType: 'none', precipRate: 0 };
-  if (precipRate && precipType !== 'none') {
-    const d = weatherAmbientDef(precipType, precipRate);
-    if (d) desired.push({ def: d, gain: precipGainFor(precipRate) * mult });
-  }
-  // The wind at the tile the weather leaks in from, so a squall overhead is heard as one.
-  const kph = outdoorZoneId ? getZoneWindKph(outdoorZoneId) : getWindKph();
-  if (kph >= WIND_MIN_KPH) {
-    const d = weatherAmbientDef('wind', kph);
-    if (d) desired.push({ def: d, gain: windGainFor(kph) * mult });
-  }
-  // the city's streets, heard from where the weather is
-  const city = cityBedFor(outdoorZoneId, precipType !== 'none' && precipRate > 0.15);
-  if (city && city.gain * mult >= 0.02) desired.push({ def: city.def, gain: city.gain * mult });
+  // The wind and the city are that tile's too, so a squall overhead is heard as one.
+  const { tile, gain: mult } = outsideHeard(zoneId), indoor = indoorZoneId(zoneId);
+  return tile ? Object.values(desiredBedsFor(weatherAt(tile))).filter(Boolean)
+    .map(({ def, gain }) => ({ def, gain: gain * mult, ...(indoor ? { full: gain } : {}) })) : [];
+}
+
+// Top up a single player on zone entry: clear any weather beds, then start the
+// ones their new tile warrants at the right reactive gains — muffled indoors.
+function reconcilePlayerWeatherAmbient(playerId, zoneId) {
+  if (!playerId || !zoneId) return;
+  const desired = outsideBedsFor(zoneId);
   const desiredIds = new Set(desired.map(x => x.def.id));
-  for (const id of knownWeatherAmbientIds()) {
-    if (!desiredIds.has(id)) sendToPlayer(playerId, { type: 'audio_stop', scope: 'ambience', id });
-  }
-  for (const { def, gain } of desired) {
-    sendToPlayer(playerId, { type: 'audio_ambience', def });
-    sendToPlayer(playerId, { type: 'audio_loop_gain', id: def.id, gain, ramp: 0.4 });
+  // (one message: there are 39 of these beds now, and this is every step you take)
+  sendToPlayer(playerId, { type: 'audio_stop', scope: 'beds', ids: [...knownWeatherAmbientIds()].filter((id) => !desiredIds.has(id)) });
+  for (const bed of desired) {
+    sendToPlayer(playerId, { type: 'audio_ambience', def: bed.def });
+    sendToPlayer(playerId, levelOf(bed.def.id, bed, 0.4));
   }
   // A sky-wide named event is in progress — start its bed for this joiner too.
   if (currentWeatherEvent) {
     const d = weatherEventDef(currentWeatherEvent.type);
     if (d) {
       sendToPlayer(playerId, { type: 'audio_ambience', def: d });
-      sendToPlayer(playerId, { type: 'audio_loop_gain', id: d.id, gain: eventGainFor(zoneId, currentWeatherEvent.phase), ramp: 0.4 });
+      sendToPlayer(playerId, eventLevel(d.id, zoneId, currentWeatherEvent.phase, 0.4));
     }
   }
 }
@@ -1651,7 +1675,10 @@ on('door.toggled', ({ zoneId, targetZoneId }) => {
   const starts = [zoneId, targetZoneId].filter(Boolean);
   if (!starts.length) return;
   for (const zid of collectZonesWithinHops(starts, 5)) {
-    for (const p of getZonePlayers(zid)) reconcilePlayerWeatherAmbient(p.id, zid);
+    for (const p of getZonePlayers(zid)) {
+      reconcilePlayerWeatherAmbient(p.id, zid);
+      if (isIndoorZone(getZone(zid))) sendToPlayer(p.id, { type: 'audio_space', space: spaceFor(getZone(zid)), outside: outsideFor(zid) });
+    }
   }
 });
 

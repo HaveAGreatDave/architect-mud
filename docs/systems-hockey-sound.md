@@ -33,7 +33,7 @@ hands it to `SFXCatalog.addBank`, so the dev panel's `<script>` tag is the only 
 describes: a carrier, a modulator ratio, a modulation index that falls as the sound dies (`index` to
 `indexEnd`), a pitch envelope (`pitchBend`), a biquad, and an exponential envelope.
 
-`AudioEngine.playSfx` plays it like any other cue: a slot in the 32-voice pool by priority, its layers
+`AudioEngine.playSfx` plays it like any other cue: a slot in the voice pool by priority, its layers
 into the bus for its category, the bus into the master. Effects go to the **sfx** bus and the crowd to the
 **ambient** bus, so master, effects and crowd have their own volumes (the game's existing sliders). The
 engine's output rate never changes.

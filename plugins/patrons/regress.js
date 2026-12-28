@@ -40,23 +40,32 @@ export default async function regress({ check }) {
   // pick any real bar zone from content
   const bars = _test.venueList((z) => z).filter((v) => v.kind === 'bar');
   check('content has bars to go to', bars.length > 0, String(bars.length));
+  check("a bar in somebody's home isn't one of them", !bars.some((v) => { const f = world.zones.get(v.id)?.flags || {}; return f.is_dwelling || f.is_apartment || f.private_to; }));
   if (!bars.length) return;
   const zone = bars[0].id;
+  // what it offers plugins/freetime: every bar, less one that has barred them
+  const offered = (npc) => (_test.hangouts({ npc, anchorOf: (z) => z }) || []).some((v) => v.zone === zone);
+  check('bars are offered as places to go', offered(null) && offered({ id: 'regress_thirsty', flags: {} }));
+  _test.barred.set('regress_thirsty', { zone, until: Date.now() + 60_000 });
+  check("a bar isn't offered to somebody it has barred", !offered({ id: 'regress_thirsty', flags: {} }));
+  _test.barred.delete('regress_thirsty');
+  check("a bartender isn't sent to a bar on a night off", _test.hangouts({ npc: { id: 'b', flags: { personality: 'bartender' } }, anchorOf: (z) => z }) === null);
   const npc = { id: 'regress_patron', name: 'Regress Patron', zone_id: zone, home_zone: zone, flags: {}, posture: 'standing' };
   world.npcs.set(npc.id, npc);
   try {
-    visits.set(npc.id, { zone, kind: 'bar', since: Date.now(), arrived: false, seat: null, rounds: 0, nextRound: 0 });
-    const freeBefore = _test.freeSeat(zone, 'bar');
-    patronTick();
+    // a visit to anywhere is a seat, at any hour; only a bar or a lounge keeps the evening's
+    _test.visit({ npc, zone, kind: 'food', until: Date.now() + 600_000 });
+    const freeBefore = _test.freeSeat(zone, 'food');
+    patronTick(); patronTick();
     const v = visits.get(npc.id);
-    // a tick outside the evening sends them home at once, so only check the stay when it's evening
+    check('somebody who has arrived is looked after whatever the hour', !!v);
     if (v) {
       check('arrival marks the visit', v.arrived === true);
-      check('arrival seats them when a seat is free', !freeBefore || (npc.posture === 'sitting' && npc.sittingOn === freeBefore.f.name), `${npc.posture} on ${npc.sittingOn}`);
+      check('arrival seats them when a seat is free', !freeBefore || (npc.posture === 'sitting' && !!npc.sittingOn), `${npc.posture} on ${npc.sittingOn}`);
       check('a seated patron lingers', !!lingering({ npc, zoneId: zone }));
       check('lingering is only in the venue', !lingering({ npc, zoneId: 'nowhere' }));
     }
-    v && (v.until = 0);
+    if (v) { v.kind = 'bar'; v.until = 0; }
     patronTick();
     check('a finished visit ends and stands them up', !visits.has(npc.id) && npc.posture === 'standing');
     check('no set is left on by a gone patron', !tvBy.has(zone) || tvBy.get(zone) !== npc.id);

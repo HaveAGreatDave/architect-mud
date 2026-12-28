@@ -30,7 +30,9 @@ import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { mapWindow, skyState, worldContactsNear, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, surfaceAt } from '../flight/state.js';
 import { streetActors } from '../../server/engine/street-actors.js';
 import { PODRACER_TYPES } from '../../client/game/js/panels/podracer-model.js';
-import { isOpenTile, noteParked, noteGone, noteTaken } from '../../server/engine/vehicle-access.js';
+import { isOpenTile, leaveSeat as outOnFoot, noteParked, noteGone, noteTaken, registerVehicleExit, stoodAt } from '../../server/engine/vehicle-access.js';
+import { planRunOn, landStops, runOn, runOnLoss } from '../../server/engine/vehicle-runon.js';
+import { MPH_MS, TILE_M } from '../../client/shared/world-scale.js';
 import { typeOf, isLot, isGarage, rowEng, rowCables, rowBinder, recoverFee, racerLiveryOf, hireOf, hireLeft, sweepHires, racerPanel, rowKit, paramsOf } from './lot.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 // The crossing and the road over it, read where the trucks read them. voidwalking owns the rooms;
@@ -39,7 +41,7 @@ import { launchCrossing, voidGateOf, crossingInfo, crossingChain, crossingDest }
 import { joinCorridor, providerFor, reconcileCorridor, walkToNode, landOn, unbog } from '../trucking/state.js';
 import { corridorLocate, corridorPos, sOfNode } from '../trucking/corridor.js';
 // A cycle with index.js, safe because `rigs` and `seated` are only read inside function bodies.
-import { rigs, seated } from './index.js';
+import { rigs, seated, racerContactsNear } from './index.js';
 import { startTextPod, stopTextPod } from './texthelm.js';
 
 export const RADIUS = 20;               // must match RAD in client/game/js/panels/podracer-view.js
@@ -175,6 +177,9 @@ export async function mountRacer(player, row) {
       : 'The binder is torn out and it is going nowhere. The racer bay at the Deadleg can send the flatbed: <b>podracer recover</b>.' };
   }
   seated.set(player.id, row.id);
+  // on a street, from where it was left and not the middle of the tile
+  const left = at && !at.bay ? stoodAt('racer', row.id, row.park_zone) : null;
+  if (left) at = { ...at, x: left.x, y: left.y };
   // Off the tile, and if it wasn't yours, that is somebody seeing you take it.
   noteGone('racer', row.id);
   noteTaken(player, { kind: 'racer', id: row.id, ownerId: row.owner_id, zoneId: row.park_zone, name: row.name || t.name });
@@ -191,7 +196,7 @@ export async function mountRacer(player, row) {
     at = { x: rig.x, y: rig.y, heading: rig.heading, bay: null, road: true };
   } else {
     rig.x = at.x; rig.y = at.y; rig.heading = at.heading;
-    rig.zoneId = surfaceAt(at.x, at.y)?.id || null;
+    rig.zoneId = surfaceAt(Math.round(at.x), Math.round(at.y))?.id || null;
   }
   const line = at.bay
     ? 'The yard lets the racer down off the blocks in the shed door, turbines out at the hardpan. You climb into the pod and pull the straps over your shoulders.'
@@ -520,7 +525,8 @@ async function leaveSeat(player, rig, zoneId, line, broadcast) {
   stopTextPod(player.id);
   seated.delete(player.id);
   rigs.delete(player.id);
-  sendToPlayer(player.id, { type: 'podracer_sim_close' });
+  // On foot beside it (vehicle-access.js), or in a shed, whose counter opens
+  outOnFoot(player, 'podracer_sim_close', zoneId, rig && Number.isFinite(rig.x) ? { at: { x: rig.x, y: rig.y, hdg: rig.heading || 0 }, side: 2 } : {});
   if (zoneId && player.current_zone !== zoneId) {
     await dispatchAction({ type: 'TELEPORT', actor: player, params: { zone_id: zoneId }, context: { broadcast } }).catch(() => {});
   }
@@ -545,25 +551,27 @@ function restingZone(row, rig) {
 }
 
 // `forced`: the ground went (a crossing torn down under the racer), so speed is no refusal.
-export async function parkRacer(player, broadcast, forced = false) {
+export async function parkRacer(player, broadcast, forced = false, line = null) {
   const row = await seatedRow(player);
   if (!row) { stopTextPod(player.id); seated.delete(player.id); rigs.delete(player.id); sendToPlayer(player.id, { type: 'podracer_sim_close' }); return null; }
   const rig = rigs.get(player.id);
   if (!forced && rig && rig.speed > STOP_MPH) {
-    return { type: 'error', message: 'Not at this speed. Take the levers off and let it stop.' };
+    return { type: 'error', message: 'Not at this speed. Take the levers off and let it stop, or <b>bail</b>.' };
   }
   // On a bay door it goes back up on the blocks in that lot. Never moved, it is still in its bay.
   const { bay, zoneId } = restingZone(row, rig);
+  // how it looks where it stands, for the street on foot to go on drawing it
+  const seen = rig && Number.isFinite(rig.x) ? racerContactsNear(rig.x, rig.y, 1).find((c) => c.id === 'pod_' + player.id) : null;
   if (rig) await flushRig(rig);
   // Parking locks it. Left on an open tile it goes on the parked index (vehicle-access.js).
   await query(`UPDATE podracers SET park_zone = $2,
       custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object('heading', $3::int, 'locked', true)
     WHERE id = $1`, [row.id, zoneId, Math.round(rig?.heading || 0)]);
-  noteRacerParked(row, zoneId, true);
+  noteRacerParked(row, zoneId, true, seen);
   svcState.delete(player.id);
   sendToPlayer(player.id, { type: 'podracer_service_close' });
   const lot = bay && isLot(getZone(bay));
-  const out = await leaveSeat(player, rig, zoneId, lot
+  const out = await leaveSeat(player, rig, zoneId, line ? line : lot
     ? 'You run it back in under the shed roof and shut it down. The yard puts it up on the blocks in the racer bay.'
     : bay ? 'You run it in under the shed roof, tuck it along the back wall out of the way of the rigs and shut it down.'
     : 'You shut the turbines down and climb out of the pod. The heat comes off the casings in waves.', broadcast);
@@ -573,6 +581,44 @@ export async function parkRacer(player, broadcast, forced = false) {
   else if (bay) { const { repush } = await import('../trucking/index.js'); await repush(player).catch(() => {}); }
   return out;
 }
+
+// ── Out of it with it moving (`bail`, H: plugins/flight/skydive.js getOut) ─────
+//
+// It runs on over the sand without you and stops, or hits something. The row gets the resting place now, the parked
+// index when it's stopped (server/engine/vehicle-runon.js). Never a wreck: the hull keeps its last few points.
+async function jumpFromRacer(player, rig, id) {
+  const seen = racerContactsNear(rig.x, rig.y, 1).find((c) => c.id === 'pod_' + player.id) || null;
+  const plan = planRunOn({ x: rig.x, y: rig.y, hdg: rig.heading || 0, v: Math.abs(rig.speed || 0) * MPH_MS, pace: paceOf(rig), decel: 8, blocked: landStops });
+  stopTextPod(player.id);
+  seated.delete(player.id);
+  rigs.delete(player.id);
+  svcState.delete(player.id);
+  if (plan.hit) rig.hull = Math.max(0.05, rig.hull - runOnLoss(plan.hitV));
+  const zone = surfaceAt(Math.round(plan.x), Math.round(plan.y)), end = standTileNear(plan.x, plan.y) || zone?.id;
+  const wrote = flushRig(rig).then(() => query(`UPDATE podracers SET park_zone = COALESCE($2, park_zone),
+      custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object('heading', $3::int, 'locked', true)
+    WHERE id = $1 RETURNING id, name, type_id, owner_id, park_zone`, [id, end || null, Math.round(rig.heading || 0)])).then((r) => r.rows[0]);
+  runOn('racer', id, { plan, seen, done: async () => {
+    const row = await wrote;
+    if (!row) return;
+    noteRacerParked(row, row.park_zone, true, seen && { ...seen, x: plan.x, y: plan.y });
+    sendToPlayer(player.id, { type: 'emote', message: `<span class="text-amber">Your ${row.name || 'racer'} ${plan.hit && plan.hitV > 2 ? 'runs into something and stops' : 'slides to a stop'} in ${getZone(row.park_zone)?.name || 'the sand'}.</span>` });
+  } });
+  await wrote;
+}
+// the world metres it covers for each of its dial's
+const paceOf = (rig) => TILE_M / ((rig.p?.tileMph || 95) * MPH_MS);
+registerVehicleExit('racer', (player) => {
+  const id = seated.get(player.id);
+  if (!id) return null;
+  const rig = rigs.get(player.id), v = Math.abs(rig?.speed || 0) * MPH_MS, nowhere = !rig || rig.leg === 'corridor' || !Number.isFinite(rig.x);
+  return {
+    kind: 'racer', name: rig?.name || 'racer', moving: !!rig && v > STOP_MPH * MPH_MS, nowhere, x: rig?.x, y: rig?.y, hdg: rig?.heading || 0, v, z: 0.9, side: 1.4,
+    pace: rig ? paceOf(rig) : 1, close: 'podracer_sim_close',
+    step: (broadcast) => parkRacer(player, broadcast),
+    go: (broadcast) => (nowhere ? parkRacer(player, broadcast, true, 'The racer runs on a way without you and stops.') : jumpFromRacer(player, rig, id)),
+  };
+});
 
 // ── The wreck ──────────────────────────────────────────────────────────────────
 //
@@ -707,10 +753,10 @@ export async function dropSeat(playerId) {
 }
 
 /** Put a racer on the parked index when it stands on an open tile, off it otherwise. */
-export function noteRacerParked(row, zoneId, locked) {
+export function noteRacerParked(row, zoneId, locked, seen = null) {
   if (isOpenTile(zoneId)) {
     noteParked(zoneId, { kind: 'racer', id: row.id, name: row.name || typeOf(row.type_id)?.name || 'racer', ownerId: row.owner_id,
-      locked, cmd: `podracer take ${row.id}`, words: ['racer', 'pod', 'podracer'] });
+      locked, cmd: `podracer take ${row.id}`, words: ['racer', 'pod', 'podracer'], ...(seen ? { at: { x: seen.x, y: seen.y, hdg: seen.hdg }, seen } : null) });
   } else noteGone('racer', row.id);
 }
 

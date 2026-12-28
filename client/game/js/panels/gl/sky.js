@@ -121,7 +121,7 @@ uniform vec3  uMoonSun;   // the true sun direction, for which LIMB is lit
 // lighting. uMoonUV is disc-radius / sprite-size, so a disc offset maps onto the sprite exactly.
 uniform sampler2D uMoonFace;
 uniform float uMoonUV;
-uniform float uMoonTex;   // 0 = no sprite handed over, fall back to the noise face
+uniform float uMoonTex;   // 0 = no sprite handed over, fall back to the noise face; 2 = the sprite is already lit
 #ifdef BANK
 uniform vec3 uSunPx;        // the sun's disc: where it lands, CSS px before the bank, and 1 while it's up
 uniform sampler2D uAur;     // the aurora's canvas (windshield.js drawAurora), added behind the cloud
@@ -192,7 +192,11 @@ void main() {
     // The halo grows with how much moon there is to make it.
     float illum = 0.5 + 0.5 * uMoonCosPh;
     col += vec3(0.84, 0.88, 0.97) * (0.55 * exp(-rr / 1.4) + 0.12 * exp(-rr / 4.0)) * illum * uMoonOn;
-    if (rr < 1.02) {
+    if (rr < 1.02 && uMoonTex > 1.5) {
+      // a telescope's: the close-up already lit (moon-detail.js litMoonDisc), its edge in its alpha
+      vec4 t = texture(uMoonFace, vec2(0.5) + mo * uMoonUV);
+      col = mix(col, max(col, t.rgb), t.a * uMoonOn);
+    } else if (rr < 1.02) {
       // The disc as a SPHERE: the pixel's point on the face, its normal, and a light that comes
       // from the sun's side of the sky by exactly the phase angle — so the horns point away from
       // the sun and the lit fraction is the calendar's, whatever the arc approximations say.
@@ -302,7 +306,8 @@ function layerFor(gl) {
 // `s` is { W, H, hp, FL, depth, pitch, heading (deg), bank (rad), shX, shY, top, hor (0-255),
 //          sunDir [x,y,z] | null, sunCol (0-255), nightA, airglow, now (ms), moonDir | null,
 //          moonA, moonPx [x,y], moonR, moonCosPh, moonSun,
-//          moonFace (canvas), moonFaceR (the disc radius the sprite was baked at) }.
+//          moonFace (canvas), moonFaceR (the disc radius the sprite was baked at),
+//          moonFaceKey / moonFaceLit (a telescope's lit close-up, and what it was lit for) }.
 // `bank` is gl/cloudbank.js's, from stepCloudBank, or null; `s.cloudBank` is what it was stepped with. While the
 // sky's own bank program compiles, and with no bank, the plain one draws. Returns 'bank' when the bank and
 // the sun's disc are in the picture, so the caller doesn't paint a second sun over them.
@@ -351,9 +356,10 @@ export function drawSky(gl, canvas, s, bank = null) {
     setNightUniforms(gl, lc.night, s.night, s.nightK || 0);
     // The face sprite, uploaded only when a different one is handed over — it is cached per size
     // on the windshield side, so this is one upload whenever the moon's pixel radius changes.
-    const face = s.moonFace;
+    // (`moonFaceKey` names a canvas that's drawn again in place: a telescope's lit moon)
+    const face = s.moonFace, faceId = s.moonFaceKey || face;
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
-    if (face && face !== L.texSrc) {
+    if (face && faceId !== L.texSrc) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face);
@@ -361,10 +367,10 @@ export function drawSky(gl, canvas, s, bank = null) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      L.texSrc = face;
+      L.texSrc = faceId;
     }
     gl.uniform1i(lc.moonFace, 0);
-    gl.uniform1f(lc.moonTex, face ? 1 : 0);
+    gl.uniform1f(lc.moonTex, face ? (s.moonFaceLit ? 2 : 1) : 0);
     gl.uniform1f(lc.moonUV, face ? s.moonFaceR / face.width : 0);
     if (nightOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.lut.tex); gl.uniform1i(lc.nlut, 1); }
     if (banked) {

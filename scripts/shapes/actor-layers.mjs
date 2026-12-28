@@ -7,6 +7,8 @@
 //   - a run reads: speeding up leans them forward, a stop leans them back, both inside their limits and settled again
 //     two seconds on; ten seconds' running leaves them puffing, and thirty seconds' rest takes it away;
 //   - the drift is a drift: never more than 0.03 rad on a joint, and no NaN anywhere;
+//   - an arm with nothing to do hangs: the elbows of a standing person are bent, one more than the other, and move by
+//     a degree or so over a minute, no two people's alike; an arm the clip has bent is the clip's, and so is a walker's;
 //   - the arms follow through: on a held pose they're the clip's, and when the clip swings an arm the upper arm gets
 //     there before the forearm and the forearm before the hand (overlap), the hand swings past and comes back
 //     (follow-through), it's all settled in a second, and no joint is ever more than FOLLOW.most off the clip;
@@ -17,7 +19,7 @@
 //
 // No DOM, no GL: poses through actorSkinAt's `post` hook, before skinning.
 import { actorSkinAt, ACTOR_ROOM_CLIPS } from '../../client/game/js/panels/actor3d.js';
-import { LAYERS, FOLLOW, REACT, layerState, stepLayers, applyLayers } from '../../client/game/js/panels/actor-layers.js';
+import { LAYERS, FOLLOW, HANG, REACT, layerState, stepLayers, applyLayers } from '../../client/game/js/panels/actor-layers.js';
 import { FIGURE_BONES } from '../../client/game/js/panels/figure.js';
 
 const fail = [];
@@ -38,12 +40,12 @@ const busy = () => {
 // off is off
 {
   const { st, t } = busy();
-  for (const set of [{ on: false }, { on: true, lean: 0, breath: 0, noise: 0, follow: 0 }]) {
-    Object.assign(LAYERS, { on: true, lean: 1, breath: 1, noise: 1, follow: 1 }, set);
+  for (const set of [{ on: false }, { on: true, lean: 0, breath: 0, noise: 0, follow: 0, hang: 0 }]) {
+    Object.assign(LAYERS, { on: true, lean: 1, breath: 1, noise: 1, follow: 1, hang: 1 }, set);
     const a = raw('idle', 0.3), b = raw('idle', 0.3, (P) => applyLayers(P, st, t, {}));
     if (a.r.some((v, i) => v !== b.r[i])) fail.push(`layers ${JSON.stringify(set)}: the pose changed`);
   }
-  Object.assign(LAYERS, { on: true, lean: 1, breath: 1, noise: 1, follow: 1 });
+  Object.assign(LAYERS, { on: true, lean: 1, breath: 1, noise: 1, follow: 1, hang: 1 });
 }
 
 // the legs are the clip's, and the drift is small
@@ -92,7 +94,46 @@ const busy = () => {
   if (most > 0.03) fail.push(`standing still, the drift reaches ${most.toFixed(3)} rad`);
 }
 
-// the arms follow through
+// a hanging arm
+{
+  const D = 180 / Math.PI, run = (seed, clip, speed, post = null) => {
+    const st = layerState(seed), out = { L: [9, -9], R: [9, -9], turn: 9, inn: 9, off: 0 };
+    for (let t = 0; t < 60; t += 0.1) {
+      stepLayers(st, t, speed, 0);
+      const a = raw(clip, 0.2, post), b = raw(clip, 0.2, (P) => { post?.(P); applyLayers(P, st, t, {}); });
+      if (t < 2) continue;   // (past the speed's own spring)
+      for (const [L, s] of [['L', 1], ['R', -1]]) {
+        const e = b.r[BI['farm' + L]]; out[L] = [Math.min(out[L][0], e), Math.max(out[L][1], e)];
+        out.turn = Math.min(out.turn, -s * b.r[BI['farm' + L] + 1]); out.inn = Math.min(out.inn, -s * b.r[BI['uarm' + L] + 1]);
+        for (const J of ['uarm' + L, 'farm' + L]) for (let k = 0; k < 3; k++) out.off = Math.max(out.off, Math.abs(b.r[BI[J] + k] - a.r[BI[J] + k]));
+      }
+    }
+    return out;
+  };
+  const seen = [];
+  for (const seed of [0.07, 0.21, 0.5, 0.81, 0.96]) {
+    const q = run(seed, 'idle', 0), mid = (x) => -(x[0] + x[1]) / 2 * D, mL = mid(q.L), mR = mid(q.R);
+    seen.push(mL);
+    for (const [L, m] of [['L', mL], ['R', mR]]) {
+      if (m < 10 || m > 26) fail.push(`hang ${seed}: the ${L} elbow hangs at ${m.toFixed(1)}°, not a loose 10 to 26`);
+      const move = (q[L][1] - q[L][0]) * D;
+      if (move < 0.8 || move > 5) fail.push(`hang ${seed}: the ${L} elbow moves ${move.toFixed(1)}° in a minute, not 0.8 to 5`);
+    }
+    if (Math.abs(mL - mR) < 0.7) fail.push(`hang ${seed}: both elbows hang alike (${mL.toFixed(1)}° and ${mR.toFixed(1)}°)`);
+    if (q.inn < 0.2) fail.push(`hang ${seed}: an upper arm turned in only ${(q.inn * D).toFixed(1)}°, so the elbow bends out sideways`);
+    if (q.turn < 0.05) fail.push(`hang ${seed}: a palm lies flat to the thigh (turned in ${(q.turn * D).toFixed(1)}°)`);
+    // walking, the arms are the clip's
+    if (run(seed, 'idle', 1.3).off > 1e-6) fail.push(`hang ${seed}: still laid on a walker's arms`);
+  }
+  if (Math.max(...seen) - Math.min(...seen) < 1.5) fail.push('hang: everybody carries the same elbow');
+  // a hand on a hip, or anything else with the elbow bent, is the clip's
+  const bent = run(0.5, 'idle', 0, (P) => { for (const L of ['L', 'R']) P.r[BI['farm' + L]] = -1.4; });
+  if (bent.off > 1e-6) fail.push(`hang: it moved a bent arm by ${bent.off.toFixed(3)}`);
+  if (!(HANG.ease > 0.2)) fail.push('hang: let go of in a frame');
+}
+
+// the arms follow through (the hang layer off: the pose here is all zeros, which is a hanging arm)
+LAYERS.hang = 0;
 {
   const st = layerState(0.5), n = FIGURE_BONES.length * 3, J = ['uarmR', 'farmR', 'handR'];
   const pose = (k) => { const r = new Float64Array(n); for (const b of J) r[BI[b]] = 0.3 * k; return { r, root: [0, 0, 0] }; };
@@ -114,6 +155,8 @@ const busy = () => {
   if (!(over.handR > 0.01)) fail.push(`follow: the hand doesn't swing past (${(over.handR || 0).toFixed(3)})`);
   if (most > FOLLOW.most + 1e-9) fail.push(`follow: ${most.toFixed(3)} off the clip, over ${FOLLOW.most}`);
 }
+
+LAYERS.hang = 1;
 
 // a blow taken (reactAt): the legs and the root are the clip's, it's the same for the same blow and time, a blow to the
 // face from in front snaps the head back, one to the gut folds the chest forward over the middle pushed back, one from

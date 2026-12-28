@@ -23,7 +23,7 @@ import { prefersLoggedPanelsOrDefault } from '../../server/engine/presentation.j
 import { takeFreshVehicle } from '../../server/engine/fresh-vehicle.js';
 import { buyRacer, hireRacer, returnRacer, sellRacer, serviceRow, listRacers, racerHere, isLot, stockLines,
   racerLine, myRacers, racerPanel, sweepHires, recoverRacer, paintRow, parkedCards, fitRow, fitMenu, lockedRacerHere, setRacerLocked } from './lot.js';
-import { registerVehicleLock } from '../../server/engine/vehicle-access.js';
+import { registerVehicleLock, stepAcross } from '../../server/engine/vehicle-access.js';
 import { registerStandKind, standTaken, standVehicles } from '../../server/engine/vehicle-stand.js';
 import { mountRacer, cmdPodSync, cmdPodEvent, dropSeat, bayLotAt, pushBay, svcState, recoverSeated, homeLot, noteRacerParked } from './seat.js';
 import { PODRACER_TYPES, podracerPoseFrom, podracerLook, podracerLivery } from '../../client/game/js/panels/podracer-model.js';
@@ -42,7 +42,7 @@ const dim = (t) => `<span class="text-dim">${t}</span>`;
 // The contact shape is airContact's, as the trucks and boats send it. `podracer` carries the
 // turbines' pose and the cable and binder state, which the renderer needs to draw three bodies
 // rather than one, as each turbine's offset from the pod (podracerPoseFrom).
-function racerContactsNear(x, y, range = 26) {
+export function racerContactsNear(x, y, range = 26) {
   if (!rigs.size) return [];
   const out = [];
   for (const rig of rigs.values()) {
@@ -163,6 +163,7 @@ async function cmdPodracer(args = [], raw, player, broadcast) {
   if (seated.has(player.id)) return say(dim('You are already strapped in.'));
   // Climbing in takes yours, or one somebody left unlocked on this tile (vehicle-access.js).
   if (sub === 'take' || sub === 'ride') {
+    stepAcross(player, 'racer', args[1] || null);   // one you're stood beside that's over the edge of the tile
     const row = await racerHere(player, args[1] || null, { strangers: true });
     if (!row) return say(dim(await lockedRacerHere(player) ? 'It is locked, and it is not yours.' : 'That racer is not parked where you are standing.'));
     return mountOffStand(player, row);

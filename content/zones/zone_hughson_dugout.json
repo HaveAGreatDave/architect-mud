@@ -1,0 +1,118 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The home dugout, on the first-base line. There's a long bench along the back wall, a bat rack, a water cooler, and sunflower shells all over the floor. The field starts at the rail, and on a game night the players stand right in front of you and talk about you. The clubhouse is south.",
+  "exits": {
+    "south": "zone_hughson_clubhouse"
+  },
+  "flags": {
+    "building_name": "Charles B. Hughson Coliseum",
+    "building_type": "ballpark",
+    "floor": "concrete",
+    "is_building": true,
+    "is_interior": true,
+    "open_all_hours": true,
+    "room": {
+      "balcony": false,
+      "d": 4,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -4.5,
+              2.6
+            ],
+            "cage": true,
+            "len": 1.5
+          },
+          {
+            "along": "u",
+            "at": [
+              4.5,
+              2.6
+            ],
+            "cage": true,
+            "len": 1.5
+          }
+        ]
+      },
+      "door_w": {
+        "south": 1.4
+      },
+      "face": 0,
+      "ground": "concrete",
+      "h": 2.6,
+      "rink": {
+        "at": [
+          105,
+          33.6
+        ],
+        "ice": 0,
+        "look": 315,
+        "open": [
+          {
+            "a": -7.88,
+            "b": 7.88,
+            "wall": "front",
+            "y0": 0,
+            "y1": 2.4
+          }
+        ],
+        "sport": "baseball"
+      },
+      "rug": false,
+      "stadium": {
+        "accent": "#c49a52",
+        "brick": "#8a5a3c",
+        "font": "Limelight",
+        "frame": "#3a2c1e",
+        "ink": "#3a2c1e",
+        "plate": "#f3ead6",
+        "portal": "brick",
+        "signs": [
+          {
+            "at": 0,
+            "h": 0.28,
+            "kind": "stencil",
+            "text": "Clubhouse",
+            "tint": "#e8e4d8",
+            "w": 1.8,
+            "wall": "back",
+            "y": 2.33
+          },
+          {
+            "at": -5.4,
+            "h": 0.36,
+            "kind": "enamel",
+            "sub": "This means you",
+            "text": "Players Only",
+            "tint": "#a8201e",
+            "w": 2.6,
+            "wall": "back",
+            "y": 2.1
+          }
+        ],
+        "sub": "Italiana"
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c49a52",
+        "ceiling": "#6a6a62",
+        "trim": "#3a2c1e",
+        "wall": "#3e5a48"
+      },
+      "w": 16,
+      "windowless": false
+    },
+    "world_exit_zone": "zone_ballpark_896_920"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_hughson_dugout",
+  "map_id": "map_int_hughson",
+  "name": "The Coliseum — Dugout",
+  "parent_zone": "zone_ballpark_896_920"
+}

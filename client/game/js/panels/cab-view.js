@@ -5,7 +5,7 @@
 // Simulate locally at 60fps, report to the server and let it clamp (reconcileTruck in
 // plugins/trucking/state.js); the server never re-simulates.
 
-import { keyFor } from '../../../shared/keybinds.js';
+import { keyFor, keyText } from '../../../shared/keybinds.js';
 import { paintWindshield, windshieldHTML, ensureWindshieldStyles, disposeWindshield,
   groundObstructionAt, streetKitFootAt, MODEL_MAX_EXTENT, TRUCK_STEP_Z, RENDER_TUNE, navMarks, cabTrim, cabWheelHub, cabWheelGeom, cabGpsRect, cabControlRects, cabDashCanvas , ROAD_RIG_MUL, interiorHotspots,
   perfBegin, perfEnd, perfTick, lastViewState, windshieldContext, reliefGradeAt } from './windshield.js';
@@ -15,6 +15,7 @@ import { internMap } from './map-intern.js';
 import { bindTouchGestures } from './touch-gestures.js';
 import { tweenOrbit } from './camera-tween.js';
 import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { createSeatExit } from './seat-exit.js';
 import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 import { claimSeatKeyboard, endSeatKeyboard, grabSeatKeys, panelTakesKey } from './seat-keys.js';
 import { updateBoatContacts, stopBoatContacts } from './boat-audio.js';
@@ -127,12 +128,13 @@ const CONTROLS = [
   ['G / CRUISE', "Cruise control. Locks the speed you're doing, the brake, the clutch or dropping out of gear cancels it. It works the throttle and nothing else, so a hill still beats you in the wrong gear."],
   ['/', 'Splitter: half a gear.'],
   ['R', 'Reverse. Only from a standstill.'],
-  ['H', 'Air horn. The room hears it.'],
+  ['F', 'Air horn. The room hears it.'],
+  ['H', 'Get out. Stopped, the brake goes on and you climb down. Moving, you jump: how fast you were going is how hard you land, and the truck rolls on without you.'],
   ['L / LAMPS', 'Headlights. They default on, because a rig runs lit, switching them off is a thing you chose, and other drivers see your actual lamps.'],
   ['I / CAB', "The dome lamp over your head. Off, the panel lamps stay lit and everything else in the cab goes dark, which is what a night shift looks like from the seat; there's still enough of the dash to find a knob by."],
   ['W / the stalk', 'Wipers. The stalk is on the column beside the wheel and it wears its own setting, off, intermittent, low, high.'],
   ['Q / E / S', "Look left, right, and over your shoulder. Held: you look, then you come back. There's no dash behind the side glass, so the view out of it is clear."],
-  ['V', 'External view: a chase camera behind the rig, on the same key the cockpit uses. Dolly right in and it settles flat to the road so you can see ahead of you; you can still orbit right round at any distance. (F still works.)'],
+  ['V', 'External view: a chase camera behind the rig, on the same key the cockpit uses. Dolly right in and it settles flat to the road so you can see ahead of you; you can still orbit right round at any distance.'],
   ['Y / LATCH', "The cab door latches. They start OPEN, which is what makes the button worth finding: stop on the corridor beside somebody with their hand out and they will let themselves into the passenger seat. Locked, nobody gets in and you pick people up on purpose with pickup. It's remembered per truck."],
   ['T / GALLEY', "What's in the cab to eat or drink, with your food and water bars over it. Every row runs the ordinary eat or drink command, so it does exactly what typing would. This is a flap, not a second way to eat."],
   ['D', 'Damage. Four bars: engine, wheels, body, and the trailer if you have one. The strip in the corner is always there; this opens it out.'],
@@ -425,7 +427,7 @@ export function openCab(ctx = {}) {
            beside the radio — see THE CAB'S OWN GROUP down on the shelf. The classes didn't change,
            so the Y and T keys, the click handlers and paintLatch all still find them. -->
       <div class="cab-chrome">
-        <button class="cab-cbtn cab-viewbtn" title="external / cab view (F)">◎ EXT</button>
+        <button class="cab-cbtn cab-viewbtn" title="external / cab view (V)">◎ EXT</button>
         <!-- Only in the chase view, and only because a turntable you can spin is a turntable you
              can get lost on. Same glyph the flight sim's orbit reset uses. -->
         <button class="cab-cbtn cab-orbitreset" title="point the camera back down the road" hidden>⟲</button>
@@ -696,7 +698,7 @@ export function openCab(ctx = {}) {
 
             <!-- THE HORN. A VERB ('horn', plugins/trucking) rather than a local sound, because the
                  whole point of a horn is that the room hears it and you aren't the room. -->
-            <button class="cab-btn cab-rocker cab-horn cab-touch" aria-label="Air horn" title="Air horn (H), the room hears it"><i></i><u><span>HORN</span></u></button>
+            <button class="cab-btn cab-rocker cab-horn cab-touch" aria-label="Air horn" title="Air horn (F), the room hears it"><i></i><u><span>HORN</span></u></button>
 
             <!-- ── THE HEADLIGHTS ──────────────────────────────────────────────
                  A LATCHING rocker, and the reason it exists at all is that the lamps used to be
@@ -1682,7 +1684,7 @@ export function openCab(ctx = {}) {
     ['q', () => { if (st.viewYaw === -90) { st.viewYaw = 0; st.showViewTag?.(0); } }],
     ['e', () => { if (st.viewYaw === 90) { st.viewYaw = 0; st.showViewTag?.(0); } }],
     ['s', () => { if (st.viewYaw === 180) { st.viewYaw = 0; st.showViewTag?.(0); } }],
-    ['h', () => st.hornUp?.()],   // a blast that never ends
+    ['f', () => st.hornUp?.()],   // a blast that never ends
   ]);
   const typingNow = (el) => /^(INPUT|TEXTAREA)$/.test(el?.tagName || '') || !!el?.isContentEditable;
   st.keysDown = new Set();
@@ -1734,6 +1736,8 @@ export function openCab(ctx = {}) {
     // Before the camera's key claim on purpose: the switch is for the seat you'll come back to.
     // N was the last free letter (see POINTER_KEY in freecam.js).
     if (k === 'n' && down && !e.repeat) { e.preventDefault(); markSwitchTold(navMarks()); return; }
+    // H gets you out, as it got you in, whatever else is up (seat-exit.js)
+    if (k === 'h') { e.preventDefault(); if (down) { if (!e.repeat) st.exit?.press(); } else st.exit?.release(); return; }
     // While detached the camera owns its keys. ⚠ It eats the event, or the arrows scroll the page.
     if (freeCam.onKey(k, down)) { e.preventDefault(); return; }
     if (freeCam.active) return;
@@ -1743,8 +1747,7 @@ export function openCab(ctx = {}) {
     else if (k === 'i' && down && !e.repeat) setDome(!st.dome);
     // ── ⚠ THE CAB AND THE COCKPIT SHARE A KEYBOARD ────────────────────────────
     // The flight sim wins every collision: X/C steer (rudder), V external view, Space clutch, J Jake,
-    // W wipers. ',' and '.' stay on the gearbox (they're only the cockpit's secondary rudder). F is
-    // a silent alias for V.
+    // W wipers. ',' and '.' stay on the gearbox (they're only the cockpit's secondary rudder).
     else if (k === ' ') { st.input.clutch = down ? 1 : 0; st.heldBy = st.heldBy || {}; st.heldBy.clutch = down ? 1 : 0; }
     else if (k === 'j') st.input.jake = down ? 1 : 0;
     // ↑/↓ shift too, beside the steering. ⚠ Not W/S: S is look-behind, the flight sim's key.
@@ -1765,7 +1768,7 @@ export function openCab(ctx = {}) {
     // M (automatic) stays off the gearbox cluster: a key that switches the box off doesn't belong among those that work it.
     else if (down && !e.repeat && k === 'm' && e.shiftKey) st.setAutoClutch?.(!st.autoClutch);
     else if (down && !e.repeat && k === 'm') st.setAuto?.(!st.auto);
-    else if (down && !e.repeat && (k === 'v' || k === 'f')) st.setExternal?.(!st.external);
+    else if (down && !e.repeat && k === 'v') st.setExternal?.(!st.external);
     // Shift+/ arrives as '?', so the splitter's own '/' branch above never sees it.
     else if (down && !e.repeat && k === '?') st.toggleHelp?.();
     else if (down && !e.repeat && k === 'd') container.querySelector('.cab-dmg-strip')?.click();
@@ -1774,8 +1777,8 @@ export function openCab(ctx = {}) {
     // Y, by elimination: L is the headlights.
     else if (down && !e.repeat && k === 'y') container.querySelector('.cab-latchbtn')?.click();
     else if (down && k === 'escape' && !container.querySelector('.cab-help')?.hidden) st.toggleHelp?.(false);
-    // H holds: down opens the horn, up closes it and sends the length.
-    else if (k === 'h') { if (down && !e.repeat) st.hornDown?.(); else if (!down) st.hornUp?.(); }
+    // F holds: down opens the horn, up closes it and sends the length.
+    else if (k === 'f') { if (down && !e.repeat) st.hornDown?.(); else if (!down) st.hornUp?.(); }
     // Q / E / S: held shoulder checks. ⚠ The release is guarded on the current yaw, so letting go of
     // Q with E still down leaves you looking right.
     else if (k === 'q' || k === 'e' || k === 's') {
@@ -1859,6 +1862,11 @@ export function openCab(ctx = {}) {
     if (!st.park) st.parkSent = false;
   }
   st.setPark = setPark;
+  // Out of the cab on one key: the park brake goes on, and the frame loop sends 'park' (the server turns the key off and
+  // locks it). With the brake on already, an earlier 'park' was refused or never sent, so it's asked again.
+  st.exit = createSeatExit(container.querySelector('.ws-wrap'), { action: 'truck.out', seen: () => ['truck'], onOut: () => { if (st.park) st.parkSent = false; else setPark(true); },
+    // moving: where it is goes to the server first (the frame loop), then the jump
+    onJump: () => { st.bailing = true; } });
   // ── THE KEY ─────────────────────────────────────────────────────────────────
   // Off is the stall flag: one "engine not turning" in the model. Starting is the model's rule
   // (clutch in or neutral, flight-model.js). ⚠ The barrel's angle is derived from the engine, never
@@ -3152,6 +3160,7 @@ function frame(now) {
     const stopped = Math.abs(st.sim.speed) <= PARK_SEND_MPH;
     // The latched pull fires the frame the rig comes to rest (setPark).
     if (st.park && stopped && !st.parkSent) { st.parkSent = true; sendCmdSilent('park'); }
+    st.exit?.tick(stopped && !st.input.throttle && !st.cranking && !freeCam.active, 'Get out');
     // The exit button is derived: lit when parked and stopped. It sends the ordinary 'park' verb.
     const exit = q('.cab-exitbtn');
     if (exit && exit.disabled !== !(st.park && stopped)) exit.disabled = !(st.park && stopped);
@@ -3391,14 +3400,15 @@ function frame(now) {
     // server keeps a stale speed and 'park' refuses. ⚠ Inside MIN_SYNC_MS the server drops the packet
     // unread, so 'lastSync' is left alone and the next frame retries.
     const edge = rolling !== st.wasRolling;
-    if (edge && now - st.lastSync < MIN_SYNC_MS) { /* too soon to be heard: retry next frame */ }
-    else if (edge || now - st.lastSync >= (rolling ? SYNC_MS : IDLE_SYNC_MS)) {
+    if ((edge || st.bailing) && now - st.lastSync < MIN_SYNC_MS) { /* too soon to be heard: retry next frame */ }
+    else if (edge || st.bailing || now - st.lastSync >= (rolling ? SYNC_MS : IDLE_SYNC_MS)) {
       st.wasRolling = rolling;
       st.lastSync = now;
       // Packed in cmdTruckSync's order: s, ignition (1 running, 0 key off), hdg, spd, x, y, lamps.
       // The server derives the odometer from position; never send a distance. Lamps bitfield: bit 0
       // headlights, bit 1 brake lamps.
       sendCmdSilent(`trucksync ${st.s.toFixed(2)} ${st.sim.stalled ? 0 : 1} ${Math.round(st.sim.heading)} ${Math.round(st.sim.speed)} ${st.sim.x.toFixed(3)} ${st.sim.y.toFixed(3)} ${(st.heads ? 1 : 0) | (((st.input.brake || 0) > 0.02 || st.park) ? 2 : 0)}`);
+      if (st.bailing) { st.bailing = false; sendCmdSilent('bail'); }
     }
   } catch (e) {
     // The renderer has no try/catch; one bad frame mustn't kill the loop.

@@ -1,0 +1,28 @@
+{
+  "description": "A blue-painted wooden chair, chipped back to the timber on the top rail.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "bay chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2e609c",
+      "form": "chair"
+    },
+    "spot": {
+      "at": [
+        -1.05,
+        1.55
+      ],
+      "turn": -90
+    }
+  },
+  "id": "furn_batter_chair_bay_1",
+  "name": "a chair at the bay table",
+  "object_type": "furniture",
+  "zone_id": "zone_batter_dining"
+}

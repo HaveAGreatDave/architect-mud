@@ -1,0 +1,9 @@
+{
+  "a": "zone_mq_grocery_stock",
+  "b": "zone_mq_grocery_util",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_mq_grocery_stock_north_door",
+  "lockable": true,
+  "one_way": false
+}

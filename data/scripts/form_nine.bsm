@@ -9,9 +9,9 @@
 @titlecard form_nine_title
 
 ::cast
-CLERK | The Clerk | who drew the thing
-OFFICIAL | The Official | who took it
-VOICE | (off camera) | whoever was holding the camera
+CLERK | The Clerk | who drew the thing | male
+OFFICIAL | The Official | who took it | female
+VOICE | (off camera) | whoever was holding the camera | male
 ::endcast
 
 ::asset form_nine_title

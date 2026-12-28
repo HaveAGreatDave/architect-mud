@@ -1,6 +1,6 @@
 # Animation blending: inertialized switches, a layer stack, follow-through and stride warping
 
-**Status: steps 1 to 8 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only for hand-written gaits and both ways for captured ones, step 5 the blow taken, step 6 turning on the spot, step 7 sitting down and standing up without lying down, step 8 ways of sitting).**
+**Status: steps 1 to 9 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only for hand-written gaits and both ways for captured ones, step 5 the blow taken, step 6 turning on the spot, step 7 sitting down and standing up without lying down, step 8 ways of sitting, step 9 ways of standing).**
 
 The goal is movement that blends without seams and reads as a person (or a cat) with weight and a mood, without authoring more clips. Every step below works on the clips we already have, and every future clip inherits it.
 
@@ -228,6 +228,35 @@ The Figure Lab has a `sat` list for it (by person, square, or each attitude eith
 Gate: the attitude half of `scripts/shapes/actor-seat.mjs`. Three a person at most and no shift sooner than 140 s; a table only gets the three that keep both knees under it; every attitude, either way, for a man and a woman on three clips has its hips within 8 mm of the plain seat's and its feet on the floor; the legs aren't mirror images; four in a row share no pose, nor a pose and its mirror.
 
 Not built: lying attitudes (somebody lying still plays the lying idles as they were); an arm along the back of a chair that has no back to rest it on isn't checked against the furniture; the foot and thigh of a crossed leg aren't kept out of each other by anything but the numbers.
+
+## 9. Ways of standing ✅
+
+*Built 2026-12-28.* Every standing clip was drawn on one stance: the same two footholds, the weight on the right leg, the hips dropped the same 3.5 degrees. A clip moved the arms and the head, and the body under them never changed. Both knees were a little bent as well, because `plant` lets the hips down 7 mm when two legs share the weight, and on a straight leg that's 13 degrees of knee. People looked braced.
+
+A stance (`STANCES` in `client/game/js/panels/actor-stand.js`) is laid on whatever standing clip is playing by `actorStand`, as a way of sitting is. The clip keeps its arms and head, and hands on the hips or in the pockets move with the hips.
+
+| Stance | What it is | Who |
+|---|---|---|
+| easy | about even, one foot a little ahead | anybody |
+| wide | the feet planted apart | mostly men |
+| ahead | a foot half a step ahead, the weight back | anybody |
+| hip | over on one leg with that hip out, the other leg out in front with its knee soft, the shoulders tipped against the hips | mostly women |
+| knee | over on one leg with the feet close, the other knee turned in | women |
+
+The numbers are measured ones. The papers are in the [bibliography](../reference/bibliography.md).
+
+- **People stand about even or right over on one leg**, with 87% of the weight on it. Women spend 37% of the time on one leg and men 14%. Ours come out at 39% and 14%.
+- **The heels are 17 cm apart and the feet 14 degrees open**, and people vary a lot. Ours average 18 cm and 15 degrees.
+- **They change legs every 199 seconds or so**, and fidget about every 49. Each person holds a stance for 90 to 310 seconds, by their id, and shuffles into the next over three seconds: over onto one foot, the other moved, over onto that, the first moved.
+- **The leg they're on is straight**, within about 5 degrees.
+- **Three a person**, off their id and sex, on the other leg each time. It's a function of the id and the clock everybody shares.
+- **A host asks for it** with `attitude: true` on a standing body. Rooms and the street's close-up people do, you included. It isn't used at a job, at a bar or a wall, with something held or aimed, on a blow, or on a clip whose legs are the point (`STAND_CLIPS` lists the ones it goes under). A clip that only shifted the weight is played as a quieter one (`STEADY`).
+
+The base idle under some 200 other clips has a straighter leg too, and hips over the middle of the foot. The street's far crowd is still drawn on that one stance.
+
+The Figure Lab has a `stood` list for it. `__stand.on = false` in the console turns it off.
+
+Gate: `scripts/shapes/actor-stand.mjs`. The shares, the feet and the hold are held to the measurements. Under each of 165 clips, in every stance either way round, the leg they're on is straight, both soles are on the floor, the hips and the shoulders tip opposite ways, the head is over the feet and a hand on the hip stays there. Changing over, no planted foot slides and the hips don't lurch.
 
 ## Order and cost
 

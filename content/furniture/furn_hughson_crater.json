@@ -1,5 +1,5 @@
 {
-  "description": "A round hole in the stands three rows across, its edges ragged concrete and bent rebar. Rainwater stands in the bottom of it with a seat cushion floating in it.",
+  "description": "A round hole in the stands three rows across, its edges ragged concrete and bent rebar, with a rope tied across on this side. Rainwater stands in the bottom of it with a seat cushion floating in it.",
   "flags": {
     "aliases": [
       "crater",
@@ -7,7 +7,24 @@
       "rope",
       "rebar",
       "cushion"
-    ]
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        9.4,
+        0.24,
+        1
+      ],
+      "form": "ropeline",
+      "label": "Keep back"
+    },
+    "spot": {
+      "at": [
+        0,
+        0.42
+      ],
+      "turn": 180
+    }
   },
   "id": "furn_hughson_crater",
   "name": "the crater",

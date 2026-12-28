@@ -132,14 +132,14 @@ How you get aboard, by each way in, and what's still text:
   `in`, and the foyer's room_view stands you just inside its front opening (freelookTakeRoom), in the one-world room
   `placeOnVessel` has already put on her.
 
-- **F to board.** At the ladder's foot the street view's prompt says "F to board" (`LADDER_ACT`, `ladderNear`), and F
+- **H to board.** At the ladder's foot the street view's prompt says "H to board" (`LADDER_ACT`, `ladderNear`), and H
   walks you up it (`footBoard`, `footClimbTick`); a walking key takes over from it. At the rail you go on into the foyer
-  with no cover once its mesh is in. F used to send the step aboard from the pier, behind a cover.
+  with no cover once its mesh is in. The key used to send the step aboard from the pier, behind a cover.
 - **Walking ashore.** Out of the foyer's front door on foot while she's docked, you're stood a step down her ladder
   facing the pier, at the tread's height (`ladderHead`), and plugins/yacht carries the `out` on down the gangway, so you
   reach the pier as the view has you walking. Typed, `out` still leaves you on her weather deck.
 
-Not yet seen in a running game: the ladder's look, the climb, F to board, and the walk ashore.
+Not yet seen in a running game: the ladder's look, the climb, H to board, and the walk ashore.
 
 ### Her finishes
 

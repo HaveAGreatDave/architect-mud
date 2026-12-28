@@ -8,7 +8,7 @@
           "x": 80,
           "y": 80
         },
-        "next": "bsm_pre_0",
+        "next": "bsm_look_0",
         "type": "start"
       },
       "bsm_1": {
@@ -126,7 +126,8 @@
         "next": "bsm_20",
         "style": "narration",
         "text": "There's a thing every foundry hand knows and no foundry will write down: the pour makes a sound, and the sound is different on a night when the count is wrong.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_2": {
         "_vine": {
@@ -354,7 +355,8 @@
         "next": "bsm_40",
         "style": "narration",
         "text": "She stayed eleven years.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_4": {
         "_vine": {
@@ -374,7 +376,8 @@
         "next": "bsm_41",
         "style": "narration",
         "text": "She never got used to the note.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_41": {
         "_vine": {
@@ -462,7 +465,8 @@
         "next": "bsm_8",
         "style": "narration",
         "text": "They were forty hands short that winter and they weren't fussy about it.",
-        "type": "say"
+        "type": "say",
+        "vo": true
       },
       "bsm_8": {
         "_vine": {
@@ -485,6 +489,30 @@
         "style": "narration",
         "text": "The floor. Heat haze rendered by shooting through a fire, which is the sort of thing Prine did instead of paying for an effect.",
         "type": "say"
+      },
+      "bsm_look_0": {
+        "_vine": {
+          "x": 80,
+          "y": -280
+        },
+        "look": {
+          "sex": "female"
+        },
+        "name": "Ada Delph",
+        "next": "bsm_look_1",
+        "type": "staging"
+      },
+      "bsm_look_1": {
+        "_vine": {
+          "x": 300,
+          "y": -280
+        },
+        "look": {
+          "sex": "male"
+        },
+        "name": "The Foreman",
+        "next": "bsm_pre_0",
+        "type": "staging"
       },
       "bsm_pre_0": {
         "_vine": {

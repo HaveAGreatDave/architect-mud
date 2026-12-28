@@ -12,8 +12,8 @@
       "wear": 0.7
     },
     "spot": {
-      "along": 1.4,
-      "wall": "right"
+      "along": 0.75,
+      "wall": "front"
     }
   },
   "hp": null,

@@ -9,6 +9,19 @@
     "interactions": [
       "lean"
     ],
+    "look": {
+      "arche": "sink",
+      "dims": [
+        1.5,
+        0.6,
+        0.9
+      ],
+      "form": "trough"
+    },
+    "spot": {
+      "along": 1.5,
+      "wall": "right"
+    },
     "water_source": true
   },
   "id": "furn_batter_sink",

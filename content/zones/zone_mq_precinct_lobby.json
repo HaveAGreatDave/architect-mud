@@ -7,7 +7,7 @@
   ],
   "ambient_theme": "indoors",
   "bg_color": "#3a5a8a",
-  "description": "A bulletproof-glass lobby that manages to feel both fortified and abandoned. A duty officer sits behind the glass beneath a corporate charter seal and a laminated list of fees for services that used to be free. Bolted plastic chairs face a wall-screen scrolling WANTED faces and civic reminders. The floor is the specific institutional grey of a place designed to wear you down before you ever reach a desk. It is, however, warm, and no one gets murdered in here.",
+  "description": "The lobby of Precinct 9. The duty officer works behind scratched bulletproof glass, with a steel tray under it and a list of fees taped to the front. There's a yellow line to wait at, and a bench by the door that faces a screen of WANTED faces. It's warm, and nobody gets murdered in here.",
   "exits": {
     "down": "zone_mq_precinct_holding",
     "east": "zone_district_922_911",
@@ -26,20 +26,31 @@
         "paint": [
           {
             "from": [
-              -2.4,
-              3.3
+              0.75,
+              2.55
             ],
             "kind": "line",
             "to": [
-              2.6,
-              3.3
+              2.7,
+              2.55
+            ]
+          },
+          {
+            "from": [
+              -2.75,
+              4.12
+            ],
+            "kind": "line",
+            "to": [
+              -2.12,
+              4.12
             ]
           }
         ],
         "rug": false,
         "screens": [
           {
-            "along": 2.6,
+            "along": 2.45,
             "h": 0.9,
             "show": "ad",
             "text": "WANTED",
@@ -50,12 +61,33 @@
         ],
         "signs": [
           {
-            "along": 0,
+            "along": -0.7,
             "h": 0.22,
             "style": "cut",
             "text": "PRECINCT 9",
             "wall": "back",
-            "y": 2.7
+            "y": 2.5
+          },
+          {
+            "along": 1.9,
+            "h": 0.055,
+            "hex": "#d9c27a",
+            "icon": "star",
+            "plateHex": "#26304a",
+            "shape": "shield",
+            "style": "badge",
+            "sub": "Coldwater",
+            "text": "CITY CHARTER",
+            "wall": "back",
+            "y": 2.82
+          },
+          {
+            "along": 4.62,
+            "h": 0.09,
+            "style": "plate",
+            "text": "STAFF ONLY",
+            "wall": "left",
+            "y": 1.75
           }
         ],
         "strips": [
@@ -89,6 +121,14 @@
       "glass": [],
       "ground": "terrazzo",
       "h": 3.3,
+      "staff": [
+        [
+          -2.8,
+          2.8,
+          4.05,
+          5.2
+        ]
+      ],
       "street_door": {
         "glass": "#6f8494",
         "kind": "single",
@@ -102,7 +142,8 @@
         "trim": "#26304a",
         "wall": "#9a9ea2"
       },
-      "w": 5.6
+      "w": 5.6,
+      "windowless": true
     },
     "window": {
       "description": "A window behind a welded grille, which lets in the light in strips and the view in pieces. Better than nothing, which was the brief.",

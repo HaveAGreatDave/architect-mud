@@ -29,5 +29,8 @@
       "name": "the space between them"
     }
   ],
+  "space": {
+    "kind": "continents"
+  },
   "weather": "Somewhere above all this there's a pressure system the size of a country, and it's moving very slowly."
 }

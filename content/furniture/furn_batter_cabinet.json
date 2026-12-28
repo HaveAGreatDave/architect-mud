@@ -1,13 +1,28 @@
 {
-  "description": "A glass cabinet on the counter with heat lamps in its roof. Battered fish, sausages and a tray of loose scraps sit on the racks, all of it the same gold.",
+  "description": "A glass cabinet at the end of the counter with heat lamps in its roof. Battered fish, sausages and a tray of loose scraps sit on the racks, all of it the same gold.",
   "flags": {
     "aliases": [
       "cabinet",
       "hot cabinet",
       "glass",
-      "counter",
       "lamps"
-    ]
+    ],
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        1.2,
+        0.7,
+        1.35
+      ],
+      "form": "vitrine"
+    },
+    "spot": {
+      "at": [
+        2.3,
+        5.4
+      ],
+      "turn": 0
+    }
   },
   "id": "furn_batter_cabinet",
   "name": "the hot cabinet",

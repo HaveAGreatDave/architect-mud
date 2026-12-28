@@ -343,6 +343,7 @@ export async function openStands(msg) {
   document.addEventListener('keydown', ui.onKey);
   startSuite();
 
+  if (standsBoothOn()) window.AudioEngine?.whenVoiceReady?.();   // the booth's voice, before its first line
   // the channel's lines and overlays, as a TV view tuned to it
   ui.unview = addTvView({
     isOpen: () => true,
@@ -390,7 +391,9 @@ function sayBooth(plain, duration, dl, on = standsBoothOn) {
   const speech = said ? said[2] : plain;
   if (!speech) return;
   const { speaker, crowd, ...how } = dl || {};
-  window.AudioEngine?.speak(speech, { seed: said ? said[1] : (speaker || 'broadcast'), queue: true, vary: 1, ...(duration > 0.5 ? { budget: duration } : {}), ...how });
+  const loading = window.AudioEngine?.whenVoiceReady?.();   // never the old voice while the new one loads
+  if (loading) { loading.then(() => sayBooth(plain, duration, dl, on)); return; }
+  window.AudioEngine?.speak(speech, { seed: said ? said[1] : (speaker || 'broadcast'), queue: true, vary: 1, ...(said ? {} : { announcer: true }), ...(duration > 0.5 ? { budget: duration } : {}), ...how });
 }
 
 // What the pointer's label calls each thing a click helps you to, and the line once you've clicked it.

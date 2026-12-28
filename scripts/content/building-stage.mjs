@@ -146,15 +146,20 @@ if (one) {
 // A STAIR YOU CAN SEE AND CAN'T REACH. Two flights can each fit and still shut each other in: the Solenne penthouse's
 // flight to its third floor had its foot behind the well of the one you came up by. From off the end of each flight
 // there has to be a way on foot to every other way in. Furniture is room-check.mjs's business, so the room's empty.
-// The rooms that were already like it when the rule came in (2026-12-15). Fix one and take it off; never add one.
-const SHUT_BEFORE = new Set(['zone_mq_precinct_holding', 'zone_restassured_f1', 'zone_restassured_f2', 'zone_restassured_f3', 'zone_solenne_hall_40',
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `zone_yards_tenement_f${n}`)]);
+// (Fourteen rooms were already like it when the rule came in, 2026-12-15. All fourteen were fixed on 2026-12-25, so
+// nothing is let off now.)
+// ⚠ AND EVERY DOORWAY, NOT ONLY A STAIR. Eight landings had a stairwell drawn over their front door and no stair a body
+// could walk, so nothing asked about them (2026-12-25). Each doorway needs room to stand in it, and a way on foot to it.
 function shutStairs(spec, id) {
   const L = roomLayout(spec, []), S = L.spec, out = [];
   const ways = [...stairsOf(S), ...doorwaysOf(S).filter((o) => !o.annex && o.dir)];
   const at = ways.map((o) => { const p = openingInside(L, o).at; return roomNearFree(L, p[0], p[1], 0.8); });
   ways.forEach((o, i) => {
-    if (o.kind !== 'stair') return;
+    if (o.kind !== 'stair') {
+      if (!at[i]) out.push({ kind: 'doorway_blocked', zone: id, dir: o.dir, to: o.to, note: 'nowhere to stand inside it' });
+      else if (i && at[0] && ways[0].kind !== 'stair' && !roomPath(L, at[0], at[i])) out.push({ kind: 'doorway_shut_in', zone: id, dir: o.dir, to: o.to, note: `no way on foot to it from ${ways[0].dir}` });
+      return;
+    }
     const cut = ways.filter((q, j) => j !== i && !(at[i] && at[j] && roomPath(L, at[i], at[j])));
     if (cut.length) out.push({ kind: 'stair_shut_in', zone: id, dir: o.dir, to: o.to, note: `no way on foot to it from ${cut.map((q) => q.dir).join(', ')}` });
   });
@@ -167,6 +172,10 @@ function shutStairs(spec, id) {
     { kind: 'stair', wall: 'ceiling', dir: 'up', to: 'hi', foot, climb: foot[0] < 0 ? [1, 0] : [-1, 0], w: 1.1, rise: 3.6, n: 19, going: 0.27, len: 4.86, hole: 2.16, cross: 2.76, head: [foot[0] + (foot[0] < 0 ? 4.86 : -4.86), foot[1]], y0: 0 }] }, 'made_up');
   rule(mk([-5.5, 6.97]).length > 0, 'a flight with its foot behind another\'s well is passed as reachable');
   rule(!mk([0.5, 7.05]).length, 'a flight with its foot in the open is failed as shut in');
+  // and a doorway with something solid across it, which the eight landings' wells were
+  const hall = (walls) => shutStairs({ w: 2.12, d: 6.46, h: 3.6, unit: 'm', window: [-1, 1, 1, 2], windows: [], windowless: true, walls, openings: [{ kind: 'door', wall: 'left', a: 3, b: 3.9, dir: 'east', to: 'a' }, { kind: 'door', wall: 'front', a: -0.45, b: 0.45, dir: 'south', to: 'b' }] }, 'the rule');
+  rule(hall([[-1.06, 1.06, 0.16, 1.16]]).length > 0, 'a doorway with a well across it is passed as walkable');
+  rule(!hall([]).length, 'a doorway onto clear floor is failed');
 }
 
 const all = [...graph.values()];
@@ -180,9 +189,8 @@ for (const b of all) {
     defects.push(...L.problems);
     if (!L.problems.length) for (const id of Object.keys(L.rooms)) {
       const s0 = specOf(byId.get(id)), v = s0 && buildingView({ b, plan: L }, id, s0, { specOf: (z) => specOf(byId.get(z)) })?.spec;
-      const shut = v && stairsOf(v).length ? shutStairs(v, id) : [];
-      if (!SHUT_BEFORE.has(id)) defects.push(...shut);
-      else if (!shut.length) defects.push({ kind: 'stair_fixed', zone: id, dir: '', to: '', note: 'every stair can be reached now, so take it off SHUT_BEFORE' });
+      const shut = v ? shutStairs(v, id) : [];
+      defects.push(...shut);
     }
     const R = buildingLayout(backward.get(b.id), { zones: [...zones].reverse(), specOf });
     if (JSON.stringify(L) !== JSON.stringify(R)) defects.push({ kind: 'unstable', note: 'the plan changes with the order the content is read in' });

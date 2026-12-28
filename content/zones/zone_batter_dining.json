@@ -1,0 +1,245 @@
+{
+  "ambient_events": [
+    "A bell rings, and the dumb waiter comes up with two suppers on it.",
+    "A gull lands on the window sill, looks at every plate in the room, and leaves.",
+    "The fryers hiss downstairs and the smell of chips comes up through the floor.",
+    "Somebody bangs the bottom of a brown sauce bottle, and then bangs it harder."
+  ],
+  "ambient_theme": "indoors",
+  "description": "The room over the shop, with windows on three sides and the floor warm from the fryers underneath. There are two booths by the east windows, a table in the bay over the front door and two more in the middle. The shop's logo is painted across the back wall, a battered fish in a sailor's hat who isn't pleased to see you. The dumb waiter beside it brings the food up.",
+  "exits": {
+    "down": "zone_batter_shop"
+  },
+  "flags": {
+    "building_name": "Batter Days Fish & Chips",
+    "building_type": "chip_shop",
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "room": {
+      "balcony": false,
+      "d": 8.6,
+      "decor": {
+        "doors": [
+          {
+            "at": -4.9,
+            "finish": "paint",
+            "w": 0.9,
+            "wall": "back"
+          }
+        ],
+        "marks": [
+          {
+            "at": 0,
+            "h": 2.1,
+            "img": "logos/batter-days.webp",
+            "kind": "mural",
+            "w": 2.46,
+            "wall": "back",
+            "y": 2.22
+          }
+        ],
+        "pendants": [
+          {
+            "at": [
+              2.3,
+              3.9
+            ],
+            "k": 0.7,
+            "kind": "school",
+            "tint": [
+              1.1,
+              0.98,
+              0.82
+            ],
+            "y": 2.35
+          },
+          {
+            "at": [
+              -1.2,
+              4.4
+            ],
+            "k": 0.7,
+            "kind": "school",
+            "tint": [
+              1.1,
+              0.98,
+              0.82
+            ],
+            "y": 2.35
+          },
+          {
+            "at": [
+              0,
+              1.4
+            ],
+            "k": 0.7,
+            "kind": "school",
+            "tint": [
+              1.1,
+              0.98,
+              0.82
+            ],
+            "y": 2.35
+          },
+          {
+            "at": [
+              -4.9,
+              2.3
+            ],
+            "k": 0.7,
+            "kind": "school",
+            "tint": [
+              1.1,
+              0.98,
+              0.82
+            ],
+            "y": 2.35
+          },
+          {
+            "at": [
+              -4.9,
+              5.75
+            ],
+            "k": 0.7,
+            "kind": "school",
+            "tint": [
+              1.1,
+              0.98,
+              0.82
+            ],
+            "y": 2.35
+          }
+        ],
+        "rug": false,
+        "signs": [
+          {
+            "along": -4.9,
+            "h": 0.09,
+            "hex": "#ece4d0",
+            "plateHex": "#18304f",
+            "style": "enamel",
+            "text": "Private",
+            "wall": "back",
+            "y": 2.4
+          }
+        ],
+        "walls": [
+          {
+            "hex": "#2e609c",
+            "kind": "paint",
+            "line": "#ec8028",
+            "trim": "#18304f",
+            "y1": 1
+          }
+        ]
+      },
+      "doors": {
+        "down": [
+          5.4,
+          7.26
+        ]
+      },
+      "face": 180,
+      "finish": "plain",
+      "h": 3.44,
+      "panes": [
+        {
+          "a": -1.75,
+          "b": -0.85,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 1.03,
+          "y1": 2.75
+        },
+        {
+          "a": -0.45,
+          "b": 0.45,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 1.03,
+          "y1": 2.75
+        },
+        {
+          "a": 0.85,
+          "b": 1.75,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 1.03,
+          "y1": 2.75
+        },
+        {
+          "a": -4.78,
+          "b": -3.56,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.89,
+          "y1": 2.75
+        },
+        {
+          "a": 3.56,
+          "b": 4.78,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.89,
+          "y1": 2.75
+        },
+        {
+          "a": 1.69,
+          "b": 2.91,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.89,
+          "y1": 2.75
+        },
+        {
+          "a": 5.14,
+          "b": 6.36,
+          "kind": "sash",
+          "wall": "left",
+          "y0": 0.89,
+          "y1": 2.75
+        },
+        {
+          "a": 2.84,
+          "b": 4.06,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.89,
+          "y1": 2.75
+        },
+        {
+          "a": 7.16,
+          "b": 8.38,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 0.89,
+          "y1": 2.75
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#ec8028",
+        "ceiling": "#efe9da",
+        "floor": "#a47c52",
+        "trim": "#18304f",
+        "wall": "#ece4d0"
+      },
+      "w": 12.1
+    },
+    "window": {
+      "description": "Three tall windows in a bay over the front door. Greenside Row is below, past the tops of the orange awnings.",
+      "light": 0.8,
+      "name": "the bay window",
+      "visibility": 0.9
+    },
+    "world_exit_zone": "zone_district_903_906"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_batter_dining",
+  "map_id": "map_int_batter",
+  "name": "Batter Days Fish & Chips: The Dining Room",
+  "parent_zone": "zone_district_903_906"
+}

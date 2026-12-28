@@ -35,7 +35,7 @@ const FROM = { walkChaseMocap: { of: 'walkRunMocap', sk: 1.6, dur: 0.62 } };
 // (gl/room-people.js strideOf). Longer, the hips come down as the legs open, so it stops where a person would run.
 // The longest stride each captured walk is taken at, metres: past it the hips drop 9 cm or more at every step
 // (scripts/shapes/gaits.mjs BOB).
-const WALK_MOST = { walkAngryMocap: 1.45, walkElatedMocap: 1.45, walkProudMocap: 1.4, walkCrouchedMocap: 1.05 }, WALK_MOST_ANY = 1.25;
+const WALK_MOST = { walkAngryMocap: 1.45, walkElatedMocap: 1.38, walkProudMocap: 1.3, walkCrouchedMocap: 0.88, walkDepressedMocap: 1.15, walkStruttingMocap: 1.1, walkLimpMocap: 0.88 }, WALK_MOST_ANY = 1.25;
 // A WALK SPED UP goes over to the capture of somebody walking fast, since a slow walk with its stride stretched keeps its feet
 // down too long and bobs twice as deep. `to` is all of it at a stride of `at` metres, which is that capture's own.
 const FASTER = { walkMocap: { to: 'walkRushedMocap', at: 1.6 }, walkRushedMocap: { to: null, at: 1.6 } };
@@ -84,8 +84,14 @@ export function mocapClips(K) {
       const q = wayMix(gaits(), a, f);
       return poseGait(q.mix, p, { h: q.h, sk: (sk * k * w.stride) / q.stride, run });
     };
+    // where in the cycle each foot comes down, going that way at that stride: the same mix the pose takes (actor3d.js actorStrikes)
+    const strikes = (a = 0, sk = 1) => {
+      const f = quick?.to ? Math.max(0, Math.min(1, (own * sk - own) / (quick.at - own))) : 0, { mix } = wayMix(gaits(), a, f), o = {};
+      for (const s of ['L', 'R']) { let at = 0; for (const [g, w] of mix) at += g.feet[s].at * w; o[s] = at; }
+      return o;
+    };
     if (!run) K0[1] = Math.min(K0[1], (quick?.at || WALK_MOST[of] || WALK_MOST_ANY) / own);
-    return { name, dur, walk: true, mocap: true, fn: (p) => at(p), dirFn: at, strideAt: (a, sk) => way(a).stride * sk * k, strideK: [K0[0] / k, K0[1] / k], ...(run ? { fly: true, lifts: true, strideBy: 1 } : {}) };
+    return { name, dur, walk: true, mocap: true, fn: (p) => at(p), dirFn: at, strideAt: (a, sk) => way(a).stride * sk * k, strikes, strideK: [K0[0] / k, K0[1] / k], ...(run ? { fly: true, lifts: true, strideBy: 1 } : {}) };
   };
   return [...MOCAP_CLIPS.filter((c) => c.kind === 'gait' && !c.part).map((c) => gaitClip(c.name, c.name, c.dur)),
     ...Object.entries(FROM).map(([n, f]) => gaitClip(n, f.of, f.dur, f.sk)),

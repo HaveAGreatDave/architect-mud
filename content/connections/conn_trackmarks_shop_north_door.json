@@ -1,0 +1,9 @@
+{
+  "a": "zone_trackmarks_shop",
+  "b": "zone_trackmarks_back",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_trackmarks_shop_north_door",
+  "lockable": true,
+  "one_way": false
+}
